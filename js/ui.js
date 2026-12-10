@@ -1144,7 +1144,7 @@
   function renderSettingsPanel() {
     const st = global.Sistem.state;
     const chk = $("opt-autotiming");
-    if (chk) chk.checked = Boolean(st.meta && st.meta.autoTiming);
+    if (chk) chk.checked = Boolean(st && st.meta && st.meta.autoTiming);
   }
 
   // --- Standalone Test Dev Panel (P0 Bab 5.2) ---
@@ -1335,6 +1335,11 @@
     // Settings & Cadangan Save
     if ($("opt-autotiming")) {
       $("opt-autotiming").addEventListener("change", function (ev) {
+        if (!global.Sistem.state) {
+          ev.target.checked = false;
+          toast("Mulai atau lanjutkan permainan dulu.", "warn");
+          return;
+        }
         global.Sistem.state.meta.autoTiming = Boolean(ev.target.checked);
         global.Sistem.save();
         toast("Auto-timing QTE: " + (ev.target.checked ? "Aktif" : "Nonaktif"), "info");
@@ -1350,6 +1355,10 @@
     if ($("btn-export")) {
       $("btn-export").addEventListener("click", function () {
         playClick();
+        if (!global.Sistem.state) {
+          toast("Mulai atau lanjutkan permainan dulu.", "warn");
+          return;
+        }
         const area = $("save-code");
         if (area) area.value = global.Sistem.exportCode();
         toast("Kode cadangan dibuat.", "success");
@@ -1397,6 +1406,8 @@
   function init() {
     ensureSistemFallback();
     bindGlobalEvents();
+    // Boot: state masih null; tombol Lanjutkan hanya mengikuti keberadaan save (K1).
+    if ($("btn-continue")) $("btn-continue").disabled = !hasSavedGame();
     updateHUD();
   }
 
