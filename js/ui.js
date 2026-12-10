@@ -1148,6 +1148,14 @@
   }
 
   // --- Standalone Test Dev Panel (P0 Bab 5.2) ---
+  // Tombol uji tambahan dari modul lain (khusus uji), ikut digambar ulang tiap panel TES dibuka.
+  const extraDevActions = [];
+  function registerDevAction(label, fn) {
+    if (!label || typeof fn !== "function") return;
+    if (extraDevActions.some((a) => a.label === label)) return;
+    extraDevActions.push({ label: String(label), fn: fn });
+  }
+
   function renderDevPanel() {
     const panel = $("dev-panel");
     if (!panel) return;
@@ -1181,7 +1189,7 @@
         updateHUD();
         toast("Save direset ke awal.", "warn");
       }}
-    ];
+    ].concat(extraDevActions);
 
     actions.forEach((a) => {
       const b = document.createElement("button");
@@ -1418,7 +1426,8 @@
     toast: toast,
     openPanel: openPanel,
     closeModal: closeModal,
-    getScreen: function () { return currentScreen; }
+    getScreen: function () { return currentScreen; },
+    registerDevAction: registerDevAction
   };
 
   global.UI = UI;

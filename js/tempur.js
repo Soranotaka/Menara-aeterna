@@ -434,6 +434,11 @@
     selectedEnemyUid: null,
 
     phase: "IDLE", // IDLE | PLAYER_INPUT | QTE_RUN | ANIMATING | ENEMY_PARRY | PHASE_PAUSE | ENDED
+    // Jeda gerbang fase bos (K4)
+    gatePauses: 0,
+    phaseBeforeGate: null,
+    heldTurn: false,
+    heldTurnUnit: null,
     submenu: "ROOT", // ROOT | SKILL | ITEM | TARGET_ENEMY | TARGET_ALLY | STANCE | ASSIST
     pendingAction: null,
 
@@ -531,6 +536,10 @@
     B.selectedEnemyUid = null;
 
     B.phase = "IDLE";
+    B.gatePauses = 0;
+    B.phaseBeforeGate = null;
+    B.heldTurn = false;
+    B.heldTurnUnit = null;
     B.submenu = "ROOT";
     B.pendingAction = null;
     B.parry = null;
@@ -1465,21 +1474,48 @@
 
     if (B.encounter && typeof B.encounter.onPhaseGate === "function") {
       const capturedSession = B.sessionId;
+      let resumed = false;
+      if (B.gatePauses === 0) B.phaseBeforeGate = B.phase;
+      B.gatePauses += 1;
       B.phase = "PHASE_PAUSE";
       B.paused = true;
       renderActions();
-      try {
-        B.encounter.onPhaseGate(phaseNum, function resumeFromPhase() {
-          if (B.sessionId !== capturedSession) return;
-          B.paused = false;
-          if (B.active && B.phase !== "ENDED") {
-            B.phase = "ANIMATING";
-            scheduleNextTurn(220);
-          }
-        });
-      } catch (_) {
+      // resume boleh dipanggil kapan saja (langsung atau setelah cutscene), efeknya hanya sekali.
+      const resumeFromPhase = function () {
+        if (resumed) return;
+        resumed = true;
+        if (B.sessionId !== capturedSession) return;
+        B.gatePauses = Math.max(0, B.gatePauses - 1);
+        if (B.gatePauses > 0) return;
         B.paused = false;
+        if (!B.active || B.phase === "ENDED") return;
+        if (B.phase === "PHASE_PAUSE") {
+          B.phase = (B.phaseBeforeGate && B.phaseBeforeGate !== "PHASE_PAUSE") ? B.phaseBeforeGate : "ANIMATING";
+        }
+        B.phaseBeforeGate = null;
+        resumeHeldTurn();
+        renderActions();
+      };
+      try {
+        B.encounter.onPhaseGate(phaseNum, resumeFromPhase);
+      } catch (err) {
+        console.error("[Tempur] onPhaseGate gagal:", err);
+        resumeFromPhase();
       }
+    }
+  }
+
+  // Lanjutkan giliran yang tertahan selama jeda gerbang fase, dari titik yang sama.
+  function resumeHeldTurn() {
+    if (B.heldTurnUnit) {
+      const u = B.heldTurnUnit;
+      B.heldTurnUnit = null;
+      B.heldTurn = false;
+      if (u.alive) runUnitTurn(u);
+      else scheduleNextTurn(220);
+    } else if (B.heldTurn) {
+      B.heldTurn = false;
+      scheduleNextTurn(220);
     }
   }
 
@@ -1569,7 +1605,12 @@
   }
 
   function advanceTurn() {
-    if (!B.active || B.paused || B.phase === "ENDED") return;
+    if (!B.active || B.phase === "ENDED") return;
+    if (B.paused) {
+      // Giliran berikutnya ditahan selama jeda gerbang fase; dilanjutkan oleh resume.
+      B.heldTurn = true;
+      return;
+    }
     if (checkBattleEnd()) return;
 
     B.ctbTokens = B.ctbTokens.filter(function (t) { return t.unit && t.unit.alive; });
@@ -1596,7 +1637,15 @@
       return;
     }
     if (checkBattleEnd()) return;
+    if (B.paused) {
+      // DoT memicu gerbang fase di awal giliran: aksi unit ini ditahan sampai resume.
+      B.heldTurnUnit = u;
+      return;
+    }
+    runUnitTurn(u);
+  }
 
+  function runUnitTurn(u) {
     // Jika musuh sedang BROKEN, pulih di akhir giliran terlewat
     if (u.side === "ENEMY" && u.broken) {
       u.brokenTurns--;

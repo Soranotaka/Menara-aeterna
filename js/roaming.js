@@ -554,6 +554,7 @@
       if (devToggle && !global.UI && !devToggle.dataset.roamingBound) {
         devToggle.dataset.roamingBound = '1';
         devToggle.addEventListener('click', function () {
+          if (global.UI) return; // ui.js dimuat belakangan dan sudah memegang tombol TES
           devPanel.hidden = !devPanel.hidden;
         });
       }
@@ -581,6 +582,27 @@
       });
       document.body.appendChild(btn);
     }
+  }
+
+  // Tombol uji panel TES (K4): langsung menghadapi Bos L10 lewat jalur encounter bos yang asli.
+  function registerBossTestAction() {
+    if (!global.UI || typeof global.UI.registerDevAction !== 'function') return;
+    global.UI.registerDevAction('Tes Bos L10', function () {
+      if (!global.Sistem || !global.Sistem.state) {
+        uiToast('Mulai game baru atau muat save dulu.', 'warn');
+        return;
+      }
+      const panel = document.getElementById('dev-panel');
+      if (panel) panel.hidden = true;
+      launchTestMap('LABYRINTH', 10, 1);
+      const boss = state.objects.find(function (o) { return o.type === 'BOSS' && !o.defeated; });
+      if (!boss) {
+        uiToast('Bos L10 sudah dikalahkan di save ini.', 'warn');
+        return;
+      }
+      state.nearbyObj = boss;
+      executeContextAction();
+    });
   }
 
   function launchTestMap(mapType, floor, zone) {
@@ -2183,9 +2205,14 @@
         ]
       };
 
-      if (isLab && typeof state.config.onTriggerScene === 'function') {
+      if (obj.type === 'BOSS') {
+        // Gerbang fase bos (K4): adegan diputar lewat Cerita.trigger; resume = done.
         encounter.onPhaseGate = function (phaseNum, resumeCb) {
-          state.config.onTriggerScene('z' + z + '_f' + state.floor + '_boss_phase_' + phaseNum, resumeCb);
+          if (global.Cerita && typeof global.Cerita.trigger === 'function') {
+            global.Cerita.trigger({ type: 'BOSS_PHASE', bossId: obj.bossId, phase: phaseNum }, resumeCb);
+          } else {
+            resumeCb();
+          }
         };
       }
 
@@ -3797,6 +3824,13 @@
     document.addEventListener('DOMContentLoaded', injectDevTools);
   } else {
     injectDevTools();
+  }
+
+  // ui.js dimuat setelah roaming.js; daftarkan tombol uji setelah semua script siap.
+  if (document.readyState === 'complete') {
+    registerBossTestAction();
+  } else {
+    document.addEventListener('DOMContentLoaded', registerBossTestAction);
   }
 
   global.Roaming = Roaming;
