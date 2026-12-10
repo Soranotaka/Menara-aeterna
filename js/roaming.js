@@ -369,13 +369,14 @@
       if (global.UI && typeof global.UI.switchScreen === 'function') {
         global.UI.switchScreen('BATTLE');
       }
-      global.Tempur.start(encounter, function (result) {
+      // Hasil sudah diterapkan oleh Tempur lewat Sistem.applyBattleResult (K2); di sini hanya diteruskan.
+      global.Tempur.start(encounter, function (result, applied) {
         if (global.UI && typeof global.UI.switchScreen === 'function') {
           if (!result || result.outcome !== 'DEFEAT') {
             global.UI.switchScreen('ROAMING');
           }
         }
-        onFinish(result || { outcome: 'WIN', expTotal: 0, coinsTotal: 0, drops: [] });
+        onFinish(result || { outcome: 'WIN', expTotal: 0, coinsTotal: 0, drops: [] }, applied || null);
       });
       return;
     }
@@ -416,7 +417,7 @@
         outcome: 'WIN',
         expTotal: (encounter.isBoss ? 300 : 80) * z,
         coinsTotal: (encounter.isBoss ? 180 : 60) * z,
-        drops: ['mat_z' + z + '_u'],
+        drops: [{ type: 'material', id: 'mat_z' + z + '_u', qty: 1 }],
         bossClearedId: bossObj ? bossObj.bossId : undefined
       });
     };
@@ -1834,17 +1835,27 @@
     Roaming.pause();
     const payload = buildRandomEncounterPayload();
 
-    startBattleWithFallback(payload, function (result) {
-      handleBattleResult(result, null);
+    startBattleWithFallback(payload, function (result, applied) {
+      handleBattleResult(result, null, applied);
     });
   }
 
-  function handleBattleResult(result, sourceObj) {
+  // `applied` = nilai balik Sistem.applyBattleResult (sudah diterapkan oleh Tempur).
+  // Fungsi ini TIDAK menerapkan EXP/koin/drop/bos lagi; hanya pesan & alur layar.
+  function handleBattleResult(result, sourceObj, applied) {
     const sistem = getSistem();
     const outcome = (result && result.outcome) || 'WIN';
 
+    if (applied && applied.gameOver) {
+      // Mode Ironman/Aeterna: save sudah dihapus Sistem; kembali ke layar judul.
+      if (global.UI && typeof global.UI.switchScreen === 'function') {
+        global.UI.switchScreen('TITLE');
+      }
+      return;
+    }
+
     if (outcome === 'DEFEAT') {
-      uiToast('Party tumbang! Mundur ke Kota Aman...', 'danger');
+      if (!applied) uiToast('Party tumbang! Mundur ke Kota Aman...', 'danger');
       if (typeof state.config.onExitTown === 'function') {
         state.config.onExitTown();
       } else if (global.UI && typeof global.UI.switchScreen === 'function') {
@@ -1878,10 +1889,7 @@
           uiToast('Mini Boss dikalahkan! Peti Langka kini terbuka.', 'success');
         } else if (sourceObj.type === 'BOSS') {
           sourceObj.defeated = true;
-          const cleared = sistem.state.world.clearedDungeons;
-          if (cleared && sourceObj.bossId && !cleared.includes(sourceObj.bossId)) {
-            cleared.push(sourceObj.bossId);
-          }
+          // Bos selesai dicatat oleh Sistem.applyBattleResult (bossClearedId), tidak ditulis lagi di sini.
           const stairs = state.objects.find(function (o) { return o.type === 'STAIRS'; });
           if (stairs) {
             stairs.locked = false;
@@ -1889,11 +1897,13 @@
           }
           uiToast(sourceObj.bossName + ' ditaklukkan! Jalur naik terbuka.', 'success');
         }
+      } else if (applied && applied.message) {
+        uiToast(applied.message, 'success');
       } else if (result && (result.expTotal || result.coinsTotal)) {
         uiToast('Menang! +' + (result.expTotal || 0) + ' EXP, +' + (result.coinsTotal || 0) + ' Koin', 'success');
       }
     } else if (outcome === 'FLEE') {
-      uiToast('Berhasil melarikan diri dari pertempuran.', 'warn');
+      uiToast((applied && applied.message) || 'Berhasil melarikan diri dari pertempuran.', 'warn');
     }
 
     state.graceSteps = 2.4;
@@ -2179,8 +2189,8 @@
         };
       }
 
-      startBattleWithFallback(encounter, function (result) {
-        handleBattleResult(result, obj);
+      startBattleWithFallback(encounter, function (result, applied) {
+        handleBattleResult(result, obj, applied);
       });
     }
   }

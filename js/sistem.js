@@ -2054,7 +2054,7 @@
         st.roster.sora.hp = 0;
         deleteSave();
         notifyUI("IRONMAN FALLEN — Perjalanan berakhir permanen.", "danger");
-        return { ok: true, gameOver: true, mode: "IRONMAN" };
+        return { ok: true, message: "IRONMAN FALLEN — Perjalanan berakhir permanen.", gameOver: true, mode: "IRONMAN" };
       }
       // Mode STANDARD: Kembali ke Kota Aman dengan penalti ringan & pemulihan
       st.world.locationType = "TOWN";
@@ -2068,7 +2068,7 @@
       save();
       refreshHUD();
       notifyUI("Tumbang — Kembali ke Kota Aman.", "warn");
-      return { ok: true, gameOver: false, returnedToTown: true };
+      return { ok: true, message: "Tumbang — Kembali ke Kota Aman.", gameOver: false, returnedToTown: true };
     }
 
     if (res.outcome === "WIN") {
@@ -2076,14 +2076,17 @@
       const coinsEarned = Math.round((Number(res.coinsTotal) || 0) * soraDerived.coinDropMult);
       st.world.coins += coinsEarned;
 
-      const expResult = addExp(Number(res.expTotal) || 0, st.world.activeParty.length > 1, res.enemyLevel || st.world.floor);
+      const isParty = typeof res.isPartyBattle === "boolean" ? res.isPartyBattle : st.world.activeParty.length > 1;
+      const expResult = addExp(Number(res.expTotal) || 0, isParty, res.enemyLevel || st.world.floor);
+      let materialCount = 0;
 
       // Proses Drops (material / unappraised / gear / consumable)
       if (Array.isArray(res.drops)) {
         res.drops.forEach((drop) => {
           if (!drop) return;
-          if (drop.type === "material" && drop.key) {
-            st.inventory.materials[drop.key] = (st.inventory.materials[drop.key] || 0) + (drop.qty || 1);
+          if (drop.type === "material" && drop.id) {
+            st.inventory.materials[drop.id] = (st.inventory.materials[drop.id] || 0) + (drop.qty || 1);
+            materialCount += (drop.qty || 1);
           } else if (drop.type === "unappraised") {
             addUnappraised(drop.zone || st.world.zone, drop.minGrade || "RARE", drop.name);
           } else if (drop.type === "gear") {
@@ -2119,13 +2122,15 @@
 
       save();
       refreshHUD();
-      return { ok: true, coinsEarned, expResult };
+      const winMsg = "Menang! +" + (Number(res.expTotal) || 0) + " EXP, +" + coinsEarned + " Koin" +
+        (materialCount > 0 ? ", +" + materialCount + " Material" : "");
+      return { ok: true, message: winMsg, coinsEarned, expResult };
     }
 
     // FLEE
     save();
     refreshHUD();
-    return { ok: true, fled: true };
+    return { ok: true, message: "Berhasil melarikan diri dari pertempuran.", fled: true };
   }
 
   function getDateString(dayNum) {
