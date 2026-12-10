@@ -10,8 +10,6 @@
   // =========================================================================
   // 1. KONSTANTA, PALET ZONA & DATA FALLBACK RINGAN (P0, P2, P3)
   // =========================================================================
-  const DYNAMIC_HP_SCALE = { 1: 1.0, 2: 1.55, 3: 2.05, 4: 2.5 };
-
   const ZONE_THEMES = {
     1: { bgTop: "#141c24", bgBot: "#1e2e24", floor: "#283d2e", line: "rgba(154,210,165,0.16)", tint: "#7bc96f", accent: "#a8e6cf" },
     2: { bgTop: "#121a1a", bgBot: "#1d2a22", floor: "#263329", line: "rgba(120,185,140,0.16)", tint: "#6ba37a", accent: "#9ed69e" },
@@ -25,196 +23,211 @@
     10: { bgTop: "#0c0910", bgBot: "#1a1221", floor: "#24192e", line: "rgba(235,190,120,0.20)", tint: "#e3b366", accent: "#ffe1a8" }
   };
 
-  const CLASS_MULTS = {
-    mob:       { hp: 1.0, atk: 1.0,  def: 1.0,  brk: 2, slots: 1, exp: 40,  coins: 30  },
-    elite:     { hp: 2.1, atk: 1.15, def: 1.15, brk: 3, slots: 1, exp: 95,  coins: 65  },
-    miniboss:  { hp: 4.2, atk: 1.25, def: 1.20, brk: 4, slots: 1, exp: 220, coins: 130 },
-    extraboss: { hp: 6.5, atk: 1.35, def: 1.25, brk: 4, slots: 2, exp: 420, coins: 240 },
-    boss:      { hp: 8.5, atk: 1.40, def: 1.30, brk: 5, slots: 2, exp: 750, coins: 400 }
+  // -------------------------------------------------------------------------
+  // DATA CADANGAN (MODE UJI MANDIRI SAJA)
+  // Dipakai HANYA jika window.AeternaData tidak ada sama sekali. Jika data resmi
+  // ada, seluruh pencarian membaca AeternaData dan data di bawah ini diabaikan
+  // (tidak pernah dicampur). Skema & nama field mengikuti data_master.js.
+  // -------------------------------------------------------------------------
+  const FALLBACK_DYNAMIC_SCALING = { "1": 1.0, "2": 1.55, "3": 2.05, "4": 2.5 };
+
+  const FALLBACK_CLASS_MULTS = {
+    MOB:            { hp: 1.0, atk: 1.0,  def: 1.0,  breakGauge: 2, slots: 1, expPerZone: 40,  coinPerZone: 30  },
+    ELITE:          { hp: 2.1, atk: 1.15, def: 1.15, breakGauge: 3, slots: 1, expPerZone: 95,  coinPerZone: 65  },
+    MINI_BOSS:      { hp: 4.2, atk: 1.25, def: 1.20, breakGauge: 4, slots: 2, expPerZone: 220, coinPerZone: 130 },
+    EXTRA_BOSS:     { hp: 6.5, atk: 1.35, def: 1.25, breakGauge: 4, slots: 2, expPerZone: 420, coinPerZone: 240 },
+    LABYRINTH_BOSS: { hp: 8.5, atk: 1.40, def: 1.30, breakGauge: 5, slots: 2, expPerZone: 750, coinPerZone: 400 }
   };
 
   const FALLBACK_ARCHETYPES = {
-    arch_beast:      { name: "Serigala Liar",      weak: ["SLASH"],               resist: ["BLUNT"],            ai: ["AGGRO_HIGH", "BLEED"],           patterns: ["FAST", "MULTI_2"],         shape: "beast" },
-    arch_skirmisher: { name: "Penjarah Goblin",    weak: ["PIERCE"],              resist: ["SLASH"],            ai: ["HP_LOW", "BLIND"],               patterns: ["NORMAL", "FEINT"],         shape: "humanoid" },
-    arch_ooze:       { name: "Lendir Rawa",        weak: ["BLUNT"],               resist: ["PIERCE"],           ai: ["AOE_3T", "POISON"],              patterns: ["NORMAL", "FEINT"],         shape: "ooze" },
-    arch_armored:    { name: "Penjaga Berzirah",   weak: ["BLUNT", "GUARD_BREAK"],resist: ["SLASH", "PIERCE"],  ai: ["AGGRO_HIGH", "ARMORED"],         patterns: ["NORMAL", "MULTI_2"],       shape: "knight" },
-    arch_insect:     { name: "Kalajengking",       weak: ["BLUNT"],               resist: ["SLASH"],            ai: ["HP_LOW", "POISON"],              patterns: ["FAST", "MULTI_2"],         shape: "insect" },
-    arch_undead:     { name: "Penjaga Makam",      weak: ["BLUNT"],               resist: ["PIERCE"],           ai: ["AGGRO_HIGH", "WOUNDED"],         patterns: ["NORMAL", "FEINT"],         shape: "humanoid" },
-    arch_avian:      { name: "Harpy Langit",       weak: ["PIERCE"],              resist: ["BLUNT"],            ai: ["HIGH_EVA", "AOE_3T"],            patterns: ["FAST", "MULTI_2"],         shape: "avian" },
-    arch_brute:      { name: "Raksasa Batu",       weak: ["PIERCE"],              resist: ["BLUNT"],            ai: ["TELEGRAPH_3T", "WOUNDED"],       patterns: ["FEINT", "MULTI_2"],        shape: "brute" },
-    arch_mech:       { name: "Automaton",          weak: ["BLUNT", "GUARD_BREAK"],resist: ["SLASH"],            ai: ["ADAPT_DEF", "AOE_3T"],           patterns: ["NORMAL", "MULTI_3"],       shape: "mech" },
-    arch_phantom:    { name: "Bayangan Rekaman",   weak: ["SLASH", "PIERCE"],     resist: ["BLUNT"],            ai: ["HP_LOW", "DRAIN_FP"],            patterns: ["FEINT", "FEINT_DOUBLE"],   shape: "phantom" },
-    arch_pk:         { name: "Pemburu Crimson",    weak: ["PIERCE"],              resist: ["SLASH"],            ai: ["HP_LOW", "BLEED", "POISON"],     patterns: ["FEINT_DOUBLE"],            shape: "humanoid" },
-    arch_colossus:   { name: "Wyvern Darat",       weak: ["PIERCE", "GUARD_BREAK"],resist: ["SLASH"],           ai: ["TELEGRAPH_3T", "AOE_3T"],        patterns: ["MULTI_2", "MULTI_3"],      shape: "colossus" }
+    arch_beast:      { id: "arch_beast",      name: "Serigala Liar",     weak: ["SLASH"],                 resist: ["BLUNT"],           aiTags: ["AGGRO_HIGH", "BLEED"],       parryPatterns: ["FAST", "MULTI_2"] },
+    arch_skirmisher: { id: "arch_skirmisher", name: "Penjarah Goblin",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLIND"],           parryPatterns: ["NORMAL", "FEINT"] },
+    arch_ooze:       { id: "arch_ooze",       name: "Lendir Rawa",       weak: ["BLUNT"],                 resist: ["PIERCE"],          aiTags: ["AOE_3T", "POISON"],          parryPatterns: ["NORMAL", "FEINT"] },
+    arch_armored:    { id: "arch_armored",    name: "Penjaga Berzirah",  weak: ["BLUNT", "GUARD_BREAK"],  resist: ["SLASH", "PIERCE"], aiTags: ["AGGRO_HIGH", "DEF_PLUS_25"], defBonusPct: 25, parryPatterns: ["NORMAL", "MULTI_2"] },
+    arch_insect:     { id: "arch_insect",     name: "Kalajengking",      weak: ["BLUNT"],                 resist: ["SLASH"],           aiTags: ["HP_LOW", "POISON"],          parryPatterns: ["FAST", "MULTI_2"] },
+    arch_undead:     { id: "arch_undead",     name: "Penjaga Makam",     weak: ["BLUNT"],                 resist: ["PIERCE"],          aiTags: ["AGGRO_HIGH", "WOUNDED"],     parryPatterns: ["NORMAL", "FEINT"] },
+    arch_avian:      { id: "arch_avian",      name: "Harpy Langit",      weak: ["PIERCE"],                resist: ["BLUNT"],           aiTags: ["EVA_PLUS_15", "AOE_3T"],     evaBonusPct: 15, parryPatterns: ["FAST", "MULTI_2"] },
+    arch_brute:      { id: "arch_brute",      name: "Raksasa Batu",      weak: ["PIERCE"],                resist: ["BLUNT"],           aiTags: ["TELEGRAPH_3T", "WOUNDED"],   parryPatterns: ["FEINT", "MULTI_2"] },
+    arch_mech:       { id: "arch_mech",       name: "Automaton",         weak: ["BLUNT", "GUARD_BREAK"],  resist: ["SLASH"],           aiTags: ["ADAPT_DEF", "AOE_3T"],       parryPatterns: ["NORMAL", "MULTI_3"] },
+    arch_phantom:    { id: "arch_phantom",    name: "Bayangan Rekaman",  weak: ["SLASH", "PIERCE"],       resist: ["BLUNT"],           aiTags: ["HP_LOW", "DRAIN_FP"],        parryPatterns: ["FEINT", "FEINT_DOUBLE"] },
+    arch_pk:         { id: "arch_pk",         name: "Pemburu Crimson",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLEED", "POISON"], parryPatterns: ["FEINT_DOUBLE"] },
+    arch_colossus:   { id: "arch_colossus",   name: "Wyvern Darat",      weak: ["PIERCE", "GUARD_BREAK"], resist: ["SLASH"],           aiTags: ["TELEGRAPH_3T", "AOE_3T"],    parryPatterns: ["MULTI_2", "MULTI_3"] }
   };
 
   const FALLBACK_BOSSES = {
-    boss_l10:  { name: "Alpha Padang",       zone: 1,  archetypeId: "arch_beast",    weak: ["SLASH"],                    resist: ["BLUNT"],  gates: [0.50],       patterns: ["FAST", "MULTI_2"],         special: "PHASE_CUTSCENE", brk: 4, slots: 2 },
-    boss_l20:  { name: "Ratu Rawa",          zone: 2,  archetypeId: "arch_ooze",     weak: ["SLASH", "BLUNT"],           resist: ["PIERCE"], gates: [0.50],       patterns: ["FEINT", "MULTI_2"],        special: "POISON_FOG_3T",  brk: 4, slots: 2 },
-    boss_l30:  { name: "Penjaga Reruntuhan", zone: 3,  archetypeId: "arch_armored",  weak: ["BLUNT", "GUARD_BREAK"],     resist: ["SLASH"],  gates: [0.50],       patterns: ["NORMAL", "MULTI_3"],       special: "MONOLITH_SEALS", brk: 5, slots: 2 },
-    boss_l40:  { name: "Arsitek Terbalik",   zone: 4,  archetypeId: "arch_phantom",  weak: ["PIERCE"],                   resist: ["BLUNT"],  gates: [0.50],       patterns: ["FEINT", "MULTI_3"],        special: "AV_SCRAMBLE_3T", brk: 5, slots: 2 },
-    boss_l50:  { name: "Leviathan Langit",   zone: 5,  archetypeId: "arch_colossus", weak: ["PIERCE"],                   resist: ["SLASH"],  gates: [0.66, 0.33], patterns: ["FAST", "MULTI_3"],         special: "RAID_DIVE_AOE",  brk: 5, slots: 2 },
-    boss_l60:  { name: "Raja Beku",          zone: 6,  archetypeId: "arch_brute",    weak: ["BLUNT", "SLASH"],           resist: ["PIERCE"], gates: [0.66, 0.33], patterns: ["FEINT", "MULTI_3"],        special: "BLIZZARD_G1",    brk: 5, slots: 2 },
-    boss_l70:  { name: "Mesin Pembelajar",   zone: 7,  archetypeId: "arch_mech",     weak: ["BLUNT", "GUARD_BREAK"],     resist: ["SLASH"],  gates: [0.66, 0.33], patterns: ["NORMAL", "MULTI_3"],       special: "ADAPT_SKILL",    brk: 5, slots: 2 },
-    boss_l80:  { name: "Rekaman Kagerou",    zone: 8,  archetypeId: "arch_phantom",  weak: ["SLASH", "PIERCE"],          resist: ["BLUNT"],  gates: [0.66, 0.33], patterns: ["FEINT_DOUBLE", "MULTI_3"], special: "MIMIC_COPY",     brk: 5, slots: 2 },
-    boss_l90:  { name: "Penjaga Sunyi",      zone: 9,  archetypeId: "arch_pk",       weak: ["SLASH"],                    resist: ["BLUNT"],  gates: [0.66, 0.33], patterns: ["FAST", "FEINT_DOUBLE"],    special: "ISOLATION_1V1",  brk: 6, slots: 2 },
-    boss_l100: { name: "Penguasa Tower",     zone: 10, archetypeId: "arch_colossus", weak: ["SLASH"],                    resist: [],         gates: [0.66, 0.33], patterns: ["FEINT_DOUBLE", "MULTI_3"], special: "ROTATE_WEAK",    brk: 6, slots: 3 }
+    boss_l10:  { id: "boss_l10",  name: "Alpha Padang",       zone: 1,  archetypeId: "arch_beast",    weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [50],     parryPatterns: ["FAST", "MULTI_2"],         specialRules: ["PHASE_CUTSCENE_50_HOLLOW"],     breakGauge: 4, slots: 2 },
+    boss_l20:  { id: "boss_l20",  name: "Ratu Rawa",          zone: 2,  archetypeId: "arch_ooze",     weak: ["SLASH", "BLUNT"],       resist: ["PIERCE"], phaseGates: [50],     parryPatterns: ["FEINT", "MULTI_2"],        specialRules: ["POISON_MIST_AOE_3T"],           breakGauge: 4, slots: 2 },
+    boss_l30:  { id: "boss_l30",  name: "Penjaga Reruntuhan", zone: 3,  archetypeId: "arch_armored",  weak: ["BLUNT", "GUARD_BREAK"], resist: ["SLASH"],  phaseGates: [50],     parryPatterns: ["NORMAL", "MULTI_3"],       specialRules: ["MONOLITH_SEALS_3"],             breakGauge: 5, slots: 2 },
+    boss_l40:  { id: "boss_l40",  name: "Arsitek Terbalik",   zone: 4,  archetypeId: "arch_phantom",  weak: ["PIERCE"],               resist: ["BLUNT"],  phaseGates: [50],     parryPatterns: ["FEINT", "MULTI_3"],        specialRules: ["ARENA_FLIP_AV_3T"],             breakGauge: 5, slots: 2 },
+    boss_l50:  { id: "boss_l50",  name: "Leviathan Langit",   zone: 5,  archetypeId: "arch_colossus", weak: ["PIERCE"],               resist: ["SLASH"],  phaseGates: [66, 33], parryPatterns: ["FAST", "MULTI_3"],         specialRules: ["RAID_PRESSURE_DIVE"],           breakGauge: 5, slots: 2 },
+    boss_l60:  { id: "boss_l60",  name: "Raja Beku",          zone: 6,  archetypeId: "arch_brute",    weak: ["BLUNT", "SLASH"],       resist: ["PIERCE"], phaseGates: [66, 33], parryPatterns: ["FEINT", "MULTI_3"],        specialRules: ["BLIZZARD_DMG_PLUS_10"],         breakGauge: 5, slots: 2 },
+    boss_l70:  { id: "boss_l70",  name: "Mesin Pembelajar",   zone: 7,  archetypeId: "arch_mech",     weak: ["BLUNT", "GUARD_BREAK"], resist: ["SLASH"],  phaseGates: [66, 33], parryPatterns: ["NORMAL", "MULTI_3"],       specialRules: ["ADAPTIVE_DEF_REPEAT_SKILL"],    breakGauge: 5, slots: 2 },
+    boss_l80:  { id: "boss_l80",  name: "Rekaman Kagerou",    zone: 8,  archetypeId: "arch_phantom",  weak: ["SLASH", "PIERCE"],      resist: ["BLUNT"],  phaseGates: [66, 33], parryPatterns: ["FEINT_DOUBLE", "MULTI_3"], specialRules: ["MIMIC_COPY"],                   breakGauge: 5, slots: 2 },
+    boss_l90:  { id: "boss_l90",  name: "Penjaga Sunyi",      zone: 9,  archetypeId: "arch_pk",       weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [66, 33], parryPatterns: ["FAST", "FEINT_DOUBLE"],    specialRules: ["ISOLATION_1V1_AT_50"],          breakGauge: 6, slots: 2 },
+    boss_l100: { id: "boss_l100", name: "Penguasa Tower",     zone: 10, archetypeId: "arch_colossus", weak: ["SLASH"],                resist: [],         phaseGates: [66, 33], parryPatterns: ["FEINT_DOUBLE", "MULTI_3"], specialRules: ["WEAKNESS_ROTATION_PER_PHASE"],  breakGauge: 6, slots: 3 }
   };
 
   const FALLBACK_SKILLS = {
     // --- SORA: Ranting 1 (Seni Pedang) ---
     sora_heavy: {
-      id: "sora_heavy", name: "Tebasan Pembelah", cost: 2, cd: 0, targetType: "ENEMY",
+      id: "sora_heavy", owner: "sora", name: "Tebasan Pembelah", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.35 }, { tag: "BREAK", val: 1 }],
-      lv5Effects: [{ tag: "DEBUFF", stat: "DEF", pct: -15, turns: 2, target: "ENEMY" }],
+      milestoneLv5: { extraEffects: [{ tag: "DEBUFF", stat: "DEF", pct: -15, turns: 2, target: "ENEMY" }] },
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
     },
     sora_cleave: {
-      id: "sora_cleave", name: "Tebasan Sapuan", cost: 2, cd: 1, targetType: "AOE",
+      id: "sora_cleave", owner: "sora", name: "Tebasan Sapuan", kind: "ACTIVE", fpCost: 2, cd: 1,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "AOE", hits: 1, power: 1.15, flags: ["ANTI_FLANK"] }],
-      lv5Effects: [{ tag: "BREAK", val: 1, target: "ALL_ENEMIES" }],
+      milestoneLv5: { extraEffects: [{ tag: "BREAK", val: 1, target: "ALL_ENEMIES" }] },
       qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "AV_SHIFT", target: "SELF", pct: -15 }] }
     },
     sora_parry_skill: {
-      id: "sora_parry_skill", name: "Tangkisan Balas", cost: 2, cd: 1, targetType: "SELF",
+      id: "sora_parry_skill", owner: "sora", name: "Tangkisan Balas", kind: "ACTIVE", fpCost: 2, cd: 1,
       effects: [{ tag: "COUNTER", turns: 1, power: 1.30, dmgType: "SLASH", breakVal: 1 }, { tag: "PARRY_MOD", windowMs: 60, turns: 1 }],
-      lv5Effects: [{ tag: "RESOURCE", type: "FP", delta: 1 }],
+      milestoneLv5: { extraEffects: [{ tag: "RESOURCE", type: "FP", delta: 1 }] },
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 100, turns: 1, target: "SELF" }] }
     },
     sora_thrust: {
-      id: "sora_thrust", name: "Tusukan Presisi", cost: 2, cd: 0, targetType: "ENEMY",
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.30, ignoreDefPct: 15, bonusCrit: 15 }],
-      lv5Effects: [{ tag: "AILMENT", type: "BLEED", chance: 70, turns: 3, target: "ENEMY" }],
+      id: "sora_thrust", owner: "sora", name: "Tusukan Presisi", kind: "ACTIVE", fpCost: 2, cd: 0,
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.30, ignoreDefPct: 15, critBonusPct: 15 }],
+      milestoneLv5: { extraEffects: [{ tag: "AILMENT", type: "BLEED", chance: 70, turns: 3, target: "ENEMY" }] },
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "BLEED", chance: 100, turns: 3, target: "ENEMY" }] }
     },
     sora_guardbreak: {
-      id: "sora_guardbreak", name: "Pengendali Jarak", cost: 2, cd: 1, targetType: "ENEMY",
+      id: "sora_guardbreak", owner: "sora", name: "Pengendali Jarak", kind: "ACTIVE", fpCost: 2, cd: 1,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.20, flags: ["GUARD_BREAK"] }, { tag: "BREAK", val: 2, bonusVsArmored: 1 }, { tag: "DISPEL", target: "ENEMY", count: 1 }],
-      lv5Effects: [{ tag: "BREAK", val: 1, target: "ALL_ENEMIES" }],
+      milestoneLv5: { extraEffects: [{ tag: "BREAK", val: 1, target: "ALL_ENEMIES" }] },
       qte: { hits: 1, pattern: "HOLD_RELEASE", perfectBonus: [{ tag: "AV_SHIFT", target: "ENEMY", pct: 25 }] }
     },
     sora_apex: {
-      id: "sora_apex", name: "Teknik Puncak Pedang", cost: 3, cd: 2, targetType: "ENEMY",
+      id: "sora_apex", owner: "sora", name: "Teknik Puncak Pedang", kind: "ACTIVE", fpCost: 3, cd: 2,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.95 }, { tag: "BREAK", val: 2 }],
-      lv5Effects: [{ tag: "BREAK", val: 1 }],
+      milestoneLv5: { extraEffects: [{ tag: "BREAK", val: 1 }] },
       qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "RESOURCE", type: "FP", delta: 1 }] }
     },
     // --- SORA: Ranting 4 (Dual Wielder) ---
     sora_dw_cross: {
-      id: "sora_dw_cross", name: "Tebasan Silang", cost: 2, cd: 1, targetType: "ENEMY", requireDual: true,
+      id: "sora_dw_cross", owner: "sora", name: "Tebasan Silang", kind: "ACTIVE", fpCost: 2, cd: 1, activeWhenLeftHand: "DUAL",
       effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 2, power: 0.80 }, { tag: "RESOURCE", type: "CHAIN", delta: 2 }],
-      lv5Effects: [{ tag: "AV_SHIFT", target: "SELF", pct: -15 }],
+      milestoneLv5: { extraEffects: [{ tag: "AV_SHIFT", target: "SELF", pct: -15 }] },
       qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
     },
     sora_dw_connect: {
-      id: "sora_dw_connect", name: "Double Connect", cost: 3, cd: 2, targetType: "ENEMY", requireDual: true, requireChain: 3,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 2, power: 1.25 }, { tag: "BREAK", val: 2 }, { tag: "RESOURCE", type: "CHAIN", delta: -3 }],
-      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "BREAK", val: 1, cancelTelegraph: true }] }
+      id: "sora_dw_connect", owner: "sora", name: "Double Connect", kind: "ACTIVE", fpCost: 3, cd: 2, activeWhenLeftHand: "DUAL", reqChain: 3, consumeChain: true,
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 2, power: 1.25 }, { tag: "BREAK", val: 2 }],
+      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "BREAK", val: 1, cancelNonUltTelegraph: true }] }
     },
     sora_dw_deflect: {
-      id: "sora_dw_deflect", name: "Tangkis Bilah Ganda", cost: 2, cd: 2, targetType: "SELF", requireDual: true,
+      id: "sora_dw_deflect", owner: "sora", name: "Tangkis Bilah Ganda", kind: "ACTIVE", fpCost: 2, cd: 2, activeWhenLeftHand: "DUAL",
       effects: [{ tag: "COUNTER", turns: 1, power: 1.35, dmgType: "SLASH", breakVal: 1 }, { tag: "RESOURCE", type: "CHAIN", delta: 1 }, { tag: "PARRY_MOD", windowMs: 70, turns: 1 }],
       qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "RESOURCE", type: "FP", delta: 1 }] }
     },
     sora_dw_storm: {
-      id: "sora_dw_storm", name: "Tebasan Badai", cost: 6, cd: 99, targetType: "ENEMY", requireDual: true, requireChain: 3,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 4, power: 0.95 }, { tag: "BREAK", val: 3 }, { tag: "DISPEL", target: "ENEMY", count: 9 }, { tag: "RESOURCE", type: "CHAIN", delta: -3 }],
-      qte: { hits: 3, pattern: "TRIPLE", perfectBonus: [{ tag: "BREAK", val: 1, cancelTelegraph: true }] }
+      id: "sora_dw_storm", owner: "sora", name: "Tebasan Badai", kind: "ULTIMATE", fpCost: 6, cd: 99, activeWhenLeftHand: "DUAL", reqChain: 3, consumeChain: true,
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 4, power: 0.95 }, { tag: "BREAK", val: 3 }, { tag: "DISPEL", target: "ENEMY", count: 9 }],
+      qte: { hits: 3, pattern: "TRIPLE", perfectBonus: [{ tag: "BREAK", val: 1, cancelAllTelegraph: true }] }
     },
-    // --- COMPANION REPRESENTATIVE SKILLS (Fallback jika AeternaData belum dimuat) ---
+    // --- COMPANION (perwakilan, mode uji mandiri) ---
     shiori_lunge: {
-      id: "shiori_lunge", name: "Tusukan Kilat", cost: 2, cd: 0, targetType: "ENEMY",
+      id: "shiori_lunge", owner: "shiori", name: "Tusukan Kilat", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "AV_SHIFT", target: "SELF", pct: -10 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 30, turns: 1, target: "SELF" }] }
     },
     shiori_feint: {
-      id: "shiori_feint", name: "Tusukan Penembus", cost: 2, cd: 1, targetType: "ENEMY",
+      id: "shiori_feint", owner: "shiori", name: "Tusukan Penembus", kind: "ACTIVE", fpCost: 2, cd: 1,
       effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.40, ignoreDefPct: 25 }, { tag: "BREAK", val: 1 }],
       qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "DEBUFF", stat: "DEF", pct: -20, turns: 2, target: "ENEMY" }] }
     },
     shiori_u_slow: {
-      id: "shiori_u_slow", name: "Bacaan Prediksi", cost: 3, cd: 2, targetType: "ALL_ALLIES",
+      id: "shiori_u_slow", owner: "shiori", name: "Bacaan Prediksi", kind: "ACTIVE", fpCost: 3, cd: 2,
       effects: [{ tag: "PARRY_MOD", feintSlowPct: 35, windowMs: 60, turns: 2, target: "ALL_ALLIES" }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 20, turns: 2, target: "ALL_ALLIES" }] }
     },
     toma_kesa: {
-      id: "toma_kesa", name: "Tebasan Kesa", cost: 2, cd: 0, targetType: "ENEMY",
+      id: "toma_kesa", owner: "toma", name: "Tebasan Kesa", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.40 }, { tag: "BREAK", val: 1 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
     },
     toma_sweep: {
-      id: "toma_sweep", name: "Sapuan Lebar", cost: 2, cd: 1, targetType: "AOE",
+      id: "toma_sweep", owner: "toma", name: "Sapuan Lebar", kind: "ACTIVE", fpCost: 2, cd: 1,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "AOE", hits: 1, power: 1.25, flags: ["ANTI_FLANK"] }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "WOUNDED", chance: 70, turns: 2, target: "ALL_ENEMIES" }] }
     },
     nata_bash: {
-      id: "nata_bash", name: "Hantam Perisai", cost: 2, cd: 0, targetType: "ENEMY",
+      id: "nata_bash", owner: "nata", name: "Hantam Perisai", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.20 }, { tag: "BREAK", val: 2 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AV_SHIFT", target: "ENEMY", pct: 15 }] }
     },
     nata_taunt: {
-      id: "nata_taunt", name: "Tahan Garis", cost: 2, cd: 2, targetType: "SELF",
+      id: "nata_taunt", owner: "nata", name: "Tahan Garis", kind: "ACTIVE", fpCost: 2, cd: 2,
       effects: [{ tag: "GUARD_COVER", mode: "TAUNT", turns: 2 }, { tag: "SHIELD", target: "SELF", scale: "END", power: 1.40, turns: 2 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "DEF", pct: 25, turns: 2, target: "SELF" }] }
     },
     kensei_slash: {
-      id: "kensei_slash", name: "Tebasan Barisan", cost: 2, cd: 0, targetType: "ENEMY",
+      id: "kensei_slash", owner: "kensei", name: "Tebasan Barisan", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "RESOURCE", type: "SUPPORT_GAUGE", delta: 12 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
     },
     kensei_u_formguard: {
-      id: "kensei_u_formguard", name: "Formasi Tahan Gempur", cost: 3, cd: 3, targetType: "ALL_ALLIES",
+      id: "kensei_u_formguard", owner: "kensei", name: "Formasi Tahan Gempur", kind: "ACTIVE", fpCost: 3, cd: 3,
       effects: [{ tag: "GUARD_COVER", mode: "FORMATION_GUARD", mitigatePct: 40, turns: 1 }, { tag: "SHIELD", target: "ALL_ALLIES", scale: "END", power: 1.0, turns: 2 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "CLEANSE", target: "ALL_ALLIES", count: 1 }] }
     },
     aoi_bandage: {
-      id: "aoi_bandage", name: "Perban Darurat", cost: 2, cd: 1, targetType: "ALLY",
+      id: "aoi_bandage", owner: "aoi", name: "Perban Darurat", kind: "ACTIVE", fpCost: 2, cd: 1,
       effects: [{ tag: "HEAL", target: "ALLY", pctMaxHp: 28, source: "FIELD_STIM" }, { tag: "CLEANSE", target: "ALLY", count: 1 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "HEAL", target: "ALLY", pctMaxHp: 10, source: "FIELD_STIM" }] }
     },
     aoi_cut: {
-      id: "aoi_cut", name: "Sayatan Nadi", cost: 2, cd: 0, targetType: "ENEMY",
+      id: "aoi_cut", owner: "aoi", name: "Sayatan Nadi", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.20 }, { tag: "AILMENT", type: "BLEED", chance: 70, turns: 3, target: "ENEMY" }],
       qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "DEBUFF", stat: "ATK", pct: -15, turns: 2, target: "ENEMY" }] }
     },
     kite_slash: {
-      id: "kite_slash", name: "Tebasan Ringan", cost: 2, cd: 0, targetType: "ENEMY",
+      id: "kite_slash", owner: "kite", name: "Tebasan Ringan", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "AV_SHIFT", target: "SELF", pct: -15 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 25, turns: 1, target: "SELF" }] }
     },
     bento_bonk: {
-      id: "bento_bonk", name: "Hantaman Gada", cost: 2, cd: 0, targetType: "ENEMY",
+      id: "bento_bonk", owner: "bento", name: "Hantaman Gada", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "BREAK", val: 2 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "WOUNDED", chance: 60, turns: 2, target: "ENEMY" }] }
     },
     akane_strike: {
-      id: "akane_strike", name: "Pukulan Landasan", cost: 2, cd: 0, targetType: "ENEMY",
+      id: "akane_strike", owner: "akane", name: "Pukulan Landasan", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.40, flags: ["GUARD_BREAK"] }, { tag: "BREAK", val: 2, bonusVsArmored: 1 }],
       qte: { hits: 1, pattern: "HOLD_RELEASE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
     }
   };
 
-  const RAID_ASSISTS = {
+  const FALLBACK_RAID_ASSISTS = {
     assist_limit: {
-      id: "assist_limit", name: "Limit Break (Raiden)",
+      id: "assist_limit", owners: ["Raiden"], uniqueSkill: "Limit Break", supportGaugeCost: 100,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 2.60 }, { tag: "BREAK", val: 2 }]
     },
     assist_laststand: {
-      id: "assist_laststand", name: "Last Stand (Goro)",
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "AOE", hits: 1, power: 1.90, lowHpPartyBonus: 0.40 }, { tag: "BREAK", val: 2, target: "ALL_ENEMIES" }]
+      id: "assist_laststand", owners: ["Goro"], uniqueSkill: "Last Stand", supportGaugeCost: 100,
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "AOE", hits: 1, power: 1.90, bonusIfPartyAvgHpBelow50Pct: 40 }, { tag: "BREAK", val: 2, target: "AOE" }]
     },
     assist_guardian: {
-      id: "assist_guardian", name: "Guardian (Baku)",
+      id: "assist_guardian", owners: ["Baku"], uniqueSkill: "Guardian", supportGaugeCost: 100,
       effects: [{ tag: "GUARD_COVER", mode: "FORMATION_GUARD", mitigatePct: 60, turns: 1 }, { tag: "SHIELD", target: "ALL_ALLIES", scale: "MAX_HP", power: 0.25, turns: 2 }, { tag: "CLEANSE", target: "ALL_ALLIES", count: 1 }]
     },
     assist_medic: {
-      id: "assist_medic", name: "Triage Raid (Satsuki)",
+      id: "assist_medic", owners: ["Satsuki"], uniqueSkill: "Medic", supportGaugeCost: 100,
       effects: [{ tag: "HEAL", target: "ALL_ALLIES", pctMaxHp: 45, source: "FIELD_STIM" }, { tag: "CLEANSE", target: "ALL_ALLIES", count: 9 }, { tag: "BUFF", stat: "RES", pct: 30, turns: 2, target: "ALL_ALLIES" }]
     },
     assist_pettamer: {
-      id: "assist_pettamer", name: "Serbuan Satwa (Mikan)",
+      id: "assist_pettamer", owners: ["Mikan"], uniqueSkill: "Pet Tamer", supportGaugeCost: 100,
       effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "MULTI", hits: 3, power: 0.70 }, { tag: "AV_SHIFT", target: "ENEMY", pct: 30 }, { tag: "AILMENT", type: "BLEED", chance: 100, turns: 3, target: "ENEMY" }]
     }
+  };
+
+  // Bentuk gambar prosedural per arketipe (visual saja, bukan aturan tempur).
+  const ARCH_SHAPES = {
+    arch_beast: "beast", arch_skirmisher: "humanoid", arch_ooze: "ooze", arch_armored: "knight",
+    arch_insect: "insect", arch_undead: "humanoid", arch_avian: "avian", arch_brute: "brute",
+    arch_mech: "mech", arch_phantom: "phantom", arch_pk: "humanoid", arch_colossus: "colossus"
   };
 
   const ITEM_DEFS = {
@@ -357,20 +370,148 @@
     return global.__aeternaDummySistem;
   }
 
-  // Pencarian definisi skill/archetype/boss lintas AeternaData atau fallback
-  function getSkillDef(skillId) {
+  // -------------------------------------------------------------------------
+  // Pintu tunggal data tempur. Jika window.AeternaData ada, SEMUA pencarian
+  // membaca kunci resmi (SKILLS, MONSTER_ARCHETYPES, LABYRINTH_BOSSES,
+  // EXTRA_BOSSES, ENEMY_CLASS_MULTS, DYNAMIC_SCALING, RAID_ASSISTS) dan data
+  // cadangan tidak pernah dipakai, termasuk saat satu entri tidak ketemu.
+  // Data cadangan hanya aktif jika AeternaData tidak ada (mode uji mandiri).
+  // -------------------------------------------------------------------------
+  function hasOfficialData() {
+    return !!global.AeternaData;
+  }
+
+  function dataTable(officialKey, fallbackTable) {
     const D = global.AeternaData;
-    if (D) {
-      if (D.skills && D.skills[skillId]) return D.skills[skillId];
-      if (D.skillMap && D.skillMap[skillId]) return D.skillMap[skillId];
-    }
-    return FALLBACK_SKILLS[skillId] || null;
+    if (D) return D[officialKey] || {};
+    return fallbackTable;
+  }
+
+  const missingReported = {};
+  function reportMissing(kind, id) {
+    if (!hasOfficialData()) return;
+    const key = kind + ":" + id;
+    if (missingReported[key]) return;
+    missingReported[key] = true;
+    if (global.console) console.warn("[Tempur] " + kind + " '" + id + "' tidak ada di AeternaData. Data cadangan tidak dipakai.");
+  }
+
+  function getSkillDef(skillId) {
+    const def = dataTable("SKILLS", FALLBACK_SKILLS)[skillId] || null;
+    if (!def) reportMissing("Skill", skillId);
+    return def;
   }
 
   function getArchetypeDef(archId) {
-    const D = global.AeternaData;
-    if (D && D.archetypes && D.archetypes[archId]) return D.archetypes[archId];
-    return FALLBACK_ARCHETYPES[archId] || FALLBACK_ARCHETYPES.arch_beast;
+    const table = dataTable("MONSTER_ARCHETYPES", FALLBACK_ARCHETYPES);
+    if (table[archId]) return table[archId];
+    reportMissing("Arketipe", archId);
+    // Sama seperti AeternaData.helpers.buildEnemyInstance: ID tak dikenal memakai
+    // arch_beast dari tabel yang sedang aktif (bukan dari data cadangan).
+    return table.arch_beast || { id: archId, name: archId, weak: [], resist: [], aiTags: [], parryPatterns: ["NORMAL"] };
+  }
+
+  function getBossDef(bossId) {
+    if (!bossId) return null;
+    let def = null;
+    if (hasOfficialData()) {
+      const D = global.AeternaData;
+      def = (D.LABYRINTH_BOSSES && D.LABYRINTH_BOSSES[bossId]) || (D.EXTRA_BOSSES && D.EXTRA_BOSSES[bossId]) || null;
+    } else {
+      def = FALLBACK_BOSSES[bossId] || null;
+    }
+    return def;
+  }
+
+  function getClassMult(classKey) {
+    const table = dataTable("ENEMY_CLASS_MULTS", FALLBACK_CLASS_MULTS);
+    if (table[classKey]) return table[classKey];
+    reportMissing("Kelas musuh", classKey);
+    return table.MOB || { hp: 1, atk: 1, def: 1, breakGauge: 2, slots: 1, expPerZone: 0, coinPerZone: 0 };
+  }
+
+  function getDynamicScale(partySize) {
+    const v = dataTable("DYNAMIC_SCALING", FALLBACK_DYNAMIC_SCALING)[String(clamp(partySize, 1, 4))];
+    return typeof v === "number" ? v : 1.0;
+  }
+
+  function getRaidAssistDef(assistId) {
+    const def = dataTable("RAID_ASSISTS", FALLBACK_RAID_ASSISTS)[assistId] || null;
+    if (!def) reportMissing("Raid Assist", assistId);
+    return def;
+  }
+
+  function getRaidAssistName(def) {
+    if (!def) return "";
+    if (def.name) return def.name;
+    const owners = Array.isArray(def.owners) && def.owners.length ? " (" + def.owners.join("/") + ")" : "";
+    return (def.uniqueSkill || def.id) + owners;
+  }
+
+  // Tier musuh = kunci ENEMY_CLASS_MULTS. Tier kosong: boss_* = LABYRINTH_BOSS,
+  // eboss_* = EXTRA_BOSS; penanda isElite / isMiniBoss dari roaming = ELITE / MINI_BOSS;
+  // selain itu MOB.
+  function resolveEnemyTier(spec) {
+    const table = dataTable("ENEMY_CLASS_MULTS", FALLBACK_CLASS_MULTS);
+    if (spec.tier) {
+      const key = String(spec.tier).toUpperCase();
+      if (table[key]) return key;
+    }
+    const bid = spec.bossId ? String(spec.bossId) : "";
+    if (bid.indexOf("boss_") === 0) return "LABYRINTH_BOSS";
+    if (bid.indexOf("eboss_") === 0) return "EXTRA_BOSS";
+    if (spec.isMiniBoss) return "MINI_BOSS";
+    if (spec.isElite) return "ELITE";
+    return "MOB";
+  }
+
+  // Skill yang boleh tampil di menu tempur: punya biaya FP dan bukan PASSIVE / STANCE.
+  function isBattleSkill(def) {
+    return !!def && def.kind !== "PASSIVE" && def.kind !== "STANCE" &&
+      typeof def.fpCost === "number" && Array.isArray(def.effects) && def.effects.length > 0;
+  }
+
+  // Jenis target skill diturunkan dari daftar efek dasarnya (data resmi tidak punya targetType).
+  function getSkillTargetType(def) {
+    const effs = (def && def.effects) || [];
+    const singleEnemy = { SINGLE: 1, MULTI: 1, ENEMY: 1 };
+    const needsEnemy = effs.some(function (e) {
+      if (e.tag === "DMG") return !e.target || !!singleEnemy[e.target];
+      if (e.tag === "BREAK") return !e.target || e.target === "ENEMY";
+      return e.target === "ENEMY";
+    });
+    if (needsEnemy) return "ENEMY";
+    if (effs.some(function (e) { return e.target === "ALLY"; })) return "ALLY";
+    if (effs.some(function (e) { return e.target === "AOE" || e.target === "ALL_ENEMIES"; })) return "AOE";
+    return "SELF";
+  }
+
+  function getSkillFpCost(actor, def) {
+    // Tempest II: Double Connect 2 FP (aturan lama tempur, tidak diubah)
+    if (def.id === "sora_dw_connect" && actor.skills && actor.skills.sora_dw_tempest >= 2) return 2;
+    return def.fpCost || 0;
+  }
+
+  // Efek skill sesuai level: Lv5 memakai milestoneLv5 (overridePower,
+  // overrideIgnoreDefPct, extraEffects). Salinan baru; data asli tidak diubah.
+  function buildSkillEffects(def, skillLv) {
+    const effs = (def.effects || []).map(function (e) { return Object.assign({}, e); });
+    const m = def.milestoneLv5;
+    if (skillLv >= 5 && m) {
+      if (typeof m.overridePower === "number") {
+        const main = effs.find(function (e) { return e.tag === "DMG" || e.tag === "COUNTER"; });
+        if (main) main.power = m.overridePower;
+      }
+      if (typeof m.overrideIgnoreDefPct === "number") {
+        effs.forEach(function (e) { if (e.tag === "DMG") e.ignoreDefPct = m.overrideIgnoreDefPct; });
+      }
+      (m.extraEffects || []).forEach(function (e) { effs.push(Object.assign({}, e)); });
+    }
+    return effs;
+  }
+
+  function hasRule(u, rule) {
+    return !!(u && u.specialRules && u.specialRules.indexOf(rule) >= 0);
   }
 
   // Tempur uji (encounter.devTest, hanya dari panel TES): jalur tempur sama,
@@ -388,12 +529,6 @@
       return B.devPouch;
     }
     return sis.state.inventory && sis.state.inventory.pouch;
-  }
-
-  function getBossDef(bossId) {
-    const D = global.AeternaData;
-    if (D && D.bosses && D.bosses[bossId]) return D.bosses[bossId];
-    return FALLBACK_BOSSES[bossId] || null;
   }
 
   // =========================================================================
@@ -746,35 +881,37 @@
   function buildEnemyUnit(spec, idx, partySize, sis) {
     let bossDef = spec.bossId ? getBossDef(spec.bossId) : null;
     if (!bossDef && spec.bossId && spec.bossDefFrom && isDevTest()) {
-      // Bos uji sementara: salinan definisi bos asli di memori (data asli tidak diubah).
+      // Bos uji sementara: salinan definisi bos resmi di memori (AeternaData tidak diubah).
       const src = getBossDef(spec.bossDefFrom);
-      bossDef = src ? Object.assign({}, src) : null;
+      bossDef = src ? JSON.parse(JSON.stringify(src)) : null;
     }
+    if (!bossDef && spec.bossId) reportMissing("Bos", spec.bossId);
     const archId = (bossDef && bossDef.archetypeId) || spec.archetypeId || "arch_beast";
     const arch = getArchetypeDef(archId);
     const L = Math.max(1, spec.level || sis.state.world.floor || 1);
     const Z = clamp(Math.ceil(L / 10), 1, 10);
 
-    let tier = spec.tier || "mob";
-    if (bossDef) tier = "boss";
-    else if (B.encounter && B.encounter.isBoss && idx === 0) tier = "extraboss";
-    const mult = CLASS_MULTS[tier] || CLASS_MULTS.mob;
+    const tier = resolveEnemyTier(spec);
+    const isLabBoss = tier === "LABYRINTH_BOSS";
+    const mult = getClassMult(tier);
 
     const baseHp = 75 + L * 28 + Z * Z * 18;
     const baseAtk = 18 + L * 4.2;
     const baseDef = 10 + L * 2.6;
     const baseSpd = 95 + Z * 5;
 
-    const scaleN = DYNAMIC_HP_SCALE[clamp(partySize, 1, 4)] || 1.0;
+    const scaleN = getDynamicScale(partySize);
     const maxHp = Math.round(baseHp * mult.hp * scaleN);
     let atk = Math.round(baseAtk * mult.atk);
     let def = Math.round(baseDef * mult.def);
-    let spd = Math.round(baseSpd + (tier === "boss" ? 8 : 0) + (idx * 3));
-    let maxBreak = bossDef ? bossDef.brk : (tier === "extraboss" && Z >= 9 ? 5 : mult.brk);
-    const slots = bossDef ? bossDef.slots : mult.slots;
+    let spd = Math.round(baseSpd + (isLabBoss ? 8 : 0) + (idx * 3));
+    let maxBreak = (bossDef && typeof bossDef.breakGauge === "number")
+      ? bossDef.breakGauge
+      : (tier === "EXTRA_BOSS" && Z >= 9 ? 5 : mult.breakGauge);
+    const slots = (bossDef && bossDef.slots) || mult.slots || 1;
 
-    const aiTags = (arch.ai || []).slice();
-    if (aiTags.indexOf("ARMORED") >= 0) def = Math.round(def * 1.25);
+    const aiTags = (arch.aiTags || []).slice();
+    if (arch.defBonusPct) def = Math.round(def * (1 + arch.defBonusPct / 100));
 
     // Dossier Boss aktif (P0 Bab 2 & P2 Bab 4.3)
     const dossier = sis.state.world.activeDossier;
@@ -785,18 +922,28 @@
     }
 
     const name = spec.customName || (bossDef ? bossDef.name : arch.name + (idx > 0 ? " " + String.fromCharCode(65 + idx) : ""));
-    const gates = bossDef ? (bossDef.gates || []).slice() : [];
+    // phaseGates resmi berupa persen (50, 66, 33) -> pecahan HP untuk tempur.
+    const gates = (bossDef && bossDef.phaseGates ? bossDef.phaseGates : []).map(function (p) {
+      const n = Number(p) || 0;
+      return n > 1 ? n / 100 : n;
+    });
+    // Field kosong pada bos (mis. extra boss tanpa resist/parryPatterns) diwarisi dari arketipenya.
+    const weak = (bossDef && bossDef.weak) || arch.weak || ["SLASH"];
+    const resist = (bossDef && bossDef.resist) || arch.resist || [];
+    const parryPatterns = (bossDef && bossDef.parryPatterns) || arch.parryPatterns || ["NORMAL"];
+    const specialRules = (bossDef && bossDef.specialRules) ? bossDef.specialRules.slice() : [];
 
     const unit = {
       uid: "enemy_" + idx + "_" + Math.floor(trueRandom() * 9999),
       id: spec.bossId || archId,
       bossId: spec.bossId || null,
       archetypeId: archId,
-      shape: arch.shape || "beast",
+      shape: ARCH_SHAPES[archId] || "beast",
       name: name,
       side: "ENEMY",
       tier: tier,
-      isBoss: !!bossDef || tier === "boss" || tier === "extraboss",
+      isBoss: !!bossDef || isLabBoss || tier === "EXTRA_BOSS",
+      armored: (arch.defBonusPct || 0) > 0,
       alive: true,
       lv: L,
       zone: Z,
@@ -808,21 +955,22 @@
       broken: false,
       brokenTurns: 0,
       slots: slots,
-      weak: (bossDef ? bossDef.weak : arch.weak || ["SLASH"]).slice(),
-      resist: (bossDef ? bossDef.resist : arch.resist || []).slice(),
-      patterns: (bossDef ? bossDef.patterns : arch.patterns || ["NORMAL"]).slice(),
+      weak: weak.slice(),
+      resist: resist.slice(),
+      parryPatterns: parryPatterns.slice(),
       aiTags: aiTags,
-      special: bossDef ? bossDef.special : (spec.special || null),
+      specialRules: specialRules,
+      special: spec.special || null,
       ironBulwark: spec.special === "IRON_BULWARK",
-      monolithSeals: bossDef && bossDef.special === "MONOLITH_SEALS" ? 3 : 0,
+      monolithSeals: specialRules.indexOf("MONOLITH_SEALS_3") >= 0 ? 3 : 0,
       lastPlayerSkillHit: null,
       adaptStacks: 0,
       baseAtk: atk,
       baseDef: def,
       baseSpd: spd,
-      baseCrit: tier === "boss" ? 12 : 6,
-      baseEva: aiTags.indexOf("HIGH_EVA") >= 0 ? 18 : 4,
-      baseRes: tier === "boss" ? 35 : 12,
+      baseCrit: isLabBoss ? 12 : 6,
+      baseEva: 4 + (arch.evaBonusPct || 0),
+      baseRes: isLabBoss ? 35 : 12,
       buffs: dossierDefDown ? [{ stat: "DEF", pct: -15, turns: 99, tag: "dossier" }] : [],
       ailments: [],
       exposedTurns: 0,
@@ -830,8 +978,8 @@
       turnCounter: 0,
       phaseGates: gates,
       phaseTriggered: [],
-      expReward: Math.round(mult.exp * Z),
-      coinReward: Math.round(mult.coins * Z),
+      expReward: Math.round(mult.expPerZone * Z),
+      coinReward: Math.round(mult.coinPerZone * Z),
       homeX: 0, homeY: 0, x: 0, y: 0,
       animOffsetX: 0, animOffsetY: 0, flash: 0, hurtShake: 0,
       sprite: getSprite("mon_" + archId, "assets/sprites/mon_" + archId + ".png")
@@ -1080,7 +1228,7 @@
     let total = amount || 0;
     if (isWeak) total += 1;
     if (enemy.exposedTurns > 0) total += 1;
-    if (flags && flags.indexOf("GUARD_BREAK") >= 0 && (enemy.aiTags.indexOf("ARMORED") >= 0 || enemy.ironBulwark || enemy.weak.indexOf("GUARD_BREAK") >= 0)) {
+    if (flags && flags.indexOf("GUARD_BREAK") >= 0 && (enemy.armored || enemy.ironBulwark || enemy.weak.indexOf("GUARD_BREAK") >= 0)) {
       total += 1;
     }
     if (total <= 0) return;
@@ -1217,7 +1365,7 @@
     if (enemy.isBoss) {
       B.drops.push({ type: "material", id: "mat_z" + z + "_l", qty: 1 });
       if (enemy.bossId) B.bossClearedId = enemy.bossId;
-    } else if (enemy.tier === "elite" || enemy.tier === "miniboss") {
+    } else if (enemy.tier === "ELITE" || enemy.tier === "MINI_BOSS") {
       if (r < 0.75) B.drops.push({ type: "material", id: "mat_z" + z + "_e", qty: 1 });
     } else if (r < 0.45) {
       B.drops.push({ type: "material", id: "mat_z" + z + "_u", qty: 1 });
@@ -1240,11 +1388,16 @@
         return sorted.length ? [sorted[0]] : [actor];
       }
       case "ALL_ALLIES": return friends;
+      case "SELF_AND_SORA": {
+        const sora = B.allies.find(function (a) { return a.id === "sora" && a.alive; });
+        return sora && sora !== actor ? [actor, sora] : [actor];
+      }
       case "SORA": {
         const sora = B.allies.find(function (a) { return a.id === "sora" && a.alive; });
         return sora ? [sora] : [actor];
       }
       case "AOE":
+      case "ALL_BREAKABLE":
       case "ALL_ENEMIES": return foes;
       case "MULTI":
       case "SINGLE":
@@ -1259,7 +1412,8 @@
     ctx = ctx || {};
     const qteMult = ctx.qteMult || 1.0;
     const skillLv = ctx.skillLv || 1;
-    const lvScale = 1 + (skillLv - 1) * 0.10; // +10% Power per level (P2 Bab 1.4)
+    const perLv = typeof ctx.powerPerLv === "number" ? ctx.powerPerLv : 0.10;
+    const lvScale = 1 + (skillLv - 1) * perLv; // +powerPerLv Power per level (P2 Bab 1.4)
 
     for (let i = 0; i < effects.length; i++) {
       const ef = effects[i];
@@ -1270,9 +1424,9 @@
           const targets = resolveTargets(actor, ef.target || "SINGLE", primaryTarget);
           const hits = ef.hits || 1;
           let extraMult = 1.0;
-          if (ef.lowHpPartyBonus) {
+          if (ef.bonusIfPartyAvgHpBelow50Pct) {
             const avgHp = B.allies.reduce(function (acc, a) { return acc + (a.alive ? a.hp / a.maxHp : 0); }, 0) / Math.max(1, B.allies.length);
-            if (avgHp < 0.5) extraMult += ef.lowHpPartyBonus;
+            if (avgHp < 0.5) extraMult += ef.bonusIfPartyAvgHpBelow50Pct / 100;
           }
           for (let tIdx = 0; tIdx < targets.length; tIdx++) {
             const tgt = targets[tIdx];
@@ -1284,7 +1438,7 @@
                 scale: ef.scale,
                 dmgType: ef.dmgType || actor.dmgType,
                 ignoreDefPct: ef.ignoreDefPct || 0,
-                bonusCrit: ef.bonusCrit || 0,
+                bonusCrit: ef.critBonusPct || 0,
                 flags: ef.flags || [],
                 qteMult: qteMult,
                 isAoe: ef.target === "AOE"
@@ -1321,9 +1475,9 @@
             const tgt = targets[t];
             if (tgt.side !== "ENEMY" || !tgt.alive) continue;
             let val = ef.val || 1;
-            if (ef.bonusVsArmored && (tgt.aiTags.indexOf("ARMORED") >= 0 || tgt.ironBulwark)) val += ef.bonusVsArmored;
+            if (ef.bonusVsArmored && (tgt.armored || tgt.ironBulwark)) val += ef.bonusVsArmored;
             if (ef.bonusVsBroken && tgt.broken) val += ef.bonusVsBroken;
-            if (ef.cancelTelegraph && tgt.telegraph) {
+            if ((ef.cancelNonUltTelegraph || ef.cancelAllTelegraph) && tgt.telegraph) {
               tgt.telegraph = null;
               spawnFloat(tgt, "TELEGRAPH BATAL!", "#74c0fc", 13);
             }
@@ -1481,18 +1635,18 @@
     triggerShake(9, 320);
 
     // Mekanik khusus per Boss
-    if (boss.special === "ROTATE_WEAK") {
+    if (hasRule(boss, "WEAKNESS_ROTATION_PER_PHASE")) {
       const order = [["SLASH"], ["PIERCE"], ["BLUNT"]];
       boss.weak = order[(phaseNum - 1) % 3].slice();
       setLog(boss.name + " mengubah postur! Kelemahan baru: " + boss.weak[0]);
-    } else if (boss.special === "ISOLATION_1V1" && phaseNum === 2 && B.allies.length > 1) {
+    } else if (hasRule(boss, "ISOLATION_1V1_AT_50") && phaseNum === 2 && B.allies.length > 1) {
       B.isolated1v1 = true;
       B.benchedAllies = B.allies.filter(function (a) { return a.id !== "sora"; });
       B.allies = B.allies.filter(function (a) { return a.id === "sora"; });
       B.ctbTokens = B.ctbTokens.filter(function (t) { return t.unit.side === "ENEMY" || t.unit.id === "sora"; });
       layoutUnits();
       setLog("ISOLATION 1v1! Rekan dipaksa keluar arena — duel murni Sora vs " + boss.name + "!");
-    } else if (boss.special === "BLIZZARD_G1") {
+    } else if (hasRule(boss, "BLIZZARD_DMG_PLUS_10")) {
       B.blizzardActive = true;
     }
 
@@ -1730,7 +1884,7 @@
     if (!target) { advanceTurn(); return; }
 
     // Boss khusus: Arsitek Terbalik AV Scramble tiap 3t
-    if (enemy.special === "AV_SCRAMBLE_3T" && enemy.turnCounter % 3 === 0) {
+    if (hasRule(enemy, "ARENA_FLIP_AV_3T") && enemy.turnCounter % 3 === 0) {
       setLog(enemy.name + " memutar pijakan arena! Timeline CTB bergeser!");
       B.allies.concat(B.enemies).forEach(function (u) {
         if (!u.alive) return;
@@ -1749,13 +1903,13 @@
 
     // Persiapan Telegraph (tiap 3 giliran untuk Boss / TELEGRAPH_3T)
     if ((enemy.isBoss || enemy.aiTags.indexOf("TELEGRAPH_3T") >= 0) && enemy.turnCounter % 3 === 0) {
-      const pat = enemy.patterns.indexOf("MULTI_3") >= 0 ? "MULTI_3" : "MULTI_2";
+      const pat = enemy.parryPatterns.indexOf("MULTI_3") >= 0 ? "MULTI_3" : "MULTI_2";
       enemy.telegraph = {
         name: enemy.isBoss ? "Gempuran Puncak" : "Hantaman Berat",
         pattern: pat,
         power: enemy.isBoss ? 1.55 : 1.40,
         isAoe: enemy.isBoss || enemy.aiTags.indexOf("AOE_3T") >= 0,
-        ailment: enemy.special === "POISON_FOG_3T" ? "POISON" : null
+        ailment: hasRule(enemy, "POISON_MIST_AOE_3T") ? "POISON" : null
       };
       spawnFloat(enemy, "TELEGRAPH!", "#ff8787", 16);
       setLog(enemy.name + " mengisi serangan besar (" + enemy.telegraph.name + ")! Hancurkan Break Gauge untuk membatalkan!");
@@ -1764,7 +1918,7 @@
     }
 
     // Boss L80: Kagerou MIMIC_COPY (P2 Bab 4.1)
-    if (enemy.special === "MIMIC_COPY" && B.lastSoraSkillId) {
+    if ((hasRule(enemy, "MIMIC_COPY") || enemy.special === "MIMIC_COPY") && B.lastSoraSkillId) {
       const copied = getSkillDef(B.lastSoraSkillId);
       const hits = B.lastSoraSkillHits || 1;
       const pat = hits >= 3 ? "MULTI_3" : (hits === 2 ? "MULTI_2" : "FEINT");
@@ -1773,7 +1927,7 @@
     }
 
     // Pilih pola parry dari daftar pola musuh (P3 Bab 1.3)
-    const patList = enemy.patterns && enemy.patterns.length ? enemy.patterns : ["NORMAL"];
+    const patList = enemy.parryPatterns && enemy.parryPatterns.length ? enemy.parryPatterns : ["NORMAL"];
     const pattern = patList[Math.floor(trueRandom() * patList.length)];
     const isAoe = (enemy.aiTags.indexOf("AOE_3T") >= 0 && enemy.turnCounter % 3 === 2);
     const ailment = enemy.aiTags.indexOf("BLEED") >= 0 ? "BLEED"
@@ -2067,7 +2221,7 @@
     const skillLv = (actor.skills && actor.skills[skillDef.id]) || 1;
 
     // Potong FP & pasang Cooldown
-    const effCost = (skillDef.id === "sora_dw_connect" && actor.skills.sora_dw_tempest >= 2) ? 2 : (skillDef.cost || 0);
+    const effCost = getSkillFpCost(actor, skillDef);
     actor.fp = Math.max(0, actor.fp - effCost);
     if (skillDef.cd > 0) actor.cooldowns[skillDef.id] = skillDef.cd;
 
@@ -2076,7 +2230,7 @@
       B.lastSoraSkillId = skillDef.id;
       B.lastSoraSkillHits = (skillDef.qte && skillDef.qte.hits) || 1;
     }
-    if (target && target.side === "ENEMY" && target.special === "ADAPT_SKILL") {
+    if (target && target.side === "ENEMY" && hasRule(target, "ADAPTIVE_DEF_REPEAT_SKILL")) {
       if (target.lastPlayerSkillHit === skillDef.id) {
         target.adaptStacks = Math.min(3, target.adaptStacks + 1);
         spawnFloat(target, "ADAPTASI DEF +20%!", "#ffa94d", 13);
@@ -2211,16 +2365,18 @@
     if (target && target.side === "ENEMY") animateLunge(actor, target);
     playSFX("slash");
 
-    const effs = (skillDef.effects || []).slice();
-    if (skillLv >= 5 && skillDef.lv5Effects) {
-      for (let i = 0; i < skillDef.lv5Effects.length; i++) effs.push(skillDef.lv5Effects[i]);
-    }
+    const effs = buildSkillEffects(skillDef, skillLv);
     if (triggerPerfectBonus && skillDef.qte && skillDef.qte.perfectBonus) {
       const pb = Array.isArray(skillDef.qte.perfectBonus) ? skillDef.qte.perfectBonus : [skillDef.qte.perfectBonus];
       for (let i = 0; i < pb.length; i++) effs.push(pb[i]);
     }
 
-    executeModularEffects(actor, effs, target, { qteMult: qteMult, skillLv: skillLv });
+    executeModularEffects(actor, effs, target, { qteMult: qteMult, skillLv: skillLv, powerPerLv: skillDef.powerPerLv });
+    // reqChain + consumeChain: Chain dipakai habis setelah efek (bonus Chain tetap berlaku untuk serangan ini)
+    if (skillDef.consumeChain && skillDef.reqChain) {
+      actor.chain = clamp(actor.chain - skillDef.reqChain, 0, 3);
+      spawnFloat(actor, "CHAIN " + actor.chain + "/3", "#e599f7", 13);
+    }
     addSupportGauge(8);
 
     const tagText = gradeLabel === "PERFECT" ? " [PERFECT +30%]" : gradeLabel === "GOOD" ? " [GOOD +15%]" : gradeLabel === "AUTO" ? " [AUTO +10%]" : "";
@@ -2343,19 +2499,19 @@
 
   function doRaidAssist(assistId) {
     if (B.supportGauge < 100 || B.isolated1v1) return;
-    const def = RAID_ASSISTS[assistId];
+    const def = getRaidAssistDef(assistId);
     if (!def) return;
 
     B.supportGauge = 0;
     const target = B.enemies.find(function (e) { return e.alive && e.uid === B.selectedEnemyUid; }) || B.enemies.find(function (e) { return e.alive; });
     const proxy = B.activeUnit || B.allies.find(function (a) { return a.alive; });
-    showBanner("RAID ASSIST: " + def.name.toUpperCase(), "#ffd166");
+    showBanner("RAID ASSIST: " + getRaidAssistName(def).toUpperCase(), "#ffd166");
     playSFX("crit");
     triggerShake(8, 220);
 
     // Raid Assist = 0 FP, instan, tidak memakan giliran! (P2 Bab 4.2)
     executeModularEffects(proxy, def.effects, target, { qteMult: 1.0, skillLv: 1 });
-    setLog("Raid Assist " + def.name + " dilancarkan secara instan!");
+    setLog("Raid Assist " + getRaidAssistName(def) + " dilancarkan secara instan!");
     B.submenu = "ROOT";
     if (!checkBattleEnd()) renderActions();
   }
@@ -2503,27 +2659,33 @@
         const lv = u.skills[sid];
         if (!lv || lv <= 0) continue;
         const def = getSkillDef(sid);
-        if (!def || !def.effects) continue; // Lewati pasif murni
+        // Hanya skill aktif milik karakter ini: PASSIVE, STANCE, dan skill tanpa biaya FP tidak tampil.
+        if (!isBattleSkill(def)) continue;
+        if (def.owner && def.owner !== u.id) continue;
 
         const cdLeft = u.cooldowns[sid] || 0;
-        const cost = (sid === "sora_dw_connect" && u.skills.sora_dw_tempest >= 2) ? 2 : (def.cost || 0);
+        const cost = getSkillFpCost(u, def);
         const lackFp = u.fp < cost;
-        const lackDual = def.requireDual && u.leftHand !== "DUAL";
-        const lackChain = def.requireChain && u.chain < def.requireChain;
+        const lackDual = !!def.activeWhenLeftHand && u.leftHand !== def.activeWhenLeftHand;
+        const lackChain = !!def.reqChain && u.chain < def.reqChain;
         const disabled = cdLeft > 0 || lackFp || lackDual || lackChain;
+        const targetType = getSkillTargetType(def);
 
-        const sub = cdLeft > 0 ? "CD " + cdLeft : (lackChain ? "Chain " + u.chain + "/3" : cost + " FP");
+        const sub = cdLeft > 0 ? "CD " + cdLeft
+          : lackDual ? "Perlu " + (def.activeWhenLeftHand === "DUAL" ? "Dual" : def.activeWhenLeftHand)
+          : lackChain ? "Chain " + u.chain + "/" + def.reqChain
+          : cost + " FP" + (def.cd > 0 ? " · CD " + def.cd : "");
         B.elActions.appendChild(makeBtn(def.name + " [" + sub + "]", disabled ? "ghost" : "primary", function () {
-          if (def.targetType === "ENEMY" && aliveEnemies.length > 1) {
+          if (targetType === "ENEMY" && aliveEnemies.length > 1) {
             B.pendingAction = { type: "SKILL", skillDef: def };
             B.submenu = "TARGET_ENEMY";
             renderActions();
-          } else if (def.targetType === "ALLY" && B.allies.filter(function (a) { return a.alive; }).length > 1) {
+          } else if (targetType === "ALLY" && B.allies.filter(function (a) { return a.alive; }).length > 1) {
             B.pendingAction = { type: "SKILL", skillDef: def };
             B.submenu = "TARGET_ALLY";
             renderActions();
           } else {
-            const tgt = def.targetType === "SELF" ? u : (def.targetType === "ALLY" ? u : selEnemy);
+            const tgt = (targetType === "SELF" || targetType === "ALLY") ? u : selEnemy;
             startSkillExecution(u, def, tgt);
           }
         }, disabled));
@@ -2580,9 +2742,9 @@
     if (B.submenu === "ASSIST") {
       for (let i = 0; i < B.assists.length; i++) {
         const aid = B.assists[i];
-        const def = RAID_ASSISTS[aid];
+        const def = getRaidAssistDef(aid);
         if (!def) continue;
-        B.elActions.appendChild(makeBtn(def.name, "primary", function () {
+        B.elActions.appendChild(makeBtn(getRaidAssistName(def), "primary", function () {
           doRaidAssist(aid);
         }));
       }
@@ -2843,7 +3005,7 @@
       }
     } else {
       // Siluet prosedural 12 arketipe monster dengan warna tint Zona
-      const scale = u.isBoss ? 1.35 : (u.tier === "elite" ? 1.15 : 1.0);
+      const scale = u.isBoss ? 1.35 : (u.tier === "ELITE" ? 1.15 : 1.0);
       ctx.scale(scale, scale);
       ctx.fillStyle = u.broken ? "#6c757d" : theme.tint;
       ctx.strokeStyle = "#0b090d";
@@ -3443,7 +3605,7 @@
       for (let i = 0; i < eSpecs.length; i++) {
         const eu = buildEnemyUnit(eSpecs[i], i, B.allies.length, sis);
         B.enemies.push(eu);
-        if (eu.special === "BLIZZARD_G1") B.blizzardActive = true;
+        if (hasRule(eu, "BLIZZARD_DMG_PLUS_10")) B.blizzardActive = true;
       }
 
       B.selectedEnemyUid = B.enemies[0] ? B.enemies[0].uid : null;
@@ -3454,7 +3616,7 @@
       renderTimeline();
       playBGM(enc.isBoss ? "boss" : "battle");
 
-      const scaleTxt = "Skala Party " + B.allies.length + "p (HP x" + (DYNAMIC_HP_SCALE[B.allies.length] || 1).toFixed(2) + ")";
+      const scaleTxt = "Skala Party " + B.allies.length + "p (HP x" + getDynamicScale(B.allies.length).toFixed(2) + ")";
       setLog("Pertarungan dimulai! " + scaleTxt + (B.isSolo ? " · Solo Tempo Aktif!" : ""));
 
       B.rafId = requestAnimationFrame(loop);

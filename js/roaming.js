@@ -201,6 +201,8 @@
     }
   };
 
+  // Data cadangan di bawah ini hanya dipakai jika window.AeternaData tidak ada (mode uji mandiri).
+  // Pengecualian: warna (color) arketipe dipakai untuk gambar prosedural (visual saja).
   const FALLBACK_ARCHETYPES = [
     { id: 'arch_beast', name: 'Serigala Predator', zones: [1, 3, 6, 9], color: '#c47a47' },
     { id: 'arch_skirmisher', name: 'Penjarah Menara', zones: [1, 2, 5], color: '#6ca859' },
@@ -230,15 +232,15 @@
   };
 
   const FALLBACK_L5_BOSSES = {
-    1: { id: 'extra_l5', name: 'Raja Serigala Lembah', arch: 'arch_beast' },
-    2: { id: 'extra_l15', name: 'Penjaga Sumur Lumpur', arch: 'arch_ooze' },
-    3: { id: 'extra_l25', name: 'Kalajengking Pasir Purba', arch: 'arch_insect' },
-    4: { id: 'extra_l35', name: 'Ksatria Jam Terbalik', arch: 'arch_armored' },
-    5: { id: 'extra_l45', name: 'Ratu Harpy Awan', arch: 'arch_avian' },
-    6: { id: 'extra_l55', name: 'Yeti Puncak Beku', arch: 'arch_brute' },
-    7: { id: 'extra_l65', name: 'Golem Inti Roda Gigi', arch: 'arch_mech' },
-    8: { id: 'extra_l75', name: 'Bayangan Regu Pertama', arch: 'arch_phantom' },
-    9: { id: 'extra_l85', name: 'Wyvern Cakrawala', arch: 'arch_colossus' }
+    1: { id: 'eboss_l5', name: 'Raja Serigala Lembah', arch: 'arch_beast' },
+    2: { id: 'eboss_l15', name: 'Penjaga Sumur Lumpur', arch: 'arch_ooze' },
+    3: { id: 'eboss_l25', name: 'Kalajengking Pasir Purba', arch: 'arch_insect' },
+    4: { id: 'eboss_l35', name: 'Ksatria Jam Terbalik', arch: 'arch_armored' },
+    5: { id: 'eboss_l45', name: 'Ratu Harpy Awan', arch: 'arch_avian' },
+    6: { id: 'eboss_l55', name: 'Yeti Puncak Beku', arch: 'arch_brute' },
+    7: { id: 'eboss_l65', name: 'Golem Inti Roda Gigi', arch: 'arch_mech' },
+    8: { id: 'eboss_l75', name: 'Bayangan Regu Pertama', arch: 'arch_phantom' },
+    9: { id: 'eboss_l85', name: 'Wyvern Cakrawala', arch: 'arch_colossus' }
   };
 
   const CHAR_PALETTES = {
@@ -801,49 +803,125 @@
     return mapType === 'MINI_DUNGEON' || mapType === 'DUNGEON_L5' || mapType === 'LABYRINTH';
   }
 
+  // --------------------------------------------------------------------------
+  // Pencarian data resmi (window.AeternaData). Jika AeternaData ada, data
+  // cadangan modul ini tidak dipakai sama sekali (tidak dicampur), termasuk
+  // saat satu entri tidak ketemu: entri yang hilang dilaporkan di konsol.
+  // --------------------------------------------------------------------------
+  const FALLBACK_ENCOUNTER_WEIGHTS = [
+    { id: 'LIGHT', weight: 0.45, composition: ['MOB', 'MOB'] },
+    { id: 'MIXED', weight: 0.35, composition: ['MOB', 'MOB', 'MOB_ALT'] },
+    { id: 'HEAVY', weight: 0.20, composition: ['ELITE', 'MOB'] }
+  ];
+
+  const missingReported = {};
+  function reportMissingData(kind, id) {
+    const key = kind + ':' + id;
+    if (missingReported[key]) return;
+    missingReported[key] = true;
+    if (global.console) console.warn('[Roaming] ' + kind + " '" + id + "' tidak ada di AeternaData. Data cadangan tidak dipakai.");
+  }
+
   function getZoneArchetypes(zone) {
     const z = clamp(zone || 1, 1, 10);
-    let pool = null;
+    const D = global.AeternaData;
 
-    if (global.AeternaData) {
-      const raw = global.AeternaData.archetypes || global.AeternaData.monsters || global.AeternaData.bestiary;
-      if (Array.isArray(raw)) {
-        pool = raw.filter(function (m) { return !m.zones || m.zones.includes(z); });
-      } else if (raw && typeof raw === 'object') {
-        pool = Object.keys(raw).map(function (k) {
-          return Object.assign({ id: k }, raw[k]);
-        }).filter(function (m) { return !m.zones || m.zones.includes(z); });
-      }
+    if (D) {
+      const table = D.MONSTER_ARCHETYPES || {};
+      const pool = Object.keys(table).map(function (k) { return table[k]; })
+        .filter(function (m) { return m && Array.isArray(m.zones) && m.zones.indexOf(z) >= 0; });
+      if (pool.length) return pool;
+      reportMissingData('Arketipe Zona', String(z));
+      // Konvensi AeternaData.helpers.getZoneArchetypes: zona kosong memakai arch_beast resmi.
+      return table.arch_beast ? [table.arch_beast] : [{ id: 'arch_beast', name: 'arch_beast' }];
     }
 
-    if (!pool || pool.length === 0) {
-      pool = FALLBACK_ARCHETYPES.filter(function (m) { return m.zones.includes(z); });
-    }
+    let pool = FALLBACK_ARCHETYPES.filter(function (m) { return m.zones.includes(z); });
     if (pool.length === 0) pool = FALLBACK_ARCHETYPES.slice(0, 4);
     return pool;
   }
 
   function getLabyrinthBoss(zone) {
     const z = clamp(zone || 1, 1, 10);
-    if (global.AeternaData && global.AeternaData.bosses) {
-      const bId = 'boss_l' + (z * 10);
-      if (Array.isArray(global.AeternaData.bosses)) {
-        const found = global.AeternaData.bosses.find(function (b) { return b.id === bId || b.zone === z; });
-        if (found) return { id: found.id || bId, name: found.name || bId, arch: found.arch || 'arch_colossus' };
-      } else if (global.AeternaData.bosses[bId]) {
-        return {
-          id: bId,
-          name: global.AeternaData.bosses[bId].name || bId,
-          arch: global.AeternaData.bosses[bId].arch || 'arch_colossus'
-        };
-      }
+    const bId = 'boss_l' + (z * 10);
+    const D = global.AeternaData;
+    if (D) {
+      const table = D.LABYRINTH_BOSSES || {};
+      const b = table[bId] || Object.keys(table).map(function (k) { return table[k]; })
+        .find(function (x) { return x && x.zone === z; });
+      if (b) return { id: b.id || bId, name: b.name || bId, arch: b.archetypeId || 'arch_beast' };
+      reportMissingData('Bos Labirin', bId);
+      return { id: bId, name: bId, arch: 'arch_beast' };
     }
     return FALLBACK_LABYRINTH_BOSSES[z] || { id: 'boss_l10', name: 'Alpha Padang', arch: 'arch_beast' };
   }
 
+  // Extra Boss dungeon L5/L15/.../L85 (kunci resmi eboss_l5 ... eboss_l85).
   function getL5Boss(zone) {
     const z = clamp(zone || 1, 1, 9);
+    const bId = 'eboss_l' + (z * 10 - 5);
+    const D = global.AeternaData;
+    if (D) {
+      const table = D.EXTRA_BOSSES || {};
+      const b = table[bId] || Object.keys(table).map(function (k) { return table[k]; })
+        .find(function (x) { return x && x.zone === z; });
+      if (b) return { id: b.id || bId, name: b.name || bId, arch: b.archetypeId || 'arch_beast' };
+      reportMissingData('Extra Boss', bId);
+      return { id: bId, name: bId, arch: 'arch_beast' };
+    }
     return FALLBACK_L5_BOSSES[z] || FALLBACK_L5_BOSSES[1];
+  }
+
+  // Mini dungeon resmi di lantai tertentu (MINI_DUNGEONS: md_z1_1, md_z1_2, ...). null jika tidak ada.
+  function findMiniDungeonOnFloor(zone, floor) {
+    const D = global.AeternaData;
+    if (!D) return null;
+    const table = D.MINI_DUNGEONS || {};
+    const keys = Object.keys(table);
+    for (let i = 0; i < keys.length; i++) {
+      const md = table[keys[i]];
+      if (md && md.zone === zone && md.floor === floor) return md;
+    }
+    return null;
+  }
+
+  // Mini dungeon resmi untuk peta MINI_DUNGEON: berdasarkan ID, lalu lantai, lalu mini dungeon pertama di zona.
+  function getMiniDungeon(zone, floor, mdId) {
+    const D = global.AeternaData;
+    if (!D) return null;
+    const table = D.MINI_DUNGEONS || {};
+    if (mdId && table[mdId]) return table[mdId];
+    if (mdId) reportMissingData('Mini Dungeon', mdId);
+    const onFloor = findMiniDungeonOnFloor(zone, floor);
+    if (onFloor) return onFloor;
+    const keys = Object.keys(table);
+    for (let i = 0; i < keys.length; i++) {
+      if (table[keys[i]] && table[keys[i]].zone === zone) return table[keys[i]];
+    }
+    reportMissingData('Mini Dungeon Zona', String(zone));
+    return null;
+  }
+
+  function getTownName(zone) {
+    const z = clamp(zone || 1, 1, 10);
+    const D = global.AeternaData;
+    if (D) {
+      const zd = D.ZONES && D.ZONES[String(z)];
+      if (zd && zd.townName) return zd.townName;
+      reportMissingData('Nama kota zona', String(z));
+      return 'Kota Zona ' + z;
+    }
+    return getTheme(z).townName;
+  }
+
+  function getEncounterWeights() {
+    const D = global.AeternaData;
+    if (D) {
+      if (Array.isArray(D.ENCOUNTER_WEIGHTS) && D.ENCOUNTER_WEIGHTS.length) return D.ENCOUNTER_WEIGHTS;
+      reportMissingData('Bobot encounter', 'ENCOUNTER_WEIGHTS');
+      return [{ id: 'LIGHT', weight: 1, composition: ['MOB', 'MOB'] }];
+    }
+    return FALLBACK_ENCOUNTER_WEIGHTS;
   }
 
   // ==========================================================================
@@ -1085,7 +1163,7 @@
         id: 'npc_guard', type: 'NPC', charId: 'npc_guard', name: 'Penjaga Gerbang',
         c: 15, r: 4, dir: 'DOWN',
         sceneId: 'z' + zone + '_f' + floor + '_npc_guard',
-        fallbackText: 'Di luar gerbang ' + theme.townName + ' adalah Padang Lantai ' + floor + '. Waspadai Danger Gauge.',
+        fallbackText: 'Di luar gerbang ' + getTownName(zone) + ' adalah Padang Lantai ' + floor + '. Waspadai Danger Gauge.',
         label: 'Bicara: Penjaga'
       }
     );
@@ -1249,7 +1327,10 @@
 
     // Pintu Mini Dungeon di West Glade
     const floorMod = floor % 10;
-    const mdId = 'md_z' + zone + '_f' + floor;
+    // Mode data resmi: pintu mini dungeon hanya di lantai yang punya mini dungeon resmi.
+    const officialMd = findMiniDungeonOnFloor(zone, floor);
+    const hasMdGate = global.AeternaData ? !!officialMd : true;
+    const mdId = officialMd ? officialMd.id : ('md_z' + zone + '_f' + floor);
     const isUnlockedIntel = unlockedMDs.includes(mdId);
     if (floorMod === 5 && zone <= 9) {
       data.objects.push({
@@ -1263,16 +1344,16 @@
         c: westGlade.cx, r: westGlade.cy,
         discovered: true, label: 'Masuk Labirin L' + floor
       });
-    } else {
+    } else if (hasMdGate) {
       const alwaysOpen = (floorMod === 2 || floorMod === 4 || floorMod === 7) || isUnlockedIntel;
       data.objects.push({
         id: 'gate_md', type: 'MINI_DUNGEON_GATE',
         c: westGlade.cx, r: westGlade.cy,
         mdId: mdId,
         unlockedByIntel: isUnlockedIntel,
-        insReq: 5 + Math.floor(zone * 1.1),
+        insReq: officialMd ? officialMd.insightReq : 5 + Math.floor(zone * 1.1),
         discovered: alwaysOpen,
-        label: 'Masuk Mini Dungeon'
+        label: officialMd ? 'Masuk ' + officialMd.name : 'Masuk Mini Dungeon'
       });
     }
 
@@ -1422,17 +1503,21 @@
 
     // Entitas Boss / Mini-Boss & Reward Sanctum Utara
     if (mapType === 'MINI_DUNGEON') {
-      const mdId = customMapId || ('md_z' + zone + '_f' + floor);
+      const officialMd = getMiniDungeon(zone, floor, customMapId);
+      const mdId = officialMd ? officialMd.id : (customMapId || ('md_z' + zone + '_f' + floor));
       const isCleared = cleared.includes(mdId);
       const zoneArchs = getZoneArchetypes(zone);
       const guardianArch = zoneArchs[Math.floor(rng() * zoneArchs.length)];
+      // Mode data resmi: penjaga = miniBossName & archetypeId dari MINI_DUNGEONS.
+      const guardId = officialMd ? officialMd.archetypeId : guardianArch.id;
+      const guardName = officialMd ? officialMd.miniBossName : 'Penjaga ' + guardianArch.name;
 
       if (!isCleared) {
         data.objects.push({
           id: 'mini_boss', type: 'MINIBOSS', c: midX, r: 7,
-          mdId: mdId, archId: guardianArch.id,
-          bossName: 'Penjaga ' + guardianArch.name,
-          defeated: false, label: 'Hadapi ' + guardianArch.name
+          mdId: mdId, archId: guardId,
+          bossName: guardName,
+          defeated: false, label: 'Hadapi ' + (officialMd ? guardName : guardianArch.name)
         });
       }
       data.objects.push({
@@ -1849,34 +1934,42 @@
   function buildRandomEncounterPayload() {
     const pool = getZoneArchetypes(state.zone);
     function pick() { return pool[Math.floor(Math.random() * pool.length)]; }
-    const roll = Math.random();
     const enemies = [];
 
-    if (roll < 0.45) {
-      const m = pick();
-      enemies.push({ archetypeId: m.id, level: state.floor });
-      enemies.push({ archetypeId: m.id, level: state.floor });
-    } else if (roll < 0.80) {
-      const m1 = pick();
-      let m2 = pick();
-      if (pool.length > 1) {
-        let guard = 0;
-        while (m2.id === m1.id && guard++ < 8) m2 = pick();
+    // Komposisi dari ENCOUNTER_WEIGHTS (MOB, MOB_ALT, ELITE)
+    const weights = getEncounterWeights();
+    const total = weights.reduce(function (acc, w) { return acc + (Number(w.weight) || 0); }, 0) || 1;
+    let roll = Math.random() * total;
+    let chosen = weights[weights.length - 1];
+    for (let i = 0; i < weights.length; i++) {
+      roll -= (Number(weights[i].weight) || 0);
+      if (roll < 0) { chosen = weights[i]; break; }
+    }
+
+    let m1 = null;
+    (chosen.composition || ['MOB']).forEach(function (code) {
+      if (code === 'ELITE') {
+        const elite = pick();
+        enemies.push({
+          archetypeId: elite.id,
+          level: state.floor + 1,
+          isElite: true,
+          customName: (elite.name || elite.id) + ' (Elite)'
+        });
+        return;
+      }
+      if (!m1) m1 = pick();
+      if (code === 'MOB_ALT') {
+        let m2 = pick();
+        if (pool.length > 1) {
+          let guard = 0;
+          while (m2.id === m1.id && guard++ < 8) m2 = pick();
+        }
+        enemies.push({ archetypeId: m2.id, level: state.floor });
+        return;
       }
       enemies.push({ archetypeId: m1.id, level: state.floor });
-      enemies.push({ archetypeId: m1.id, level: state.floor });
-      enemies.push({ archetypeId: m2.id, level: state.floor });
-    } else {
-      const elite = pick();
-      const mob = pick();
-      enemies.push({
-        archetypeId: elite.id,
-        level: state.floor + 1,
-        isElite: true,
-        customName: (elite.name || elite.id) + ' (Elite)'
-      });
-      enemies.push({ archetypeId: mob.id, level: state.floor });
-    }
+    });
 
     return {
       isBoss: false,
@@ -3084,7 +3177,7 @@
     // Lapisan 9: Label Lokasi Ringkas di Pojok Kiri Atas
     ctx.save();
     const locTitle = state.mapType === 'TOWN'
-      ? theme.townName + ' · Kota Aman (L' + state.floor + ')'
+      ? getTownName(state.zone) + ' · Kota Aman (L' + state.floor + ')'
       : 'L' + state.floor + ' · Z' + state.zone + ' ' + theme.name +
         (state.mapType === 'FLOOR' ? '' : ' [' + state.mapType.replace('_', ' ') + ']');
     ctx.font = '600 11px system-ui, sans-serif';
