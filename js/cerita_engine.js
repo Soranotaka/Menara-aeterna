@@ -1129,8 +1129,108 @@
     runSample: function (onComplete) {
       registerDemoStoryIfMissing();
       return Cerita.play("_demo", "demo_full", onComplete);
+    },
+
+    trigger: function (event, done) {
+      triggerQueue.push({ event: event, done: once(done) });
+      if (!triggerBusy) runNextTrigger();
     }
   };
+
+  // --- Cerita.trigger (versi minimal: hanya event BOSS_PHASE, K4) ---
+  // Kontrak: cari pemicu di AeternaStory.triggers, putar adegannya, tandai SEEN_<sceneId>,
+  // kembali ke layar sebelumnya, lalu panggil done TEPAT SATU KALI di semua jalur.
+  // Pemicu datang berurutan (antrean) agar adegan kedua tidak merebut callback adegan pertama.
+  const triggerQueue = [];
+  let triggerBusy = false;
+
+  function once(fn) {
+    let called = false;
+    return function () {
+      if (called) return;
+      called = true;
+      if (typeof fn === "function") {
+        try { fn(); } catch (err) { console.error("[Cerita.trigger] done gagal:", err); }
+      }
+    };
+  }
+
+  function matchTrigger(entry, event) {
+    if (!entry || typeof entry !== "object" || !entry.sceneId) return false;
+    if (entry.event !== event.type) return false;
+    const m = entry.match;
+    if (typeof m === "function") {
+      try { if (!m(event)) return false; } catch (_) { return false; }
+    } else if (m && typeof m === "object") {
+      const keys = Object.keys(m);
+      for (let i = 0; i < keys.length; i++) {
+        if (event[keys[i]] !== m[keys[i]]) return false;
+      }
+    }
+    if (entry.reqFlag && !hasFlag(entry.reqFlag)) return false;
+    if (entry.once !== false && hasFlag("SEEN_" + entry.sceneId)) return false;
+    return true;
+  }
+
+  function findTrigger(event) {
+    if (!event || event.type !== "BOSS_PHASE") return null;
+    const list = global.AeternaStory && global.AeternaStory.triggers;
+    if (!Array.isArray(list)) return null;
+    for (let i = 0; i < list.length; i++) {
+      if (matchTrigger(list[i], event)) return list[i];
+    }
+    return null;
+  }
+
+  function getActiveScreen() {
+    if (global.UI && typeof global.UI.getScreen === "function") return global.UI.getScreen();
+    const el = document.querySelector("#screens .screen.active");
+    return el && el.id ? el.id.replace(/^screen-/, "").toUpperCase() : null;
+  }
+
+  function runNextTrigger() {
+    const job = triggerQueue.shift();
+    if (!job) { triggerBusy = false; return; }
+    triggerBusy = true;
+
+    let entry = null;
+    try { entry = findTrigger(job.event); } catch (_) { entry = null; }
+    if (!entry) {
+      // Tidak ada pemicu yang cocok: langsung lanjut.
+      job.done();
+      runNextTrigger();
+      return;
+    }
+
+    const arcId = entry.arc || "arc1";
+    let prevScreen = null;
+    try { prevScreen = getActiveScreen(); } catch (_) { prevScreen = null; }
+    let finished = false;
+    let played = false;
+    const finish = function () {
+      if (finished) return;
+      finished = true;
+      try {
+        if (played) setFlag("SEEN_" + entry.sceneId, true);
+        if (prevScreen) switchScreen(prevScreen);
+      } catch (err) {
+        console.error("[Cerita.trigger] Gagal menutup adegan:", entry.sceneId, err);
+      }
+      job.done();
+      runNextTrigger();
+    };
+
+    try {
+      played = Boolean(resolveScene(arcId, entry.sceneId));
+      if (!played) console.warn("[Cerita.trigger] Naskah tidak ada:", arcId + "/" + entry.sceneId);
+      Cerita.play(arcId, entry.sceneId, finish);
+    } catch (err) {
+      console.error("[Cerita.trigger] Adegan gagal diputar:", entry.sceneId, err);
+      Cerita.stop();
+      played = false;
+      finish();
+    }
+  }
 
   global.Cerita = Cerita;
 })(window);
