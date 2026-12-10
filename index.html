@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b090d">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Menara Aeterna</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!--
+  Menara Aeterna PWA v3.0 - index.html (kerangka UI, patuh P0 v3.0)
+  Hook DOM untuk modul lain:
+  Roaming: #roaming-canvas, #minimap, #danger-fill, [data-dir], #btn-roam-act, #btn-roam-exit
+  Tempur : #battle-canvas, #battle-timeline, #battle-log, #battle-actions, #battle-parry
+  Cerita : #story-bg, #story-portrait, #story-speaker, #story-text, #story-choices, #story-next
+  Atribut: [data-go="TOWN"] pindah layar, [data-open="party"] buka panel, [data-close] tutup panel
+-->
+<div id="app">
+
+  <header id="hud" hidden>
+    <div class="hud-loc">
+      <span>Lantai <b id="hud-floor">1</b></span>
+      <span>Zona <b id="hud-zone">1</b></span>
+    </div>
+    <div class="hud-bars">
+      <div class="bar hp"><i id="hud-hp-fill"></i><span id="hud-hp-text">120/120</span></div>
+      <div class="bar fp"><i id="hud-fp-fill"></i><span id="hud-fp-text">8/8</span></div>
+    </div>
+    <div class="hud-meta">
+      <span id="hud-coins" title="Koin">150</span>
+      <span id="hud-date" title="Tanggal">6 Nov 2026</span>
+    </div>
+    <button id="btn-hud-menu" class="icon-btn" aria-label="Buka menu">&#9776;</button>
+  </header>
+
+  <main id="screens">
+
+    <section id="screen-title" class="screen active" aria-label="Layar judul">
+      <div class="title-art" aria-hidden="true"></div>
+      <h1>Menara Aeterna</h1>
+      <p class="tagline">6 November 2026. Seratus lantai, dan tombol keluar telah lenyap.</p>
+      <div class="stack">
+        <button id="btn-continue" class="btn primary big" disabled>Lanjutkan</button>
+        <button id="btn-new-standard" class="btn">Permainan baru, Mode Standar</button>
+        <button id="btn-new-ironman" class="btn danger">Mode Aeterna, sekali mati tamat</button>
+        <button class="btn ghost" data-open="settings">Pengaturan</button>
+      </div>
+      <small id="title-ver">v3.0</small>
+    </section>
+
+    <section id="screen-town" class="screen" aria-label="Kota">
+      <div class="scene">
+        <h2 id="town-name">Firstbell</h2>
+        <p id="town-desc">Kota aman. Tidak ada monster dan tidak ada PK.</p>
+      </div>
+      <dl class="status-strip">
+        <div><dt>Stres</dt><dd><div class="bar stress"><i id="town-stress-fill"></i></div></dd></div>
+        <div><dt>Populasi</dt><dd id="town-pop">10.000</dd></div>
+        <div><dt>Mode</dt><dd id="town-mode">Standar</dd></div>
+      </dl>
+      <button id="btn-explore" class="btn primary big" data-open="explore">Jelajahi lantai</button>
+      <nav id="town-nav" aria-label="Navigasi kota">
+        <button data-open="quest">Quest</button>
+        <button data-open="market">Pasar</button>
+        <button data-open="party">Party</button>
+        <button data-open="skills">Skill</button>
+        <button data-open="gear">Tas</button>
+      </nav>
+    </section>
+
+    <section id="screen-roaming" class="screen" aria-label="Eksplorasi">
+      <canvas id="roaming-canvas" aria-label="Peta eksplorasi"></canvas>
+      <div id="roaming-overlay">
+        <canvas id="minimap" width="96" height="96" aria-label="Mini-map"></canvas>
+        <div class="bar danger" title="Danger Gauge"><i id="danger-fill"></i></div>
+      </div>
+      <div id="roaming-controls">
+        <div id="dpad" role="group" aria-label="D-Pad">
+          <button data-dir="up" aria-label="Atas">&#9650;</button>
+          <button data-dir="left" aria-label="Kiri">&#9664;</button>
+          <button data-dir="right" aria-label="Kanan">&#9654;</button>
+          <button data-dir="down" aria-label="Bawah">&#9660;</button>
+        </div>
+        <div class="actions">
+          <button id="btn-roam-act" class="btn primary">Periksa</button>
+          <button id="btn-roam-exit" class="btn ghost">Ke kota</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-battle" class="screen" aria-label="Tempur">
+      <ol id="battle-timeline" aria-label="Antrean giliran"></ol>
+      <canvas id="battle-canvas" aria-label="Arena tempur"></canvas>
+      <p id="battle-log" aria-live="polite"></p>
+      <div id="battle-actions"></div>
+      <button id="battle-parry" class="btn primary big" hidden>Tangkis</button>
+    </section>
+
+    <section id="screen-story" class="screen" aria-label="Cerita">
+      <div id="story-bg"></div>
+      <img id="story-portrait" alt="" hidden>
+      <div id="story-box">
+        <strong id="story-speaker"></strong>
+        <p id="story-text"></p>
+        <div id="story-choices"></div>
+        <button id="story-next" class="btn ghost">Lanjut</button>
+      </div>
+    </section>
+
+    <section id="screen-menu" class="screen" aria-label="Menu">
+      <h2>Menu</h2>
+      <div class="stack">
+        <button class="btn" data-open="party">Status party dan stat point</button>
+        <button class="btn" data-open="skills">Skill tree</button>
+        <button class="btn" data-open="gear">Equipment dan pouch</button>
+        <button class="btn" data-open="quest">Terminal quest</button>
+        <button class="btn" data-open="settings">Pengaturan</button>
+        <button id="btn-menu-save" class="btn">Simpan permainan</button>
+        <button id="btn-menu-title" class="btn ghost">Kembali ke layar judul</button>
+        <button id="btn-menu-back" class="btn primary big">Kembali ke permainan</button>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="modal-root" hidden>
+    <div id="backdrop" data-close></div>
+    <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <header>
+        <h2 id="sheet-title"></h2>
+        <button class="icon-btn" data-close aria-label="Tutup">&#10005;</button>
+      </header>
+      <div id="sheet-body">
+
+        <div class="panel" id="panel-explore" data-title="Eksplorasi lantai" hidden>
+          <div class="stepper">
+            <button id="floor-prev" class="icon-btn" aria-label="Lantai sebelumnya">&minus;</button>
+            <output id="floor-sel">1</output>
+            <button id="floor-next" class="icon-btn" aria-label="Lantai berikutnya">+</button>
+          </div>
+          <p id="floor-info" class="muted"></p>
+          <div id="map-types" class="seg" role="group" aria-label="Jenis peta"></div>
+          <button id="btn-go-floor" class="btn primary big">Masuk lantai</button>
+        </div>
+
+        <div class="panel" id="panel-quest" data-title="Terminal quest" hidden>
+          <div class="tabs" id="quest-tabs">
+            <button data-tab="MAIN" class="on">Utama</button>
+            <button data-tab="BOARD">Papan</button>
+            <button data-tab="BOND">Ikatan</button>
+          </div>
+          <ul id="quest-list" class="list"></ul>
+        </div>
+
+        <div class="panel" id="panel-market" data-title="Pasar kota" hidden>
+          <div class="tabs" id="market-tabs">
+            <button data-tab="PASAR" class="on">Pasar</button>
+            <button data-tab="TEMPA">Tempa</button>
+            <button data-tab="APPRAISER">Appraiser</button>
+            <button data-tab="LEDGER">Glass Ledger</button>
+          </div>
+          <div id="market-body"></div>
+        </div>
+
+        <div class="panel" id="panel-party" data-title="Status party" hidden>
+          <div id="party-list" class="chips"></div>
+          <div id="party-detail"></div>
+          <section id="stat-alloc">
+            <p>Sisa stat point <b id="stat-left">0</b></p>
+            <ul id="stat-rows" class="list"></ul>
+            <div class="row">
+              <button id="btn-stat-reset" class="btn ghost">Batalkan</button>
+              <button id="btn-stat-apply" class="btn primary">Terapkan</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="panel" id="panel-skills" data-title="Skill tree" hidden>
+          <div id="skill-chars" class="chips"></div>
+          <div id="skill-branches" class="tabs"></div>
+          <p>Sisa skill point <b id="skill-sp">0</b></p>
+          <div id="skill-tree"></div>
+          <div id="skill-detail" class="muted">Pilih node untuk melihat detailnya.</div>
+          <button id="btn-skill-learn" class="btn primary big" disabled>Pelajari node</button>
+        </div>
+
+        <div class="panel" id="panel-gear" data-title="Equipment dan pouch" hidden>
+          <ul id="equip-slots" class="list"></ul>
+          <h3>Pouch lapangan</h3>
+          <div id="pouch-list"></div>
+          <button id="btn-auto-refill" class="btn primary big">Isi ulang pouch dari storage</button>
+          <h3>Tas gear</h3>
+          <ul id="gear-bag" class="list"></ul>
+        </div>
+
+        <div class="panel" id="panel-settings" data-title="Pengaturan" hidden>
+          <label class="switch">
+            <input type="checkbox" id="opt-autotiming">
+            <span>Auto-timing QTE</span>
+            <small>Ketukan ritme jurus aktif berjalan otomatis (aksesibilitas).</small>
+          </label>
+          <div class="stack">
+            <button id="btn-save" class="btn">Simpan sekarang</button>
+            <button id="btn-export" class="btn">Ekspor kode cadangan</button>
+            <textarea id="save-code" rows="4" placeholder="Kode cadangan muncul di sini. Tempel kode untuk impor."></textarea>
+            <button id="btn-copy-code" class="btn ghost">Salin kode</button>
+            <button id="btn-import" class="btn">Impor kode</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </div>
+
+  <div id="toast-root" aria-live="polite"></div>
+
+  <button id="dev-toggle" aria-label="Panel uji standalone">TES</button>
+  <div id="dev-panel" hidden></div>
+
+</div>
+
+<script defer src="js/data_master.js"></script>
+<script defer src="js/audio.js"></script>
+<script defer src="js/sistem.js"></script>
+<script defer src="js/cerita_arc1.js"></script>
+<script defer src="js/cerita_engine.js"></script>
+<script defer src="js/roaming.js"></script>
+<script defer src="js/tempur.js"></script>
+<script defer src="js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,2218 @@
+/* ============================================================================
+ * js/sistem.js — window.Sistem (Menara Aeterna PWA v3.0)
+ * Mesin Inti GameState, Save/Load, Base64 Export/Import, Derived Stats,
+ * Soft EXP Scaling & 75% Reserve EXP, Stat/SP/Respec, Pouch vs Storage,
+ * Pasar, Appraisal, Tempa, Reinforce, Glass Ledger, Quest 3-Jalur,
+ * dan Auto-Upgrade Gear Guild (enterZone).
+ * Patuh mutlak P0_Kontrak_Teknis_PWA.md — Vanilla JS tanpa bundler/npm.
+ * ============================================================================ */
+(function (global) {
+  "use strict";
+
+  const SAVE_KEY = "aeterna_pwa_save_v3";
+  const EXPORT_PREFIX = "AET3:";
+  const MAX_LEVEL = 100;
+  const STAT_POINTS_PER_LEVEL = 3;
+  const START_DATE_UTC = Date.UTC(2026, 10, 6); // 6 November 2026 = Hari ke-1
+
+  const validStats = ["might", "agi", "end", "ins", "res"];
+
+  let uidCounter = 1;
+  let currentState = null;
+
+  /* --------------------------------------------------------------------------
+   * Utilitas Internal
+   * -------------------------------------------------------------------------- */
+  function getData() {
+    if (!global.AeternaData) {
+      throw new Error("AeternaData (js/data_master.js) wajib dimuat sebelum js/sistem.js.");
+    }
+    return global.AeternaData;
+  }
+
+  function deepClone(obj) {
+    return obj === undefined ? undefined : JSON.parse(JSON.stringify(obj));
+  }
+
+  function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+  }
+
+  function nextUid(prefix) {
+    uidCounter += 1;
+    return prefix + "_" + Date.now().toString(36) + "_" + uidCounter.toString(36) + "_" + Math.floor(Math.random() * 1000).toString(36);
+  }
+
+  function notifyUI(msg, type) {
+    if (global.UI && typeof global.UI.toast === "function" && msg) {
+      global.UI.toast(msg, type || "info");
+    }
+  }
+
+  function refreshHUD() {
+    if (global.UI && typeof global.UI.updateHUD === "function") {
+      global.UI.updateHUD();
+    }
+  }
+
+  function playSfx(id) {
+    if (global.AudioFX && typeof global.AudioFX.playSFX === "function") {
+      global.AudioFX.playSFX(id);
+    }
+  }
+
+  function ensureState() {
+    if (!currentState) {
+      newGame("STANDARD");
+    }
+    return currentState;
+  }
+
+  function getMaterialKey(zone, tier) {
+    const z = getData().helpers.clampZone(zone);
+    return "mat_z" + z + "_" + String(tier || "u").toLowerCase();
+  }
+
+  function getMaterialCount(zone, tier) {
+    const st = ensureState();
+    const key = getMaterialKey(zone, tier);
+    return Math.max(0, Math.floor(Number(st.inventory.materials[key]) || 0));
+  }
+
+  function addMaterial(zone, tier, delta) {
+    const st = ensureState();
+    const key = getMaterialKey(zone, tier);
+    const prev = Math.max(0, Math.floor(Number(st.inventory.materials[key]) || 0));
+    const next = Math.max(0, prev + Math.floor(Number(delta) || 0));
+    st.inventory.materials[key] = next;
+    return next;
+  }
+
+  /* --------------------------------------------------------------------------
+   * Base64 UTF-8 Safe Codec (Export / Import Manual 1 Klik)
+   * -------------------------------------------------------------------------- */
+  function encodeBase64Utf8(str) {
+    if (typeof global.TextEncoder === "function") {
+      const bytes = new global.TextEncoder().encode(str);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) {
+        bin += String.fromCharCode(bytes[i]);
+      }
+      return global.btoa(bin);
+    }
+    return global.btoa(unescape(encodeURIComponent(str)));
+  }
+
+  function decodeBase64Utf8(b64) {
+    const bin = global.atob(b64);
+    if (typeof global.TextDecoder === "function") {
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      return new global.TextDecoder().decode(bytes);
+    }
+    return decodeURIComponent(escape(bin));
+  }
+
+  /* --------------------------------------------------------------------------
+   * Gear Factory & Stat Calculator (P3 Bab 4.2)
+   * -------------------------------------------------------------------------- */
+  function rollUniqueEffects(slot, count) {
+    const D = getData();
+    const poolKey = slot === "armor" ? "armor" : (slot === "acc" ? "acc" : "weapon");
+    const pool = D.UNIQUE_EFFECTS[poolKey] || [];
+    if (!pool.length || count <= 0) return null;
+
+    const chosen = [];
+    const available = pool.slice();
+    const n = Math.min(count, available.length);
+    for (let i = 0; i < n; i++) {
+      const idx = Math.floor(Math.random() * available.length);
+      chosen.push(available.splice(idx, 1)[0].id);
+    }
+    return chosen.length === 1 ? chosen[0] : chosen;
+  }
+
+  function createGearItem(opts) {
+    const D = getData();
+    const o = opts || {};
+    const slot = o.slot || "weapon";
+    const subtype = o.subtype || (slot === "weapon" ? "sword" : (slot === "offhand" ? "shield" : slot));
+    const zone = D.helpers.clampZone(o.zone || 1);
+    const grade = String(o.grade || "COMMON").toUpperCase();
+    const gradeInfo = D.helpers.getGradeInfo(grade);
+    const subInfo = D.GEAR_SUBTYPES[subtype] || D.GEAR_SUBTYPES.sword;
+    const prefix = D.GEAR_NAME_PREFIXES[grade] || "Besi";
+
+    let uniqueEffect = o.uniqueEffect !== undefined ? o.uniqueEffect : null;
+    if (o.rollUnique && gradeInfo.uniqueSlots > 0 && !uniqueEffect) {
+      uniqueEffect = rollUniqueEffects(slot, gradeInfo.uniqueSlots);
+    }
+
+    const baseId = o.baseId || (slot.slice(0, 3) + "_z" + zone + "_" + grade.toLowerCase().slice(0, 1) + "_" + subtype);
+    const name = o.name || (subInfo.name + " " + prefix + " Z" + zone);
+
+    return {
+      uid: o.uid || nextUid("gear"),
+      baseId,
+      name,
+      slot,
+      subtype,
+      zone,
+      grade: gradeInfo.id,
+      reinforce: clamp(Math.floor(Number(o.reinforce) || 0), 0, 2),
+      uniqueEffect
+    };
+  }
+
+  function resolveEquipObject(equipRef) {
+    if (!equipRef) return null;
+    if (typeof equipRef === "object") return equipRef;
+    if (typeof equipRef === "string") {
+      const D = getData();
+      if (D.STARTER_GEAR[equipRef]) {
+        return D.STARTER_GEAR[equipRef];
+      }
+      const st = currentState;
+      if (st && st.inventory && Array.isArray(st.inventory.gearBag)) {
+        const found = st.inventory.gearBag.find((g) => g.uid === equipRef || g.baseId === equipRef);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  function getGearStats(gearRef) {
+    const gear = resolveEquipObject(gearRef);
+    if (!gear) return { atk: 0, def: 0, hp: 0, spd: 0, crit: 0, res: 0, uniqueEffects: [] };
+
+    const D = getData();
+    const base = D.helpers.calcGearBaseStats(gear.zone || 1);
+    const gradeInfo = D.helpers.getGradeInfo(gear.grade);
+    const sub = D.GEAR_SUBTYPES[gear.subtype] || D.GEAR_SUBTYPES[gear.slot] || {};
+    const reinCfg = gear.reinforce > 0 ? D.REINFORCE_CONFIG[String(clamp(gear.reinforce, 1, 2))] : null;
+    const reinMult = 1 + (reinCfg ? reinCfg.statBonusPct : 0);
+    const totalMult = gradeInfo.statMult * reinMult;
+
+    let atk = 0;
+    let def = 0;
+    let hp = 0;
+    let spd = sub.spdBonus || 0;
+    let crit = sub.critBonus || 0;
+    let res = sub.resBonus || 0;
+
+    if (gear.slot === "weapon") {
+      atk = Math.round(base.weaponAtk * (sub.atkMult || 1.0) * totalMult);
+      hp += sub.hpBonus || 0;
+    } else if (gear.slot === "offhand") {
+      if (gear.subtype === "off_sword") {
+        atk = Math.round(base.weaponAtk * (sub.atkMult || 0.65) * totalMult);
+      } else {
+        def = Math.round(base.armorDef * (sub.defMult || 0.65) * totalMult);
+        hp = Math.round(base.armorHp * (sub.hpMult || 0.45) * totalMult);
+      }
+    } else if (gear.slot === "armor") {
+      def = Math.round(base.armorDef * (sub.defMult || 1.0) * totalMult);
+      hp = Math.round(base.armorHp * (sub.hpMult || 1.0) * totalMult);
+    } else if (gear.slot === "acc") {
+      spd = Math.round((sub.spdBonus || 3) * gradeInfo.statMult);
+      res = Math.round((sub.resBonus || 5) * gradeInfo.statMult);
+    }
+
+    const ueIds = Array.isArray(gear.uniqueEffect)
+      ? gear.uniqueEffect
+      : (gear.uniqueEffect ? [gear.uniqueEffect] : []);
+    const uniqueEffects = ueIds
+      .map((id) => D.helpers.getUniqueEffectById(id))
+      .filter(Boolean);
+
+    return { atk, def, hp, spd, crit, res, uniqueEffects };
+  }
+
+  function getGearBasePrice(gearRef) {
+    const gear = resolveEquipObject(gearRef);
+    if (!gear) return 0;
+    const D = getData();
+    const z = D.helpers.clampZone(gear.zone || 1);
+    const gradeInfo = D.helpers.getGradeInfo(gear.grade);
+    const unit = gradeInfo.shopPriceMult || (gradeInfo.forgeFeeMult ? Math.round(gradeInfo.forgeFeeMult * 1.6) : 100);
+    return Math.round(unit * z);
+  }
+
+  /* --------------------------------------------------------------------------
+   * Inisialisasi Roster & GameState Baru (P0 Bab 2 & Bab 3.2)
+   * -------------------------------------------------------------------------- */
+  function buildFreshRoster() {
+    const D = getData();
+    const roster = {};
+
+    Object.keys(D.ROSTER_TEMPLATES).forEach((charId) => {
+      const tpl = D.ROSTER_TEMPLATES[charId];
+      const charObj = {
+        id: tpl.id,
+        name: tpl.name,
+        alive: true,
+        recruited: Boolean(tpl.recruitedDefault),
+        lv: 1,
+        exp: 0,
+        statPoints: 0,
+        sp: 1,
+        hp: 100,
+        maxHp: 100,
+        fp: tpl.baseFp || 8,
+        maxFp: tpl.baseFp || 8,
+        stats: deepClone(tpl.stats),
+        skills: deepClone(tpl.startSkills),
+        equip: deepClone(tpl.startEquip)
+      };
+
+      if (charId === "sora") {
+        charObj.stance = "BALANCED";
+        charObj.leftHand = "FREE_HAND";
+      } else {
+        charObj.trust = 1;
+      }
+
+      roster[charId] = charObj;
+    });
+
+    return roster;
+  }
+
+  function syncCharacterVitals(charId, fullHeal) {
+    const st = ensureState();
+    const c = st.roster[charId];
+    if (!c) return;
+    const d = getDerivedStats(charId);
+    c.maxHp = d.maxHp;
+    c.maxFp = d.maxFp;
+    if (fullHeal) {
+      c.hp = c.maxHp;
+      c.fp = c.maxFp;
+    } else {
+      c.hp = clamp(c.hp, c.alive ? 1 : 0, c.maxHp);
+      c.fp = clamp(c.fp, 0, c.maxFp);
+    }
+  }
+
+  function newGame(mode) {
+    const normalizedMode = String(mode || "STANDARD").toUpperCase() === "IRONMAN" ? "IRONMAN" : "STANDARD";
+
+    currentState = {
+      meta: {
+        version: "3.0",
+        mode: normalizedMode,
+        autoTiming: false,
+        savedAt: Date.now()
+      },
+      world: {
+        day: 1,
+        zone: 1,
+        floor: 1,
+        highestFloor: 1,
+        locationType: "TOWN",
+        population: 10000,
+        coins: 150,
+        stress: 0,
+        activeArc: "arc1",
+        activeParty: ["sora"],
+        activeDossier: null,
+        unlockedMiniDungeons: [],
+        clearedDungeons: []
+      },
+      roster: buildFreshRoster(),
+      inventory: {
+        pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 0 },
+        storage: { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 },
+        materials: { mat_z1_u: 0, mat_z1_e: 0, mat_z1_l: 0 },
+        gearBag: [],
+        unappraised: []
+      },
+      quests: {
+        active: [],
+        completed: []
+      },
+      flags: {
+        UNIQUE_AWAKENED: false,
+        DUAL_WIELDER: false,
+        JINPEI_ACTIVE: false,
+        AKANE_ACTIVE: false,
+        HOLLOW_TITLE: false,
+        KAGEROU_MET: false
+      }
+    };
+
+    Object.keys(currentState.roster).forEach((cid) => syncCharacterVitals(cid, true));
+    save();
+    refreshHUD();
+    return currentState;
+  }
+
+  /* --------------------------------------------------------------------------
+   * Save / Load localStorage & Export / Import Base64 (P0 Bab 3.2)
+   * -------------------------------------------------------------------------- */
+  function validateAndMigrateState(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (!raw.world || !raw.roster || !raw.roster.sora || !raw.inventory) return null;
+
+    const D = getData();
+    const base = {
+      meta: Object.assign({ version: "3.0", mode: "STANDARD", autoTiming: false, savedAt: Date.now() }, raw.meta || {}),
+      world: Object.assign({
+        day: 1, zone: 1, floor: 1, highestFloor: 1, locationType: "TOWN",
+        population: 10000, coins: 150, stress: 0, activeArc: "arc1",
+        activeParty: ["sora"], activeDossier: null, unlockedMiniDungeons: [], clearedDungeons: []
+      }, raw.world),
+      roster: {},
+      inventory: {
+        pouch: Object.assign({ potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 }, raw.inventory.pouch || {}),
+        storage: Object.assign({ potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 }, raw.inventory.storage || {}),
+        materials: Object.assign({ mat_z1_u: 0, mat_z1_e: 0, mat_z1_l: 0 }, raw.inventory.materials || {}),
+        gearBag: Array.isArray(raw.inventory.gearBag) ? raw.inventory.gearBag : [],
+        unappraised: Array.isArray(raw.inventory.unappraised) ? raw.inventory.unappraised : []
+      },
+      quests: {
+        active: (raw.quests && Array.isArray(raw.quests.active)) ? raw.quests.active : [],
+        completed: (raw.quests && Array.isArray(raw.quests.completed)) ? raw.quests.completed : []
+      },
+      flags: Object.assign({
+        UNIQUE_AWAKENED: false, DUAL_WIELDER: false, JINPEI_ACTIVE: false,
+        AKANE_ACTIVE: false, HOLLOW_TITLE: false, KAGEROU_MET: false
+      }, raw.flags || {})
+    };
+
+    // Pastikan seluruh 9 karakter roster ada dan lengkap
+    const freshRoster = buildFreshRoster();
+    Object.keys(D.ROSTER_TEMPLATES).forEach((cid) => {
+      const savedChar = raw.roster[cid];
+      if (savedChar && typeof savedChar === "object") {
+        base.roster[cid] = Object.assign({}, freshRoster[cid], savedChar, {
+          stats: Object.assign({}, freshRoster[cid].stats, savedChar.stats || {}),
+          skills: Object.assign({}, savedChar.skills || freshRoster[cid].skills),
+          equip: Object.assign({}, freshRoster[cid].equip, savedChar.equip || {})
+        });
+      } else {
+        base.roster[cid] = freshRoster[cid];
+      }
+    });
+
+    // Sanitasi activeParty
+    base.world.activeParty = (Array.isArray(base.world.activeParty) ? base.world.activeParty : ["sora"])
+      .filter((id) => base.roster[id] && base.roster[id].recruited && base.roster[id].alive)
+      .slice(0, 4);
+    if (!base.world.activeParty.length && base.roster.sora.alive) {
+      base.world.activeParty = ["sora"];
+    }
+
+    return base;
+  }
+
+  function save() {
+    if (!currentState) return false;
+    try {
+      currentState.meta.savedAt = Date.now();
+      if (global.localStorage) {
+        global.localStorage.setItem(SAVE_KEY, JSON.stringify(currentState));
+      }
+      return true;
+    } catch (err) {
+      notifyUI("Gagal menyimpan ke localStorage.", "danger");
+      return false;
+    }
+  }
+
+  function load() {
+    try {
+      if (!global.localStorage) return null;
+      const str = global.localStorage.getItem(SAVE_KEY);
+      if (!str) return null;
+      const parsed = JSON.parse(str);
+      const migrated = validateAndMigrateState(parsed);
+      if (!migrated) return null;
+      currentState = migrated;
+      Object.keys(currentState.roster).forEach((cid) => syncCharacterVitals(cid, false));
+      refreshHUD();
+      return currentState;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function hasSave() {
+    try {
+      return Boolean(global.localStorage && global.localStorage.getItem(SAVE_KEY));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function deleteSave() {
+    try {
+      if (global.localStorage) global.localStorage.removeItem(SAVE_KEY);
+    } catch (_) {}
+  }
+
+  function exportCode() {
+    const st = ensureState();
+    st.meta.savedAt = Date.now();
+    const json = JSON.stringify(st);
+    return EXPORT_PREFIX + encodeBase64Utf8(json);
+  }
+
+  function importCode(base64Str) {
+    try {
+      if (!base64Str || typeof base64Str !== "string") {
+        return { ok: false, message: "Kode cadangan kosong." };
+      }
+      const trimmed = base64Str.trim();
+      const payload = trimmed.startsWith(EXPORT_PREFIX) ? trimmed.slice(EXPORT_PREFIX.length) : trimmed;
+      const json = decodeBase64Utf8(payload);
+      const parsed = JSON.parse(json);
+      const migrated = validateAndMigrateState(parsed);
+      if (!migrated) {
+        return { ok: false, message: "Struktur data cadangan tidak sah." };
+      }
+      currentState = migrated;
+      Object.keys(currentState.roster).forEach((cid) => syncCharacterVitals(cid, false));
+      save();
+      refreshHUD();
+      notifyUI("Data cadangan berhasil dimuat!", "success");
+      return { ok: true, message: "Impor berhasil.", state: currentState };
+    } catch (err) {
+      return { ok: false, message: "Kode Base64 rusak atau tidak dikenali." };
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * Perhitungan Derived Stats Lengkap (P0 Bab 3.2 + P2 + P3)
+   * -------------------------------------------------------------------------- */
+  function getSkillLv(charObj, skillId) {
+    if (!charObj || !charObj.skills) return 0;
+    return Math.max(0, Math.floor(Number(charObj.skills[skillId]) || 0));
+  }
+
+  function getDerivedStats(charId) {
+    const st = ensureState();
+    const D = getData();
+    const c = st.roster[charId];
+    if (!c) {
+      return {
+        maxHp: 100, maxFp: 8, atk: 20, def: 10, spd: 100,
+        crit: 5, eva: 5, res: 10, lanternRadius: 100,
+        pouchPotMax: 6, pouchMedMax: 4
+      };
+    }
+
+    const tpl = D.ROSTER_TEMPLATES[charId] || {};
+    const lv = Math.max(1, Number(c.lv) || 1);
+    const s = c.stats || { might: 5, agi: 5, end: 5, ins: 5, res: 5 };
+
+    // 1. Insight efektif (termasuk pasif Shiori Analis Celah)
+    let effIns = s.ins;
+    if (charId === "shiori") {
+      effIns += getSkillLv(c, "shiori_keen") * 2;
+    }
+
+    // 2. Stat dasar dari Level & Atribut
+    let baseHp = (tpl.baseHp || 80) + (lv - 1) * 14 + s.end * 7;
+    let maxFp = (tpl.baseFp || 8) + Math.floor((lv - 1) / 20);
+    let baseAtk = 14 + (lv - 1) * 3.2 + s.might * 3.0 + s.agi * 1.4;
+    let baseDef = 8 + (lv - 1) * 2.2 + s.end * 2.4;
+    let spd = 90 + Math.floor(lv * 0.4) + s.agi * 2.2;
+    let crit = 5 + s.agi * 0.5 + effIns * 0.7;
+    let eva = 5 + s.agi * 0.6;
+    let res = 10 + s.res * 2.5;
+
+    // Pengali persen & modifier taktis
+    let maxHpPct = 0;
+    let atkPct = 0;
+    let defPct = 0;
+    let lanternPct = 0;
+    let pouchPotMax = 6;
+    let pouchMedMax = 4;
+    let potCd = 3;
+    let medCd = 2;
+    let potEffMult = 1.0;
+
+    let parryWindowBonus = 0;
+    let riposteBonusPct = 0;
+    let feintSlowPct = 0;
+    let ignoreDefPct = 0;
+    let reflectPct = 0;
+    let goodGuardMitigatePct = 50;
+    let startFpBonus = 0;
+    let coinDropPct = 0;
+    let dotDmgReducePct = 0;
+    let stressReducePct = 0;
+    let detectTrap = false;
+    let detectSecret = false;
+    let preBattleRationPct = 0;
+    let bluntDmgBonusPct = 0;
+    let healEffBonusPct = 0;
+    let fieldStimQuota = 0;
+    const uniqueMods = {};
+
+    // 3. Jumlahkan Gear + Reinforce + Efek Unik
+    const slots = ["weapon", "offhand", "armor", "acc"];
+    slots.forEach((slot) => {
+      const eq = resolveEquipObject(c.equip && c.equip[slot]);
+      if (!eq) return;
+      const gs = getGearStats(eq);
+      baseAtk += gs.atk;
+      baseDef += gs.def;
+      baseHp += gs.hp;
+      spd += gs.spd;
+      crit += gs.crit;
+      res += gs.res;
+
+      gs.uniqueEffects.forEach((ue) => {
+        const m = ue.mod || {};
+        if (m.crit) crit += m.crit;
+        if (m.riposteBonusPct) riposteBonusPct += m.riposteBonusPct;
+        if (m.ignoreDefPct) ignoreDefPct += m.ignoreDefPct;
+        if (m.maxHpPct) maxHpPct += m.maxHpPct;
+        if (m.res) res += m.res;
+        if (m.spd) spd += m.spd;
+        if (m.parryWindowBonus) parryWindowBonus += m.parryWindowBonus;
+        if (m.startFpBonus) startFpBonus += m.startFpBonus;
+        if (m.lanternRadiusPct) lanternPct += m.lanternRadiusPct;
+        if (m.coinDropPct) coinDropPct += m.coinDropPct;
+        if (m.bleedChancePct) uniqueMods.bleedChancePct = (uniqueMods.bleedChancePct || 0) + m.bleedChancePct;
+        if (m.firstHitBreak) uniqueMods.firstHitBreak = (uniqueMods.firstHitBreak || 0) + m.firstHitBreak;
+        if (m.regenPct2t) uniqueMods.regenPct2t = (uniqueMods.regenPct2t || 0) + m.regenPct2t;
+        if (m.immuneFirstDot) uniqueMods.immuneFirstDot = true;
+      });
+    });
+
+    // 4. Pasif Skill Tree Pribadi (P2 Bab 2 & Bab 3)
+    let stanceTier = 1;
+    if (charId === "sora") {
+      if (getSkillLv(c, "sora_stance_3") > 0) stanceTier = 3;
+      else if (getSkillLv(c, "sora_stance_2") > 0) stanceTier = 2;
+
+      if (c.leftHand === "FREE_HAND") {
+        const lvFree = getSkillLv(c, "sora_style_free");
+        parryWindowBonus += lvFree * 15;
+        spd += lvFree * 4;
+        riposteBonusPct += lvFree * 8;
+      } else if (c.leftHand === "SHIELD") {
+        const lvShield = getSkillLv(c, "sora_style_shield");
+        defPct += lvShield * 6;
+        goodGuardMitigatePct = Math.min(65, 50 + lvShield * 5);
+      } else if (c.leftHand === "DUAL") {
+        const lvFlow = getSkillLv(c, "sora_dw_flow");
+        spd += lvFlow * 4;
+      }
+
+      riposteBonusPct += getSkillLv(c, "sora_counter_mastery") * 20;
+      if (getSkillLv(c, "sora_deflect_impact") > 0) reflectPct += 25;
+
+      const lvLantern = getSkillLv(c, "sora_lantern");
+      if (lvLantern > 0) {
+        lanternPct += lvLantern * 15;
+        crit += lvLantern * 2;
+        detectSecret = true;
+      }
+
+      const lvFeint = getSkillLv(c, "sora_feint_read");
+      feintSlowPct += lvFeint * 10;
+      ignoreDefPct += lvFeint * 4;
+
+      const lvPouch = getSkillLv(c, "sora_pouch_exp");
+      pouchPotMax = 6 + lvPouch * 2;
+      pouchMedMax = 4 + lvPouch * 1;
+
+      const lvQuick = getSkillLv(c, "sora_quick_med");
+      if (lvQuick >= 1) potCd = 2;
+      if (lvQuick >= 2) {
+        medCd = 1;
+        potEffMult = 1.15;
+      }
+
+      const lvNerve = getSkillLv(c, "sora_iron_nerve");
+      res += lvNerve * 10;
+      dotDmgReducePct += lvNerve * 20;
+      if (lvNerve >= 3) stressReducePct += 20;
+    } else if (charId === "shiori") {
+      crit += getSkillLv(c, "shiori_keen") * 4;
+    } else if (charId === "toma") {
+      const lvM = getSkillLv(c, "toma_muscle");
+      atkPct += lvM * 6;
+      maxHpPct += lvM * 5;
+    } else if (charId === "nata") {
+      const lvS = getSkillLv(c, "nata_sturdy");
+      defPct += lvS * 6;
+      riposteBonusPct += lvS * 15;
+    } else if (charId === "kensei") {
+      const lvP = getSkillLv(c, "kensei_plate");
+      maxHpPct += lvP * 6;
+      defPct += lvP * 6;
+    } else if (charId === "aoi") {
+      const lvN = getSkillLv(c, "aoi_nimble");
+      spd += lvN * 4;
+      res += lvN * 8;
+      const lvKit = getSkillLv(c, "aoi_u_kit");
+      if (lvKit > 0) {
+        fieldStimQuota = [3, 4, 5][clamp(lvKit - 1, 0, 2)];
+        healEffBonusPct += lvKit * 12;
+      }
+    } else if (charId === "kite") {
+      const lvSc = getSkillLv(c, "kite_scout");
+      spd += lvSc * 5;
+      eva += lvSc * 4;
+    } else if (charId === "bento") {
+      const lvH = getSkillLv(c, "bento_hearty");
+      maxHpPct += lvH * 6;
+      res += lvH * 8;
+    } else if (charId === "akane") {
+      const lvA = getSkillLv(c, "akane_arm");
+      atkPct += lvA * 5;
+      bluntDmgBonusPct += lvA * 6;
+    }
+
+    // 5. Aura Party dari Anggota activeParty yang hidup
+    const activeIds = st.world.activeParty || ["sora"];
+    const inParty = activeIds.includes(charId);
+    if (inParty) {
+      activeIds.forEach((allyId) => {
+        const ally = st.roster[allyId];
+        if (!ally || !ally.alive || !ally.recruited) return;
+
+        if (allyId === "shiori") {
+          const lvPeek = getSkillLv(ally, "shiori_u_peek");
+          if (lvPeek > 0) eva += lvPeek * 4;
+        }
+        if (allyId === "kensei") {
+          const lvAura = getSkillLv(ally, "kensei_u_aura");
+          if (lvAura > 0) {
+            atkPct += lvAura * 4;
+            defPct += lvAura * 4;
+          }
+        }
+        if (allyId === "kite") {
+          const lvMap = getSkillLv(ally, "kite_u_map");
+          if (lvMap > 0) {
+            detectTrap = true;
+            detectSecret = true;
+            lanternPct += 25;
+          }
+        }
+        if (allyId === "bento") {
+          const lvRat = getSkillLv(ally, "bento_u_ration");
+          if (lvRat > 0) {
+            preBattleRationPct = Math.max(preBattleRationPct, [10, 15, 20][clamp(lvRat - 1, 0, 2)]);
+          }
+        }
+      });
+    }
+
+    // Finalisasi angka bulat
+    const finalMaxHp = Math.max(50, Math.round(baseHp * (1 + maxHpPct / 100)));
+    const finalAtk = Math.max(5, Math.round(baseAtk * (1 + atkPct / 100)));
+    const finalDef = Math.max(1, Math.round(baseDef * (1 + defPct / 100)));
+    const finalSpd = Math.max(40, Math.round(spd));
+    const finalCrit = clamp(Math.round(crit * 10) / 10, 0, 95);
+    const finalEva = clamp(Math.round(eva * 10) / 10, 0, 75);
+    const finalRes = clamp(Math.round(res * 10) / 10, 0, 95);
+    const lanternRadius = Math.round(100 * (1 + lanternPct / 100));
+    const soloTempoActive = charId === "sora" && activeIds.length === 1;
+
+    return {
+      maxHp: finalMaxHp,
+      maxFp,
+      atk: finalAtk,
+      def: finalDef,
+      spd: finalSpd,
+      crit: finalCrit,
+      eva: finalEva,
+      res: finalRes,
+      lanternRadius,
+      pouchPotMax,
+      pouchMedMax,
+
+      // Metrik taktis tambahan untuk tempur.js & roaming.js
+      insight: effIns,
+      stanceTier,
+      soloTempoActive,
+      soloTempoSpd: soloTempoActive ? Math.round(finalSpd * 1.15) : finalSpd,
+      potCd,
+      medCd,
+      potEffMult,
+      parryWindowBonus,
+      riposteBonusPct,
+      feintSlowPct,
+      ignoreDefPct,
+      reflectPct,
+      goodGuardMitigatePct,
+      startFpBonus,
+      coinDropMult: 1 + coinDropPct / 100,
+      dotDmgMult: Math.max(0.2, 1 - dotDmgReducePct / 100),
+      stressGainMult: Math.max(0.5, 1 - stressReducePct / 100),
+      detectTrap,
+      detectSecret,
+      preBattleRationPct,
+      bluntDmgBonusPct,
+      healEffBonusPct,
+      fieldStimQuota,
+      uniqueMods
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Sistem EXP, Soft EXP Scaling, 75% Reserve EXP & Level Up (P0 Bab 3.2)
+   * -------------------------------------------------------------------------- */
+  function expToNextLevel(lv) {
+    const L = clamp(Math.floor(Number(lv) || 1), 1, MAX_LEVEL);
+    if (L >= MAX_LEVEL) return 0;
+    return Math.round(80 + L * 45 + L * L * 4.5);
+  }
+
+  function calcSoftExpMultiplier(charLv, refFloorLv) {
+    const diff = charLv - refFloorLv;
+    if (diff >= 8) return 0.20;
+    if (diff >= 5) return 0.45;
+    if (diff >= 3) return 0.75;
+    if (diff <= -5) return 1.25;
+    if (diff <= -3) return 1.12;
+    return 1.00;
+  }
+
+  function applyExpToChar(charObj, rawGain) {
+    if (!charObj || !charObj.alive || charObj.lv >= MAX_LEVEL) {
+      return { expGained: 0, levelsGained: 0, newLv: charObj ? charObj.lv : 1 };
+    }
+    const gain = Math.max(1, Math.round(rawGain));
+    charObj.exp += gain;
+    let levelsGained = 0;
+
+    while (charObj.lv < MAX_LEVEL) {
+      const req = expToNextLevel(charObj.lv);
+      if (charObj.exp < req) break;
+      charObj.exp -= req;
+      charObj.lv += 1;
+      charObj.statPoints += STAT_POINTS_PER_LEVEL;
+      charObj.sp += 1; // P2 Bab 1.4: +1 SP tiap naik Level (Lv 2-100)
+      levelsGained += 1;
+    }
+
+    if (charObj.lv >= MAX_LEVEL) {
+      charObj.exp = 0;
+    }
+
+    if (levelsGained > 0) {
+      syncCharacterVitals(charObj.id, true);
+    }
+
+    return { expGained: gain, levelsGained, newLv: charObj.lv };
+  }
+
+  function addExp(amount, isPartyBattle, refLevel) {
+    const st = ensureState();
+    const baseAmt = Math.max(0, Number(amount) || 0);
+    if (baseAmt <= 0) return { gains: {}, anyLevelUp: false };
+
+    const refLv = Math.max(1, Number(refLevel) || st.world.floor || 1);
+    const activeSet = new Set(st.world.activeParty || ["sora"]);
+    const gains = {};
+    let anyLevelUp = false;
+
+    Object.keys(st.roster).forEach((cid) => {
+      const c = st.roster[cid];
+      if (!c || !c.recruited || !c.alive) return;
+
+      const isActive = activeSet.has(cid);
+      const softMult = calcSoftExpMultiplier(c.lv, refLv);
+      const shareMult = isActive ? 1.00 : 0.75; // 100% activeParty, 75% Reserve EXP
+      const finalGain = Math.max(1, Math.round(baseAmt * softMult * shareMult));
+
+      const res = applyExpToChar(c, finalGain);
+      res.isReserve = !isActive;
+      res.softMult = softMult;
+      gains[cid] = res;
+      if (res.levelsGained > 0) anyLevelUp = true;
+    });
+
+    if (anyLevelUp) {
+      playSfx("levelup");
+      notifyUI("Level Up! Stat Point & SP bertambah.", "success");
+    }
+
+    save();
+    refreshHUD();
+    return { gains, anyLevelUp, isPartyBattle: Boolean(isPartyBattle) };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Alokasi Stat Point, Skill Tree SP & Respec Total (P2 Bab 1.4)
+   * -------------------------------------------------------------------------- */
+  function allocateStat(charId, statKey, points) {
+    const st = ensureState();
+    const c = st.roster[charId];
+    const pts = Math.max(1, Math.floor(Number(points) || 1));
+
+    if (!c || !c.recruited || !c.alive) return { ok: false, message: "Karakter tidak tersedia." };
+    if (!validStats.includes(statKey)) return { ok: false, message: "Atribut tidak dikenali." };
+    if (c.statPoints < pts) return { ok: false, message: "Stat Point tidak mencukupi." };
+
+    c.stats[statKey] += pts;
+    c.statPoints -= pts;
+    syncCharacterVitals(charId, false);
+    playSfx("ui_click");
+    save();
+    refreshHUD();
+    return { ok: true, stats: deepClone(c.stats), statPoints: c.statPoints };
+  }
+
+  function canLearnSkill(charId, skillId) {
+    const st = ensureState();
+    const D = getData();
+    const c = st.roster[charId];
+    const sk = D.SKILLS[skillId];
+
+    if (!c || !c.recruited) return { ok: false, reason: "Karakter belum direkrut." };
+    if (!sk || sk.owner !== charId) return { ok: false, reason: "Skill tidak milik karakter ini." };
+
+    const curLv = getSkillLv(c, skillId);
+    if (curLv >= sk.maxLv) return { ok: false, reason: "Level skill sudah maksimal." };
+
+    const cost = sk.spCost || 1;
+    if (c.sp < cost) return { ok: false, reason: "SP tidak mencukupi (butuh " + cost + " SP)." };
+
+    const req = sk.req || {};
+    if (req.lv && c.lv < req.lv) {
+      return { ok: false, reason: "Minimal Level " + req.lv + "." };
+    }
+    if (req.zone && st.world.zone < req.zone) {
+      return { ok: false, reason: "Terbuka di Zona " + req.zone + "+." };
+    }
+    if (req.flag && !st.flags[req.flag]) {
+      return { ok: false, reason: "Terkunci hingga syarat cerita (" + req.flag + ") aktif." };
+    }
+    if (req.node) {
+      const preLv = getSkillLv(c, req.node.id);
+      if (preLv < (req.node.lv || 1)) {
+        const preSkill = D.SKILLS[req.node.id];
+        return { ok: false, reason: "Butuh " + (preSkill ? preSkill.name : req.node.id) + " Lv " + (req.node.lv || 1) + "." };
+      }
+    }
+
+    return { ok: true, cost, nextLv: curLv + 1 };
+  }
+
+  function learnOrUpgradeSkill(charId, skillId) {
+    const st = ensureState();
+    const check = canLearnSkill(charId, skillId);
+    if (!check.ok) {
+      playSfx("fail");
+      return { ok: false, message: check.reason };
+    }
+
+    const c = st.roster[charId];
+    c.sp -= check.cost;
+    c.skills[skillId] = check.nextLv;
+    syncCharacterVitals(charId, false);
+    playSfx("ui_click");
+    save();
+    refreshHUD();
+    return { ok: true, skillId, level: check.nextLv, remainingSp: c.sp };
+  }
+
+  function getRespecCost() {
+    const st = ensureState();
+    const freeCount = Math.max(0, Math.floor(Number(st.flags.FREE_RESPEC_COUNT) || 0));
+    if (freeCount > 0) return { coins: 0, usesFreeToken: true, freeCount };
+    return { coins: 50 * st.world.zone, usesFreeToken: false, freeCount: 0 };
+  }
+
+  function respecCharacter(charId) {
+    const st = ensureState();
+    const D = getData();
+    const c = st.roster[charId];
+    const tpl = D.ROSTER_TEMPLATES[charId];
+
+    if (!c || !tpl || !c.recruited) return { ok: false, message: "Karakter tidak valid." };
+    if (st.world.locationType !== "TOWN") {
+      return { ok: false, message: "Respec hanya tersedia di Kota Aman." };
+    }
+
+    const costInfo = getRespecCost();
+    if (!costInfo.usesFreeToken && st.world.coins < costInfo.coins) {
+      playSfx("fail");
+      return { ok: false, message: "Koin tidak cukup (butuh " + costInfo.coins + " Koin)." };
+    }
+
+    // Hitung Stat Point yang terpakai di atas nilai dasar template
+    let spentStats = 0;
+    validStats.forEach((k) => {
+      spentStats += Math.max(0, (c.stats[k] || 0) - (tpl.stats[k] || 0));
+      c.stats[k] = tpl.stats[k];
+    });
+    c.statPoints += spentStats;
+
+    // Hitung SP yang terpakai di luar skill awal (Lv 1)
+    let spentSp = 0;
+    Object.keys(c.skills).forEach((sid) => {
+      const sk = D.SKILLS[sid];
+      const lv = getSkillLv(c, sid);
+      const startLv = (tpl.startSkills && tpl.startSkills[sid]) || 0;
+      const diffLv = Math.max(0, lv - startLv);
+      if (diffLv > 0) {
+        spentSp += diffLv * ((sk && sk.spCost) || 1);
+      }
+    });
+    c.skills = deepClone(tpl.startSkills);
+    c.sp += spentSp;
+
+    if (costInfo.usesFreeToken) {
+      st.flags.FREE_RESPEC_COUNT = Math.max(0, (Number(st.flags.FREE_RESPEC_COUNT) || 1) - 1);
+    } else {
+      st.world.coins -= costInfo.coins;
+    }
+
+    syncCharacterVitals(charId, false);
+    playSfx("heal");
+    save();
+    refreshHUD();
+    notifyUI("Respec " + c.name + " berhasil!", "success");
+    return { ok: true, statPoints: c.statPoints, sp: c.sp, paidCoins: costInfo.coins };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Pouch vs Storage & Auto-Refill 1 Klik (P0 Bab 3.2 + P3 Bab 4.3)
+   * -------------------------------------------------------------------------- */
+  function getPouchStatus() {
+    const st = ensureState();
+    const d = getDerivedStats("sora");
+    const p = st.inventory.pouch;
+    const potUsed = (p.potion || 0) + (p.high_potion || 0);
+    const medUsed = (p.antidote || 0) + (p.bandage || 0) + (p.smoke_bomb || 0);
+    return {
+      potUsed,
+      potMax: d.pouchPotMax,
+      medUsed,
+      medMax: d.pouchMedMax
+    };
+  }
+
+  function autoRefillPouch() {
+    const st = ensureState();
+    const p = st.inventory.pouch;
+    const s = st.inventory.storage;
+    const status = getPouchStatus();
+
+    const refilled = { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 };
+    let totalMoved = 0;
+
+    // 1. Isi grup Potion (prioritaskan High Potion lalu Potion)
+    let potSpace = Math.max(0, status.potMax - status.potUsed);
+    ["high_potion", "potion"].forEach((key) => {
+      if (potSpace <= 0) return;
+      const avail = Math.max(0, Math.floor(Number(s[key]) || 0));
+      const take = Math.min(avail, potSpace);
+      if (take > 0) {
+        s[key] -= take;
+        p[key] = (p[key] || 0) + take;
+        refilled[key] += take;
+        potSpace -= take;
+        totalMoved += take;
+      }
+    });
+
+    // 2. Isi grup Med (round-robin agar bandage, antidote, smoke_bomb terisi seimbang)
+    let medSpace = Math.max(0, status.medMax - status.medUsed);
+    const medKeys = ["bandage", "antidote", "smoke_bomb"];
+    let movedInPass = true;
+    while (medSpace > 0 && movedInPass) {
+      movedInPass = false;
+      for (let i = 0; i < medKeys.length && medSpace > 0; i++) {
+        const key = medKeys[i];
+        const avail = Math.max(0, Math.floor(Number(s[key]) || 0));
+        if (avail > 0) {
+          s[key] -= 1;
+          p[key] = (p[key] || 0) + 1;
+          refilled[key] += 1;
+          medSpace -= 1;
+          totalMoved += 1;
+          movedInPass = true;
+        }
+      }
+    }
+
+    if (totalMoved > 0) {
+      playSfx("ui_click");
+      notifyUI("Pouch diisi ulang (+" + totalMoved + " item dari Storage).", "success");
+    }
+    save();
+    refreshHUD();
+    return { ok: true, refilled, totalMoved };
+  }
+
+  function transferConsumable(itemId, qty, direction) {
+    const st = ensureState();
+    const D = getData();
+    const item = D.CONSUMABLES[itemId];
+    const count = Math.max(1, Math.floor(Number(qty) || 1));
+    if (!item) return { ok: false, message: "Item tidak valid." };
+
+    const p = st.inventory.pouch;
+    const s = st.inventory.storage;
+
+    if (direction === "TO_STORAGE") {
+      const have = p[itemId] || 0;
+      const move = Math.min(have, count);
+      if (move <= 0) return { ok: false, message: "Tidak ada item di Pouch." };
+      p[itemId] -= move;
+      s[itemId] = (s[itemId] || 0) + move;
+      save();
+      return { ok: true, moved: move };
+    }
+
+    // TO_POUCH
+    const have = s[itemId] || 0;
+    const status = getPouchStatus();
+    const space = item.pouchGroup === "potion"
+      ? Math.max(0, status.potMax - status.potUsed)
+      : Math.max(0, status.medMax - status.medUsed);
+    const move = Math.min(have, count, space);
+    if (move <= 0) return { ok: false, message: space <= 0 ? "Kapasitas Pouch penuh." : "Storage kosong." };
+
+    s[itemId] -= move;
+    p[itemId] = (p[itemId] || 0) + move;
+    save();
+    return { ok: true, moved: move };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Equipment, Stance & Left-Hand Style Management
+   * -------------------------------------------------------------------------- */
+  function equipGear(charId, gearUid) {
+    const st = ensureState();
+    const D = getData();
+    const c = st.roster[charId];
+    if (!c || !c.recruited) return { ok: false, message: "Karakter tidak tersedia." };
+
+    const bagIdx = st.inventory.gearBag.findIndex((g) => g.uid === gearUid);
+    if (bagIdx === -1) return { ok: false, message: "Gear tidak ditemukan di tas." };
+    const gear = st.inventory.gearBag[bagIdx];
+
+    // Validasi offhand
+    if (gear.slot === "offhand") {
+      const tpl = D.ROSTER_TEMPLATES[charId] || {};
+      if (gear.subtype === "off_sword") {
+        if (charId !== "sora" || !st.flags.DUAL_WIELDER) {
+          return { ok: false, message: "Hanya Sora dengan Dual Wielder yang dapat memakai bilah kedua." };
+        }
+      } else if (!tpl.canShield) {
+        return { ok: false, message: c.name + " tidak menggunakan perisai." };
+      }
+    }
+
+    // Kembalikan gear lama ke gearBag (jika bukan null)
+    const oldEquip = resolveEquipObject(c.equip[gear.slot]);
+    if (oldEquip) {
+      st.inventory.gearBag.push(deepClone(oldEquip));
+    }
+
+    st.inventory.gearBag.splice(bagIdx, 1);
+    c.equip[gear.slot] = gear;
+
+    // Sinkronkan leftHand Sora otomatis
+    if (charId === "sora" && gear.slot === "offhand") {
+      c.leftHand = gear.subtype === "off_sword" ? "DUAL" : "SHIELD";
+    }
+
+    syncCharacterVitals(charId, false);
+    playSfx("ui_click");
+    save();
+    refreshHUD();
+    return { ok: true, equipped: gear };
+  }
+
+  function unequipGear(charId, slot) {
+    const st = ensureState();
+    const c = st.roster[charId];
+    if (!c || !c.equip || !c.equip[slot]) return { ok: false, message: "Slot kosong." };
+
+    const oldEquip = resolveEquipObject(c.equip[slot]);
+    if (oldEquip) {
+      st.inventory.gearBag.push(deepClone(oldEquip));
+    }
+    c.equip[slot] = null;
+
+    if (charId === "sora" && slot === "offhand") {
+      c.leftHand = "FREE_HAND";
+      if (c.stance === "TEMPEST") c.stance = "BALANCED";
+    }
+
+    syncCharacterVitals(charId, false);
+    playSfx("ui_click");
+    save();
+    refreshHUD();
+    return { ok: true };
+  }
+
+  function setSoraStance(stance) {
+    const st = ensureState();
+    const D = getData();
+    const sora = st.roster.sora;
+    const key = String(stance || "BALANCED").toUpperCase();
+    if (!D.STANCES[key]) return { ok: false, message: "Stance tidak dikenal." };
+    if (key === "TEMPEST") {
+      if (!st.flags.DUAL_WIELDER || sora.leftHand !== "DUAL" || getSkillLv(sora, "sora_dw_tempest") < 1) {
+        return { ok: false, message: "Tempest Stance memerlukan Dual Wielder & 2 bilah aktif." };
+      }
+    }
+    sora.stance = key;
+    playSfx("ui_click");
+    save();
+    return { ok: true, stance: key };
+  }
+
+  function setSoraLeftHand(style) {
+    const st = ensureState();
+    const sora = st.roster.sora;
+    const key = String(style || "FREE_HAND").toUpperCase();
+    if (!["FREE_HAND", "SHIELD", "DUAL"].includes(key)) {
+      return { ok: false, message: "Gaya tangan kiri tidak valid." };
+    }
+    if (key === "DUAL" && !st.flags.DUAL_WIELDER) {
+      return { ok: false, message: "Dual Wielder belum terbuka." };
+    }
+    if (key === "FREE_HAND" && sora.equip.offhand) {
+      unequipGear("sora", "offhand");
+    }
+    sora.leftHand = key;
+    if (key !== "DUAL" && sora.stance === "TEMPEST") {
+      sora.stance = "BALANCED";
+    }
+    syncCharacterVitals("sora", false);
+    playSfx("ui_click");
+    save();
+    return { ok: true, leftHand: key };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Pasar (Beli/Jual Konsumabel, Gear, Material) — P3 Bab 4.2 & 4.3
+   * -------------------------------------------------------------------------- */
+  function getShopCatalog(zoneOverride) {
+    const st = ensureState();
+    const D = getData();
+    const z = D.helpers.clampZone(zoneOverride || st.world.zone);
+
+    const consumables = Object.values(D.CONSUMABLES)
+      .filter((c) => z >= c.minZone)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        pouchGroup: c.pouchGroup,
+        price: c.pricePerZone * z,
+        desc: c.desc
+      }));
+
+    const gearOffers = [];
+    ["COMMON", "UNCOMMON", "RARE"].forEach((grade) => {
+      const gInfo = D.GEAR_GRADES[grade];
+      const price = gInfo.shopPriceMult * z;
+      [
+        { slot: "weapon", subtype: "sword" },
+        { slot: "offhand", subtype: "shield" },
+        { slot: "armor", subtype: "armor" },
+        { slot: "acc", subtype: "acc" }
+      ].forEach((tpl) => {
+        gearOffers.push({
+          slot: tpl.slot,
+          subtype: tpl.subtype,
+          zone: z,
+          grade,
+          price,
+          previewName: (D.GEAR_SUBTYPES[tpl.subtype].name) + " " + D.GEAR_NAME_PREFIXES[grade] + " Z" + z
+        });
+      });
+    });
+
+    return { zone: z, consumables, gearOffers };
+  }
+
+  function buyConsumable(itemId, qty) {
+    const st = ensureState();
+    const D = getData();
+    const item = D.CONSUMABLES[itemId];
+    const count = Math.max(1, Math.floor(Number(qty) || 1));
+    const z = st.world.zone;
+
+    if (!item) return { ok: false, message: "Item tidak ditemukan." };
+    if (z < item.minZone) return { ok: false, message: item.name + " tersedia mulai Zona " + item.minZone + "." };
+
+    const totalCost = item.pricePerZone * z * count;
+    if (st.world.coins < totalCost) {
+      playSfx("fail");
+      return { ok: false, message: "Koin tidak cukup (butuh " + totalCost + ")." };
+    }
+
+    st.world.coins -= totalCost;
+
+    // Masukkan ke Pouch jika masih ada ruang, sisanya masuk ke Storage kota
+    const status = getPouchStatus();
+    const space = item.pouchGroup === "potion"
+      ? Math.max(0, status.potMax - status.potUsed)
+      : Math.max(0, status.medMax - status.medUsed);
+    const toPouch = Math.min(count, space);
+    const toStorage = count - toPouch;
+
+    if (toPouch > 0) st.inventory.pouch[itemId] = (st.inventory.pouch[itemId] || 0) + toPouch;
+    if (toStorage > 0) st.inventory.storage[itemId] = (st.inventory.storage[itemId] || 0) + toStorage;
+
+    playSfx("coin");
+    save();
+    refreshHUD();
+    return { ok: true, spent: totalCost, toPouch, toStorage };
+  }
+
+  function sellConsumable(itemId, qty, source) {
+    const st = ensureState();
+    const D = getData();
+    const item = D.CONSUMABLES[itemId];
+    const count = Math.max(1, Math.floor(Number(qty) || 1));
+    const bucket = source === "pouch" ? st.inventory.pouch : st.inventory.storage;
+
+    if (!item) return { ok: false, message: "Item tidak valid." };
+    const have = bucket[itemId] || 0;
+    if (have < count) return { ok: false, message: "Jumlah item tidak mencukupi." };
+
+    const unitSell = Math.floor((item.pricePerZone * st.world.zone) * 0.5);
+    const earned = Math.max(1, unitSell * count);
+
+    bucket[itemId] -= count;
+    st.world.coins += earned;
+    playSfx("coin");
+    save();
+    refreshHUD();
+    return { ok: true, earned };
+  }
+
+  function buyShopGear(slot, subtype, grade, zoneOverride) {
+    const st = ensureState();
+    const D = getData();
+    const z = D.helpers.clampZone(zoneOverride || st.world.zone);
+    const gKey = String(grade || "COMMON").toUpperCase();
+    const gInfo = D.GEAR_GRADES[gKey];
+
+    if (!gInfo || !gInfo.shopPriceMult) {
+      return { ok: false, message: "Grade ini hanya bisa diperoleh lewat Tempa atau Drop." };
+    }
+
+    const price = gInfo.shopPriceMult * z;
+    if (st.world.coins < price) {
+      playSfx("fail");
+      return { ok: false, message: "Koin tidak cukup (butuh " + price + ")." };
+    }
+
+    st.world.coins -= price;
+    // Gear Rare dari toko tidak langsung dapat efek unik (P3: 1 Slot Efek Unik untuk Tempa/Drop)
+    const item = createGearItem({ slot, subtype, zone: z, grade: gKey, rollUnique: false });
+    st.inventory.gearBag.push(item);
+
+    playSfx("coin");
+    save();
+    refreshHUD();
+    return { ok: true, item, spent: price };
+  }
+
+  function sellGear(gearUid) {
+    const st = ensureState();
+    const idx = st.inventory.gearBag.findIndex((g) => g.uid === gearUid);
+    if (idx === -1) return { ok: false, message: "Gear tidak ditemukan di tas." };
+
+    const gear = st.inventory.gearBag[idx];
+    const earned = Math.max(1, Math.floor(getGearBasePrice(gear) * 0.5));
+    st.inventory.gearBag.splice(idx, 1);
+    st.world.coins += earned;
+
+    playSfx("coin");
+    save();
+    refreshHUD();
+    return { ok: true, earned, sold: gear };
+  }
+
+  function sellMaterial(matKey, qty) {
+    const st = ensureState();
+    const D = getData();
+    const count = Math.max(1, Math.floor(Number(qty) || 1));
+    const have = Math.max(0, Math.floor(Number(st.inventory.materials[matKey]) || 0));
+    if (have < count) return { ok: false, message: "Material tidak mencukupi." };
+
+    const match = /^mat_z(\d+)_([uel])$/i.exec(matKey);
+    if (!match) return { ok: false, message: "Format kunci material tidak valid." };
+
+    const z = D.helpers.clampZone(Number(match[1]));
+    const tier = match[2].toUpperCase();
+    const unitPrice = (D.MATERIAL_SELL_MULT[tier] || 15) * z;
+    const earned = unitPrice * count;
+
+    st.inventory.materials[matKey] -= count;
+    st.world.coins += earned;
+    playSfx("coin");
+    save();
+    refreshHUD();
+    return { ok: true, earned };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Appraisal ([Belum Dinilai] — Pasar Umum vs Jinpei Z2 L16+)
+   * -------------------------------------------------------------------------- */
+  function addUnappraised(zone, minGrade, customName) {
+    const st = ensureState();
+    const D = getData();
+    const z = D.helpers.clampZone(zone || st.world.zone);
+    const grade = String(minGrade || "RARE").toUpperCase();
+    const entry = {
+      uid: nextUid("unapp"),
+      name: customName || ("Relik [Belum Dinilai] Z" + z),
+      zone: z,
+      minGrade: D.GEAR_GRADES[grade] ? grade : "RARE"
+    };
+    st.inventory.unappraised.push(entry);
+    save();
+    return entry;
+  }
+
+  function appraiseItem(uid) {
+    const st = ensureState();
+    const D = getData();
+    const idx = st.inventory.unappraised.findIndex((u) => u.uid === uid);
+    if (idx === -1) return { ok: false, message: "Item belum dinilai tidak ditemukan." };
+
+    const unapp = st.inventory.unappraised[idx];
+    const z = D.helpers.clampZone(unapp.zone);
+    const minGradeInfo = D.helpers.getGradeInfo(unapp.minGrade);
+    const needsJinpei = minGradeInfo.rank >= D.GEAR_GRADES.EPIC.rank;
+
+    if (needsJinpei && !st.flags.JINPEI_ACTIVE) {
+      playSfx("fail");
+      return { ok: false, message: "Item Epic–Myth memerlukan Jinpei (Appraiser — aktif di Zona 2 L16+)." };
+    }
+
+    const cost = (needsJinpei ? 150 : 60) * z;
+    if (st.world.coins < cost) {
+      playSfx("fail");
+      return { ok: false, message: "Koin tidak cukup untuk Appraisal (butuh " + cost + ")." };
+    }
+
+    st.world.coins -= cost;
+    st.inventory.unappraised.splice(idx, 1);
+
+    // Peluang 20% naik 1 tingkat di atas minGrade jika zona mendukung
+    let finalGrade = minGradeInfo.id;
+    const curRankIdx = D.GEAR_GRADE_ORDER.indexOf(finalGrade);
+    if (curRankIdx >= 0 && curRankIdx < D.GEAR_GRADE_ORDER.length - 1) {
+      const nextGradeKey = D.GEAR_GRADE_ORDER[curRankIdx + 1];
+      const nextInfo = D.GEAR_GRADES[nextGradeKey];
+      if (z >= nextInfo.minZone && Math.random() < 0.20) {
+        finalGrade = nextGradeKey;
+      }
+    }
+
+    const slots = ["weapon", "armor", "acc"];
+    const slot = slots[Math.floor(Math.random() * slots.length)];
+    const subtype = slot === "weapon"
+      ? ["sword", "rapier", "katana", "dagger", "mace", "hammer"][Math.floor(Math.random() * 6)]
+      : slot;
+
+    const gear = createGearItem({
+      slot,
+      subtype,
+      zone: z,
+      grade: finalGrade,
+      rollUnique: true
+    });
+    st.inventory.gearBag.push(gear);
+
+    playSfx("forge");
+    save();
+    refreshHUD();
+    notifyUI("Appraisal selesai: " + gear.name + " (" + gear.grade + ")!", "success");
+    return { ok: true, item: gear, spent: cost };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Tempa (Forge) & Reinforce (+1 / +2) — P3 Bab 4.2 & 4.3
+   * -------------------------------------------------------------------------- */
+  function getAkaneForgeLv() {
+    const st = ensureState();
+    const akane = st.roster.akane;
+    if (!akane || !akane.recruited || !akane.alive) return 0;
+    return getSkillLv(akane, "akane_u_forge");
+  }
+
+  function isAkaneWorkshopAvailable() {
+    const st = ensureState();
+    return Boolean(st.flags.AKANE_ACTIVE || getAkaneForgeLv() > 0);
+  }
+
+  function canForgeGear(grade, zone, useAkane) {
+    const st = ensureState();
+    const D = getData();
+    const z = D.helpers.clampZone(zone || st.world.zone);
+    const gInfo = D.GEAR_GRADES[String(grade || "").toUpperCase()];
+
+    if (!gInfo || !gInfo.forgeFeeMult || !gInfo.materials) {
+      return { ok: false, reason: "Grade ini tidak dapat ditempa." };
+    }
+    if (z < gInfo.minZone) {
+      return { ok: false, reason: "Grade " + gInfo.id + " baru terbuka mulai Zona " + gInfo.minZone + "." };
+    }
+
+    const akaneReady = Boolean(useAkane) && isAkaneWorkshopAvailable();
+    if (gInfo.crafter === "AKANE_ONLY" && !akaneReady) {
+      return { ok: false, reason: "Grade Myth hanya bisa ditempa oleh Akane." };
+    }
+    if (gInfo.crafter === "AKANE_EARLY" && !akaneReady && z < gInfo.npcMinZone) {
+      return { ok: false, reason: "Penempa NPC baru bisa menempa " + gInfo.id + " di Zona " + gInfo.npcMinZone + "+ (atau gunakan Bengkel Akane)." };
+    }
+
+    const fee = gInfo.forgeFeeMult * z;
+    if (st.world.coins < fee) {
+      return { ok: false, reason: "Koin tidak cukup (butuh " + fee + ")." };
+    }
+
+    const needU = gInfo.materials.U || 0;
+    const needE = gInfo.materials.E || 0;
+    const needL = gInfo.materials.L || 0;
+    if (getMaterialCount(z, "u") < needU || getMaterialCount(z, "e") < needE || getMaterialCount(z, "l") < needL) {
+      return {
+        ok: false,
+        reason: "Material Zona " + z + " kurang (butuh " + needU + "U / " + needE + "E / " + needL + "L)."
+      };
+    }
+
+    return { ok: true, fee, materials: gInfo.materials, zone: z, gradeInfo: gInfo };
+  }
+
+  function forgeGear(opts) {
+    const st = ensureState();
+    const o = opts || {};
+    const check = canForgeGear(o.grade, o.zone || st.world.zone, o.useAkane !== false);
+    if (!check.ok) {
+      playSfx("fail");
+      return { ok: false, message: check.reason };
+    }
+
+    st.world.coins -= check.fee;
+    addMaterial(check.zone, "u", -(check.materials.U || 0));
+    addMaterial(check.zone, "e", -(check.materials.E || 0));
+    addMaterial(check.zone, "l", -(check.materials.L || 0));
+
+    const item = createGearItem({
+      slot: o.slot || "weapon",
+      subtype: o.subtype,
+      zone: check.zone,
+      grade: check.gradeInfo.id,
+      name: o.customName,
+      rollUnique: true
+    });
+    st.inventory.gearBag.push(item);
+
+    playSfx("forge");
+    save();
+    refreshHUD();
+    notifyUI("Tempa berhasil: " + item.name + " (" + item.grade + ")!", "success");
+    return { ok: true, item, spent: check.fee };
+  }
+
+  function findGearReference(ref) {
+    const st = ensureState();
+    if (!ref) return null;
+    if (typeof ref === "string") {
+      const bagItem = st.inventory.gearBag.find((g) => g.uid === ref);
+      if (bagItem) return { gear: bagItem, location: "bag" };
+      // Cari juga pada slot equip seluruh roster
+      const cids = Object.keys(st.roster);
+      for (let i = 0; i < cids.length; i++) {
+        const c = st.roster[cids[i]];
+        const slots = ["weapon", "offhand", "armor", "acc"];
+        for (let j = 0; j < slots.length; j++) {
+          const eq = c.equip[slots[j]];
+          if (eq && typeof eq === "object" && eq.uid === ref) {
+            return { gear: eq, location: "equip", charId: c.id, slot: slots[j] };
+          }
+          if (typeof eq === "string" && eq === ref) {
+            // Materialisasi starter gear ke objek agar bisa di-Reinforce
+            const resolved = deepClone(resolveEquipObject(eq));
+            if (resolved) {
+              c.equip[slots[j]] = resolved;
+              return { gear: resolved, location: "equip", charId: c.id, slot: slots[j] };
+            }
+          }
+        }
+      }
+      return null;
+    }
+    if (ref.charId && ref.slot && st.roster[ref.charId]) {
+      const c = st.roster[ref.charId];
+      const eq = c.equip[ref.slot];
+      if (!eq) return null;
+      if (typeof eq === "string") {
+        const resolved = deepClone(resolveEquipObject(eq));
+        if (!resolved) return null;
+        c.equip[ref.slot] = resolved;
+        return { gear: resolved, location: "equip", charId: c.id, slot: ref.slot };
+      }
+      return { gear: eq, location: "equip", charId: c.id, slot: ref.slot };
+    }
+    return null;
+  }
+
+  function getReinforceCost(gearRef) {
+    const D = getData();
+    const found = findGearReference(gearRef);
+    if (!found) return { ok: false, reason: "Gear tidak ditemukan." };
+    const gear = found.gear;
+
+    if (gear.slot === "acc") return { ok: false, reason: "Aksesori tidak dapat di-Reinforce." };
+    if ((gear.reinforce || 0) >= 2) return { ok: false, reason: "Reinforce sudah maksimal (+2)." };
+
+    const nextLv = (gear.reinforce || 0) + 1;
+    const cfg = D.REINFORCE_CONFIG[String(nextLv)];
+    const z = D.helpers.clampZone(gear.zone || 1);
+
+    // Diskon Bengkel Mahakarya Akane (-10% / -20% / -30%)
+    const akaneLv = getAkaneForgeLv();
+    const discountPct = akaneLv > 0 ? [10, 20, 30][clamp(akaneLv - 1, 0, 2)] : 0;
+    const coins = Math.round(cfg.coinPerZone * z * (1 - discountPct / 100));
+
+    return {
+      ok: true,
+      nextLv,
+      zone: z,
+      coins,
+      discountPct,
+      materials: cfg.materials,
+      target: found
+    };
+  }
+
+  function reinforceGear(gearRef) {
+    const st = ensureState();
+    const info = getReinforceCost(gearRef);
+    if (!info.ok) {
+      playSfx("fail");
+      return { ok: false, message: info.reason };
+    }
+
+    if (st.world.coins < info.coins) {
+      playSfx("fail");
+      return { ok: false, message: "Koin tidak cukup (butuh " + info.coins + ")." };
+    }
+    const needU = info.materials.U || 0;
+    const needE = info.materials.E || 0;
+    if (getMaterialCount(info.zone, "u") < needU || getMaterialCount(info.zone, "e") < needE) {
+      playSfx("fail");
+      return { ok: false, message: "Material Zona " + info.zone + " kurang (butuh " + needU + "U / " + needE + "E)." };
+    }
+
+    st.world.coins -= info.coins;
+    addMaterial(info.zone, "u", -needU);
+    addMaterial(info.zone, "e", -needE);
+    info.target.gear.reinforce = info.nextLv;
+
+    if (info.target.location === "equip" && info.target.charId) {
+      syncCharacterVitals(info.target.charId, false);
+    }
+
+    playSfx("forge");
+    save();
+    refreshHUD();
+    notifyUI(info.target.gear.name + " berhasil diperkuat ke +" + info.nextLv + "!", "success");
+    return { ok: true, gear: info.target.gear, spent: info.coins };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Glass Ledger (Kariya) & Layanan Sewa Silver Compass (P2 Bab 4.3)
+   * -------------------------------------------------------------------------- */
+  function buyMiniDungeonCoords(mdId) {
+    const st = ensureState();
+    const D = getData();
+    const md = D.MINI_DUNGEONS[mdId];
+    if (!md) return { ok: false, message: "Koordinat Mini Dungeon tidak valid." };
+    if (st.world.unlockedMiniDungeons.includes(mdId)) {
+      return { ok: false, message: "Koordinat Mini Dungeon sudah dimiliki." };
+    }
+
+    const cost = 150 * md.zone;
+    if (st.world.coins < cost) {
+      playSfx("fail");
+      return { ok: false, message: "Koin tidak cukup (butuh " + cost + ")." };
+    }
+
+    st.world.coins -= cost;
+    st.world.unlockedMiniDungeons.push(mdId);
+    playSfx("coin");
+    save();
+    refreshHUD();
+    notifyUI("Koordinat " + md.name + " terbuka di Lantai " + md.floor + "!", "success");
+    return { ok: true, mdId, spent: cost };
+  }
+
+  function buyBossDossier(bossId, effect) {
+    const st = ensureState();
+    const D = getData();
+    const boss = D.LABYRINTH_BOSSES[bossId];
+    const eff = String(effect || "").toUpperCase();
+
+    if (!boss) return { ok: false, message: "Target Boss Labirin tidak valid." };
+    if (boss.blindFight) {
+      playSfx("fail");
+      return { ok: false, message: boss.name + " adalah Blind Fight — Dossier tidak tersedia di Glass Ledger." };
+    }
+    if (!["DEF_DOWN", "BREAK_DOWN"].includes(eff)) {
+      return { ok: false, message: "Pilih efek Dossier: DEF_DOWN atau BREAK_DOWN." };
+    }
+
+    const cost = 400 * boss.zone;
+    if (st.world.coins < cost) {
+      playSfx("fail");
+      return { ok: false, message: "Koin tidak cukup (butuh " + cost + ")." };
+    }
+
+    st.world.coins -= cost;
+    st.world.activeDossier = { bossId: boss.id, effect: eff };
+    playSfx("coin");
+    save();
+    refreshHUD();
+    notifyUI("Dossier " + boss.name + " aktif (" + eff + ")!", "success");
+    return { ok: true, activeDossier: st.world.activeDossier, spent: cost };
+  }
+
+  function hireFieldService(serviceType) {
+    const st = ensureState();
+    const key = String(serviceType || "").toUpperCase();
+    if (!["PATHFINDER", "TRAPBREAKER"].includes(key)) {
+      return { ok: false, message: "Layanan lapangan tidak dikenal." };
+    }
+    const cost = 120 * st.world.zone;
+    if (st.world.coins < cost) {
+      playSfx("fail");
+      return { ok: false, message: "Koin tidak cukup (butuh " + cost + ")." };
+    }
+
+    st.world.coins -= cost;
+    st.flags["SERVICE_" + key + "_ACTIVE"] = true;
+    playSfx("coin");
+    save();
+    refreshHUD();
+    return { ok: true, service: key, spent: cost };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Sistem Quest 3-Jalur (MAIN / BOARD / BOND)
+   * -------------------------------------------------------------------------- */
+  function startQuest(questId, customDef) {
+    const st = ensureState();
+    const D = getData();
+    if (st.quests.completed.includes(questId)) {
+      return { ok: false, message: "Quest sudah selesai." };
+    }
+    if (st.quests.active.some((q) => q.id === questId)) {
+      return { ok: false, message: "Quest sudah aktif." };
+    }
+
+    const def = customDef || D.QUEST_CATALOG[questId];
+    if (!def) {
+      // Buat kerangka dinamis agar naskah cerita bisa memicu quest ID baru tanpa error
+      const fallback = { id: questId, type: "MAIN", progress: 0, target: 1 };
+      st.quests.active.push(fallback);
+      save();
+      return { ok: true, quest: fallback };
+    }
+
+    const entry = {
+      id: def.id,
+      type: def.type || "MAIN",
+      title: def.title || def.id,
+      progress: 0,
+      target: Math.max(1, Number(def.target) || 1)
+    };
+    st.quests.active.push(entry);
+    playSfx("ui_click");
+    save();
+    notifyUI("Quest baru: " + entry.title, "info");
+    return { ok: true, quest: entry };
+  }
+
+  function updateQuestProgress(questId, deltaOrVal, isAbsolute) {
+    const st = ensureState();
+    const q = st.quests.active.find((item) => item.id === questId);
+    if (!q) return { ok: false, message: "Quest tidak aktif." };
+
+    const val = Number(deltaOrVal);
+    if (isAbsolute) {
+      q.progress = clamp(Math.floor(val || 0), 0, q.target);
+    } else {
+      q.progress = clamp(q.progress + Math.floor(Number.isNaN(val) ? 1 : val), 0, q.target);
+    }
+    save();
+    return { ok: true, quest: q, readyToComplete: q.progress >= q.target };
+  }
+
+  function completeQuest(questId) {
+    const st = ensureState();
+    const D = getData();
+    const idx = st.quests.active.findIndex((q) => q.id === questId);
+
+    if (idx !== -1) {
+      st.quests.active.splice(idx, 1);
+    }
+    if (!st.quests.completed.includes(questId)) {
+      st.quests.completed.push(questId);
+    }
+
+    const def = D.QUEST_CATALOG[questId];
+    const granted = { coins: 0, exp: 0, sp: 0 };
+
+    if (def && def.rewards) {
+      const r = def.rewards;
+      if (r.coins) {
+        st.world.coins += r.coins;
+        granted.coins = r.coins;
+      }
+      if (r.exp) {
+        addExp(r.exp, false, st.world.floor);
+        granted.exp = r.exp;
+      }
+      if (r.sp) {
+        st.roster.sora.sp += r.sp;
+        if (def.charId && st.roster[def.charId]) {
+          st.roster[def.charId].sp += r.sp;
+        }
+        granted.sp = r.sp;
+      }
+      if (r.trust && def.charId && st.roster[def.charId]) {
+        st.roster[def.charId].trust = (st.roster[def.charId].trust || 1) + r.trust;
+      }
+      if (r.items) {
+        Object.keys(r.items).forEach((itemId) => {
+          st.inventory.storage[itemId] = (st.inventory.storage[itemId] || 0) + r.items[itemId];
+        });
+      }
+      if (r.materials) {
+        Object.keys(r.materials).forEach((mKey) => {
+          st.inventory.materials[mKey] = (st.inventory.materials[mKey] || 0) + r.materials[mKey];
+        });
+      }
+      if (r.setFlag) {
+        Object.keys(r.setFlag).forEach((fk) => setFlag(fk, r.setFlag[fk]));
+      }
+    }
+
+    playSfx("levelup");
+    save();
+    refreshHUD();
+    notifyUI("Quest selesai: " + (def ? def.title : questId) + "!", "success");
+    return { ok: true, questId, rewards: granted };
+  }
+
+  function getAvailableBoardQuests(zoneOverride) {
+    const st = ensureState();
+    const D = getData();
+    const z = D.helpers.clampZone(zoneOverride || st.world.zone);
+
+    const staticQuests = Object.values(D.QUEST_CATALOG).filter(
+      (q) => q.type === "BOARD" && q.zone === z && !st.quests.completed.includes(q.id)
+    );
+
+    // Tambah kontrak Papan Misi parametrik agar Zona 2..10 selalu punya Board Quest
+    const dynamicId = "bq_z" + z + "_patrol";
+    if (!staticQuests.some((q) => q.id === dynamicId) && !st.quests.completed.includes(dynamicId)) {
+      const dynQuest = {
+        id: dynamicId,
+        type: "BOARD",
+        zone: z,
+        title: "Patroli Menara Zona " + z,
+        desc: "Kalahkan 5 monster di Zona " + z + " untuk pasokan garis depan.",
+        target: 5,
+        rewards: {
+          coins: 150 * z,
+          exp: 160 * z,
+          materials: { [getMaterialKey(z, "u")]: 2, [getMaterialKey(z, "e")]: 1 }
+        }
+      };
+      D.QUEST_CATALOG[dynamicId] = dynQuest;
+      staticQuests.push(dynQuest);
+    }
+
+    return staticQuests;
+  }
+
+  /* --------------------------------------------------------------------------
+   * Flag Cerita & Transisi Zona + Auto-Upgrade Gear Guild (P0 Bab 3.2 & P3 4.1)
+   * -------------------------------------------------------------------------- */
+  function setFlag(key, val) {
+    const st = ensureState();
+    const prev = st.flags[key];
+    st.flags[key] = val;
+
+    // P2 Bab 1.4: Respec gratis 1x saat membuka Dual Wielder atau Kebangkitan Unique Skill
+    if ((key === "DUAL_WIELDER" || key === "UNIQUE_AWAKENED") && val === true && !prev) {
+      st.flags.FREE_RESPEC_COUNT = (Number(st.flags.FREE_RESPEC_COUNT) || 0) + 1;
+      notifyUI("Respec Total gratis 1x terbuka di Kota Aman!", "success");
+    }
+
+    save();
+    return st.flags[key];
+  }
+
+  function hasFlag(key) {
+    const st = ensureState();
+    return Boolean(st.flags && st.flags[key]);
+  }
+
+  function upgradeGuildCompanionGear(charId, targetZone) {
+    const st = ensureState();
+    const D = getData();
+    const c = st.roster[charId];
+    const tpl = D.ROSTER_TEMPLATES[charId];
+    if (!c || !tpl || !tpl.guildFrontline) return false;
+
+    const rareRank = D.GEAR_GRADES.RARE.rank;
+    let upgraded = false;
+
+    const slotsToCheck = [
+      { slot: "weapon", subtype: tpl.weaponType || "sword" },
+      { slot: "armor", subtype: "armor" }
+    ];
+    if (tpl.usesShieldDefault) {
+      slotsToCheck.push({ slot: "offhand", subtype: "shield" });
+    }
+
+    slotsToCheck.forEach(({ slot, subtype }) => {
+      const cur = resolveEquipObject(c.equip[slot]);
+      const curRank = cur ? D.helpers.getGradeInfo(cur.grade).rank : 0;
+      const curZone = cur ? (cur.zone || 1) : 0;
+
+      // Jangan pernah menimpa gear Rare+ yang sudah dipasangkan pemain!
+      if (cur && curRank >= rareRank) return;
+
+      if (!cur || curZone < targetZone || curRank < D.GEAR_GRADES.UNCOMMON.rank) {
+        c.equip[slot] = createGearItem({
+          slot,
+          subtype,
+          zone: targetZone,
+          grade: "UNCOMMON",
+          name: (D.GEAR_SUBTYPES[subtype].name) + " Guild Z" + targetZone,
+          rollUnique: false
+        });
+        upgraded = true;
+      }
+    });
+
+    if (upgraded) {
+      syncCharacterVitals(charId, true);
+    }
+    return upgraded;
+  }
+
+  function enterZone(newZone) {
+    const st = ensureState();
+    const D = getData();
+    const z = D.helpers.clampZone(newZone);
+    const minFloor = (z - 1) * 10 + 1;
+
+    st.world.zone = z;
+    if (st.world.floor < minFloor || Math.ceil(st.world.floor / 10) !== z) {
+      st.world.floor = minFloor;
+    }
+    if (st.world.highestFloor < minFloor) {
+      st.world.highestFloor = minFloor;
+    }
+    st.world.locationType = "TOWN";
+
+    // Auto-Upgrade Gear Guild gratis untuk 6 Companion Frontline (Shiori, Toma, Nata, Kensei, Aoi, Kite)
+    const upgradedNames = [];
+    Object.keys(D.ROSTER_TEMPLATES).forEach((cid) => {
+      if (upgradeGuildCompanionGear(cid, z)) {
+        upgradedNames.push(st.roster[cid].name);
+      }
+    });
+
+    save();
+    refreshHUD();
+
+    const zInfo = D.ZONES[String(z)];
+    if (upgradedNames.length) {
+      notifyUI(
+        "Memasuki " + (zInfo ? zInfo.name : "Zona " + z) + " — Gear Guild diperbarui (Uncommon Z" + z + ").",
+        "success"
+      );
+    }
+
+    return { ok: true, zone: z, floor: st.world.floor, upgradedCompanions: upgradedNames };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Party, Rekrutmen, Istirahat Kota & Integrasi Hasil Tempur
+   * -------------------------------------------------------------------------- */
+  function recruitCompanion(charId) {
+    const st = ensureState();
+    const D = getData();
+    const c = st.roster[charId];
+    if (!c) return { ok: false, message: "Karakter tidak ditemukan." };
+    if (c.recruited) return { ok: true, alreadyRecruited: true };
+
+    c.recruited = true;
+    c.alive = true;
+    // Samakan level awal minimum mendekati lantai sekarang agar tidak tertinggal terlalu jauh
+    const minJoinLv = Math.max(1, st.world.floor - 1);
+    while (c.lv < minJoinLv && c.lv < MAX_LEVEL) {
+      c.lv += 1;
+      c.statPoints += STAT_POINTS_PER_LEVEL;
+      c.sp += 1;
+    }
+
+    const tpl = D.ROSTER_TEMPLATES[charId];
+    if (tpl && tpl.guildFrontline) {
+      upgradeGuildCompanionGear(charId, st.world.zone);
+    } else if (!c.equip.weapon) {
+      c.equip.weapon = createGearItem({ slot: "weapon", subtype: tpl.weaponType || "sword", zone: st.world.zone, grade: "UNCOMMON" });
+      c.equip.armor = createGearItem({ slot: "armor", subtype: "armor", zone: st.world.zone, grade: "UNCOMMON" });
+    }
+
+    syncCharacterVitals(charId, true);
+    if (charId === "akane") {
+      st.flags.AKANE_ACTIVE = true;
+    }
+
+    save();
+    refreshHUD();
+    notifyUI(c.name + " bergabung ke daftar Companion!", "success");
+    return { ok: true, char: c };
+  }
+
+  function setActiveParty(charIds) {
+    const st = ensureState();
+    const list = Array.isArray(charIds) ? charIds : ["sora"];
+    const unique = [];
+    list.forEach((cid) => {
+      if (unique.length < 4 && !unique.includes(cid) && st.roster[cid] && st.roster[cid].recruited && st.roster[cid].alive) {
+        unique.push(cid);
+      }
+    });
+    if (!unique.includes("sora") && st.roster.sora.alive) {
+      unique.unshift("sora");
+      if (unique.length > 4) unique.pop();
+    }
+    st.world.activeParty = unique;
+    save();
+    refreshHUD();
+    return { ok: true, activeParty: unique };
+  }
+
+  function restAtTown(advanceDay) {
+    const st = ensureState();
+    st.world.locationType = "TOWN";
+    if (advanceDay !== false) {
+      st.world.day += 1;
+    }
+    st.world.stress = Math.max(0, st.world.stress - 25);
+
+    Object.keys(st.roster).forEach((cid) => {
+      const c = st.roster[cid];
+      if (!c.recruited) return;
+      if (c.alive || st.meta.mode === "STANDARD") {
+        c.alive = true;
+        syncCharacterVitals(cid, true);
+      }
+    });
+
+    autoRefillPouch();
+    playSfx("heal");
+    save();
+    refreshHUD();
+    return { ok: true, day: st.world.day, dateStr: getDateString(st.world.day) };
+  }
+
+  function adjustStress(delta) {
+    const st = ensureState();
+    const d = getDerivedStats("sora");
+    let adj = Number(delta) || 0;
+    if (adj > 0) {
+      adj = Math.round(adj * d.stressGainMult);
+    }
+    st.world.stress = clamp(st.world.stress + adj, 0, 100);
+    save();
+    refreshHUD();
+    return st.world.stress;
+  }
+
+  function applyBattleResult(result) {
+    const st = ensureState();
+    const D = getData();
+    const res = result || {};
+
+    if (res.outcome === "DEFEAT") {
+      if (st.meta.mode === "IRONMAN") {
+        st.roster.sora.alive = false;
+        st.roster.sora.hp = 0;
+        deleteSave();
+        notifyUI("IRONMAN FALLEN — Perjalanan berakhir permanen.", "danger");
+        return { ok: true, gameOver: true, mode: "IRONMAN" };
+      }
+      // Mode STANDARD: Kembali ke Kota Aman dengan penalti ringan & pemulihan
+      st.world.locationType = "TOWN";
+      st.world.stress = clamp(st.world.stress + 15, 0, 100);
+      Object.keys(st.roster).forEach((cid) => {
+        if (st.roster[cid].recruited) {
+          st.roster[cid].alive = true;
+          syncCharacterVitals(cid, true);
+        }
+      });
+      save();
+      refreshHUD();
+      notifyUI("Tumbang — Kembali ke Kota Aman.", "warn");
+      return { ok: true, gameOver: false, returnedToTown: true };
+    }
+
+    if (res.outcome === "WIN") {
+      const soraDerived = getDerivedStats("sora");
+      const coinsEarned = Math.round((Number(res.coinsTotal) || 0) * soraDerived.coinDropMult);
+      st.world.coins += coinsEarned;
+
+      const expResult = addExp(Number(res.expTotal) || 0, st.world.activeParty.length > 1, res.enemyLevel || st.world.floor);
+
+      // Proses Drops (material / unappraised / gear / consumable)
+      if (Array.isArray(res.drops)) {
+        res.drops.forEach((drop) => {
+          if (!drop) return;
+          if (drop.type === "material" && drop.key) {
+            st.inventory.materials[drop.key] = (st.inventory.materials[drop.key] || 0) + (drop.qty || 1);
+          } else if (drop.type === "unappraised") {
+            addUnappraised(drop.zone || st.world.zone, drop.minGrade || "RARE", drop.name);
+          } else if (drop.type === "gear") {
+            st.inventory.gearBag.push(drop.item || createGearItem(drop));
+          } else if (drop.type === "consumable" && drop.id) {
+            st.inventory.storage[drop.id] = (st.inventory.storage[drop.id] || 0) + (drop.qty || 1);
+          }
+        });
+      }
+
+      // Proses Boss / Extra Boss / Dungeon Cleared
+      if (res.bossClearedId) {
+        const bid = res.bossClearedId;
+        if (!st.world.clearedDungeons.includes(bid)) {
+          st.world.clearedDungeons.push(bid);
+          // Bonus +1 SP (Skill Book) untuk Boss Labirin & Extra Boss pertama kali (P2 Bab 1.4 & P3 Bab 3.2)
+          if (D.LABYRINTH_BOSSES[bid] || D.EXTRA_BOSSES[bid]) {
+            st.roster.sora.sp += 1;
+            notifyUI("Tonggak Boss tercapai! +1 SP Bonus untuk Sora.", "success");
+          }
+          if (D.LABYRINTH_BOSSES[bid]) {
+            const clearedZone = D.LABYRINTH_BOSSES[bid].zone;
+            if (clearedZone < 10) {
+              const nextFloor = clearedZone * 10 + 1;
+              if (st.world.highestFloor < nextFloor) st.world.highestFloor = nextFloor;
+            }
+          }
+        }
+        if (st.world.activeDossier && st.world.activeDossier.bossId === bid) {
+          st.world.activeDossier = null;
+        }
+      }
+
+      save();
+      refreshHUD();
+      return { ok: true, coinsEarned, expResult };
+    }
+
+    // FLEE
+    save();
+    refreshHUD();
+    return { ok: true, fled: true };
+  }
+
+  function getDateString(dayNum) {
+    const d = Math.max(1, Math.floor(Number(dayNum) || 1));
+    const date = new Date(START_DATE_UTC + (d - 1) * 86400000);
+    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    return date.getUTCDate() + " " + months[date.getUTCMonth()] + " " + date.getUTCFullYear() + " (Hari " + d + ")";
+  }
+
+  /* --------------------------------------------------------------------------
+   * Ekspor Namespace Global window.Sistem (Patuh P0 Bab 3.2)
+   * -------------------------------------------------------------------------- */
+  const SistemAPI = {
+    get state() {
+      return ensureState();
+    },
+    set state(val) {
+      currentState = val;
+    },
+
+    // Kontrak Wajib P0 Bab 3.2
+    newGame,
+    save,
+    load,
+    hasSave,
+    deleteSave,
+    exportCode,
+    importCode,
+    getDerivedStats,
+    addExp,
+    autoRefillPouch,
+    setFlag,
+    hasFlag,
+    enterZone,
+
+    // Progresi, Stat, SP & Respec
+    expToNextLevel,
+    allocateStat,
+    canLearnSkill,
+    learnOrUpgradeSkill,
+    getRespecCost,
+    respecCharacter,
+
+    // Pouch, Storage & Equipment
+    getPouchStatus,
+    transferConsumable,
+    createGearItem,
+    getGearStats,
+    equipGear,
+    unequipGear,
+    setSoraStance,
+    setSoraLeftHand,
+
+    // Ekonomi Kota: Pasar, Appraisal, Tempa, Reinforce, Glass Ledger
+    getShopCatalog,
+    buyConsumable,
+    sellConsumable,
+    buyShopGear,
+    sellGear,
+    sellMaterial,
+    addMaterial,
+    getMaterialCount,
+    addUnappraised,
+    appraiseItem,
+    canForgeGear,
+    forgeGear,
+    getReinforceCost,
+    reinforceGear,
+    buyMiniDungeonCoords,
+    buyBossDossier,
+    hireFieldService,
+
+    // Quest 3-Jalur
+    startQuest,
+    updateQuestProgress,
+    completeQuest,
+    getAvailableBoardQuests,
+
+    // Party, Kota & Hasil Tempur
+    recruitCompanion,
+    setActiveParty,
+    restAtTown,
+    adjustStress,
+    applyBattleResult,
+    getDateString
+  };
+
+  global.Sistem = SistemAPI;
+})(typeof window !== "undefined" ? window : globalThis);
