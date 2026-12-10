@@ -584,6 +584,17 @@
     }
   }
 
+  // Gerbang fase bos (K4): adegan diputar lewat Cerita.trigger; resume tempur = done.
+  function makeBossPhaseGate(bossId) {
+    return function (phaseNum, resumeCb) {
+      if (global.Cerita && typeof global.Cerita.trigger === 'function') {
+        global.Cerita.trigger({ type: 'BOSS_PHASE', bossId: bossId, phase: phaseNum }, resumeCb);
+      } else {
+        resumeCb();
+      }
+    };
+  }
+
   // Tombol uji panel TES (K4): langsung menghadapi Bos L10 lewat jalur encounter bos yang asli.
   function registerBossTestAction() {
     if (!global.UI || typeof global.UI.registerDevAction !== 'function') return;
@@ -602,6 +613,37 @@
       }
       state.nearbyObj = boss;
       executeContextAction();
+    });
+
+    // Bos uji level rendah: salinan sementara Bos L10 di memori (gerbang fase sama: 50%),
+    // gerbang fase dan Tempur.start sama dengan bos asli; tidak menulis state/save (encounter.devTest).
+    global.UI.registerDevAction('Tes Bos Fase (level rendah)', function () {
+      if (!global.Sistem || !global.Sistem.state || !global.Tempur || typeof global.Tempur.start !== 'function') {
+        uiToast('Mulai game baru atau muat save dulu.', 'warn');
+        return;
+      }
+      const panel = document.getElementById('dev-panel');
+      if (panel) panel.hidden = true;
+      const backTo = (typeof global.UI.getScreen === 'function' && global.UI.getScreen()) || 'TOWN';
+      const testBossId = 'boss_uji_fase';
+      const encounter = {
+        isBoss: true,
+        isRaid: false,
+        isDungeon: true,
+        canFlee: false,
+        devTest: true,
+        zone: 1,
+        floor: 10,
+        enemies: [{ bossId: testBossId, bossDefFrom: 'boss_l10', level: 1, customName: 'Alpha Padang (UJI)' }]
+      };
+      encounter.onPhaseGate = makeBossPhaseGate(testBossId);
+      if (state.active) Roaming.pause();
+      playBGM('boss');
+      global.UI.switchScreen('BATTLE');
+      global.Tempur.start(encounter, function (result) {
+        uiToast('Tes bos fase selesai: ' + ((result && result.outcome) || '?') + ' (hasil tidak disimpan).', 'info');
+        global.UI.switchScreen(backTo === 'BATTLE' || backTo === 'STORY' ? 'TOWN' : backTo);
+      });
     });
   }
 
@@ -2206,14 +2248,7 @@
       };
 
       if (obj.type === 'BOSS') {
-        // Gerbang fase bos (K4): adegan diputar lewat Cerita.trigger; resume = done.
-        encounter.onPhaseGate = function (phaseNum, resumeCb) {
-          if (global.Cerita && typeof global.Cerita.trigger === 'function') {
-            global.Cerita.trigger({ type: 'BOSS_PHASE', bossId: obj.bossId, phase: phaseNum }, resumeCb);
-          } else {
-            resumeCb();
-          }
-        };
+        encounter.onPhaseGate = makeBossPhaseGate(obj.bossId);
       }
 
       startBattleWithFallback(encounter, function (result, applied) {

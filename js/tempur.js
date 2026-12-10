@@ -373,6 +373,23 @@
     return FALLBACK_ARCHETYPES[archId] || FALLBACK_ARCHETYPES.arch_beast;
   }
 
+  // Tempur uji (encounter.devTest, hanya dari panel TES): jalur tempur sama,
+  // tetapi tidak menulis Sistem.state dan tidak menerapkan hasil ke save.
+  function isDevTest() {
+    return Boolean(B.encounter && B.encounter.devTest);
+  }
+
+  function getBattlePouch(sis) {
+    if (isDevTest()) {
+      if (!B.devPouch) {
+        const src = (sis.state.inventory && sis.state.inventory.pouch) || {};
+        B.devPouch = Object.assign({}, src);
+      }
+      return B.devPouch;
+    }
+    return sis.state.inventory && sis.state.inventory.pouch;
+  }
+
   function getBossDef(bossId) {
     const D = global.AeternaData;
     if (D && D.bosses && D.bosses[bossId]) return D.bosses[bossId];
@@ -439,6 +456,7 @@
     phaseBeforeGate: null,
     heldTurn: false,
     heldTurnUnit: null,
+    devPouch: null,
     submenu: "ROOT", // ROOT | SKILL | ITEM | TARGET_ENEMY | TARGET_ALLY | STANCE | ASSIST
     pendingAction: null,
 
@@ -540,6 +558,7 @@
     B.phaseBeforeGate = null;
     B.heldTurn = false;
     B.heldTurnUnit = null;
+    B.devPouch = null;
     B.submenu = "ROOT";
     B.pendingAction = null;
     B.parry = null;
@@ -725,7 +744,12 @@
   }
 
   function buildEnemyUnit(spec, idx, partySize, sis) {
-    const bossDef = spec.bossId ? getBossDef(spec.bossId) : null;
+    let bossDef = spec.bossId ? getBossDef(spec.bossId) : null;
+    if (!bossDef && spec.bossId && spec.bossDefFrom && isDevTest()) {
+      // Bos uji sementara: salinan definisi bos asli di memori (data asli tidak diubah).
+      const src = getBossDef(spec.bossDefFrom);
+      bossDef = src ? Object.assign({}, src) : null;
+    }
     const archId = (bossDef && bossDef.archetypeId) || spec.archetypeId || "arch_beast";
     const arch = getArchetypeDef(archId);
     const L = Math.max(1, spec.level || sis.state.world.floor || 1);
@@ -2260,7 +2284,7 @@
 
   function doUseItem(actor, itemId, target) {
     const sis = getSistemBridge();
-    const pouch = sis.state.inventory && sis.state.inventory.pouch;
+    const pouch = getBattlePouch(sis);
     if (!pouch || !pouch[itemId] || pouch[itemId] <= 0) return;
 
     const item = ITEM_DEFS[itemId];
@@ -2364,8 +2388,8 @@
 
   function updateHostHUD() {
     const sis = getSistemBridge();
-    // Sinkronkan HP/FP terkini ke Sistem.state agar HUD tetap akurat
-    for (let i = 0; i < B.allies.length; i++) {
+    // Sinkronkan HP/FP terkini ke Sistem.state agar HUD tetap akurat (tidak untuk tempur uji)
+    for (let i = 0; i < B.allies.length && !isDevTest(); i++) {
       const a = B.allies[i];
       if (sis.state.roster && sis.state.roster[a.id]) {
         sis.state.roster[a.id].hp = a.hp;
@@ -2514,7 +2538,7 @@
 
     if (B.submenu === "ITEM") {
       const sis = getSistemBridge();
-      const pouch = (sis.state.inventory && sis.state.inventory.pouch) || {};
+      const pouch = getBattlePouch(sis) || {};
       const keys = Object.keys(ITEM_DEFS);
       for (let i = 0; i < keys.length; i++) {
         const id = keys[i];
@@ -3333,7 +3357,9 @@
 
     // Terapkan hasil ke Sistem TEPAT SATU KALI (finishBattle dijaga phase ENDED)
     let applied = null;
-    if (global.Sistem && global.Sistem.state && typeof global.Sistem.applyBattleResult === "function") {
+    if (isDevTest()) {
+      applied = { ok: true, devTest: true, message: "Tempur uji: hasil tidak disimpan." };
+    } else if (global.Sistem && global.Sistem.state && typeof global.Sistem.applyBattleResult === "function") {
       try {
         applied = global.Sistem.applyBattleResult(payload);
       } catch (err) {
@@ -3395,7 +3421,7 @@
         if (u) B.allies.push(u);
       }
       if (B.allies.length === 0) {
-        if (sis.state.roster && sis.state.roster.sora && sis.state.roster.sora.alive === false) {
+        if (!isDevTest() && sis.state.roster && sis.state.roster.sora && sis.state.roster.sora.alive === false) {
           sis.state.roster.sora.alive = true;
           sis.state.roster.sora.hp = Math.max(1, sis.state.roster.sora.hp || 1);
         }
