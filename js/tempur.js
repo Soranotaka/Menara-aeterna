@@ -1,0 +1,3460 @@
+/* ==========================================================================
+ * Menara Aeterna PWA (v3.0) — js/tempur.js
+ * Combat & Game Feel Engine (Vanilla JS, Canvas 2D 60 FPS, No Dependencies)
+ * Kontrak: P0 Bab 3.4 & 5.1-5.2, P2 (15 Tag Modular + QTE), P3 (Dynamic Scaling + 6 Pola Parry)
+ * Ekspor global: window.Tempur
+ * ========================================================================== */
+(function (global) {
+  "use strict";
+
+  // =========================================================================
+  // 1. KONSTANTA, PALET ZONA & DATA FALLBACK RINGAN (P0, P2, P3)
+  // =========================================================================
+  const DYNAMIC_HP_SCALE = { 1: 1.0, 2: 1.55, 3: 2.05, 4: 2.5 };
+
+  const ZONE_THEMES = {
+    1: { bgTop: "#141c24", bgBot: "#1e2e24", floor: "#283d2e", line: "rgba(154,210,165,0.16)", tint: "#7bc96f", accent: "#a8e6cf" },
+    2: { bgTop: "#121a1a", bgBot: "#1d2a22", floor: "#263329", line: "rgba(120,185,140,0.16)", tint: "#6ba37a", accent: "#9ed69e" },
+    3: { bgTop: "#241913", bgBot: "#38261a", floor: "#473122", line: "rgba(225,175,115,0.18)", tint: "#d99b52", accent: "#f2c57c" },
+    4: { bgTop: "#191526", bgBot: "#261f3b", floor: "#302847", line: "rgba(175,150,235,0.18)", tint: "#a182e8", accent: "#c7b3ff" },
+    5: { bgTop: "#152336", bgBot: "#233954", floor: "#2d4869", line: "rgba(165,215,255,0.20)", tint: "#75b8eb", accent: "#b5e0ff" },
+    6: { bgTop: "#111e2b", bgBot: "#1f3447", floor: "#2b465c", line: "rgba(195,235,255,0.22)", tint: "#9ad6f0", accent: "#d9f4ff" },
+    7: { bgTop: "#1f1814", bgBot: "#30241c", floor: "#3d2f24", line: "rgba(220,160,95,0.18)", tint: "#cc864b", accent: "#f0b475" },
+    8: { bgTop: "#1a1118", bgBot: "#291824", floor: "#331f2e", line: "rgba(215,120,160,0.18)", tint: "#c75d85", accent: "#f099b8" },
+    9: { bgTop: "#12121a", bgBot: "#1e1f2c", floor: "#272938", line: "rgba(190,195,230,0.18)", tint: "#9ea4c7", accent: "#d5daff" },
+    10: { bgTop: "#0c0910", bgBot: "#1a1221", floor: "#24192e", line: "rgba(235,190,120,0.20)", tint: "#e3b366", accent: "#ffe1a8" }
+  };
+
+  const CLASS_MULTS = {
+    mob:       { hp: 1.0, atk: 1.0,  def: 1.0,  brk: 2, slots: 1, exp: 40,  coins: 30  },
+    elite:     { hp: 2.1, atk: 1.15, def: 1.15, brk: 3, slots: 1, exp: 95,  coins: 65  },
+    miniboss:  { hp: 4.2, atk: 1.25, def: 1.20, brk: 4, slots: 1, exp: 220, coins: 130 },
+    extraboss: { hp: 6.5, atk: 1.35, def: 1.25, brk: 4, slots: 2, exp: 420, coins: 240 },
+    boss:      { hp: 8.5, atk: 1.40, def: 1.30, brk: 5, slots: 2, exp: 750, coins: 400 }
+  };
+
+  const FALLBACK_ARCHETYPES = {
+    arch_beast:      { name: "Serigala Liar",      weak: ["SLASH"],               resist: ["BLUNT"],            ai: ["AGGRO_HIGH", "BLEED"],           patterns: ["FAST", "MULTI_2"],         shape: "beast" },
+    arch_skirmisher: { name: "Penjarah Goblin",    weak: ["PIERCE"],              resist: ["SLASH"],            ai: ["HP_LOW", "BLIND"],               patterns: ["NORMAL", "FEINT"],         shape: "humanoid" },
+    arch_ooze:       { name: "Lendir Rawa",        weak: ["BLUNT"],               resist: ["PIERCE"],           ai: ["AOE_3T", "POISON"],              patterns: ["NORMAL", "FEINT"],         shape: "ooze" },
+    arch_armored:    { name: "Penjaga Berzirah",   weak: ["BLUNT", "GUARD_BREAK"],resist: ["SLASH", "PIERCE"],  ai: ["AGGRO_HIGH", "ARMORED"],         patterns: ["NORMAL", "MULTI_2"],       shape: "knight" },
+    arch_insect:     { name: "Kalajengking",       weak: ["BLUNT"],               resist: ["SLASH"],            ai: ["HP_LOW", "POISON"],              patterns: ["FAST", "MULTI_2"],         shape: "insect" },
+    arch_undead:     { name: "Penjaga Makam",      weak: ["BLUNT"],               resist: ["PIERCE"],           ai: ["AGGRO_HIGH", "WOUNDED"],         patterns: ["NORMAL", "FEINT"],         shape: "humanoid" },
+    arch_avian:      { name: "Harpy Langit",       weak: ["PIERCE"],              resist: ["BLUNT"],            ai: ["HIGH_EVA", "AOE_3T"],            patterns: ["FAST", "MULTI_2"],         shape: "avian" },
+    arch_brute:      { name: "Raksasa Batu",       weak: ["PIERCE"],              resist: ["BLUNT"],            ai: ["TELEGRAPH_3T", "WOUNDED"],       patterns: ["FEINT", "MULTI_2"],        shape: "brute" },
+    arch_mech:       { name: "Automaton",          weak: ["BLUNT", "GUARD_BREAK"],resist: ["SLASH"],            ai: ["ADAPT_DEF", "AOE_3T"],           patterns: ["NORMAL", "MULTI_3"],       shape: "mech" },
+    arch_phantom:    { name: "Bayangan Rekaman",   weak: ["SLASH", "PIERCE"],     resist: ["BLUNT"],            ai: ["HP_LOW", "DRAIN_FP"],            patterns: ["FEINT", "FEINT_DOUBLE"],   shape: "phantom" },
+    arch_pk:         { name: "Pemburu Crimson",    weak: ["PIERCE"],              resist: ["SLASH"],            ai: ["HP_LOW", "BLEED", "POISON"],     patterns: ["FEINT_DOUBLE"],            shape: "humanoid" },
+    arch_colossus:   { name: "Wyvern Darat",       weak: ["PIERCE", "GUARD_BREAK"],resist: ["SLASH"],           ai: ["TELEGRAPH_3T", "AOE_3T"],        patterns: ["MULTI_2", "MULTI_3"],      shape: "colossus" }
+  };
+
+  const FALLBACK_BOSSES = {
+    boss_l10:  { name: "Alpha Padang",       zone: 1,  archetypeId: "arch_beast",    weak: ["SLASH"],                    resist: ["BLUNT"],  gates: [0.50],       patterns: ["FAST", "MULTI_2"],         special: "PHASE_CUTSCENE", brk: 4, slots: 2 },
+    boss_l20:  { name: "Ratu Rawa",          zone: 2,  archetypeId: "arch_ooze",     weak: ["SLASH", "BLUNT"],           resist: ["PIERCE"], gates: [0.50],       patterns: ["FEINT", "MULTI_2"],        special: "POISON_FOG_3T",  brk: 4, slots: 2 },
+    boss_l30:  { name: "Penjaga Reruntuhan", zone: 3,  archetypeId: "arch_armored",  weak: ["BLUNT", "GUARD_BREAK"],     resist: ["SLASH"],  gates: [0.50],       patterns: ["NORMAL", "MULTI_3"],       special: "MONOLITH_SEALS", brk: 5, slots: 2 },
+    boss_l40:  { name: "Arsitek Terbalik",   zone: 4,  archetypeId: "arch_phantom",  weak: ["PIERCE"],                   resist: ["BLUNT"],  gates: [0.50],       patterns: ["FEINT", "MULTI_3"],        special: "AV_SCRAMBLE_3T", brk: 5, slots: 2 },
+    boss_l50:  { name: "Leviathan Langit",   zone: 5,  archetypeId: "arch_colossus", weak: ["PIERCE"],                   resist: ["SLASH"],  gates: [0.66, 0.33], patterns: ["FAST", "MULTI_3"],         special: "RAID_DIVE_AOE",  brk: 5, slots: 2 },
+    boss_l60:  { name: "Raja Beku",          zone: 6,  archetypeId: "arch_brute",    weak: ["BLUNT", "SLASH"],           resist: ["PIERCE"], gates: [0.66, 0.33], patterns: ["FEINT", "MULTI_3"],        special: "BLIZZARD_G1",    brk: 5, slots: 2 },
+    boss_l70:  { name: "Mesin Pembelajar",   zone: 7,  archetypeId: "arch_mech",     weak: ["BLUNT", "GUARD_BREAK"],     resist: ["SLASH"],  gates: [0.66, 0.33], patterns: ["NORMAL", "MULTI_3"],       special: "ADAPT_SKILL",    brk: 5, slots: 2 },
+    boss_l80:  { name: "Rekaman Kagerou",    zone: 8,  archetypeId: "arch_phantom",  weak: ["SLASH", "PIERCE"],          resist: ["BLUNT"],  gates: [0.66, 0.33], patterns: ["FEINT_DOUBLE", "MULTI_3"], special: "MIMIC_COPY",     brk: 5, slots: 2 },
+    boss_l90:  { name: "Penjaga Sunyi",      zone: 9,  archetypeId: "arch_pk",       weak: ["SLASH"],                    resist: ["BLUNT"],  gates: [0.66, 0.33], patterns: ["FAST", "FEINT_DOUBLE"],    special: "ISOLATION_1V1",  brk: 6, slots: 2 },
+    boss_l100: { name: "Penguasa Tower",     zone: 10, archetypeId: "arch_colossus", weak: ["SLASH"],                    resist: [],         gates: [0.66, 0.33], patterns: ["FEINT_DOUBLE", "MULTI_3"], special: "ROTATE_WEAK",    brk: 6, slots: 3 }
+  };
+
+  const FALLBACK_SKILLS = {
+    // --- SORA: Ranting 1 (Seni Pedang) ---
+    sora_heavy: {
+      id: "sora_heavy", name: "Tebasan Pembelah", cost: 2, cd: 0, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.35 }, { tag: "BREAK", val: 1 }],
+      lv5Effects: [{ tag: "DEBUFF", stat: "DEF", pct: -15, turns: 2, target: "ENEMY" }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
+    },
+    sora_cleave: {
+      id: "sora_cleave", name: "Tebasan Sapuan", cost: 2, cd: 1, targetType: "AOE",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "AOE", hits: 1, power: 1.15, flags: ["ANTI_FLANK"] }],
+      lv5Effects: [{ tag: "BREAK", val: 1, target: "ALL_ENEMIES" }],
+      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "AV_SHIFT", target: "SELF", pct: -15 }] }
+    },
+    sora_parry_skill: {
+      id: "sora_parry_skill", name: "Tangkisan Balas", cost: 2, cd: 1, targetType: "SELF",
+      effects: [{ tag: "COUNTER", turns: 1, power: 1.30, dmgType: "SLASH", breakVal: 1 }, { tag: "PARRY_MOD", windowMs: 60, turns: 1 }],
+      lv5Effects: [{ tag: "RESOURCE", type: "FP", delta: 1 }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 100, turns: 1, target: "SELF" }] }
+    },
+    sora_thrust: {
+      id: "sora_thrust", name: "Tusukan Presisi", cost: 2, cd: 0, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.30, ignoreDefPct: 15, bonusCrit: 15 }],
+      lv5Effects: [{ tag: "AILMENT", type: "BLEED", chance: 70, turns: 3, target: "ENEMY" }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "BLEED", chance: 100, turns: 3, target: "ENEMY" }] }
+    },
+    sora_guardbreak: {
+      id: "sora_guardbreak", name: "Pengendali Jarak", cost: 2, cd: 1, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.20, flags: ["GUARD_BREAK"] }, { tag: "BREAK", val: 2, bonusVsArmored: 1 }, { tag: "DISPEL", target: "ENEMY", count: 1 }],
+      lv5Effects: [{ tag: "BREAK", val: 1, target: "ALL_ENEMIES" }],
+      qte: { hits: 1, pattern: "HOLD_RELEASE", perfectBonus: [{ tag: "AV_SHIFT", target: "ENEMY", pct: 25 }] }
+    },
+    sora_apex: {
+      id: "sora_apex", name: "Teknik Puncak Pedang", cost: 3, cd: 2, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.95 }, { tag: "BREAK", val: 2 }],
+      lv5Effects: [{ tag: "BREAK", val: 1 }],
+      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "RESOURCE", type: "FP", delta: 1 }] }
+    },
+    // --- SORA: Ranting 4 (Dual Wielder) ---
+    sora_dw_cross: {
+      id: "sora_dw_cross", name: "Tebasan Silang", cost: 2, cd: 1, targetType: "ENEMY", requireDual: true,
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 2, power: 0.80 }, { tag: "RESOURCE", type: "CHAIN", delta: 2 }],
+      lv5Effects: [{ tag: "AV_SHIFT", target: "SELF", pct: -15 }],
+      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
+    },
+    sora_dw_connect: {
+      id: "sora_dw_connect", name: "Double Connect", cost: 3, cd: 2, targetType: "ENEMY", requireDual: true, requireChain: 3,
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 2, power: 1.25 }, { tag: "BREAK", val: 2 }, { tag: "RESOURCE", type: "CHAIN", delta: -3 }],
+      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "BREAK", val: 1, cancelTelegraph: true }] }
+    },
+    sora_dw_deflect: {
+      id: "sora_dw_deflect", name: "Tangkis Bilah Ganda", cost: 2, cd: 2, targetType: "SELF", requireDual: true,
+      effects: [{ tag: "COUNTER", turns: 1, power: 1.35, dmgType: "SLASH", breakVal: 1 }, { tag: "RESOURCE", type: "CHAIN", delta: 1 }, { tag: "PARRY_MOD", windowMs: 70, turns: 1 }],
+      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "RESOURCE", type: "FP", delta: 1 }] }
+    },
+    sora_dw_storm: {
+      id: "sora_dw_storm", name: "Tebasan Badai", cost: 6, cd: 99, targetType: "ENEMY", requireDual: true, requireChain: 3,
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 4, power: 0.95 }, { tag: "BREAK", val: 3 }, { tag: "DISPEL", target: "ENEMY", count: 9 }, { tag: "RESOURCE", type: "CHAIN", delta: -3 }],
+      qte: { hits: 3, pattern: "TRIPLE", perfectBonus: [{ tag: "BREAK", val: 1, cancelTelegraph: true }] }
+    },
+    // --- COMPANION REPRESENTATIVE SKILLS (Fallback jika AeternaData belum dimuat) ---
+    shiori_lunge: {
+      id: "shiori_lunge", name: "Tusukan Kilat", cost: 2, cd: 0, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "AV_SHIFT", target: "SELF", pct: -10 }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 30, turns: 1, target: "SELF" }] }
+    },
+    shiori_feint: {
+      id: "shiori_feint", name: "Tusukan Penembus", cost: 2, cd: 1, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.40, ignoreDefPct: 25 }, { tag: "BREAK", val: 1 }],
+      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "DEBUFF", stat: "DEF", pct: -20, turns: 2, target: "ENEMY" }] }
+    },
+    shiori_u_slow: {
+      id: "shiori_u_slow", name: "Bacaan Prediksi", cost: 3, cd: 2, targetType: "ALL_ALLIES",
+      effects: [{ tag: "PARRY_MOD", feintSlowPct: 35, windowMs: 60, turns: 2, target: "ALL_ALLIES" }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 20, turns: 2, target: "ALL_ALLIES" }] }
+    },
+    toma_kesa: {
+      id: "toma_kesa", name: "Tebasan Kesa", cost: 2, cd: 0, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.40 }, { tag: "BREAK", val: 1 }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
+    },
+    toma_sweep: {
+      id: "toma_sweep", name: "Sapuan Lebar", cost: 2, cd: 1, targetType: "AOE",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "AOE", hits: 1, power: 1.25, flags: ["ANTI_FLANK"] }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "WOUNDED", chance: 70, turns: 2, target: "ALL_ENEMIES" }] }
+    },
+    nata_bash: {
+      id: "nata_bash", name: "Hantam Perisai", cost: 2, cd: 0, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.20 }, { tag: "BREAK", val: 2 }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AV_SHIFT", target: "ENEMY", pct: 15 }] }
+    },
+    nata_taunt: {
+      id: "nata_taunt", name: "Tahan Garis", cost: 2, cd: 2, targetType: "SELF",
+      effects: [{ tag: "GUARD_COVER", mode: "TAUNT", turns: 2 }, { tag: "SHIELD", target: "SELF", scale: "END", power: 1.40, turns: 2 }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "DEF", pct: 25, turns: 2, target: "SELF" }] }
+    },
+    kensei_slash: {
+      id: "kensei_slash", name: "Tebasan Barisan", cost: 2, cd: 0, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "RESOURCE", type: "SUPPORT_GAUGE", delta: 12 }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
+    },
+    kensei_u_formguard: {
+      id: "kensei_u_formguard", name: "Formasi Tahan Gempur", cost: 3, cd: 3, targetType: "ALL_ALLIES",
+      effects: [{ tag: "GUARD_COVER", mode: "FORMATION_GUARD", mitigatePct: 40, turns: 1 }, { tag: "SHIELD", target: "ALL_ALLIES", scale: "END", power: 1.0, turns: 2 }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "CLEANSE", target: "ALL_ALLIES", count: 1 }] }
+    },
+    aoi_bandage: {
+      id: "aoi_bandage", name: "Perban Darurat", cost: 2, cd: 1, targetType: "ALLY",
+      effects: [{ tag: "HEAL", target: "ALLY", pctMaxHp: 28, source: "FIELD_STIM" }, { tag: "CLEANSE", target: "ALLY", count: 1 }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "HEAL", target: "ALLY", pctMaxHp: 10, source: "FIELD_STIM" }] }
+    },
+    aoi_cut: {
+      id: "aoi_cut", name: "Sayatan Nadi", cost: 2, cd: 0, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.20 }, { tag: "AILMENT", type: "BLEED", chance: 70, turns: 3, target: "ENEMY" }],
+      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "DEBUFF", stat: "ATK", pct: -15, turns: 2, target: "ENEMY" }] }
+    },
+    kite_slash: {
+      id: "kite_slash", name: "Tebasan Ringan", cost: 2, cd: 0, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "AV_SHIFT", target: "SELF", pct: -15 }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 25, turns: 1, target: "SELF" }] }
+    },
+    bento_bonk: {
+      id: "bento_bonk", name: "Hantaman Gada", cost: 2, cd: 0, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "BREAK", val: 2 }],
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "WOUNDED", chance: 60, turns: 2, target: "ENEMY" }] }
+    },
+    akane_strike: {
+      id: "akane_strike", name: "Pukulan Landasan", cost: 2, cd: 0, targetType: "ENEMY",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.40, flags: ["GUARD_BREAK"] }, { tag: "BREAK", val: 2, bonusVsArmored: 1 }],
+      qte: { hits: 1, pattern: "HOLD_RELEASE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
+    }
+  };
+
+  const RAID_ASSISTS = {
+    assist_limit: {
+      id: "assist_limit", name: "Limit Break (Raiden)",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 2.60 }, { tag: "BREAK", val: 2 }]
+    },
+    assist_laststand: {
+      id: "assist_laststand", name: "Last Stand (Goro)",
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "AOE", hits: 1, power: 1.90, lowHpPartyBonus: 0.40 }, { tag: "BREAK", val: 2, target: "ALL_ENEMIES" }]
+    },
+    assist_guardian: {
+      id: "assist_guardian", name: "Guardian (Baku)",
+      effects: [{ tag: "GUARD_COVER", mode: "FORMATION_GUARD", mitigatePct: 60, turns: 1 }, { tag: "SHIELD", target: "ALL_ALLIES", scale: "MAX_HP", power: 0.25, turns: 2 }, { tag: "CLEANSE", target: "ALL_ALLIES", count: 1 }]
+    },
+    assist_medic: {
+      id: "assist_medic", name: "Triage Raid (Satsuki)",
+      effects: [{ tag: "HEAL", target: "ALL_ALLIES", pctMaxHp: 45, source: "FIELD_STIM" }, { tag: "CLEANSE", target: "ALL_ALLIES", count: 9 }, { tag: "BUFF", stat: "RES", pct: 30, turns: 2, target: "ALL_ALLIES" }]
+    },
+    assist_pettamer: {
+      id: "assist_pettamer", name: "Serbuan Satwa (Mikan)",
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "MULTI", hits: 3, power: 0.70 }, { tag: "AV_SHIFT", target: "ENEMY", pct: 30 }, { tag: "AILMENT", type: "BLEED", chance: 100, turns: 3, target: "ENEMY" }]
+    }
+  };
+
+  const ITEM_DEFS = {
+    potion:      { id: "potion",      name: "Potion",      cat: "POT", desc: "Pulih 30% HP",            target: "ALLY" },
+    high_potion: { id: "high_potion", name: "High Potion", cat: "POT", desc: "Pulih 50% HP",            target: "ALLY" },
+    antidote:    { id: "antidote",    name: "Antidote",    cat: "MED", desc: "Hapus Poison & Blind",    target: "ALLY" },
+    bandage:     { id: "bandage",     name: "Bandage",     cat: "MED", desc: "Hapus Bleed & +10% HP",   target: "ALLY" },
+    smoke_bomb:  { id: "smoke_bomb",  name: "Smoke Bomb",  cat: "UTIL",desc: "Kabur 100% (non-Boss)",   target: "NONE" }
+  };
+
+  // =========================================================================
+  // 2. UTILITAS TRUE RNG, FALLBACK AUDIO & FALLBACK SISTEM (P0 BAB 5.1-5.2)
+  // =========================================================================
+  function trueRandom() {
+    if (global.crypto && global.crypto.getRandomValues) {
+      const buf = new Uint32Array(1);
+      global.crypto.getRandomValues(buf);
+      return buf[0] / 4294967296;
+    }
+    return Math.random();
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  // Fallback Web Audio prosedural jika window.AudioFX belum dimuat
+  let fallbackAudioCtx = null;
+  function playSFX(id) {
+    if (global.AudioFX && typeof global.AudioFX.playSFX === "function") {
+      try { global.AudioFX.playSFX(id); return; } catch (_) {}
+    }
+    try {
+      const AC = global.AudioContext || global.webkitAudioContext;
+      if (!AC) return;
+      if (!fallbackAudioCtx) fallbackAudioCtx = new AC();
+      if (fallbackAudioCtx.state === "suspended") fallbackAudioCtx.resume();
+      const now = fallbackAudioCtx.currentTime;
+      const osc = fallbackAudioCtx.createOscillator();
+      const gain = fallbackAudioCtx.createGain();
+      const presets = {
+        slash:         { f1: 520, f2: 140, dur: 0.11, type: "sawtooth", vol: 0.12 },
+        parry_perfect: { f1: 1180,f2: 1760,dur: 0.18, type: "triangle", vol: 0.18 },
+        parry_guard:   { f1: 380, f2: 210, dur: 0.12, type: "square",   vol: 0.11 },
+        crit:          { f1: 880, f2: 260, dur: 0.16, type: "sawtooth", vol: 0.16 },
+        break:         { f1: 220, f2: 65,  dur: 0.28, type: "sawtooth", vol: 0.20 },
+        hit:           { f1: 190, f2: 75,  dur: 0.10, type: "square",   vol: 0.12 },
+        ui_click:      { f1: 640, f2: 740, dur: 0.05, type: "sine",     vol: 0.07 }
+      };
+      const p = presets[id] || presets.ui_click;
+      osc.type = p.type;
+      osc.frequency.setValueAtTime(p.f1, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, p.f2), now + p.dur);
+      gain.gain.setValueAtTime(p.vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + p.dur);
+      osc.connect(gain);
+      gain.connect(fallbackAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + p.dur);
+    } catch (_) {}
+  }
+
+  function playBGM(track) {
+    if (global.AudioFX && typeof global.AudioFX.playBGM === "function") {
+      try { global.AudioFX.playBGM(track); } catch (_) {}
+    }
+  }
+
+  // Fallback Sistem dummy ringan jika standalone
+  function getSistemBridge() {
+    if (global.Sistem && global.Sistem.state) return global.Sistem;
+    if (!global.__aeternaDummySistem) {
+      const dummyState = {
+        meta: { version: "3.0", mode: "STANDARD", autoTiming: false, savedAt: Date.now() },
+        world: {
+          day: 1, zone: 1, floor: 5, highestFloor: 10, locationType: "FLOOR",
+          population: 10000, coins: 250, stress: 0, activeArc: "arc1",
+          activeParty: ["sora"], activeDossier: null, unlockedMiniDungeons: [], clearedDungeons: []
+        },
+        roster: {
+          sora: {
+            id: "sora", name: "Soranotaka", alive: true, recruited: true,
+            lv: 5, exp: 0, statPoints: 0, sp: 2, hp: 165, maxHp: 165, fp: 8, maxFp: 8,
+            stance: "BALANCED", leftHand: "FREE_HAND",
+            stats: { might: 9, agi: 10, end: 8, ins: 7, res: 6 },
+            skills: { sora_heavy: 2, sora_thrust: 2, sora_cleave: 1, sora_guardbreak: 1, sora_parry_skill: 1, sora_counter_mastery: 1 },
+            equip: { weapon: "wpn_z1_u_sword", offhand: null, armor: "arm_z1_u_vest", acc: null }
+          },
+          shiori: {
+            id: "shiori", name: "Shiori", alive: true, recruited: true, trust: 2,
+            lv: 5, exp: 0, statPoints: 0, sp: 1, hp: 140, maxHp: 140, fp: 8, maxFp: 8,
+            stats: { might: 6, agi: 12, end: 6, ins: 10, res: 7 },
+            skills: { shiori_lunge: 2, shiori_feint: 1, shiori_u_slow: 1 },
+            equip: { weapon: null, offhand: null, armor: null, acc: null }
+          },
+          toma: {
+            id: "toma", name: "Toma", alive: true, recruited: true, trust: 2,
+            lv: 5, exp: 0, statPoints: 0, sp: 1, hp: 175, maxHp: 175, fp: 8, maxFp: 8,
+            stats: { might: 12, agi: 7, end: 10, ins: 5, res: 7 },
+            skills: { toma_kesa: 2, toma_sweep: 1 },
+            equip: { weapon: null, offhand: null, armor: null, acc: null }
+          },
+          nata: {
+            id: "nata", name: "Nata", alive: true, recruited: true, trust: 2,
+            lv: 5, exp: 0, statPoints: 0, sp: 1, hp: 190, maxHp: 190, fp: 8, maxFp: 8,
+            stats: { might: 8, agi: 6, end: 12, ins: 6, res: 9 },
+            skills: { nata_bash: 2, nata_taunt: 1 },
+            equip: { weapon: null, offhand: null, armor: null, acc: null }
+          }
+        },
+        inventory: {
+          pouch: { potion: 6, high_potion: 2, antidote: 2, bandage: 2, smoke_bomb: 2 },
+          storage: {}, materials: {}, gearBag: [], unappraised: []
+        },
+        flags: { UNIQUE_AWAKENED: true, DUAL_WIELDER: false }
+      };
+      global.__aeternaDummySistem = {
+        state: dummyState,
+        getDerivedStats: function (charId) {
+          const c = dummyState.roster[charId] || dummyState.roster.sora;
+          const s = c.stats || { might: 5, agi: 5, end: 5, ins: 5, res: 5 };
+          const lv = c.lv || 1;
+          return {
+            maxHp: c.maxHp || (100 + lv * 14 + s.end * 8),
+            maxFp: c.maxFp || 8,
+            atk: Math.round(28 + lv * 4 + s.might * 3.2 + s.agi * 1.4),
+            def: Math.round(14 + lv * 2.2 + s.end * 2.5),
+            spd: Math.round(102 + s.agi * 3.2),
+            crit: Math.min(60, 8 + Math.round(s.agi * 0.8 + s.ins * 0.6)),
+            eva: Math.min(45, 5 + Math.round(s.agi * 0.6)),
+            res: Math.min(80, 10 + Math.round(s.res * 2.2)),
+            pouchPotMax: 6,
+            pouchMedMax: 4
+          };
+        },
+        hasFlag: function (k) { return !!dummyState.flags[k]; },
+        setFlag: function (k, v) { dummyState.flags[k] = v; }
+      };
+    }
+    return global.__aeternaDummySistem;
+  }
+
+  // Pencarian definisi skill/archetype/boss lintas AeternaData atau fallback
+  function getSkillDef(skillId) {
+    const D = global.AeternaData;
+    if (D) {
+      if (D.skills && D.skills[skillId]) return D.skills[skillId];
+      if (D.skillMap && D.skillMap[skillId]) return D.skillMap[skillId];
+    }
+    return FALLBACK_SKILLS[skillId] || null;
+  }
+
+  function getArchetypeDef(archId) {
+    const D = global.AeternaData;
+    if (D && D.archetypes && D.archetypes[archId]) return D.archetypes[archId];
+    return FALLBACK_ARCHETYPES[archId] || FALLBACK_ARCHETYPES.arch_beast;
+  }
+
+  function getBossDef(bossId) {
+    const D = global.AeternaData;
+    if (D && D.bosses && D.bosses[bossId]) return D.bosses[bossId];
+    return FALLBACK_BOSSES[bossId] || null;
+  }
+
+  // =========================================================================
+  // 3. MANAJER SPRITE DENGAN PROCEDURAL FALLBACK (P0 BAB 5.1)
+  // =========================================================================
+  const spriteCache = {};
+  function getSprite(key, path) {
+    if (!spriteCache[key]) {
+      const entry = { img: new Image(), loaded: false, failed: false };
+      entry.img.onload = function () { entry.loaded = true; };
+      entry.img.onerror = function () { entry.failed = true; };
+      entry.img.src = path;
+      spriteCache[key] = entry;
+    }
+    return spriteCache[key];
+  }
+
+  // =========================================================================
+  // 4. STATE ENGINE TEMPUR (SINGLETON TERISOLASI)
+  // =========================================================================
+  const B = {
+    active: false,
+    paused: false,
+    sessionId: 0,
+    rafId: 0,
+    turnTimerId: 0,
+    finishTimerId: 0,
+    timers: [],
+    lastTs: 0,
+    time: 0,
+    hitStopMs: 0,
+    shakeTime: 0,
+    shakeMag: 0,
+
+    canvas: null,
+    ctx: null,
+    elTimeline: null,
+    elLog: null,
+    elActions: null,
+    elParry: null,
+
+    encounter: null,
+    onFinish: null,
+    zone: 1,
+    floor: 1,
+    isSolo: false,
+    supportGauge: 0,
+    assists: [],
+    turnCount: 0,
+
+    allies: [],
+    enemies: [],
+    ctbTokens: [], // { uid, unit, av, slotIndex }
+    activeUnit: null,
+    selectedEnemyUid: null,
+
+    phase: "IDLE", // IDLE | PLAYER_INPUT | QTE_RUN | ANIMATING | ENEMY_PARRY | PHASE_PAUSE | ENDED
+    submenu: "ROOT", // ROOT | SKILL | ITEM | TARGET_ENEMY | TARGET_ALLY | STANCE | ASSIST
+    pendingAction: null,
+
+    // Active Timed Parry state
+    parry: null,
+    // Active Skill QTE state
+    qte: null,
+
+    // Efek visual
+    floats: [],
+    particles: [],
+    slashes: [],
+    banner: null,
+
+    // Logika khusus Boss / PK
+    lastSoraSkillId: null,
+    lastSoraSkillHits: 1,
+    hazardChimeSnare: 0,
+    blizzardActive: false,
+    isolated1v1: false,
+    benchedAllies: [],
+
+    // Cooldown Pouch global per-battle
+    potCd: 0,
+    medCd: 0,
+
+    // Rekap hadiah
+    expTotal: 0,
+    coinsTotal: 0,
+    drops: [],
+    bossClearedId: null
+  };
+
+  function clearAllTimers() {
+    if (B.turnTimerId) {
+      clearTimeout(B.turnTimerId);
+      B.turnTimerId = 0;
+    }
+    if (B.finishTimerId) {
+      clearTimeout(B.finishTimerId);
+      B.finishTimerId = 0;
+    }
+    for (let i = 0; i < B.timers.length; i++) {
+      clearTimeout(B.timers[i]);
+    }
+    B.timers.length = 0;
+  }
+
+  function scheduleTimer(fn, ms) {
+    const sid = B.sessionId;
+    const id = setTimeout(function () {
+      const idx = B.timers.indexOf(id);
+      if (idx >= 0) B.timers.splice(idx, 1);
+      if (B.sessionId !== sid || !B.active) return;
+      fn();
+    }, ms);
+    B.timers.push(id);
+    return id;
+  }
+
+  function scheduleNextTurn(ms) {
+    if (B.turnTimerId) {
+      clearTimeout(B.turnTimerId);
+      B.turnTimerId = 0;
+    }
+    const sid = B.sessionId;
+    B.turnTimerId = setTimeout(function () {
+      B.turnTimerId = 0;
+      if (B.sessionId !== sid || !B.active) return;
+      advanceTurn();
+    }, ms);
+    return B.turnTimerId;
+  }
+
+  function resetBattleState() {
+    B.active = false;
+    B.paused = false;
+    B.lastTs = 0;
+    B.time = 0;
+    B.hitStopMs = 0;
+    B.shakeTime = 0;
+    B.shakeMag = 0;
+
+    B.encounter = null;
+    B.onFinish = null;
+    B.isSolo = false;
+    B.supportGauge = 0;
+    B.assists = [];
+    B.turnCount = 0;
+
+    B.allies = [];
+    B.enemies = [];
+    B.ctbTokens = [];
+    B.activeUnit = null;
+    B.selectedEnemyUid = null;
+
+    B.phase = "IDLE";
+    B.submenu = "ROOT";
+    B.pendingAction = null;
+    B.parry = null;
+    B.qte = null;
+
+    B.floats = [];
+    B.particles = [];
+    B.slashes = [];
+    B.banner = null;
+
+    B.lastSoraSkillId = null;
+    B.lastSoraSkillHits = 1;
+    B.hazardChimeSnare = 0;
+    B.blizzardActive = false;
+    B.isolated1v1 = false;
+    B.benchedAllies = [];
+
+    B.potCd = 0;
+    B.medCd = 0;
+
+    B.expTotal = 0;
+    B.coinsTotal = 0;
+    B.drops = [];
+    B.bossClearedId = null;
+  }
+
+  function resetBattleDOM() {
+    if (B.elTimeline) {
+      B.elTimeline.innerHTML = "";
+      B.elTimeline.hidden = false;
+      B.elTimeline.style.display = "";
+    }
+    if (B.elLog) {
+      B.elLog.textContent = "";
+      B.elLog.hidden = false;
+      B.elLog.style.display = "";
+    }
+    if (B.elActions) {
+      B.elActions.innerHTML = "";
+      B.elActions.hidden = false;
+      B.elActions.style.display = "";
+    }
+    if (B.elParry) {
+      B.elParry.hidden = true;
+      B.elParry.disabled = true;
+      B.elParry.textContent = "Tangkis";
+    }
+  }
+
+  // =========================================================================
+  // 5. KONSTRUKTOR UNIT PARTY & MUSUH (DYNAMIC SCALING & SOLO TEMPO)
+  // =========================================================================
+  function getWeaponDmgType(charId) {
+    const map = {
+      sora: "SLASH", shiori: "PIERCE", toma: "SLASH", nata: "BLUNT",
+      kensei: "SLASH", aoi: "PIERCE", kite: "SLASH", bento: "BLUNT", akane: "BLUNT"
+    };
+    return map[charId] || "SLASH";
+  }
+
+  function buildPartyUnit(charId, idx, totalParty, sis) {
+    const raw = sis.state.roster[charId];
+    if (!raw || raw.alive === false) return null;
+    const d = sis.getDerivedStats ? sis.getDerivedStats(charId) : {
+      maxHp: raw.maxHp || 120, maxFp: raw.maxFp || 8, atk: 30, def: 15, spd: 100, crit: 10, eva: 5, res: 10
+    };
+    const skillsObj = raw.skills || {};
+    const isSoloSora = (totalParty === 1 && charId === "sora");
+
+    // Kumpulkan pasif & modifikasi dari skill tree (P2)
+    let passiveSpdPct = isSoloSora ? 15 : 0; // Solo Tempo: +15% SPD
+    let passiveWindowMs = 0;
+    let passiveFeintSlow = 0;
+    let passiveRipostePct = 0;
+    let passiveReflectPct = 0;
+    let passiveIgnoreDef = 0;
+    let passiveGoodMit = 0;
+    let passiveAtkPct = 0;
+    let passiveDefPct = 0;
+    let passiveCritFlat = 0;
+    let passiveEvaFlat = 0;
+    let passiveResFlat = 0;
+    let passiveSpdFlat = 0;
+
+    // Cek pasif Sora
+    if (charId === "sora") {
+      if (raw.leftHand === "FREE_HAND" && skillsObj.sora_style_free) {
+        const lv = skillsObj.sora_style_free;
+        passiveWindowMs += 15 * lv;
+        passiveSpdFlat += 4 * lv;
+        passiveRipostePct += 8 * lv;
+      }
+      if (raw.leftHand === "SHIELD" && skillsObj.sora_style_shield) {
+        const lv = skillsObj.sora_style_shield;
+        passiveDefPct += 6 * lv;
+        passiveGoodMit += 5 * lv;
+      }
+      if (skillsObj.sora_counter_mastery) passiveRipostePct += 20 * skillsObj.sora_counter_mastery;
+      if (skillsObj.sora_deflect_impact) passiveReflectPct += 25;
+      if (skillsObj.sora_lantern) passiveCritFlat += 2 * skillsObj.sora_lantern;
+      if (skillsObj.sora_feint_read) {
+        passiveFeintSlow += 10 * skillsObj.sora_feint_read;
+        passiveIgnoreDef += 4 * skillsObj.sora_feint_read;
+      }
+      if (skillsObj.sora_iron_nerve) passiveResFlat += 10 * skillsObj.sora_iron_nerve;
+      if (raw.leftHand === "DUAL" && skillsObj.sora_dw_flow) passiveSpdFlat += 4 * skillsObj.sora_dw_flow;
+    } else {
+      // Pasif Companion dasar
+      if (skillsObj.shiori_keen) passiveCritFlat += 4 * skillsObj.shiori_keen;
+      if (skillsObj.toma_muscle) passiveAtkPct += 6 * skillsObj.toma_muscle;
+      if (skillsObj.nata_sturdy) { passiveDefPct += 6 * skillsObj.nata_sturdy; passiveRipostePct += 15 * skillsObj.nata_sturdy; }
+      if (skillsObj.kensei_plate) passiveDefPct += 6 * skillsObj.kensei_plate;
+      if (skillsObj.aoi_nimble) { passiveSpdFlat += 4 * skillsObj.aoi_nimble; passiveResFlat += 8 * skillsObj.aoi_nimble; }
+      if (skillsObj.kite_scout) { passiveSpdFlat += 5 * skillsObj.kite_scout; passiveEvaFlat += 4 * skillsObj.kite_scout; }
+      if (skillsObj.bento_hearty) passiveResFlat += 8 * skillsObj.bento_hearty;
+      if (skillsObj.akane_arm) passiveAtkPct += 5 * skillsObj.akane_arm;
+    }
+
+    const stanceTier = skillsObj.sora_stance_3 ? 3 : (skillsObj.sora_stance_2 ? 2 : 1);
+    const maxHp = Math.max(1, Math.round(d.maxHp));
+    const curHp = raw.hp != null ? clamp(Math.round(raw.hp), 1, maxHp) : maxHp;
+    const maxFp = d.maxFp || 8;
+    const curFp = raw.fp != null ? clamp(Math.round(raw.fp), 0, maxFp) : maxFp;
+
+    return {
+      uid: "ally_" + charId,
+      id: charId,
+      name: raw.name || charId,
+      side: "ALLY",
+      alive: true,
+      lv: raw.lv || 1,
+      hp: curHp,
+      maxHp: maxHp,
+      fp: curFp,
+      maxFp: maxFp,
+      shield: 0,
+      shieldTurns: 0,
+      chain: 0,
+      stance: raw.stance || "BALANCED",
+      stanceTier: stanceTier,
+      leftHand: raw.leftHand || "FREE_HAND",
+      dmgType: getWeaponDmgType(charId),
+      stats: raw.stats || { might: 5, agi: 5, end: 5, ins: 5, res: 5 },
+      baseAtk: Math.round(d.atk * (1 + passiveAtkPct / 100)),
+      baseDef: Math.round(d.def * (1 + passiveDefPct / 100)),
+      baseSpd: Math.round((d.spd + passiveSpdFlat) * (1 + passiveSpdPct / 100)),
+      baseCrit: d.crit + passiveCritFlat,
+      baseEva: d.eva + passiveEvaFlat,
+      baseRes: d.res + passiveResFlat,
+      skills: skillsObj,
+      cooldowns: {},
+      buffs: [],
+      ailments: [],
+      guarding: false,
+      tauntTurns: 0,
+      formationGuard: { turns: 0, pct: 0 },
+      counter: null,
+      tempParryMod: null,
+      guaranteedCrit: false,
+      balanced3Used: false,
+      tempest2SaveUsed: false,
+      soloTempo: isSoloSora,
+      passives: {
+        windowMs: passiveWindowMs,
+        feintSlow: passiveFeintSlow,
+        ripostePct: passiveRipostePct,
+        reflectPct: passiveReflectPct,
+        ignoreDef: passiveIgnoreDef,
+        goodMit: passiveGoodMit,
+        razorLv: skillsObj.sora_razor_timing || 0,
+        dwFlowLv: skillsObj.sora_dw_flow || 0,
+        nataLinkLv: skillsObj.nata_u_link || 0,
+        nataCoverLv: skillsObj.nata_u_cover || 0,
+        kenseiAuraLv: skillsObj.kensei_u_aura || 0,
+        shioriPeekLv: skillsObj.shiori_u_peek || 0,
+        bentoRationLv: skillsObj.bento_u_ration || 0
+      },
+      // Posisi visual & animasi
+      homeX: 0, homeY: 0, x: 0, y: 0,
+      animOffsetX: 0, animOffsetY: 0, flash: 0, hurtShake: 0,
+      sprite: getSprite("char_" + charId, "assets/sprites/char_" + charId + ".png")
+    };
+  }
+
+  function buildEnemyUnit(spec, idx, partySize, sis) {
+    const bossDef = spec.bossId ? getBossDef(spec.bossId) : null;
+    const archId = (bossDef && bossDef.archetypeId) || spec.archetypeId || "arch_beast";
+    const arch = getArchetypeDef(archId);
+    const L = Math.max(1, spec.level || sis.state.world.floor || 1);
+    const Z = clamp(Math.ceil(L / 10), 1, 10);
+
+    let tier = spec.tier || "mob";
+    if (bossDef) tier = "boss";
+    else if (B.encounter && B.encounter.isBoss && idx === 0) tier = "extraboss";
+    const mult = CLASS_MULTS[tier] || CLASS_MULTS.mob;
+
+    const baseHp = 75 + L * 28 + Z * Z * 18;
+    const baseAtk = 18 + L * 4.2;
+    const baseDef = 10 + L * 2.6;
+    const baseSpd = 95 + Z * 5;
+
+    const scaleN = DYNAMIC_HP_SCALE[clamp(partySize, 1, 4)] || 1.0;
+    const maxHp = Math.round(baseHp * mult.hp * scaleN);
+    let atk = Math.round(baseAtk * mult.atk);
+    let def = Math.round(baseDef * mult.def);
+    let spd = Math.round(baseSpd + (tier === "boss" ? 8 : 0) + (idx * 3));
+    let maxBreak = bossDef ? bossDef.brk : (tier === "extraboss" && Z >= 9 ? 5 : mult.brk);
+    const slots = bossDef ? bossDef.slots : mult.slots;
+
+    const aiTags = (arch.ai || []).slice();
+    if (aiTags.indexOf("ARMORED") >= 0) def = Math.round(def * 1.25);
+
+    // Dossier Boss aktif (P0 Bab 2 & P2 Bab 4.3)
+    const dossier = sis.state.world.activeDossier;
+    let dossierDefDown = false;
+    if (dossier && spec.bossId && dossier.bossId === spec.bossId) {
+      if (dossier.effect === "DEF_DOWN") dossierDefDown = true;
+      if (dossier.effect === "BREAK_DOWN") maxBreak = Math.max(1, maxBreak - 1);
+    }
+
+    const name = spec.customName || (bossDef ? bossDef.name : arch.name + (idx > 0 ? " " + String.fromCharCode(65 + idx) : ""));
+    const gates = bossDef ? (bossDef.gates || []).slice() : [];
+
+    const unit = {
+      uid: "enemy_" + idx + "_" + Math.floor(trueRandom() * 9999),
+      id: spec.bossId || archId,
+      bossId: spec.bossId || null,
+      archetypeId: archId,
+      shape: arch.shape || "beast",
+      name: name,
+      side: "ENEMY",
+      tier: tier,
+      isBoss: !!bossDef || tier === "boss" || tier === "extraboss",
+      alive: true,
+      lv: L,
+      zone: Z,
+      hp: maxHp,
+      maxHp: maxHp,
+      shield: 0,
+      breakGauge: maxBreak,
+      maxBreak: maxBreak,
+      broken: false,
+      brokenTurns: 0,
+      slots: slots,
+      weak: (bossDef ? bossDef.weak : arch.weak || ["SLASH"]).slice(),
+      resist: (bossDef ? bossDef.resist : arch.resist || []).slice(),
+      patterns: (bossDef ? bossDef.patterns : arch.patterns || ["NORMAL"]).slice(),
+      aiTags: aiTags,
+      special: bossDef ? bossDef.special : (spec.special || null),
+      ironBulwark: spec.special === "IRON_BULWARK",
+      monolithSeals: bossDef && bossDef.special === "MONOLITH_SEALS" ? 3 : 0,
+      lastPlayerSkillHit: null,
+      adaptStacks: 0,
+      baseAtk: atk,
+      baseDef: def,
+      baseSpd: spd,
+      baseCrit: tier === "boss" ? 12 : 6,
+      baseEva: aiTags.indexOf("HIGH_EVA") >= 0 ? 18 : 4,
+      baseRes: tier === "boss" ? 35 : 12,
+      buffs: dossierDefDown ? [{ stat: "DEF", pct: -15, turns: 99, tag: "dossier" }] : [],
+      ailments: [],
+      exposedTurns: 0,
+      telegraph: null, // { name, pattern, isAoe, power }
+      turnCounter: 0,
+      phaseGates: gates,
+      phaseTriggered: [],
+      expReward: Math.round(mult.exp * Z),
+      coinReward: Math.round(mult.coins * Z),
+      homeX: 0, homeY: 0, x: 0, y: 0,
+      animOffsetX: 0, animOffsetY: 0, flash: 0, hurtShake: 0,
+      sprite: getSprite("mon_" + archId, "assets/sprites/mon_" + archId + ".png")
+    };
+    return unit;
+  }
+
+  // =========================================================================
+  // 6. KALKULASI STAT EFEKTIF, BUFF, AILMENT & RUMUS RASIO P2
+  // =========================================================================
+  function getEffectiveStat(u, stat) {
+    let base = 0;
+    if (stat === "ATK") base = u.baseAtk;
+    else if (stat === "DEF") base = u.baseDef;
+    else if (stat === "SPD") base = u.baseSpd;
+    else if (stat === "CRIT") base = u.baseCrit;
+    else if (stat === "EVA") base = u.baseEva;
+    else if (stat === "RES") base = u.baseRes;
+
+    let pctSum = 0;
+    let flatSum = 0;
+    for (let i = 0; i < u.buffs.length; i++) {
+      const b = u.buffs[i];
+      if (b.stat === stat) {
+        if (stat === "CRIT" || stat === "EVA" || stat === "RES") flatSum += b.pct;
+        else pctSum += b.pct;
+      }
+    }
+
+    // Aura Kensei (Commander) & Pasif Party
+    if (u.side === "ALLY") {
+      for (let i = 0; i < B.allies.length; i++) {
+        const a = B.allies[i];
+        if (!a.alive) continue;
+        if (a.passives.kenseiAuraLv > 0 && (stat === "ATK" || stat === "DEF")) {
+          pctSum += 4 * a.passives.kenseiAuraLv;
+        }
+        if (a.passives.shioriPeekLv > 0 && stat === "EVA") {
+          flatSum += 4 * a.passives.shioriPeekLv;
+        }
+      }
+      // Stance Sora
+      if (u.id === "sora") {
+        if (u.stance === "ASSAULT" && stat === "ATK") pctSum += (u.stanceTier === 3 ? 40 : u.stanceTier === 2 ? 30 : 20);
+        if (u.stance === "VANGUARD" && stat === "DEF") pctSum += (u.stanceTier === 3 ? 25 : u.stanceTier === 2 ? 20 : 15);
+        if (u.stance === "TEMPEST" && stat === "ATK" && u.chain > 0) {
+          pctSum += (u.chain === 1 ? 15 : u.chain === 2 ? 25 : 35);
+        }
+      }
+      // Toma Unbroken Grit (<50% HP)
+      if (u.id === "toma" && u.skills.toma_u_grit && u.hp < u.maxHp * 0.5 && (stat === "ATK" || stat === "DEF")) {
+        pctSum += 8 * u.skills.toma_u_grit;
+      }
+    }
+
+    // Ailments
+    for (let i = 0; i < u.ailments.length; i++) {
+      const al = u.ailments[i];
+      if (al.type === "POISON" && stat === "DEF") pctSum -= 10;
+      if (al.type === "WOUNDED" && stat === "ATK") pctSum -= 15;
+    }
+
+    // Boss L70 adaptStacks
+    if (u.side === "ENEMY" && stat === "DEF" && u.adaptStacks > 0) {
+      pctSum += Math.min(60, u.adaptStacks * 20);
+    }
+
+    if (stat === "CRIT" || stat === "EVA" || stat === "RES") {
+      return clamp(Math.round(base + flatSum), 0, 100);
+    }
+    return Math.max(5, Math.round(base * (1 + pctSum / 100)));
+  }
+
+  function hasAilment(u, type) {
+    return u.ailments.some(function (a) { return a.type === type; });
+  }
+
+  function applyBuff(target, stat, pct, turns, tag) {
+    if (!target || !target.alive) return;
+    // Maks 2 stack berbeda per stat (P2 Bab 1.2)
+    const sameTag = target.buffs.find(function (b) { return b.stat === stat && b.tag === (tag || "std_" + (pct >= 0 ? "p" : "n")); });
+    if (sameTag) {
+      sameTag.pct = pct;
+      sameTag.turns = Math.max(sameTag.turns, turns);
+      return;
+    }
+    const sameStat = target.buffs.filter(function (b) { return b.stat === stat; });
+    if (sameStat.length >= 2) {
+      const idx = target.buffs.indexOf(sameStat[0]);
+      if (idx >= 0) target.buffs.splice(idx, 1);
+    }
+    target.buffs.push({ stat: stat, pct: pct, turns: turns, tag: tag || ("std_" + (pct >= 0 ? "p" : "n")) });
+  }
+
+  function applyAilment(target, type, chance, turns) {
+    if (!target || !target.alive) return false;
+    const res = getEffectiveStat(target, "RES");
+    const effChance = clamp(chance * (1 - res / 100), 5, 100);
+    if (trueRandom() * 100 > effChance) {
+      spawnFloat(target, "RESIST", "#9aa5b8", 13);
+      return false;
+    }
+    const existing = target.ailments.find(function (a) { return a.type === type; });
+    const capTurns = (type === "BLEED" || type === "POISON") ? Math.min(3, turns) : turns;
+    if (existing) {
+      existing.turns = Math.max(existing.turns, capTurns);
+    } else {
+      target.ailments.push({ type: type, turns: capTurns });
+    }
+    spawnFloat(target, type + "!", "#f07575", 14);
+    return true;
+  }
+
+  function shiftAV(target, pct) {
+    if (!target || !target.alive) return;
+    // Anti-loop: cap maju maks -50% per giliran (P2 Bab 1.2)
+    const clampedPct = Math.max(-50, pct);
+    const spd = Math.max(10, getEffectiveStat(target, "SPD"));
+    const baseAv = 10000 / spd;
+    const delta = baseAv * (clampedPct / 100);
+    for (let i = 0; i < B.ctbTokens.length; i++) {
+      if (B.ctbTokens[i].unit === target) {
+        B.ctbTokens[i].av = Math.max(0, B.ctbTokens[i].av + delta);
+      }
+    }
+    spawnFloat(target, (clampedPct < 0 ? "AV " : "DELAY +") + Math.round(clampedPct) + "%", clampedPct < 0 ? "#7de0ff" : "#ffb969", 12);
+    renderTimeline();
+  }
+
+  function computeDamage(attacker, defender, opts) {
+    const power = opts.power || 1.0;
+    const dmgType = opts.dmgType || attacker.dmgType || "SLASH";
+    const flags = opts.flags || [];
+    const ignoreDefPct = clamp((opts.ignoreDefPct || 0) + (attacker.passives ? attacker.passives.ignoreDef : 0), 0, 85);
+
+    // Cek akurasi / EVA (Blind mengurangi akurasi -25%)
+    if (flags.indexOf("IGNORE_EVA") < 0 && !opts.noMiss && !defender.broken) {
+      let eva = getEffectiveStat(defender, "EVA");
+      if (hasAilment(attacker, "BLIND")) eva += 25;
+      if (trueRandom() * 100 < clamp(eva, 0, 70)) {
+        return { missed: true, dmg: 0, isCrit: false, isWeak: false, isResist: false };
+      }
+    }
+
+    let atk = getEffectiveStat(attacker, "ATK");
+    if (opts.scale === "AGI" && attacker.stats) atk = Math.round(atk * (0.92 + attacker.stats.agi * 0.01));
+    if (opts.scale === "END" && attacker.stats) atk = Math.round(atk * (0.85 + attacker.stats.end * 0.015));
+
+    const defRaw = getEffectiveStat(defender, "DEF");
+    const defEff = Math.max(1, defRaw * (1 - ignoreDefPct / 100));
+
+    // Rumus Rasio Baku P2: Power * (ATK^2 / (ATK + DEF))
+    let raw = power * ((atk * atk) / (atk + defEff));
+
+    // Matriks 3 Tipe Fisik (SLASH / PIERCE / BLUNT)
+    let isWeak = false;
+    let isResist = false;
+    if (defender.side === "ENEMY") {
+      if (defender.weak.indexOf(dmgType) >= 0) {
+        isWeak = true;
+        raw *= 1.25;
+      } else if (defender.resist.indexOf(dmgType) >= 0) {
+        isResist = true;
+        raw *= 0.75;
+      }
+    }
+
+    // Broken state: +40% dmg (1.40x)
+    if (defender.broken) raw *= 1.40;
+
+    // Bonus vs Broken / Exposed
+    if (defender.exposedTurns > 0) raw *= 1.15;
+
+    // Iron Bulwark (Mugen): -40% dmg hingga GUARD_BREAK atau BROKEN
+    if (defender.ironBulwark && !defender.broken) {
+      if (flags.indexOf("GUARD_BREAK") >= 0) {
+        defender.ironBulwark = false;
+        spawnFloat(defender, "BULWARK PECAH!", "#ffd166", 14);
+      } else {
+        raw *= 0.60;
+      }
+    }
+
+    // Badai salju Raja Beku (+10% dmg masuk ke party)
+    if (B.blizzardActive && defender.side === "ALLY") raw *= 1.10;
+
+    // Flank kawanan (jika musuh hidup >= 3 & tidak ANTI_FLANK)
+    if (attacker.side === "ENEMY" && B.enemies.filter(function (e) { return e.alive; }).length >= 3) {
+      if (!(defender.id === "sora" && defender.stance === "ASSAULT" && defender.stanceTier === 3)) {
+        raw *= 1.12;
+      }
+    }
+
+    // QTE Multiplier
+    if (opts.qteMult) raw *= opts.qteMult;
+
+    // Crit
+    let critChance = getEffectiveStat(attacker, "CRIT") + (opts.bonusCrit || 0);
+    if (defender.exposedTurns > 0) critChance += 20;
+    let isCrit = !!attacker.guaranteedCrit || (trueRandom() * 100 < critChance);
+    if (attacker.guaranteedCrit) attacker.guaranteedCrit = false;
+    if (isCrit) raw *= 1.50;
+
+    // Mitigasi pertahanan Ally (Vanguard, Guard, Formation Guard, Tempest penalti)
+    if (defender.side === "ALLY") {
+      if (defender.guarding) raw *= 0.60;
+      if (defender.id === "sora" && defender.stance === "VANGUARD") {
+        raw *= (defender.stanceTier === 3 ? 0.75 : defender.stanceTier === 2 ? 0.80 : 0.88);
+      }
+      if (defender.id === "sora" && defender.stance === "TEMPEST" && opts.parryResult === "MISS") {
+        raw *= 1.15;
+      }
+      if (opts.isAoe) {
+        const fg = B.allies.find(function (a) { return a.alive && a.formationGuard.turns > 0; });
+        if (fg) raw *= (1 - fg.formationGuard.pct / 100);
+      }
+      // Hasil Parry
+      if (opts.parryResult === "PERFECT") raw = 0;
+      else if (opts.parryResult === "GOOD") {
+        const mit = clamp(50 + (defender.passives ? defender.passives.goodMit : 0), 50, 65);
+        raw *= (1 - mit / 100);
+        // Balanced Stance III: 1x serap Good Guard jadi 0 dmg
+        if (defender.id === "sora" && defender.stance === "BALANCED" && defender.stanceTier === 3 && !defender.balanced3Used) {
+          defender.balanced3Used = true;
+          raw = 0;
+          spawnFloat(defender, "BALANCED III SERAP!", "#a8e6cf", 13);
+        }
+      }
+    }
+
+    // Variansi RNG alami 0.95..1.05
+    if (raw > 0) raw *= (0.95 + trueRandom() * 0.10);
+
+    return {
+      missed: false,
+      dmg: Math.max(opts.parryResult === "PERFECT" ? 0 : 1, Math.round(raw)),
+      isCrit: isCrit,
+      isWeak: isWeak,
+      isResist: isResist,
+      dmgType: dmgType
+    };
+  }
+
+  function applyBreakDamage(enemy, amount, isWeak, flags) {
+    if (!enemy || !enemy.alive || enemy.broken) return;
+    let total = amount || 0;
+    if (isWeak) total += 1;
+    if (enemy.exposedTurns > 0) total += 1;
+    if (flags && flags.indexOf("GUARD_BREAK") >= 0 && (enemy.aiTags.indexOf("ARMORED") >= 0 || enemy.ironBulwark || enemy.weak.indexOf("GUARD_BREAK") >= 0)) {
+      total += 1;
+    }
+    if (total <= 0) return;
+
+    enemy.breakGauge = Math.max(0, enemy.breakGauge - total);
+    if (enemy.breakGauge === 0) {
+      enemy.broken = true;
+      enemy.brokenTurns = 1;
+      enemy.telegraph = null; // Batal Telegraph!
+      shiftAV(enemy, 30);     // AV +30%
+      addSupportGauge(15);
+      playSFX("break");
+      triggerHitStop(75);
+      triggerShake(10, 260);
+      spawnFloat(enemy, "BROKEN!", "#ffd166", 20);
+      setLog(enemy.name + " HANCUR (BROKEN)! Damage +40% & Telegraph batal!");
+
+      // Boss L30: Segel Monolit
+      if (enemy.monolithSeals > 0) {
+        enemy.monolithSeals--;
+        if (enemy.monolithSeals === 0) {
+          applyBuff(enemy, "DEF", -30, 99, "monolith_broken");
+          setLog("Seluruh Segel Monolit hancur! DEF " + enemy.name + " turun 30% permanen!");
+        }
+      }
+    }
+  }
+
+  function dealDamageToUnit(target, dmg, opts) {
+    if (!target || !target.alive) return 0;
+    opts = opts || {};
+    let remain = dmg;
+
+    // Nata Bond Cover pasif (menahan serangan mematikan ke rekan < 35% HP)
+    if (target.side === "ALLY" && remain >= target.hp && target.hp < target.maxHp * 0.35) {
+      const nata = B.allies.find(function (a) { return a.alive && a.id === "nata" && a !== target && a.passives.nataCoverLv > 0; });
+      if (nata) {
+        const mit = 0.25 + (nata.passives.nataCoverLv - 1) * 0.10;
+        const redirected = Math.max(1, Math.round(remain * (1 - mit)));
+        spawnFloat(nata, "PERISAI IKATAN!", "#80ed99", 14);
+        target = nata;
+        remain = redirected;
+      }
+    }
+
+    // Serap Shield terlebih dulu
+    if (target.shield > 0 && remain > 0) {
+      const absorbed = Math.min(target.shield, remain);
+      target.shield -= absorbed;
+      remain -= absorbed;
+      if (absorbed > 0) spawnFloat(target, "SHIELD -" + absorbed, "#74c0fc", 12);
+    }
+
+    // Phase Gate Clamping untuk Boss Labirin (P3 Bab 3.1)
+    let triggeredPhase = null;
+    if (target.side === "ENEMY" && target.phaseGates && target.phaseGates.length > 0 && remain > 0) {
+      for (let i = 0; i < target.phaseGates.length; i++) {
+        const ratio = target.phaseGates[i];
+        if (target.phaseTriggered.indexOf(i) >= 0) continue;
+        const gateHp = Math.max(1, Math.floor(target.maxHp * ratio));
+        if (target.hp > gateHp && (target.hp - remain) <= gateHp) {
+          remain = target.hp - gateHp;
+          target.phaseTriggered.push(i);
+          triggeredPhase = i + 2; // Phase 2, Phase 3
+          break;
+        }
+      }
+    }
+
+    target.hp = Math.max(0, target.hp - remain);
+    target.flash = 1.0;
+    target.hurtShake = 1.0;
+
+    if (remain > 0) {
+      const color = opts.isCrit ? "#ffe066" : (opts.isWeak ? "#ff922b" : (target.side === "ALLY" ? "#ff6b6b" : "#ffffff"));
+      const size = opts.isCrit ? 20 : (opts.isWeak ? 17 : 15);
+      const label = (opts.isCrit ? "CRIT " : "") + remain + (opts.isWeak ? " WEAK!" : (opts.isResist ? " res" : ""));
+      spawnFloat(target, label, color, size);
+      spawnHitParticles(target.x, target.y - 24, color, opts.isCrit ? 14 : 8);
+      if (opts.isCrit) {
+        playSFX("crit");
+        triggerHitStop(55);
+        triggerShake(7, 180);
+      } else {
+        playSFX("hit");
+        triggerShake(4, 110);
+      }
+    }
+
+    if (target.hp <= 0) {
+      target.alive = false;
+      target.broken = false;
+      target.telegraph = null;
+      // Hapus token CTB
+      B.ctbTokens = B.ctbTokens.filter(function (t) { return t.unit !== target; });
+      if (target.side === "ENEMY") {
+        B.expTotal += target.expReward;
+        B.coinsTotal += target.coinReward;
+        rollEnemyDrop(target);
+        spawnFloat(target, "KALAH!", "#ffd166", 16);
+      } else {
+        spawnFloat(target, "GUGUR!", "#ff4d4d", 16);
+      }
+      renderTimeline();
+    }
+
+    if (triggeredPhase !== null && target.alive) {
+      handleBossPhaseGate(target, triggeredPhase);
+    }
+    return remain;
+  }
+
+  function healUnit(target, amount) {
+    if (!target || !target.alive) return 0;
+    let val = Math.max(1, Math.round(amount));
+    if (hasAilment(target, "WOUNDED")) val = Math.max(1, Math.round(val * 0.75));
+    const before = target.hp;
+    target.hp = Math.min(target.maxHp, target.hp + val);
+    const healed = target.hp - before;
+    spawnFloat(target, "+" + healed + " HP", "#69db7c", 15);
+    return healed;
+  }
+
+  function addSupportGauge(delta) {
+    if (B.isolated1v1) return;
+    let mult = 1;
+    if (B.allies.some(function (a) { return a.alive && a.passives.kenseiAuraLv > 0; })) mult = 1.25;
+    B.supportGauge = clamp(B.supportGauge + Math.round(delta * mult), 0, 100);
+  }
+
+  function rollEnemyDrop(enemy) {
+    const z = enemy.zone || B.zone;
+    const r = trueRandom();
+    if (enemy.isBoss) {
+      B.drops.push({ id: "mat_z" + z + "_l", name: "Material Langka Z" + z, qty: 1 });
+      if (enemy.bossId) B.bossClearedId = enemy.bossId;
+    } else if (enemy.tier === "elite" || enemy.tier === "miniboss") {
+      if (r < 0.75) B.drops.push({ id: "mat_z" + z + "_e", name: "Material Elite Z" + z, qty: 1 });
+    } else if (r < 0.45) {
+      B.drops.push({ id: "mat_z" + z + "_u", name: "Material Umum Z" + z, qty: 1 });
+    }
+  }
+
+  // =========================================================================
+  // 7. EKSEKUTOR 15 TAG EFEK MODULAR (P2 BAB 1.2)
+  // =========================================================================
+  function resolveTargets(actor, targetSpec, primaryTarget) {
+    const isAllyActor = actor.side === "ALLY";
+    const friends = (isAllyActor ? B.allies : B.enemies).filter(function (u) { return u.alive; });
+    const foes = (isAllyActor ? B.enemies : B.allies).filter(function (u) { return u.alive; });
+
+    switch (targetSpec) {
+      case "SELF": return [actor];
+      case "ALLY": return primaryTarget && primaryTarget.side === actor.side && primaryTarget.alive ? [primaryTarget] : [actor];
+      case "LOWEST_ALLY": {
+        const sorted = friends.slice().sort(function (a, b) { return (a.hp / a.maxHp) - (b.hp / b.maxHp); });
+        return sorted.length ? [sorted[0]] : [actor];
+      }
+      case "ALL_ALLIES": return friends;
+      case "SORA": {
+        const sora = B.allies.find(function (a) { return a.id === "sora" && a.alive; });
+        return sora ? [sora] : [actor];
+      }
+      case "AOE":
+      case "ALL_ENEMIES": return foes;
+      case "MULTI":
+      case "SINGLE":
+      case "ENEMY":
+      default:
+        if (primaryTarget && primaryTarget.alive && primaryTarget.side !== actor.side) return [primaryTarget];
+        return foes.length ? [foes[0]] : [];
+    }
+  }
+
+  function executeModularEffects(actor, effects, primaryTarget, ctx) {
+    ctx = ctx || {};
+    const qteMult = ctx.qteMult || 1.0;
+    const skillLv = ctx.skillLv || 1;
+    const lvScale = 1 + (skillLv - 1) * 0.10; // +10% Power per level (P2 Bab 1.4)
+
+    for (let i = 0; i < effects.length; i++) {
+      const ef = effects[i];
+      if (!ef || !ef.tag) continue;
+
+      switch (ef.tag) {
+        case "DMG": {
+          const targets = resolveTargets(actor, ef.target || "SINGLE", primaryTarget);
+          const hits = ef.hits || 1;
+          let extraMult = 1.0;
+          if (ef.lowHpPartyBonus) {
+            const avgHp = B.allies.reduce(function (acc, a) { return acc + (a.alive ? a.hp / a.maxHp : 0); }, 0) / Math.max(1, B.allies.length);
+            if (avgHp < 0.5) extraMult += ef.lowHpPartyBonus;
+          }
+          for (let tIdx = 0; tIdx < targets.length; tIdx++) {
+            const tgt = targets[tIdx];
+            if (!tgt.alive) continue;
+            for (let h = 0; h < hits; h++) {
+              if (!tgt.alive) break;
+              const res = computeDamage(actor, tgt, {
+                power: (ef.power || 1.0) * lvScale * extraMult,
+                scale: ef.scale,
+                dmgType: ef.dmgType || actor.dmgType,
+                ignoreDefPct: ef.ignoreDefPct || 0,
+                bonusCrit: ef.bonusCrit || 0,
+                flags: ef.flags || [],
+                qteMult: qteMult,
+                isAoe: ef.target === "AOE"
+              });
+              spawnSlash(tgt.x, tgt.y - 26, ef.dmgType || actor.dmgType);
+              if (res.missed) {
+                spawnFloat(tgt, "MISS", "#adb5bd", 14);
+              } else {
+                dealDamageToUnit(tgt, res.dmg, res);
+                if (res.isWeak && tgt.side === "ENEMY") {
+                  applyBreakDamage(tgt, 0, true, ef.flags);
+                }
+                if (res.isCrit && actor.side === "ALLY") {
+                  // Passive hooks ON_CRIT
+                  if (actor.id === "sora" && actor.stance === "ASSAULT" && actor.stanceTier >= 2 && tgt.side === "ENEMY") {
+                    applyBreakDamage(tgt, 1, false, []);
+                  }
+                  if (actor.id === "sora" && actor.stance === "TEMPEST") {
+                    actor.chain = clamp(actor.chain + 2, 0, 3);
+                  }
+                  if (actor.passives.dwFlowLv > 0 && actor.leftHand === "DUAL") {
+                    shiftAV(actor, -6 * actor.passives.dwFlowLv);
+                  }
+                }
+                if (actor.side === "ALLY") addSupportGauge(6);
+              }
+            }
+          }
+          break;
+        }
+        case "BREAK": {
+          const targets = resolveTargets(actor, ef.target || "ENEMY", primaryTarget);
+          for (let t = 0; t < targets.length; t++) {
+            const tgt = targets[t];
+            if (tgt.side !== "ENEMY" || !tgt.alive) continue;
+            let val = ef.val || 1;
+            if (ef.bonusVsArmored && (tgt.aiTags.indexOf("ARMORED") >= 0 || tgt.ironBulwark)) val += ef.bonusVsArmored;
+            if (ef.bonusVsBroken && tgt.broken) val += ef.bonusVsBroken;
+            if (ef.cancelTelegraph && tgt.telegraph) {
+              tgt.telegraph = null;
+              spawnFloat(tgt, "TELEGRAPH BATAL!", "#74c0fc", 13);
+            }
+            applyBreakDamage(tgt, val, false, ef.flags || []);
+          }
+          break;
+        }
+        case "AV_SHIFT": {
+          const targets = resolveTargets(actor, ef.target || "SELF", primaryTarget);
+          for (let t = 0; t < targets.length; t++) shiftAV(targets[t], ef.pct || 0);
+          break;
+        }
+        case "BUFF":
+        case "DEBUFF": {
+          const targets = resolveTargets(actor, ef.target || (ef.tag === "BUFF" ? "SELF" : "ENEMY"), primaryTarget);
+          for (let t = 0; t < targets.length; t++) {
+            applyBuff(targets[t], ef.stat, ef.pct, ef.turns || 2);
+            spawnFloat(targets[t], ef.stat + " " + (ef.pct > 0 ? "+" : "") + ef.pct + "%", ef.pct > 0 ? "#74c0fc" : "#ffa94d", 12);
+          }
+          break;
+        }
+        case "HEAL": {
+          const targets = resolveTargets(actor, ef.target || "ALLY", primaryTarget);
+          for (let t = 0; t < targets.length; t++) {
+            const amt = (ef.pctMaxHp ? targets[t].maxHp * (ef.pctMaxHp / 100) : 0) + (ef.flat || 0);
+            healUnit(targets[t], amt);
+          }
+          break;
+        }
+        case "SHIELD": {
+          const targets = resolveTargets(actor, ef.target || "SELF", primaryTarget);
+          for (let t = 0; t < targets.length; t++) {
+            const base = ef.scale === "MAX_HP" ? targets[t].maxHp : (actor.baseDef * 2.2);
+            const val = Math.max(10, Math.round(base * (ef.power || 1.0)));
+            targets[t].shield = Math.max(targets[t].shield, val);
+            targets[t].shieldTurns = Math.max(targets[t].shieldTurns, ef.turns || 2);
+            spawnFloat(targets[t], "SHIELD +" + val, "#74c0fc", 13);
+          }
+          break;
+        }
+        case "AILMENT": {
+          const targets = resolveTargets(actor, ef.target || "ENEMY", primaryTarget);
+          for (let t = 0; t < targets.length; t++) {
+            applyAilment(targets[t], ef.type, ef.chance || 70, ef.turns || 2);
+          }
+          break;
+        }
+        case "CLEANSE": {
+          const targets = resolveTargets(actor, ef.target || "ALLY", primaryTarget);
+          const cnt = ef.count || 1;
+          for (let t = 0; t < targets.length; t++) {
+            let removed = 0;
+            while (removed < cnt && targets[t].ailments.length > 0) { targets[t].ailments.shift(); removed++; }
+            if (removed < cnt) {
+              const neg = targets[t].buffs.filter(function (b) { return b.pct < 0; });
+              while (removed < cnt && neg.length > 0) {
+                const rem = neg.shift();
+                const idx = targets[t].buffs.indexOf(rem);
+                if (idx >= 0) targets[t].buffs.splice(idx, 1);
+                removed++;
+              }
+            }
+            if (removed > 0) spawnFloat(targets[t], "CLEANSE", "#a8e6cf", 13);
+          }
+          break;
+        }
+        case "DISPEL": {
+          const targets = resolveTargets(actor, ef.target || "ENEMY", primaryTarget);
+          const cnt = ef.count || 1;
+          if (B.hazardChimeSnare > 0 && actor.side === "ALLY") {
+            B.hazardChimeSnare = 0;
+            setLog("Perangkap Chime Snare dilumpuhkan!");
+          }
+          for (let t = 0; t < targets.length; t++) {
+            const pos = targets[t].buffs.filter(function (b) { return b.pct > 0; });
+            let removed = 0;
+            while (removed < cnt && pos.length > 0) {
+              const rem = pos.shift();
+              const idx = targets[t].buffs.indexOf(rem);
+              if (idx >= 0) targets[t].buffs.splice(idx, 1);
+              removed++;
+            }
+            if (removed > 0) spawnFloat(targets[t], "DISPEL!", "#ffd166", 13);
+          }
+          break;
+        }
+        case "RESOURCE": {
+          const targets = resolveTargets(actor, ef.target || "SELF", primaryTarget);
+          for (let t = 0; t < targets.length; t++) {
+            if (ef.type === "FP") {
+              targets[t].fp = clamp(targets[t].fp + ef.delta, 0, targets[t].maxFp);
+              spawnFloat(targets[t], (ef.delta >= 0 ? "+" : "") + ef.delta + " FP", "#4dabf7", 13);
+            } else if (ef.type === "CHAIN") {
+              targets[t].chain = clamp(targets[t].chain + ef.delta, 0, 3);
+              spawnFloat(targets[t], "CHAIN " + targets[t].chain + "/3", "#e599f7", 13);
+            } else if (ef.type === "SUPPORT_GAUGE") {
+              addSupportGauge(ef.delta);
+              spawnFloat(targets[t], "SUPPORT +" + ef.delta, "#ffd166", 13);
+            }
+          }
+          break;
+        }
+        case "GUARD_COVER": {
+          if (ef.mode === "TAUNT") {
+            actor.tauntTurns = Math.max(actor.tauntTurns, ef.turns || 2);
+            spawnFloat(actor, "TAUNT!", "#ffd166", 13);
+          } else if (ef.mode === "FORMATION_GUARD") {
+            actor.formationGuard = { turns: ef.turns || 1, pct: ef.mitigatePct || 40 };
+            spawnFloat(actor, "FORMASI -" + (ef.mitigatePct || 40) + "%", "#74c0fc", 14);
+          }
+          break;
+        }
+        case "COUNTER": {
+          actor.counter = {
+            turns: ef.turns || 1,
+            power: ef.power || 1.30,
+            dmgType: ef.dmgType || actor.dmgType,
+            breakVal: ef.breakVal || 1
+          };
+          spawnFloat(actor, "KUDA-KUDA BALAS", "#a8e6cf", 13);
+          break;
+        }
+        case "PARRY_MOD": {
+          const targets = resolveTargets(actor, ef.target || "SELF", primaryTarget);
+          for (let t = 0; t < targets.length; t++) {
+            targets[t].tempParryMod = {
+              windowMs: ef.windowMs || 0,
+              feintSlowPct: ef.feintSlowPct || 0,
+              reflectPct: ef.reflectPct || 0,
+              turns: ef.turns || 1
+            };
+          }
+          spawnFloat(actor, "FOKUS PARRY", "#e5dbff", 13);
+          break;
+        }
+        case "STANCE_STYLE": {
+          if (ef.stance) actor.stance = ef.stance;
+          if (ef.tier) actor.stanceTier = Math.max(actor.stanceTier, ef.tier);
+          if (ef.style) actor.leftHand = ef.style;
+          break;
+        }
+        case "FIELD_MOD":
+        case "PASSIVE_HOOK":
+          // Dikelola secara pasif saat konstruksi unit & hook event
+          break;
+      }
+    }
+  }
+
+  // =========================================================================
+  // 8. BOSS PHASE GATE & MEKANIK KHUSUS (P3 BAB 3.1)
+  // =========================================================================
+  function handleBossPhaseGate(boss, phaseNum) {
+    showBanner("PHASE " + phaseNum + " — " + boss.name.toUpperCase(), "#ff8787");
+    triggerShake(9, 320);
+
+    // Mekanik khusus per Boss
+    if (boss.special === "ROTATE_WEAK") {
+      const order = [["SLASH"], ["PIERCE"], ["BLUNT"]];
+      boss.weak = order[(phaseNum - 1) % 3].slice();
+      setLog(boss.name + " mengubah postur! Kelemahan baru: " + boss.weak[0]);
+    } else if (boss.special === "ISOLATION_1V1" && phaseNum === 2 && B.allies.length > 1) {
+      B.isolated1v1 = true;
+      B.benchedAllies = B.allies.filter(function (a) { return a.id !== "sora"; });
+      B.allies = B.allies.filter(function (a) { return a.id === "sora"; });
+      B.ctbTokens = B.ctbTokens.filter(function (t) { return t.unit.side === "ENEMY" || t.unit.id === "sora"; });
+      layoutUnits();
+      setLog("ISOLATION 1v1! Rekan dipaksa keluar arena — duel murni Sora vs " + boss.name + "!");
+    } else if (boss.special === "BLIZZARD_G1") {
+      B.blizzardActive = true;
+    }
+
+    if (B.encounter && typeof B.encounter.onPhaseGate === "function") {
+      const capturedSession = B.sessionId;
+      B.phase = "PHASE_PAUSE";
+      B.paused = true;
+      renderActions();
+      try {
+        B.encounter.onPhaseGate(phaseNum, function resumeFromPhase() {
+          if (B.sessionId !== capturedSession) return;
+          B.paused = false;
+          if (B.active && B.phase !== "ENDED") {
+            B.phase = "ANIMATING";
+            scheduleNextTurn(220);
+          }
+        });
+      } catch (_) {
+        B.paused = false;
+      }
+    }
+  }
+
+  // =========================================================================
+  // 9. ANTREAN CTB (AV = 10000 / SPD) & SIKLUS GILIRAN
+  // =========================================================================
+  function initCTB() {
+    B.ctbTokens = [];
+    const all = B.allies.concat(B.enemies);
+    for (let i = 0; i < all.length; i++) {
+      const u = all[i];
+      if (!u.alive) continue;
+      const spd = Math.max(10, getEffectiveStat(u, "SPD"));
+      const baseAv = 10000 / spd;
+      const slots = u.slots || 1;
+      for (let s = 0; s < slots; s++) {
+        // Sedikit jitter awal untuk menghindari tie identik
+        const offset = (s * (baseAv / slots)) + trueRandom() * 3;
+        B.ctbTokens.push({ uid: u.uid + "_s" + s, unit: u, av: baseAv * 0.5 + offset, slotIndex: s });
+      }
+    }
+    B.ctbTokens.sort(function (a, b) { return a.av - b.av; });
+  }
+
+  function tickStatusOnTurnStart(unit) {
+    // DoT Ailments
+    for (let i = unit.ailments.length - 1; i >= 0; i--) {
+      const al = unit.ailments[i];
+      if (al.type === "BLEED") {
+        const dot = Math.max(1, Math.round(unit.maxHp * 0.08));
+        dealDamageToUnit(unit, dot, {});
+        spawnFloat(unit, "BLEED -" + dot, "#ff6b6b", 13);
+      } else if (al.type === "POISON") {
+        const dot = Math.max(1, Math.round(unit.maxHp * 0.07));
+        dealDamageToUnit(unit, dot, {});
+        spawnFloat(unit, "POISON -" + dot, "#b197fc", 13);
+      }
+      al.turns--;
+      if (al.turns <= 0) unit.ailments.splice(i, 1);
+    }
+
+    // Turunkan durasi buff / shield / guard / cooldown
+    for (let i = unit.buffs.length - 1; i >= 0; i--) {
+      unit.buffs[i].turns--;
+      if (unit.buffs[i].turns <= 0) unit.buffs.splice(i, 1);
+    }
+    if (unit.shieldTurns > 0) {
+      unit.shieldTurns--;
+      if (unit.shieldTurns <= 0) unit.shield = 0;
+    }
+    if (unit.side === "ALLY") {
+      unit.guarding = false;
+      if (unit.tauntTurns > 0) unit.tauntTurns--;
+      if (unit.formationGuard.turns > 0) unit.formationGuard.turns--;
+      if (unit.counter) {
+        unit.counter.turns--;
+        if (unit.counter.turns <= 0) unit.counter = null;
+      }
+      if (unit.tempParryMod) {
+        unit.tempParryMod.turns--;
+        if (unit.tempParryMod.turns <= 0) unit.tempParryMod = null;
+      }
+      for (const k in unit.cooldowns) {
+        if (unit.cooldowns[k] > 0) unit.cooldowns[k]--;
+      }
+      if (unit.id === "sora") {
+        if (B.potCd > 0) B.potCd--;
+        if (B.medCd > 0) B.medCd--;
+      }
+    } else {
+      if (unit.exposedTurns > 0) unit.exposedTurns--;
+    }
+  }
+
+  function checkBattleEnd() {
+    const alliesAlive = B.allies.some(function (a) { return a.alive; });
+    const enemiesAlive = B.enemies.some(function (e) { return e.alive; });
+    if (!enemiesAlive) {
+      finishBattle("WIN");
+      return true;
+    }
+    if (!alliesAlive) {
+      finishBattle("DEFEAT");
+      return true;
+    }
+    return false;
+  }
+
+  function advanceTurn() {
+    if (!B.active || B.paused || B.phase === "ENDED") return;
+    if (checkBattleEnd()) return;
+
+    B.ctbTokens = B.ctbTokens.filter(function (t) { return t.unit && t.unit.alive; });
+    if (B.ctbTokens.length === 0) return;
+
+    B.ctbTokens.sort(function (a, b) { return a.av - b.av; });
+    const nextToken = B.ctbTokens[0];
+    const dtAv = nextToken.av;
+    for (let i = 0; i < B.ctbTokens.length; i++) {
+      B.ctbTokens[i].av = Math.max(0, B.ctbTokens[i].av - dtAv);
+    }
+
+    const u = nextToken.unit;
+    const spd = Math.max(10, getEffectiveStat(u, "SPD"));
+    nextToken.av = 10000 / spd;
+
+    B.activeUnit = u;
+    B.turnCount++;
+    renderTimeline();
+
+    tickStatusOnTurnStart(u);
+    if (!u.alive) {
+      scheduleNextTurn(320);
+      return;
+    }
+    if (checkBattleEnd()) return;
+
+    // Jika musuh sedang BROKEN, pulih di akhir giliran terlewat
+    if (u.side === "ENEMY" && u.broken) {
+      u.brokenTurns--;
+      if (u.brokenTurns <= 0) {
+        u.broken = false;
+        u.breakGauge = u.maxBreak;
+        spawnFloat(u, "PULIH", "#ced4da", 14);
+        setLog(u.name + " bangkit dari kondisi Broken.");
+      } else {
+        setLog(u.name + " masih terhuyung (Broken)!");
+      }
+      B.phase = "ANIMATING";
+      scheduleNextTurn(520);
+      return;
+    }
+
+    if (u.side === "ALLY") {
+      // Pilih target musuh hidup default
+      if (!B.selectedEnemyUid || !B.enemies.some(function (e) { return e.alive && e.uid === B.selectedEnemyUid; })) {
+        const firstAlive = B.enemies.find(function (e) { return e.alive; });
+        B.selectedEnemyUid = firstAlive ? firstAlive.uid : null;
+      }
+      B.phase = "PLAYER_INPUT";
+      B.submenu = "ROOT";
+      setLog("Giliran " + u.name + " (HP " + u.hp + "/" + u.maxHp + " · FP " + u.fp + "/" + u.maxFp + ")");
+      renderActions();
+    } else {
+      B.phase = "ANIMATING";
+      renderActions();
+      runEnemyTurn(u);
+    }
+  }
+
+  // =========================================================================
+  // 10. AI MUSUH & ACTIVE TIMED PARRY (6 POLA P3 TANPA BOCORAN WARNA)
+  // =========================================================================
+  function chooseEnemyTarget(enemy) {
+    const aliveAllies = B.allies.filter(function (a) { return a.alive; });
+    if (!aliveAllies.length) return null;
+
+    // Taunt wajib dipatuhi
+    const taunter = aliveAllies.find(function (a) { return a.tauntTurns > 0; });
+    if (taunter) return taunter;
+
+    if (enemy.aiTags.indexOf("HP_LOW") >= 0) {
+      return aliveAllies.slice().sort(function (a, b) { return (a.hp / a.maxHp) - (b.hp / b.maxHp); })[0];
+    }
+    if (enemy.aiTags.indexOf("AGGRO_HIGH") >= 0) {
+      const sora = aliveAllies.find(function (a) { return a.id === "sora"; });
+      if (sora && trueRandom() < 0.65) return sora;
+    }
+    return aliveAllies[Math.floor(trueRandom() * aliveAllies.length)];
+  }
+
+  function runEnemyTurn(enemy) {
+    enemy.turnCounter++;
+    const target = chooseEnemyTarget(enemy);
+    if (!target) { advanceTurn(); return; }
+
+    // Boss khusus: Arsitek Terbalik AV Scramble tiap 3t
+    if (enemy.special === "AV_SCRAMBLE_3T" && enemy.turnCounter % 3 === 0) {
+      setLog(enemy.name + " memutar pijakan arena! Timeline CTB bergeser!");
+      B.allies.concat(B.enemies).forEach(function (u) {
+        if (!u.alive) return;
+        const delta = Math.round((trueRandom() * 30) - 15);
+        shiftAV(u, delta);
+      });
+    }
+
+    // Jika sedang memicu Telegraph dari giliran sebelumnya -> Lepas jurus besar!
+    if (enemy.telegraph) {
+      const tel = enemy.telegraph;
+      enemy.telegraph = null;
+      launchEnemyAttack(enemy, target, tel.name, tel.pattern, tel.power, tel.isAoe, tel.ailment);
+      return;
+    }
+
+    // Persiapan Telegraph (tiap 3 giliran untuk Boss / TELEGRAPH_3T)
+    if ((enemy.isBoss || enemy.aiTags.indexOf("TELEGRAPH_3T") >= 0) && enemy.turnCounter % 3 === 0) {
+      const pat = enemy.patterns.indexOf("MULTI_3") >= 0 ? "MULTI_3" : "MULTI_2";
+      enemy.telegraph = {
+        name: enemy.isBoss ? "Gempuran Puncak" : "Hantaman Berat",
+        pattern: pat,
+        power: enemy.isBoss ? 1.55 : 1.40,
+        isAoe: enemy.isBoss || enemy.aiTags.indexOf("AOE_3T") >= 0,
+        ailment: enemy.special === "POISON_FOG_3T" ? "POISON" : null
+      };
+      spawnFloat(enemy, "TELEGRAPH!", "#ff8787", 16);
+      setLog(enemy.name + " mengisi serangan besar (" + enemy.telegraph.name + ")! Hancurkan Break Gauge untuk membatalkan!");
+      scheduleNextTurn(780);
+      return;
+    }
+
+    // Boss L80: Kagerou MIMIC_COPY (P2 Bab 4.1)
+    if (enemy.special === "MIMIC_COPY" && B.lastSoraSkillId) {
+      const copied = getSkillDef(B.lastSoraSkillId);
+      const hits = B.lastSoraSkillHits || 1;
+      const pat = hits >= 3 ? "MULTI_3" : (hits === 2 ? "MULTI_2" : "FEINT");
+      launchEnemyAttack(enemy, target, "Mimic: " + (copied ? copied.name : "Tebasan"), pat, 1.25, false, null);
+      return;
+    }
+
+    // Pilih pola parry dari daftar pola musuh (P3 Bab 1.3)
+    const patList = enemy.patterns && enemy.patterns.length ? enemy.patterns : ["NORMAL"];
+    const pattern = patList[Math.floor(trueRandom() * patList.length)];
+    const isAoe = (enemy.aiTags.indexOf("AOE_3T") >= 0 && enemy.turnCounter % 3 === 2);
+    const ailment = enemy.aiTags.indexOf("BLEED") >= 0 ? "BLEED"
+      : enemy.aiTags.indexOf("POISON") >= 0 ? "POISON"
+      : enemy.aiTags.indexOf("WOUNDED") >= 0 ? "WOUNDED"
+      : enemy.aiTags.indexOf("BLIND") >= 0 ? "BLIND" : null;
+
+    // Sable PK: tanam Chime Snare
+    if (enemy.special === "CHIME_SNARE" && B.hazardChimeSnare <= 0 && trueRandom() < 0.4) {
+      B.hazardChimeSnare = 2;
+      setLog(enemy.name + " menanam Chime Snare! Basic Attack party memicu Bleed & Delay hingga di-Dispel!");
+      scheduleNextTurn(650);
+      return;
+    }
+
+    launchEnemyAttack(enemy, target, isAoe ? "Serangan Area" : "Serangan", pattern, isAoe ? 0.95 : 1.05, isAoe, ailment);
+  }
+
+  // Membuat jadwal cincin ritme untuk 6 pola P3 (tanpa warna bocoran!)
+  function buildParrySchedule(pattern, feintSlowPct) {
+    const slowMult = 1 + (feintSlowPct || 0) / 100;
+    const rings = [];
+    // Setiap ring: { startOffset, duration, feint: bool, feintHoldMs, snapMs }
+    if (pattern === "NORMAL") {
+      rings.push({ delay: 180, dur: 650, feint: false });
+    } else if (pattern === "FAST") {
+      rings.push({ delay: 160, dur: 460, feint: false });
+    } else if (pattern === "FEINT") {
+      rings.push({ delay: 160, dur: Math.round(400 * slowMult) + 220, feint: true, slowEnd: Math.round(400 * slowMult), snapMs: 220 });
+    } else if (pattern === "MULTI_2") {
+      rings.push({ delay: 160, dur: 540, feint: false });
+      rings.push({ delay: 160 + 540 + 280, dur: 520, feint: false });
+    } else if (pattern === "MULTI_3") {
+      rings.push({ delay: 160, dur: 520, feint: false });
+      rings.push({ delay: 160 + 520 + 260, dur: 500, feint: false });
+      rings.push({ delay: 160 + 520 + 260 + 500 + 260, dur: 480, feint: false });
+    } else if (pattern === "FEINT_DOUBLE") {
+      const r1Slow = Math.round((320 + trueRandom() * 140) * slowMult);
+      const r2Slow = Math.round((280 + trueRandom() * 150) * slowMult);
+      rings.push({ delay: 150, dur: r1Slow + 210, feint: true, slowEnd: r1Slow, snapMs: 210 });
+      rings.push({ delay: 150 + r1Slow + 210 + Math.round(240 + trueRandom() * 140), dur: r2Slow + 210, feint: true, slowEnd: r2Slow, snapMs: 210 });
+    } else {
+      rings.push({ delay: 180, dur: 650, feint: false });
+    }
+    return rings;
+  }
+
+  function launchEnemyAttack(enemy, primaryTarget, moveName, pattern, power, isAoe, ailment) {
+    // Hitung bonus window & feintSlow milik defender
+    let windowBonus = primaryTarget.passives ? primaryTarget.passives.windowMs : 0;
+    let feintSlow = primaryTarget.passives ? primaryTarget.passives.feintSlow : 0;
+    if (primaryTarget.guarding) windowBonus += 25;
+    if (primaryTarget.tempParryMod) {
+      windowBonus += primaryTarget.tempParryMod.windowMs || 0;
+      feintSlow += primaryTarget.tempParryMod.feintSlowPct || 0;
+    }
+
+    const rings = buildParrySchedule(pattern, feintSlow);
+    B.phase = "ENEMY_PARRY";
+    B.parry = {
+      attacker: enemy,
+      defender: primaryTarget,
+      moveName: moveName,
+      pattern: pattern,
+      power: power,
+      isAoe: isAoe,
+      ailment: ailment,
+      rings: rings.map(function (r) {
+        return Object.assign({}, r, { resolved: false, grade: null, progress: 0 });
+      }),
+      elapsed: 0,
+      perfectWin: 72 + windowBonus,
+      goodWin: 165 + windowBonus,
+      allPerfect: true,
+      hitsResolved: 0
+    };
+
+    // Animasi menerjang musuh
+    animateLunge(enemy, primaryTarget);
+    setLog(enemy.name + " melancarkan " + moveName + " ke " + (isAoe ? "SELURUH PARTY" : primaryTarget.name) + "! Siap TANGKIS!");
+
+    if (B.elParry) {
+      B.elParry.hidden = false;
+      B.elParry.disabled = false;
+      B.elParry.textContent = "TANGKIS!";
+    }
+    renderActions();
+  }
+
+  function computeRingProgress(ring, t) {
+    const local = t - ring.delay;
+    if (local <= 0) return -1;
+    if (!ring.feint) {
+      return local / ring.dur;
+    }
+    // Kurva Feint: melambat hingga 58% radius di slowEnd, lalu menyabet cepat di snapMs!
+    if (local <= ring.slowEnd) {
+      const u = local / ring.slowEnd;
+      // Ease-out melambat drastis di tengah
+      return 0.58 * (1 - Math.pow(1 - u, 2.2));
+    }
+    const v = (local - ring.slowEnd) / ring.snapMs;
+    return 0.58 + 0.42 * (v * v);
+  }
+
+  function handleParryInput() {
+    if (B.phase === "ENEMY_PARRY" && B.parry) {
+      const P = B.parry;
+      // Cari cincin aktif berikutnya yang belum selesai
+      let targetRing = null;
+      let bestDelta = 99999;
+      for (let i = 0; i < P.rings.length; i++) {
+        const r = P.rings[i];
+        if (r.resolved) continue;
+        const impactTime = r.delay + r.dur;
+        const delta = Math.abs(P.elapsed - impactTime);
+        if (P.elapsed >= r.delay - 60 && delta < bestDelta) {
+          bestDelta = delta;
+          targetRing = r;
+        }
+      }
+      if (!targetRing) return;
+
+      const impactTime = targetRing.delay + targetRing.dur;
+      const diff = Math.abs(P.elapsed - impactTime);
+      let grade = "MISS";
+      if (diff <= P.perfectWin) grade = "PERFECT";
+      else if (diff <= P.goodWin) grade = "GOOD";
+
+      resolveSingleParryHit(targetRing, grade);
+    } else if (B.phase === "QTE_RUN" && B.qte) {
+      handleQteTap(false);
+    }
+  }
+
+  function resolveSingleParryHit(ring, grade) {
+    const P = B.parry;
+    if (!P || ring.resolved) return;
+    ring.resolved = true;
+    ring.grade = grade;
+    P.hitsResolved++;
+    if (grade !== "PERFECT") P.allPerfect = false;
+
+    const atk = P.attacker;
+    const def = P.defender;
+    const multiScale = P.rings.length > 1 ? (1 / Math.pow(P.rings.length, 0.65)) : 1.0;
+
+    // Eksekusi dampak tiap hit
+    const targets = P.isAoe ? B.allies.filter(function (a) { return a.alive; }) : [def];
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
+      if (!t.alive) continue;
+      // Hanya defender utama yang dapat status perfect/good langsung, atau seluruh party saat AoE Parry sukses
+      const res = computeDamage(atk, t, {
+        power: P.power * multiScale,
+        dmgType: "SLASH",
+        isAoe: P.isAoe,
+        parryResult: grade,
+        noMiss: grade !== "MISS"
+      });
+
+      if (grade === "PERFECT") {
+        if (t === def) {
+          const fpGain = t.soloTempo ? 3 : 2; // Solo Tempo: +1 FP ekstra!
+          t.fp = clamp(t.fp + fpGain, 0, t.maxFp);
+          addSupportGauge(10);
+          playSFX("parry_perfect");
+          triggerHitStop(60);
+          triggerShake(5, 130);
+          spawnFloat(t, "PERFECT PARRY! +" + fpGain + " FP", "#ffe066", 16);
+          spawnHitParticles(t.x, t.y - 26, "#ffe066", 14);
+          applyBreakDamage(atk, 1, false, []);
+
+          // Pasif Razor Timing (P2)
+          if (t.passives.razorLv > 0) {
+            const chance = t.passives.razorLv === 3 ? 100 : (t.passives.razorLv === 2 ? 70 : 35);
+            if (trueRandom() * 100 < chance) applyBreakDamage(atk, 1, false, []);
+            if (t.passives.razorLv >= 3) t.guaranteedCrit = true;
+          }
+          // Keystone Deflect Impact (P2): pantul 25% dmg & AV -15%
+          const reflPct = (t.passives.reflectPct || 0) + (t.tempParryMod ? (t.tempParryMod.reflectPct || 0) : 0);
+          if (reflPct > 0 && atk.alive) {
+            const rawPot = computeDamage(atk, t, { power: P.power * multiScale, noMiss: true });
+            const refDmg = Math.max(1, Math.round(rawPot.dmg * (reflPct / 100)));
+            dealDamageToUnit(atk, refDmg, { dmgType: "BLUNT" });
+            spawnFloat(atk, "DEFLECT -" + refDmg, "#74c0fc", 13);
+            if (t.passives.reflectPct > 0) shiftAV(t, -15);
+          }
+          // Nata Bond Follow-Up saat Sora Perfect Parry (P2)
+          if (t.id === "sora" && atk.alive) {
+            const nata = B.allies.find(function (a) { return a.alive && a.id === "nata" && a.passives.nataLinkLv > 0; });
+            if (nata) {
+              const pwr = 0.50 + nata.passives.nataLinkLv * 0.15;
+              const fRes = computeDamage(nata, atk, { power: pwr, dmgType: "SLASH", noMiss: true });
+              dealDamageToUnit(atk, fRes.dmg, fRes);
+              applyBreakDamage(atk, 1, false, []);
+              spawnFloat(nata, "IKATAN BALASAN!", "#80ed99", 13);
+            }
+          }
+        }
+      } else if (grade === "GOOD") {
+        if (t === def) {
+          t.fp = clamp(t.fp + 1, 0, t.maxFp);
+          playSFX("parry_guard");
+          spawnFloat(t, "GOOD GUARD +1 FP", "#74c0fc", 14);
+        }
+        if (res.dmg > 0) dealDamageToUnit(t, res.dmg, res);
+      } else {
+        // MISS
+        if (t === def && t.id === "sora" && t.stance === "TEMPEST" && t.chain > 0) {
+          if (t.skills.sora_dw_tempest >= 2 && !t.tempest2SaveUsed) {
+            t.tempest2SaveUsed = true;
+            t.chain = Math.max(0, t.chain - 1);
+          } else {
+            t.chain = 0;
+          }
+        }
+        if (res.missed) {
+          spawnFloat(t, "DODGE!", "#a8e6cf", 14);
+        } else {
+          dealDamageToUnit(t, res.dmg, res);
+          if (P.ailment && t.alive && trueRandom() < 0.35) {
+            applyAilment(t, P.ailment, 65, 2);
+          }
+        }
+      }
+    }
+
+    // Selesai semua cincin, atau penyerang/salah satu pihak sudah gugur di tengah combo?
+    const anyAllyAlive = B.allies.some(function (a) { return a.alive; });
+    const anyEnemyAlive = B.enemies.some(function (e) { return e.alive; });
+    if (P.hitsResolved >= P.rings.length || !atk.alive || !anyAllyAlive || !anyEnemyAlive) {
+      finishEnemyParrySequence();
+    }
+  }
+
+  function finishEnemyParrySequence() {
+    const P = B.parry;
+    if (!P) return;
+    if (B.elParry) {
+      B.elParry.hidden = true;
+      B.elParry.disabled = true;
+    }
+    B.phase = "ANIMATING";
+
+    const atk = P.attacker;
+    const def = P.defender;
+
+    // 1. Full Combo Parry -> Riposte Counter gratis! (P2 & P3)
+    if (P.allPerfect && def.alive && atk.alive) {
+      const riposteMult = 1.20 * (1 + ((def.passives ? def.passives.ripostePct : 0) / 100));
+      const stanceBonus = (def.id === "sora" && def.stance === "VANGUARD" && def.stanceTier >= 2) ? 1.15 : 1.0;
+      const rRes = computeDamage(def, atk, {
+        power: riposteMult * stanceBonus,
+        dmgType: def.dmgType,
+        noMiss: true
+      });
+      animateLunge(def, atk);
+      spawnSlash(atk.x, atk.y - 28, def.dmgType);
+      spawnFloat(def, "RIPOSTE COUNTER!", "#ffd166", 17);
+      dealDamageToUnit(atk, rRes.dmg, rRes);
+      applyBreakDamage(atk, 1, rRes.isWeak, []);
+      setLog(def.name + " menangkis sempurna seluruh serangan dan membalas dengan RIPOSTE (" + rRes.dmg + " dmg)!");
+    } else if (def.counter && def.alive && atk.alive) {
+      // 2. Skill Counter (Tangkisan Balas / Tangkis Bilah Ganda)
+      const c = def.counter;
+      const cRes = computeDamage(def, atk, { power: c.power, dmgType: c.dmgType, noMiss: true });
+      animateLunge(def, atk);
+      spawnSlash(atk.x, atk.y - 26, c.dmgType);
+      spawnFloat(def, "TANGKISAN BALAS!", "#a8e6cf", 15);
+      dealDamageToUnit(atk, cRes.dmg, cRes);
+      applyBreakDamage(atk, c.breakVal || 1, cRes.isWeak, []);
+      def.counter = null;
+    }
+
+    // Yomi Phantom Step: AV -25% akhir giliran
+    if (atk.alive && atk.special === "PHANTOM_STEP") {
+      shiftAV(atk, -25);
+    }
+
+    B.parry = null;
+    scheduleNextTurn(580);
+  }
+
+  // =========================================================================
+  // 11. ACTIVE SKILL QTE (GILIRAN PARTY — HORMATI autoTiming)
+  // =========================================================================
+  function startSkillExecution(actor, skillDef, target) {
+    const sis = getSistemBridge();
+    const autoTiming = !!(sis.state.meta && sis.state.meta.autoTiming);
+    const skillLv = (actor.skills && actor.skills[skillDef.id]) || 1;
+
+    // Potong FP & pasang Cooldown
+    const effCost = (skillDef.id === "sora_dw_connect" && actor.skills.sora_dw_tempest >= 2) ? 2 : (skillDef.cost || 0);
+    actor.fp = Math.max(0, actor.fp - effCost);
+    if (skillDef.cd > 0) actor.cooldowns[skillDef.id] = skillDef.cd;
+
+    // Catat untuk Kagerou MIMIC_COPY & Mesin Pembelajar ADAPT_SKILL
+    if (actor.id === "sora") {
+      B.lastSoraSkillId = skillDef.id;
+      B.lastSoraSkillHits = (skillDef.qte && skillDef.qte.hits) || 1;
+    }
+    if (target && target.side === "ENEMY" && target.special === "ADAPT_SKILL") {
+      if (target.lastPlayerSkillHit === skillDef.id) {
+        target.adaptStacks = Math.min(3, target.adaptStacks + 1);
+        spawnFloat(target, "ADAPTASI DEF +20%!", "#ffa94d", 13);
+      }
+      target.lastPlayerSkillHit = skillDef.id;
+    }
+
+    const qte = skillDef.qte;
+    if (!qte) {
+      finalizeSkillExecution(actor, skillDef, target, skillLv, 1.0, false, "NONE");
+      return;
+    }
+
+    // Hormati sakelar Sistem.state.meta.autoTiming (+10% datar, tanpa perfectBonus)
+    if (autoTiming) {
+      spawnFloat(actor, "AUTO QTE +10%", "#74c0fc", 13);
+      finalizeSkillExecution(actor, skillDef, target, skillLv, 1.10, false, "AUTO");
+      return;
+    }
+
+    // Jalankan Active Skill QTE interaktif
+    const hits = qte.hits || 1;
+    const isHold = qte.pattern === "HOLD_RELEASE";
+    const rings = [];
+    for (let i = 0; i < hits; i++) {
+      rings.push({
+        delay: 140 + i * 560,
+        dur: isHold ? 750 : 540,
+        resolved: false,
+        grade: null
+      });
+    }
+
+    B.phase = "QTE_RUN";
+    B.qte = {
+      actor: actor,
+      skillDef: skillDef,
+      target: target,
+      skillLv: skillLv,
+      pattern: qte.pattern || "SINGLE",
+      isHold: isHold,
+      holding: false,
+      rings: rings,
+      elapsed: 0,
+      perfectWin: 78,
+      goodWin: 170,
+      perfectCount: 0,
+      goodCount: 0,
+      resolvedCount: 0
+    };
+
+    setLog(actor.name + " menyiapkan " + skillDef.name + " — " + (isHold ? "TAHAN & LEPAS tepat di cincin!" : "KETUK tepat di cincin!"));
+    if (B.elParry) {
+      B.elParry.hidden = false;
+      B.elParry.disabled = false;
+      B.elParry.textContent = isHold ? "TAHAN & LEPAS!" : "KETUK QTE!";
+    }
+    renderActions();
+  }
+
+  function handleQteTap(isRelease) {
+    const Q = B.qte;
+    if (!Q || B.phase !== "QTE_RUN") return;
+    if (Q.isHold && !isRelease) {
+      Q.holding = true;
+      return;
+    }
+    if (!Q.isHold && isRelease) return;
+
+    let ring = null;
+    for (let i = 0; i < Q.rings.length; i++) {
+      if (!Q.rings[i].resolved && Q.elapsed >= Q.rings[i].delay - 40) {
+        ring = Q.rings[i];
+        break;
+      }
+    }
+    if (!ring) return;
+
+    const diff = Math.abs(Q.elapsed - (ring.delay + ring.dur));
+    let grade = "MISS";
+    if (diff <= Q.perfectWin) {
+      grade = "PERFECT";
+      Q.perfectCount++;
+      playSFX("parry_perfect");
+      spawnFloat(Q.actor, "PERFECT!", "#ffe066", 15);
+    } else if (diff <= Q.goodWin) {
+      grade = "GOOD";
+      Q.goodCount++;
+      playSFX("parry_guard");
+      spawnFloat(Q.actor, "GOOD +15%", "#74c0fc", 14);
+    } else {
+      playSFX("ui_click");
+      spawnFloat(Q.actor, "NORMAL", "#ced4da", 13);
+    }
+
+    ring.resolved = true;
+    ring.grade = grade;
+    Q.resolvedCount++;
+
+    if (Q.resolvedCount >= Q.rings.length) {
+      completeQte();
+    }
+  }
+
+  function completeQte() {
+    const Q = B.qte;
+    if (!Q) return;
+    if (B.elParry) {
+      B.elParry.hidden = true;
+      B.elParry.disabled = true;
+    }
+
+    let mult = 1.0;
+    let triggerPerfectBonus = false;
+    let gradeLabel = "MISS";
+    if (Q.perfectCount === Q.rings.length) {
+      mult = 1.30;
+      triggerPerfectBonus = true;
+      gradeLabel = "PERFECT";
+    } else if (Q.perfectCount + Q.goodCount > 0) {
+      mult = 1.15;
+      gradeLabel = "GOOD";
+    }
+
+    const { actor, skillDef, target, skillLv } = Q;
+    B.qte = null;
+    finalizeSkillExecution(actor, skillDef, target, skillLv, mult, triggerPerfectBonus, gradeLabel);
+  }
+
+  function finalizeSkillExecution(actor, skillDef, target, skillLv, qteMult, triggerPerfectBonus, gradeLabel) {
+    B.phase = "ANIMATING";
+    if (target && target.side === "ENEMY") animateLunge(actor, target);
+    playSFX("slash");
+
+    const effs = (skillDef.effects || []).slice();
+    if (skillLv >= 5 && skillDef.lv5Effects) {
+      for (let i = 0; i < skillDef.lv5Effects.length; i++) effs.push(skillDef.lv5Effects[i]);
+    }
+    if (triggerPerfectBonus && skillDef.qte && skillDef.qte.perfectBonus) {
+      const pb = Array.isArray(skillDef.qte.perfectBonus) ? skillDef.qte.perfectBonus : [skillDef.qte.perfectBonus];
+      for (let i = 0; i < pb.length; i++) effs.push(pb[i]);
+    }
+
+    executeModularEffects(actor, effs, target, { qteMult: qteMult, skillLv: skillLv });
+    addSupportGauge(8);
+
+    const tagText = gradeLabel === "PERFECT" ? " [PERFECT +30%]" : gradeLabel === "GOOD" ? " [GOOD +15%]" : gradeLabel === "AUTO" ? " [AUTO +10%]" : "";
+    setLog(actor.name + " memakai " + skillDef.name + tagText + "!");
+    updateHostHUD();
+    scheduleNextTurn(560);
+  }
+
+  // =========================================================================
+  // 12. AKSI PARTY: ATTACK, GUARD, ITEM, STANCE, ASSIST, FLEE
+  // =========================================================================
+  function doBasicAttack(actor, target) {
+    if (!target || !target.alive) return;
+    B.phase = "ANIMATING";
+    renderActions();
+    animateLunge(actor, target);
+    playSFX("slash");
+
+    // Sable Chime Snare Hazard (P2 Bab 4.3)
+    if (B.hazardChimeSnare > 0) {
+      const snareDmg = Math.max(1, Math.round(actor.maxHp * 0.10));
+      dealDamageToUnit(actor, snareDmg, {});
+      shiftAV(actor, 15);
+      B.hazardChimeSnare--;
+      spawnFloat(actor, "CHIME SNARE!", "#ff6b6b", 13);
+      if (!actor.alive) { scheduleNextTurn(500); return; }
+    }
+
+    const fpGain = (actor.id === "sora" && actor.stance === "BALANCED" && actor.stanceTier >= 2) ? 3 : 2;
+    actor.fp = clamp(actor.fp + fpGain, 0, actor.maxFp);
+
+    const res = computeDamage(actor, target, { power: 1.0, dmgType: actor.dmgType });
+    spawnSlash(target.x, target.y - 26, actor.dmgType);
+    if (res.missed) {
+      spawnFloat(target, "MISS", "#adb5bd", 14);
+      setLog(actor.name + " menyerang " + target.name + ", namun meleset! (+" + fpGain + " FP)");
+    } else {
+      dealDamageToUnit(target, res.dmg, res);
+      applyBreakDamage(target, 1, res.isWeak, []);
+      if (actor.id === "sora" && actor.stance === "TEMPEST") {
+        actor.chain = clamp(actor.chain + (res.isCrit ? 2 : 1), 0, 3);
+      }
+      addSupportGauge(6);
+      setLog(actor.name + " menyerang " + target.name + " sebesar " + res.dmg + " dmg (+" + fpGain + " FP).");
+    }
+    updateHostHUD();
+    scheduleNextTurn(520);
+  }
+
+  function doGuard(actor) {
+    B.phase = "ANIMATING";
+    renderActions();
+    actor.guarding = true;
+    actor.fp = clamp(actor.fp + 3, 0, actor.maxFp);
+    playSFX("parry_guard");
+    spawnFloat(actor, "GUARD +3 FP", "#74c0fc", 15);
+    setLog(actor.name + " bersiap bertahan! Damage masuk berkurang & +3 FP.");
+    updateHostHUD();
+    scheduleNextTurn(440);
+  }
+
+  function doUseItem(actor, itemId, target) {
+    const sis = getSistemBridge();
+    const pouch = sis.state.inventory && sis.state.inventory.pouch;
+    if (!pouch || !pouch[itemId] || pouch[itemId] <= 0) return;
+
+    const item = ITEM_DEFS[itemId];
+    if (!item) return;
+
+    // Cek CD Potion / Med (dimodifikasi oleh Tangan Cekatan Sora)
+    const quickLv = (sis.state.roster.sora && sis.state.roster.sora.skills && sis.state.roster.sora.skills.sora_quick_med) || 0;
+    const potBaseCd = quickLv >= 1 ? 2 : 3;
+    const medBaseCd = quickLv >= 2 ? 1 : 2;
+    const potBonus = quickLv >= 2 ? 1.15 : 1.0;
+
+    if (item.cat === "POT" && B.potCd > 0) { setLog("Potion masih cooldown (" + B.potCd + " giliran)."); return; }
+    if (item.cat === "MED" && B.medCd > 0) { setLog("Med masih cooldown (" + B.medCd + " giliran)."); return; }
+
+    B.phase = "ANIMATING";
+    renderActions();
+    pouch[itemId]--;
+
+    if (itemId === "smoke_bomb") {
+      if (B.encounter && B.encounter.canFlee === false) {
+        pouch[itemId]++;
+        setLog("Smoke Bomb tidak mempan di pertarungan ini!");
+        B.phase = "PLAYER_INPUT";
+        renderActions();
+        return;
+      }
+      setLog(actor.name + " melempar Smoke Bomb! Party berhasil kabur 100%!");
+      scheduleTimer(function () { finishBattle("FLEE"); }, 520);
+      return;
+    }
+
+    const t = target || actor;
+    if (itemId === "potion") {
+      B.potCd = potBaseCd;
+      healUnit(t, t.maxHp * 0.30 * potBonus);
+      setLog(actor.name + " memakai Potion pada " + t.name + ".");
+    } else if (itemId === "high_potion") {
+      B.potCd = potBaseCd;
+      healUnit(t, t.maxHp * 0.50 * potBonus);
+      setLog(actor.name + " memakai High Potion pada " + t.name + ".");
+    } else if (itemId === "antidote") {
+      B.medCd = medBaseCd;
+      t.ailments = t.ailments.filter(function (a) { return a.type !== "POISON" && a.type !== "BLIND"; });
+      spawnFloat(t, "ANTIDOTE", "#a8e6cf", 14);
+      setLog(actor.name + " menetralkan racun/buta pada " + t.name + ".");
+    } else if (itemId === "bandage") {
+      B.medCd = medBaseCd;
+      t.ailments = t.ailments.filter(function (a) { return a.type !== "BLEED"; });
+      healUnit(t, t.maxHp * 0.10);
+      setLog(actor.name + " membalut luka " + t.name + ".");
+    }
+
+    updateHostHUD();
+    scheduleNextTurn(480);
+  }
+
+  function doRaidAssist(assistId) {
+    if (B.supportGauge < 100 || B.isolated1v1) return;
+    const def = RAID_ASSISTS[assistId];
+    if (!def) return;
+
+    B.supportGauge = 0;
+    const target = B.enemies.find(function (e) { return e.alive && e.uid === B.selectedEnemyUid; }) || B.enemies.find(function (e) { return e.alive; });
+    const proxy = B.activeUnit || B.allies.find(function (a) { return a.alive; });
+    showBanner("RAID ASSIST: " + def.name.toUpperCase(), "#ffd166");
+    playSFX("crit");
+    triggerShake(8, 220);
+
+    // Raid Assist = 0 FP, instan, tidak memakan giliran! (P2 Bab 4.2)
+    executeModularEffects(proxy, def.effects, target, { qteMult: 1.0, skillLv: 1 });
+    setLog("Raid Assist " + def.name + " dilancarkan secara instan!");
+    B.submenu = "ROOT";
+    if (!checkBattleEnd()) renderActions();
+  }
+
+  function doFlee(actor) {
+    if (B.encounter && B.encounter.canFlee === false) {
+      setLog("Tidak bisa kabur dari pertarungan ini!");
+      return;
+    }
+    B.phase = "ANIMATING";
+    renderActions();
+    const avgAllySpd = B.allies.reduce(function (s, a) { return s + (a.alive ? getEffectiveStat(a, "SPD") : 0); }, 0) / Math.max(1, B.allies.filter(function (a) { return a.alive; }).length);
+    const avgEnemySpd = B.enemies.reduce(function (s, e) { return s + (e.alive ? getEffectiveStat(e, "SPD") : 0); }, 0) / Math.max(1, B.enemies.filter(function (e) { return e.alive; }).length);
+    const chance = clamp(0.55 + (avgAllySpd - avgEnemySpd) * 0.008, 0.25, 0.90);
+    if (trueRandom() < chance) {
+      setLog("Party berhasil melarikan diri!");
+      scheduleTimer(function () { finishBattle("FLEE"); }, 450);
+    } else {
+      setLog("Gagal kabur! Jalur mundur tertutup!");
+      scheduleNextTurn(520);
+    }
+  }
+
+  // =========================================================================
+  // 13. RENDER DOM: TIMELINE, LOG & PANEL AKSI (#battle-*)
+  // =========================================================================
+  function setLog(text) {
+    if (B.elLog) B.elLog.textContent = text;
+  }
+
+  function updateHostHUD() {
+    const sis = getSistemBridge();
+    // Sinkronkan HP/FP terkini ke Sistem.state agar HUD tetap akurat
+    for (let i = 0; i < B.allies.length; i++) {
+      const a = B.allies[i];
+      if (sis.state.roster && sis.state.roster[a.id]) {
+        sis.state.roster[a.id].hp = a.hp;
+        sis.state.roster[a.id].fp = a.fp;
+        sis.state.roster[a.id].stance = a.stance;
+      }
+    }
+    if (global.UI && typeof global.UI.updateHUD === "function") {
+      try { global.UI.updateHUD(); } catch (_) {}
+    }
+  }
+
+  function renderTimeline() {
+    if (!B.elTimeline) return;
+    const sorted = B.ctbTokens.filter(function (t) { return t.unit && t.unit.alive; })
+      .sort(function (a, b) { return a.av - b.av; })
+      .slice(0, 8);
+
+    B.elTimeline.innerHTML = "";
+    for (let i = 0; i < sorted.length; i++) {
+      const tk = sorted[i];
+      const u = tk.unit;
+      const li = document.createElement("li");
+      li.className = (u.side === "ALLY" ? "tl-ally" : "tl-enemy") + (u === B.activeUnit ? " active" : "");
+      li.style.cssText = "display:inline-flex;align-items:center;gap:4px;padding:3px 7px;margin-right:4px;border-radius:6px;font-size:11px;white-space:nowrap;border:1px solid " +
+        (u.side === "ALLY" ? "#4dabf7" : "#ff6b6b") + ";background:" + (u === B.activeUnit ? "rgba(255,224,102,0.22)" : "rgba(20,20,28,0.8)") + ";color:#f1f3f5;";
+      const tag = u.name.slice(0, 8) + (u.broken ? " [BRK]" : u.telegraph ? " [!]" : "");
+      li.textContent = tag + " (" + Math.round(tk.av) + ")";
+      B.elTimeline.appendChild(li);
+    }
+  }
+
+  function makeBtn(label, cls, onClick, disabled) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn " + (cls || "");
+    b.textContent = label;
+    b.disabled = !!disabled;
+    b.addEventListener("click", function () {
+      playSFX("ui_click");
+      onClick();
+    });
+    return b;
+  }
+
+  function renderActions() {
+    if (!B.elActions) return;
+    B.elActions.innerHTML = "";
+
+    if (B.phase !== "PLAYER_INPUT" || !B.activeUnit) {
+      return;
+    }
+    B.elActions.hidden = false;
+    B.elActions.style.display = "";
+
+    const u = B.activeUnit;
+    const aliveEnemies = B.enemies.filter(function (e) { return e.alive; });
+    const selEnemy = aliveEnemies.find(function (e) { return e.uid === B.selectedEnemyUid; }) || aliveEnemies[0];
+
+    if (B.submenu === "ROOT") {
+      // Baris utama: Attack, Skill, Guard, Item, Flee (+ Stance / Raid Assist)
+      B.elActions.appendChild(makeBtn("Attack (" + u.dmgType + ")", "primary", function () {
+        if (aliveEnemies.length > 1) {
+          B.pendingAction = { type: "ATTACK" };
+          B.submenu = "TARGET_ENEMY";
+          renderActions();
+        } else {
+          doBasicAttack(u, selEnemy);
+        }
+      }));
+
+      B.elActions.appendChild(makeBtn("Skill (FP " + u.fp + ")", "", function () {
+        B.submenu = "SKILL";
+        renderActions();
+      }));
+
+      B.elActions.appendChild(makeBtn("Guard (+3 FP)", "", function () {
+        doGuard(u);
+      }));
+
+      B.elActions.appendChild(makeBtn("Item", "", function () {
+        B.submenu = "ITEM";
+        renderActions();
+      }));
+
+      if (u.id === "sora") {
+        B.elActions.appendChild(makeBtn("Stance: " + u.stance, "ghost", function () {
+          B.submenu = "STANCE";
+          renderActions();
+        }));
+      }
+
+      if (B.supportGauge >= 100 && !B.isolated1v1 && B.assists.length > 0) {
+        B.elActions.appendChild(makeBtn("RAID ASSIST (100%)", "primary", function () {
+          B.submenu = "ASSIST";
+          renderActions();
+        }));
+      }
+
+      B.elActions.appendChild(makeBtn("Flee", "ghost", function () {
+        doFlee(u);
+      }, B.encounter && B.encounter.canFlee === false));
+      return;
+    }
+
+    if (B.submenu === "SKILL") {
+      const skillIds = Object.keys(u.skills || {});
+      let count = 0;
+      for (let i = 0; i < skillIds.length; i++) {
+        const sid = skillIds[i];
+        const lv = u.skills[sid];
+        if (!lv || lv <= 0) continue;
+        const def = getSkillDef(sid);
+        if (!def || !def.effects) continue; // Lewati pasif murni
+
+        const cdLeft = u.cooldowns[sid] || 0;
+        const cost = (sid === "sora_dw_connect" && u.skills.sora_dw_tempest >= 2) ? 2 : (def.cost || 0);
+        const lackFp = u.fp < cost;
+        const lackDual = def.requireDual && u.leftHand !== "DUAL";
+        const lackChain = def.requireChain && u.chain < def.requireChain;
+        const disabled = cdLeft > 0 || lackFp || lackDual || lackChain;
+
+        const sub = cdLeft > 0 ? "CD " + cdLeft : (lackChain ? "Chain " + u.chain + "/3" : cost + " FP");
+        B.elActions.appendChild(makeBtn(def.name + " [" + sub + "]", disabled ? "ghost" : "primary", function () {
+          if (def.targetType === "ENEMY" && aliveEnemies.length > 1) {
+            B.pendingAction = { type: "SKILL", skillDef: def };
+            B.submenu = "TARGET_ENEMY";
+            renderActions();
+          } else if (def.targetType === "ALLY" && B.allies.filter(function (a) { return a.alive; }).length > 1) {
+            B.pendingAction = { type: "SKILL", skillDef: def };
+            B.submenu = "TARGET_ALLY";
+            renderActions();
+          } else {
+            const tgt = def.targetType === "SELF" ? u : (def.targetType === "ALLY" ? u : selEnemy);
+            startSkillExecution(u, def, tgt);
+          }
+        }, disabled));
+        count++;
+      }
+      if (count === 0) {
+        B.elActions.appendChild(makeBtn("Belum ada skill aktif", "ghost", function () {}, true));
+      }
+      B.elActions.appendChild(makeBtn("Kembali", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      return;
+    }
+
+    if (B.submenu === "ITEM") {
+      const sis = getSistemBridge();
+      const pouch = (sis.state.inventory && sis.state.inventory.pouch) || {};
+      const keys = Object.keys(ITEM_DEFS);
+      for (let i = 0; i < keys.length; i++) {
+        const id = keys[i];
+        const qty = pouch[id] || 0;
+        const item = ITEM_DEFS[id];
+        const onCd = (item.cat === "POT" && B.potCd > 0) || (item.cat === "MED" && B.medCd > 0);
+        const cdStr = item.cat === "POT" && B.potCd > 0 ? " CD:" + B.potCd : (item.cat === "MED" && B.medCd > 0 ? " CD:" + B.medCd : "");
+        B.elActions.appendChild(makeBtn(item.name + " x" + qty + cdStr, "", function () {
+          if (item.target === "ALLY" && B.allies.filter(function (a) { return a.alive; }).length > 1) {
+            B.pendingAction = { type: "ITEM", itemId: id };
+            B.submenu = "TARGET_ALLY";
+            renderActions();
+          } else {
+            doUseItem(u, id, u);
+          }
+        }, qty <= 0 || onCd));
+      }
+      B.elActions.appendChild(makeBtn("Kembali", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      return;
+    }
+
+    if (B.submenu === "STANCE") {
+      const stances = ["BALANCED", "VANGUARD", "ASSAULT"];
+      if (u.leftHand === "DUAL" || getSistemBridge().hasFlag("DUAL_WIELDER")) stances.push("TEMPEST");
+      for (let i = 0; i < stances.length; i++) {
+        const st = stances[i];
+        B.elActions.appendChild(makeBtn(st + (u.stance === st ? " (Aktif)" : ""), u.stance === st ? "primary" : "", function () {
+          u.stance = st;
+          spawnFloat(u, "STANCE: " + st, "#ffe066", 13);
+          setLog("Sora beralih ke Stance " + st + " (bebas giliran).");
+          B.submenu = "ROOT";
+          renderActions();
+        }));
+      }
+      B.elActions.appendChild(makeBtn("Kembali", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      return;
+    }
+
+    if (B.submenu === "ASSIST") {
+      for (let i = 0; i < B.assists.length; i++) {
+        const aid = B.assists[i];
+        const def = RAID_ASSISTS[aid];
+        if (!def) continue;
+        B.elActions.appendChild(makeBtn(def.name, "primary", function () {
+          doRaidAssist(aid);
+        }));
+      }
+      B.elActions.appendChild(makeBtn("Kembali", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      return;
+    }
+
+    if (B.submenu === "TARGET_ENEMY") {
+      for (let i = 0; i < aliveEnemies.length; i++) {
+        const e = aliveEnemies[i];
+        B.elActions.appendChild(makeBtn(e.name + " (" + Math.ceil((e.hp / e.maxHp) * 100) + "%)", "primary", function () {
+          B.selectedEnemyUid = e.uid;
+          const act = B.pendingAction;
+          B.pendingAction = null;
+          B.submenu = "ROOT";
+          if (act.type === "ATTACK") doBasicAttack(u, e);
+          else if (act.type === "SKILL") startSkillExecution(u, act.skillDef, e);
+        }));
+      }
+      B.elActions.appendChild(makeBtn("Batal", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      return;
+    }
+
+    if (B.submenu === "TARGET_ALLY") {
+      const aliveAllies = B.allies.filter(function (a) { return a.alive; });
+      for (let i = 0; i < aliveAllies.length; i++) {
+        const a = aliveAllies[i];
+        B.elActions.appendChild(makeBtn(a.name + " (" + a.hp + "/" + a.maxHp + ")", "primary", function () {
+          const act = B.pendingAction;
+          B.pendingAction = null;
+          B.submenu = "ROOT";
+          if (act.type === "ITEM") doUseItem(u, act.itemId, a);
+          else if (act.type === "SKILL") startSkillExecution(u, act.skillDef, a);
+        }));
+      }
+      B.elActions.appendChild(makeBtn("Batal", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+    }
+  }
+
+  // =========================================================================
+  // 14. ANIMASI, PARTIKEL & KANVAS 2.5D 60 FPS (#battle-canvas)
+  // =========================================================================
+  function layoutUnits() {
+    if (!B.canvas) return;
+    const w = B.canvas.clientWidth || 360;
+    const h = B.canvas.clientHeight || 260;
+
+    const aCount = B.allies.length;
+    for (let i = 0; i < aCount; i++) {
+      const a = B.allies[i];
+      const frac = aCount === 1 ? 0.52 : (0.28 + (i / Math.max(1, aCount - 1)) * 0.46);
+      a.homeX = w * (0.20 + (i % 2) * 0.08);
+      a.homeY = h * (0.42 + frac * 0.40);
+      a.x = a.homeX;
+      a.y = a.homeY;
+    }
+
+    const eCount = B.enemies.length;
+    for (let i = 0; i < eCount; i++) {
+      const e = B.enemies[i];
+      const frac = eCount === 1 ? 0.50 : (0.25 + (i / Math.max(1, eCount - 1)) * 0.50);
+      e.homeX = w * (0.76 - (i % 2) * 0.08);
+      e.homeY = h * (0.38 + frac * 0.40);
+      e.x = e.homeX;
+      e.y = e.homeY;
+    }
+  }
+
+  function animateLunge(attacker, target) {
+    if (!attacker || !target) return;
+    const dx = (target.homeX - attacker.homeX) * 0.58;
+    const dy = (target.homeY - attacker.homeY) * 0.58;
+    attacker.animOffsetX = dx;
+    attacker.animOffsetY = dy;
+  }
+
+  function triggerHitStop(ms) {
+    B.hitStopMs = Math.max(B.hitStopMs, ms);
+  }
+
+  function triggerShake(mag, ms) {
+    B.shakeMag = Math.max(B.shakeMag, mag);
+    B.shakeTime = Math.max(B.shakeTime, ms);
+  }
+
+  function showBanner(text, color) {
+    B.banner = { text: text, color: color || "#ffe066", life: 1.5, maxLife: 1.5 };
+  }
+
+  function spawnFloat(unit, text, color, size) {
+    if (!unit) return;
+    B.floats.push({
+      x: unit.x + (trueRandom() * 24 - 12),
+      y: unit.y - 46,
+      vy: -38,
+      text: text,
+      color: color || "#ffffff",
+      size: size || 14,
+      life: 0.95,
+      maxLife: 0.95
+    });
+  }
+
+  function spawnHitParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const ang = trueRandom() * Math.PI * 2;
+      const spd = 40 + trueRandom() * 110;
+      B.particles.push({
+        x: x, y: y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 20,
+        size: 2 + trueRandom() * 3,
+        color: color,
+        life: 0.35 + trueRandom() * 0.25,
+        maxLife: 0.6
+      });
+    }
+  }
+
+  function spawnSlash(x, y, dmgType) {
+    B.slashes.push({
+      x: x, y: y,
+      dmgType: dmgType || "SLASH",
+      angle: -0.65 + (trueRandom() * 0.5 - 0.25),
+      life: 0.22,
+      maxLife: 0.22
+    });
+  }
+
+  function resizeCanvas() {
+    if (!B.canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(280, B.canvas.clientWidth || 360);
+    const h = Math.max(200, B.canvas.clientHeight || 260);
+    if (B.canvas.width !== Math.round(w * dpr) || B.canvas.height !== Math.round(h * dpr)) {
+      B.canvas.width = Math.round(w * dpr);
+      B.canvas.height = Math.round(h * dpr);
+      B.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      layoutUnits();
+    }
+  }
+
+  function drawArena25D(ctx, w, h) {
+    const theme = ZONE_THEMES[B.zone] || ZONE_THEMES[1];
+    // Langit / latar gradien
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, theme.bgTop);
+    grad.addColorStop(0.45, theme.bgBot);
+    grad.addColorStop(1, theme.floor);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Lantai perspektif 2.5D
+    const horizonY = h * 0.38;
+    ctx.fillStyle = theme.floor;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    ctx.lineTo(w, horizonY);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Garis perspektif
+    ctx.strokeStyle = theme.line;
+    ctx.lineWidth = 1;
+    const vpX = w * 0.5;
+    for (let i = -5; i <= 5; i++) {
+      ctx.beginPath();
+      ctx.moveTo(vpX + i * 28, horizonY);
+      ctx.lineTo(vpX + i * 110, h);
+      ctx.stroke();
+    }
+    for (let r = 1; r <= 5; r++) {
+      const y = horizonY + Math.pow(r / 5, 1.5) * (h - horizonY);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // Indikator Support Gauge & Solo Tempo di sudut atas kanvas
+    ctx.fillStyle = "rgba(10,12,18,0.68)";
+    ctx.fillRect(8, 8, 128, 20);
+    ctx.fillStyle = B.supportGauge >= 100 ? "#ffd166" : "#4dabf7";
+    ctx.fillRect(10, 10, Math.round(124 * (B.supportGauge / 100)), 16);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("SUPPORT " + B.supportGauge + "%", 14, 22);
+
+    if (B.isSolo) {
+      ctx.fillStyle = "rgba(255,224,102,0.18)";
+      ctx.fillRect(w - 116, 8, 108, 20);
+      ctx.fillStyle = "#ffe066";
+      ctx.textAlign = "right";
+      ctx.fillText("SOLO TEMPO +15%", w - 12, 22);
+    }
+  }
+
+  // Procedural Sprite Fallback yang ekspresif (P0 Bab 5.1)
+  function drawProceduralUnit(ctx, u, x, y) {
+    const bob = Math.sin(B.time * 4 + (u.side === "ALLY" ? 0 : 2)) * 2.5;
+    const theme = ZONE_THEMES[B.zone] || ZONE_THEMES[1];
+    ctx.save();
+    ctx.translate(x, y + bob);
+
+    if (u.side === "ALLY") {
+      const isSora = u.id === "sora";
+      // Jubah / tubuh karakter
+      ctx.fillStyle = isSora ? "#1a1c24" : "#2c3e50";
+      ctx.beginPath();
+      ctx.moveTo(-14, 0);
+      ctx.lineTo(-10, -32);
+      ctx.lineTo(10, -32);
+      ctx.lineTo(14, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = isSora ? "#74c0fc" : "#a8e6cf";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Kepala
+      ctx.fillStyle = "#f2d6c4";
+      ctx.beginPath();
+      ctx.arc(0, -38, 8, 0, Math.PI * 2);
+      ctx.fill();
+      // Rambut gelap
+      ctx.fillStyle = isSora ? "#14161f" : "#3b2f2f";
+      ctx.beginPath();
+      ctx.arc(0, -40, 8.5, Math.PI, Math.PI * 2);
+      ctx.fill();
+
+      // Senjata kanan
+      ctx.strokeStyle = "#e9ecef";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(10, -20);
+      ctx.lineTo(28, -36);
+      ctx.stroke();
+
+      // Tangan kiri: Dual Wielder / Perisai
+      if (u.leftHand === "DUAL") {
+        ctx.strokeStyle = "#74c0fc";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-10, -18);
+        ctx.lineTo(-26, -34);
+        ctx.stroke();
+      } else if (u.leftHand === "SHIELD" || u.id === "nata" || u.id === "kensei") {
+        ctx.fillStyle = "#5c677d";
+        ctx.strokeStyle = "#dee2e6";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(-13, -18, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else {
+      // Siluet prosedural 12 arketipe monster dengan warna tint Zona
+      const scale = u.isBoss ? 1.35 : (u.tier === "elite" ? 1.15 : 1.0);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = u.broken ? "#6c757d" : theme.tint;
+      ctx.strokeStyle = "#0b090d";
+      ctx.lineWidth = 2;
+
+      if (u.shape === "ooze") {
+        ctx.beginPath();
+        ctx.arc(0, -14, 18, Math.PI, 0);
+        ctx.lineTo(20, 0);
+        ctx.lineTo(-20, 0);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else if (u.shape === "beast" || u.shape === "colossus") {
+        ctx.beginPath();
+        ctx.ellipse(0, -16, 22, 13, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        // Kepala & tanduk
+        ctx.beginPath();
+        ctx.moveTo(-24, -22);
+        ctx.lineTo(-14, -34);
+        ctx.lineTo(-6, -20);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else if (u.shape === "avian") {
+        ctx.beginPath();
+        ctx.moveTo(0, -34);
+        ctx.lineTo(24, -20);
+        ctx.lineTo(6, -12);
+        ctx.lineTo(-6, -12);
+        ctx.lineTo(-24, -20);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else if (u.shape === "mech" || u.shape === "knight" || u.shape === "brute") {
+        ctx.fillRect(-16, -40, 32, 40);
+        ctx.strokeRect(-16, -40, 32, 40);
+        ctx.fillStyle = "#ff6b6b";
+        ctx.fillRect(-10, -32, 8, 4);
+      } else {
+        // Humanoid / phantom / insect
+        ctx.beginPath();
+        ctx.moveTo(0, -42);
+        ctx.lineTo(16, -16);
+        ctx.lineTo(10, 0);
+        ctx.lineTo(-10, 0);
+        ctx.lineTo(-16, -16);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+      // Mata menyala
+      ctx.fillStyle = u.telegraph ? "#ff4d4d" : "#ffe066";
+      ctx.beginPath();
+      ctx.arc(-8, -26, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawUnit(ctx, u) {
+    if (!u.alive) return;
+    const shakeX = u.hurtShake > 0 ? (Math.sin(B.time * 60) * 5 * u.hurtShake) : 0;
+    const drawX = u.x + shakeX;
+    const drawY = u.y;
+
+    // Bayangan lantai 2.5D
+    ctx.fillStyle = "rgba(0,0,0,0.42)";
+    ctx.beginPath();
+    ctx.ellipse(drawX, drawY + 2, u.isBoss ? 28 : 18, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Penanda giliran aktif / target terpilih
+    if (u === B.activeUnit) {
+      ctx.strokeStyle = "#ffe066";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(drawX, drawY + 2, 24, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (u.side === "ENEMY" && u.uid === B.selectedEnemyUid && B.phase === "PLAYER_INPUT") {
+      ctx.strokeStyle = "#ff6b6b";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.ellipse(drawX, drawY + 2, 24, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Sprite gambar atau Procedural Fallback
+    if (u.sprite && u.sprite.loaded && !u.sprite.failed) {
+      const sz = u.isBoss ? 72 : 52;
+      ctx.drawImage(u.sprite.img, drawX - sz / 2, drawY - sz + 4, sz, sz);
+    } else {
+      drawProceduralUnit(ctx, u, drawX, drawY);
+    }
+
+    // Flash putih saat kena hit
+    if (u.flash > 0.05) {
+      ctx.fillStyle = "rgba(255,255,255," + (u.flash * 0.55) + ")";
+      ctx.beginPath();
+      ctx.arc(drawX, drawY - 24, u.isBoss ? 28 : 20, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // HUD mini unit (HP, Shield, Break pips, Telegraph, Ailments)
+    const barW = u.isBoss ? 68 : 48;
+    const barY = drawY + 12;
+    ctx.fillStyle = "rgba(0,0,0,0.72)";
+    ctx.fillRect(drawX - barW / 2, barY, barW, 6);
+    const hpRatio = clamp(u.hp / Math.max(1, u.maxHp), 0, 1);
+    ctx.fillStyle = u.side === "ALLY" ? (hpRatio < 0.3 ? "#ff6b6b" : "#51cf66") : "#fa5252";
+    ctx.fillRect(drawX - barW / 2 + 1, barY + 1, Math.round((barW - 2) * hpRatio), 4);
+
+    if (u.shield > 0) {
+      ctx.strokeStyle = "#74c0fc";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(drawX - barW / 2, barY, barW, 6);
+    }
+
+    // Break Gauge pips (khusus musuh)
+    if (u.side === "ENEMY") {
+      const pipSize = 6;
+      const startX = drawX - ((u.maxBreak * (pipSize + 2)) / 2);
+      for (let p = 0; p < u.maxBreak; p++) {
+        ctx.fillStyle = p < u.breakGauge ? "#ffd166" : "rgba(255,255,255,0.18)";
+        ctx.fillRect(startX + p * (pipSize + 2), barY + 8, pipSize, 4);
+      }
+      if (u.telegraph) {
+        ctx.fillStyle = "#ff4d4d";
+        ctx.font = "bold 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("⚠ " + u.telegraph.name, drawX, drawY - (u.isBoss ? 68 : 54));
+      }
+      if (u.broken) {
+        ctx.fillStyle = "#ffd166";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("BROKEN", drawX, drawY - (u.isBoss ? 62 : 48));
+      }
+    } else if (u.id === "sora" && u.stance === "TEMPEST") {
+      ctx.fillStyle = "#e599f7";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("CHAIN " + u.chain + "/3", drawX, barY + 18);
+    }
+
+    // Nama singkat
+    ctx.fillStyle = "#e9ecef";
+    ctx.font = "10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(u.name.slice(0, 12), drawX, barY + (u.side === "ENEMY" ? 22 : 16));
+  }
+
+  // Render Cincin Active Timed Parry (TANPA BOCORAN WARNA OTOMATIS!) & Active Skill QTE
+  function drawRhythmRings(ctx) {
+    if (B.phase === "ENEMY_PARRY" && B.parry) {
+      const P = B.parry;
+      const cx = P.defender.x;
+      const cy = P.defender.y - 26;
+      const targetR = 26;
+
+      // Lingkaran target netral (perak/putih gading — tidak membocorkan pola!)
+      ctx.save();
+      ctx.strokeStyle = "rgba(240,242,248,0.85)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, targetR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < P.rings.length; i++) {
+        const r = P.rings[i];
+        if (r.resolved) continue;
+        const prog = computeRingProgress(r, P.elapsed);
+        if (prog < 0 || prog > 1.35) continue;
+        const rad = targetR + (1 - prog) * 66;
+        if (rad < 4) continue;
+        // Warna seragam putih/perak untuk seluruh 6 pola (anti bocoran warna!)
+        ctx.strokeStyle = "rgba(255,255,255,0.92)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (B.phase === "QTE_RUN" && B.qte) {
+      const Q = B.qte;
+      const cx = Q.actor.x;
+      const cy = Q.actor.y - 28;
+      const targetR = 24;
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(116,192,252,0.9)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, targetR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < Q.rings.length; i++) {
+        const r = Q.rings[i];
+        if (r.resolved) continue;
+        const local = Q.elapsed - r.delay;
+        if (local < 0) continue;
+        const prog = local / r.dur;
+        if (prog > 1.35) continue;
+        const rad = targetR + (1 - prog) * 58;
+        if (rad < 4) continue;
+        ctx.strokeStyle = Q.holding ? "#ffe066" : "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function updateSimulation(dtMs) {
+    if (B.hitStopMs > 0) {
+      B.hitStopMs = Math.max(0, B.hitStopMs - dtMs);
+      return;
+    }
+    const dt = dtMs / 1000;
+    B.time += dt;
+
+    if (B.shakeTime > 0) {
+      B.shakeTime = Math.max(0, B.shakeTime - dtMs);
+      if (B.shakeTime === 0) B.shakeMag = 0;
+    }
+
+    // Interpolasi lunge & recovery seluruh unit
+    const all = B.allies.concat(B.enemies);
+    for (let i = 0; i < all.length; i++) {
+      const u = all[i];
+      u.animOffsetX *= Math.pow(0.001, dt);
+      u.animOffsetY *= Math.pow(0.001, dt);
+      u.x = u.homeX + u.animOffsetX;
+      u.y = u.homeY + u.animOffsetY;
+      if (u.flash > 0) u.flash = Math.max(0, u.flash - dt * 4.5);
+      if (u.hurtShake > 0) u.hurtShake = Math.max(0, u.hurtShake - dt * 5.0);
+    }
+
+    // Update Active Timed Parry
+    if (B.phase === "ENEMY_PARRY" && B.parry) {
+      const P = B.parry;
+      P.elapsed += dtMs;
+      for (let i = 0; i < P.rings.length; i++) {
+        const r = P.rings[i];
+        if (!r.resolved && P.elapsed > (r.delay + r.dur + P.goodWin)) {
+          resolveSingleParryHit(r, "MISS");
+        }
+      }
+    }
+
+    // Update Active Skill QTE
+    if (B.phase === "QTE_RUN" && B.qte) {
+      const Q = B.qte;
+      Q.elapsed += dtMs;
+      for (let i = 0; i < Q.rings.length; i++) {
+        const r = Q.rings[i];
+        if (!r.resolved && Q.elapsed > (r.delay + r.dur + Q.goodWin)) {
+          r.resolved = true;
+          r.grade = "MISS";
+          Q.resolvedCount++;
+          spawnFloat(Q.actor, "MISS", "#adb5bd", 13);
+        }
+      }
+      if (Q.resolvedCount >= Q.rings.length) {
+        completeQte();
+      }
+    }
+
+    // Update FX
+    for (let i = B.floats.length - 1; i >= 0; i--) {
+      const f = B.floats[i];
+      f.y += f.vy * dt;
+      f.vy *= 0.94;
+      f.life -= dt;
+      if (f.life <= 0) B.floats.splice(i, 1);
+    }
+    for (let i = B.particles.length - 1; i >= 0; i--) {
+      const p = B.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 240 * dt;
+      p.life -= dt;
+      if (p.life <= 0) B.particles.splice(i, 1);
+    }
+    for (let i = B.slashes.length - 1; i >= 0; i--) {
+      B.slashes[i].life -= dt;
+      if (B.slashes[i].life <= 0) B.slashes.splice(i, 1);
+    }
+    if (B.banner) {
+      B.banner.life -= dt;
+      if (B.banner.life <= 0) B.banner = null;
+    }
+  }
+
+  function renderFrame() {
+    if (!B.canvas || !B.ctx) return;
+    resizeCanvas();
+    const ctx = B.ctx;
+    const w = B.canvas.clientWidth || 360;
+    const h = B.canvas.clientHeight || 260;
+
+    ctx.save();
+    if (B.shakeTime > 0 && B.shakeMag > 0) {
+      const sx = (trueRandom() * 2 - 1) * B.shakeMag;
+      const sy = (trueRandom() * 2 - 1) * B.shakeMag;
+      ctx.translate(sx, sy);
+    }
+
+    drawArena25D(ctx, w, h);
+
+    // Urutkan gambar berdasarkan kedalaman Y (2.5D depth sorting)
+    const drawOrder = B.allies.concat(B.enemies).slice().sort(function (a, b) { return a.y - b.y; });
+    for (let i = 0; i < drawOrder.length; i++) drawUnit(ctx, drawOrder[i]);
+
+    // Efek tebasan / tusukan / hantaman
+    for (let i = 0; i < B.slashes.length; i++) {
+      const s = B.slashes[i];
+      const alpha = clamp(s.life / s.maxLife, 0, 1);
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.strokeStyle = "rgba(255,245,215," + alpha + ")";
+      ctx.lineWidth = s.dmgType === "BLUNT" ? 7 : 4;
+      ctx.beginPath();
+      if (s.dmgType === "BLUNT") {
+        ctx.arc(0, 0, 26 * (1.2 - alpha), 0, Math.PI * 2);
+      } else if (s.dmgType === "PIERCE") {
+        ctx.moveTo(-34, 0);
+        ctx.lineTo(34, 0);
+      } else {
+        ctx.arc(0, 0, 32, -0.9, 0.9);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Partikel
+    for (let i = 0; i < B.particles.length; i++) {
+      const p = B.particles[i];
+      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+
+    // Cincin Active Timed Parry & Skill QTE
+    drawRhythmRings(ctx);
+
+    // Angka damage & callout melayang
+    for (let i = 0; i < B.floats.length; i++) {
+      const f = B.floats[i];
+      ctx.save();
+      ctx.globalAlpha = clamp(f.life / f.maxLife, 0, 1);
+      ctx.font = "bold " + f.size + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.strokeStyle = "#0b090d";
+      ctx.lineWidth = 3;
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
+
+    // Banner Phase Gate / Raid Assist
+    if (B.banner) {
+      const alpha = clamp(B.banner.life / 0.35, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(10,8,14,0.82)";
+      ctx.fillRect(0, h * 0.16, w, 34);
+      ctx.fillStyle = B.banner.color;
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(B.banner.text, w / 2, h * 0.16 + 22);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function loop(ts) {
+    if (!B.active) return;
+    if (!B.lastTs) B.lastTs = ts;
+    const dtMs = Math.min(50, ts - B.lastTs);
+    B.lastTs = ts;
+
+    if (!B.paused) updateSimulation(dtMs);
+    renderFrame();
+    B.rafId = requestAnimationFrame(loop);
+  }
+
+  // =========================================================================
+  // 15. PENGIKATAN DOM, INPUT SENTUH/KEYBOARD & LIFECYCLE API (window.Tempur)
+  // =========================================================================
+  let listenersBound = false;
+  function bindDOM() {
+    B.canvas = document.getElementById("battle-canvas");
+    B.elTimeline = document.getElementById("battle-timeline");
+    B.elLog = document.getElementById("battle-log");
+    B.elActions = document.getElementById("battle-actions");
+    B.elParry = document.getElementById("battle-parry");
+    if (B.canvas) B.ctx = B.canvas.getContext("2d");
+
+    if (listenersBound) return;
+    listenersBound = true;
+
+    if (B.elParry) {
+      B.elParry.addEventListener("pointerdown", function (ev) {
+        ev.preventDefault();
+        handleParryInput();
+      });
+      B.elParry.addEventListener("pointerup", function (ev) {
+        if (B.phase === "QTE_RUN" && B.qte && B.qte.isHold) {
+          ev.preventDefault();
+          handleQteTap(true);
+        }
+      });
+    }
+
+    if (B.canvas) {
+      B.canvas.addEventListener("pointerdown", function (ev) {
+        if (B.phase === "ENEMY_PARRY" || B.phase === "QTE_RUN") {
+          ev.preventDefault();
+          handleParryInput();
+          return;
+        }
+        // Pilih target musuh dengan mengetuk langsung di kanvas
+        if (B.phase === "PLAYER_INPUT") {
+          const rect = B.canvas.getBoundingClientRect();
+          const mx = ev.clientX - rect.left;
+          const my = ev.clientY - rect.top;
+          for (let i = 0; i < B.enemies.length; i++) {
+            const e = B.enemies[i];
+            if (!e.alive) continue;
+            const dist = Math.hypot(mx - e.x, my - (e.y - 20));
+            if (dist < 42) {
+              B.selectedEnemyUid = e.uid;
+              playSFX("ui_click");
+              break;
+            }
+          }
+        }
+      });
+      B.canvas.addEventListener("pointerup", function () {
+        if (B.phase === "QTE_RUN" && B.qte && B.qte.isHold) handleQteTap(true);
+      });
+    }
+
+    window.addEventListener("keydown", function (ev) {
+      if (!B.active) return;
+      if (ev.code === "Space" || ev.code === "Enter") {
+        if (B.phase === "ENEMY_PARRY" || B.phase === "QTE_RUN") {
+          ev.preventDefault();
+          handleParryInput();
+        }
+      }
+    });
+    window.addEventListener("keyup", function (ev) {
+      if (!B.active) return;
+      if ((ev.code === "Space" || ev.code === "Enter") && B.phase === "QTE_RUN" && B.qte && B.qte.isHold) {
+        handleQteTap(true);
+      }
+    });
+  }
+
+  function finishBattle(outcome) {
+    if (!B.active || B.phase === "ENDED") return;
+    clearAllTimers();
+    B.phase = "ENDED";
+    B.paused = false;
+    B.parry = null;
+    B.qte = null;
+    B.pendingAction = null;
+    B.submenu = "ROOT";
+    if (B.elParry) {
+      B.elParry.hidden = true;
+      B.elParry.disabled = true;
+    }
+    renderActions();
+
+    // Pulihkan bench allies jika sempat Isolation 1v1
+    if (B.benchedAllies.length > 0) {
+      B.allies = B.allies.concat(B.benchedAllies);
+      B.benchedAllies = [];
+    }
+    updateHostHUD();
+
+    const msg = outcome === "WIN"
+      ? "MENANG! EXP +" + B.expTotal + " · Koin +" + B.coinsTotal
+      : outcome === "FLEE" ? "Berhasil melarikan diri." : "KALAH! Seluruh party tumbang.";
+    setLog(msg);
+    showBanner(outcome === "WIN" ? "VICTORY" : outcome, outcome === "WIN" ? "#69db7c" : "#ff6b6b");
+
+    const payload = {
+      outcome: outcome,
+      expTotal: outcome === "WIN" ? B.expTotal : 0,
+      coinsTotal: outcome === "WIN" ? B.coinsTotal : 0,
+      drops: outcome === "WIN" ? B.drops.slice() : [],
+      bossClearedId: outcome === "WIN" ? B.bossClearedId : null
+    };
+
+    const cb = B.onFinish;
+    const capturedSession = B.sessionId;
+    B.finishTimerId = setTimeout(function () {
+      B.finishTimerId = 0;
+      if (B.sessionId !== capturedSession) return;
+      Tempur.stop();
+      if (typeof cb === "function") cb(payload);
+    }, 950);
+  }
+
+  const Tempur = {
+    start: function (encounter, onFinish) {
+      // Hentikan sesi tempur lama, seluruh timer, RAF, dan reset total state sebelum mulai
+      Tempur.stop();
+      bindDOM();
+      resetBattleDOM();
+
+      const sis = getSistemBridge();
+      const enc = encounter || { isBoss: false, isRaid: false, isDungeon: false, canFlee: true, enemies: [{ archetypeId: "arch_beast", level: 1 }] };
+
+      // Pindah ke layar battle jika UI tersedia
+      if (global.UI && typeof global.UI.switchScreen === "function") {
+        try { global.UI.switchScreen("BATTLE"); } catch (_) {}
+      } else {
+        const screens = document.querySelectorAll(".screen");
+        for (let i = 0; i < screens.length; i++) screens[i].classList.remove("active");
+        const sb = document.getElementById("screen-battle");
+        if (sb) sb.classList.add("active");
+      }
+
+      B.sessionId++;
+      B.active = true;
+      B.paused = false;
+      B.phase = "IDLE";
+      B.submenu = "ROOT";
+      B.pendingAction = null;
+      B.encounter = enc;
+      B.onFinish = onFinish || null;
+      B.floor = sis.state.world.floor || 1;
+      B.zone = clamp(sis.state.world.zone || Math.ceil(B.floor / 10), 1, 10);
+      B.assists = Array.isArray(enc.assists) ? enc.assists.slice() : ((enc.isRaid || enc.isBoss) ? ["assist_limit", "assist_guardian", "assist_medic"] : []);
+
+      // Bangun Party Aktif (1-4 karakter)
+      const partyIds = (sis.state.world.activeParty && sis.state.world.activeParty.length)
+        ? sis.state.world.activeParty.slice(0, 4)
+        : ["sora"];
+      B.isSolo = partyIds.length === 1;
+      B.allies = [];
+      for (let i = 0; i < partyIds.length; i++) {
+        const u = buildPartyUnit(partyIds[i], i, partyIds.length, sis);
+        if (u) B.allies.push(u);
+      }
+      if (B.allies.length === 0) {
+        if (sis.state.roster && sis.state.roster.sora && sis.state.roster.sora.alive === false) {
+          sis.state.roster.sora.alive = true;
+          sis.state.roster.sora.hp = Math.max(1, sis.state.roster.sora.hp || 1);
+        }
+        const fallbackSora = buildPartyUnit("sora", 0, 1, sis);
+        if (fallbackSora) B.allies.push(fallbackSora);
+        B.isSolo = true;
+      }
+
+      // Ransum Bento pasif (preBattleRation)
+      const bento = B.allies.find(function (a) { return a.passives.bentoRationLv > 0; });
+      if (bento) {
+        const bonus = 1 + (0.05 + bento.passives.bentoRationLv * 0.05);
+        B.allies.forEach(function (a) { a.maxHp = Math.round(a.maxHp * bonus); a.hp = Math.min(a.maxHp, Math.round(a.hp * bonus)); });
+      }
+
+      // Bangun Musuh dengan Dynamic Scaling (1.00 / 1.55 / 2.05 / 2.50)
+      const eSpecs = (enc.enemies && enc.enemies.length) ? enc.enemies : [{ archetypeId: "arch_beast", level: B.floor }];
+      B.enemies = [];
+      for (let i = 0; i < eSpecs.length; i++) {
+        const eu = buildEnemyUnit(eSpecs[i], i, B.allies.length, sis);
+        B.enemies.push(eu);
+        if (eu.special === "BLIZZARD_G1") B.blizzardActive = true;
+      }
+
+      B.selectedEnemyUid = B.enemies[0] ? B.enemies[0].uid : null;
+
+      resizeCanvas();
+      layoutUnits();
+      initCTB();
+      renderTimeline();
+      playBGM(enc.isBoss ? "boss" : "battle");
+
+      const scaleTxt = "Skala Party " + B.allies.length + "p (HP x" + (DYNAMIC_HP_SCALE[B.allies.length] || 1).toFixed(2) + ")";
+      setLog("Pertarungan dimulai! " + scaleTxt + (B.isSolo ? " · Solo Tempo Aktif!" : ""));
+
+      B.rafId = requestAnimationFrame(loop);
+      scheduleNextTurn(420);
+    },
+
+    stop: function () {
+      B.sessionId++;
+      clearAllTimers();
+      if (B.rafId) {
+        cancelAnimationFrame(B.rafId);
+        B.rafId = 0;
+      }
+      resetBattleState();
+      if (B.elActions) B.elActions.innerHTML = "";
+      if (B.elParry) {
+        B.elParry.hidden = true;
+        B.elParry.disabled = true;
+        B.elParry.textContent = "Tangkis";
+      }
+    },
+
+    getState: function () {
+      return {
+        active: B.active,
+        phase: B.phase,
+        turnCount: B.turnCount,
+        supportGauge: B.supportGauge,
+        isSolo: B.isSolo,
+        allies: B.allies.map(function (a) { return { id: a.id, hp: a.hp, maxHp: a.maxHp, fp: a.fp }; }),
+        enemies: B.enemies.map(function (e) { return { id: e.id, name: e.name, hp: e.hp, maxHp: e.maxHp, breakGauge: e.breakGauge, broken: e.broken }; })
+      };
+    },
+
+    // Helper uji standalone (P0 Bab 5.2)
+    startDemo: function (preset) {
+      const sis = getSistemBridge();
+      if (preset === "boss") {
+        sis.state.world.activeParty = ["sora", "shiori", "toma", "nata"];
+        sis.state.world.floor = 10;
+        sis.state.world.zone = 1;
+        Tempur.start({
+          isBoss: true, isRaid: true, canFlee: false,
+          enemies: [{ bossId: "boss_l10", level: 10 }],
+          assists: ["assist_limit", "assist_guardian", "assist_medic"],
+          onPhaseGate: function (ph, resume) {
+            setLog("CUTSCENE PHASE " + ph + ": Alpha Padang mengaum — julukan 'Hollow' lahir!");
+            setTimeout(resume, 1100);
+          }
+        }, function (res) {
+          console.log("[Tempur Demo Boss selesai]", res);
+        });
+      } else {
+        sis.state.world.activeParty = ["sora"];
+        sis.state.world.floor = 4;
+        sis.state.world.zone = 1;
+        Tempur.start({
+          isBoss: false, canFlee: true,
+          enemies: [{ archetypeId: "arch_beast", level: 4 }, { archetypeId: "arch_skirmisher", level: 4 }]
+        }, function (res) {
+          console.log("[Tempur Demo Solo selesai]", res);
+        });
+      }
+    }
+  };
+
+  // Pasang tombol uji standalone di #dev-panel jika Sistem belum dimuat (P0 Bab 5.2)
+  function initStandaloneDevHook() {
+    if (global.Sistem) return;
+    const panel = document.getElementById("dev-panel");
+    const toggle = document.getElementById("dev-toggle");
+    if (!panel) return;
+    if (toggle && !toggle.__tempurHooked) {
+      toggle.__tempurHooked = true;
+      toggle.addEventListener("click", function () { panel.hidden = !panel.hidden; });
+    }
+    const btnSolo = document.createElement("button");
+    btnSolo.className = "btn";
+    btnSolo.textContent = "Tes Tempur Solo";
+    btnSolo.onclick = function () { panel.hidden = true; Tempur.startDemo("solo"); };
+    const btnBoss = document.createElement("button");
+    btnBoss.className = "btn primary";
+    btnBoss.textContent = "Tes Boss L10 (4p)";
+    btnBoss.onclick = function () { panel.hidden = true; Tempur.startDemo("boss"); };
+    panel.appendChild(btnSolo);
+    panel.appendChild(btnBoss);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initStandaloneDevHook);
+  } else {
+    initStandaloneDevHook();
+  }
+
+  global.Tempur = Tempur;
+})(window);
