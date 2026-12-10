@@ -1182,12 +1182,12 @@
     const z = enemy.zone || B.zone;
     const r = trueRandom();
     if (enemy.isBoss) {
-      B.drops.push({ id: "mat_z" + z + "_l", name: "Material Langka Z" + z, qty: 1 });
+      B.drops.push({ type: "material", id: "mat_z" + z + "_l", qty: 1 });
       if (enemy.bossId) B.bossClearedId = enemy.bossId;
     } else if (enemy.tier === "elite" || enemy.tier === "miniboss") {
-      if (r < 0.75) B.drops.push({ id: "mat_z" + z + "_e", name: "Material Elite Z" + z, qty: 1 });
+      if (r < 0.75) B.drops.push({ type: "material", id: "mat_z" + z + "_e", qty: 1 });
     } else if (r < 0.45) {
-      B.drops.push({ id: "mat_z" + z + "_u", name: "Material Umum Z" + z, qty: 1 });
+      B.drops.push({ type: "material", id: "mat_z" + z + "_u", qty: 1 });
     }
   }
 
@@ -3267,13 +3267,31 @@
     setLog(msg);
     showBanner(outcome === "WIN" ? "VICTORY" : outcome, outcome === "WIN" ? "#69db7c" : "#ff6b6b");
 
+    // Susun hasil tempur sesuai kontrak (K2)
+    const enemyLevel = B.enemies.reduce(function (m, e) { return Math.max(m, e.lv || 0); }, 0) || B.floor || 1;
     const payload = {
       outcome: outcome,
       expTotal: outcome === "WIN" ? B.expTotal : 0,
       coinsTotal: outcome === "WIN" ? B.coinsTotal : 0,
+      enemyLevel: enemyLevel,
+      isPartyBattle: B.allies.length > 1,
       drops: outcome === "WIN" ? B.drops.slice() : [],
-      bossClearedId: outcome === "WIN" ? B.bossClearedId : null
+      defeatedArchetypes: B.enemies
+        .filter(function (e) { return !e.alive; })
+        .map(function (e) { return e.archetypeId; })
     };
+    if (outcome === "WIN" && B.bossClearedId) payload.bossClearedId = B.bossClearedId;
+
+    // Terapkan hasil ke Sistem TEPAT SATU KALI (finishBattle dijaga phase ENDED)
+    let applied = null;
+    if (global.Sistem && global.Sistem.state && typeof global.Sistem.applyBattleResult === "function") {
+      try {
+        applied = global.Sistem.applyBattleResult(payload);
+      } catch (err) {
+        applied = { ok: false, message: "Gagal menerapkan hasil tempur." };
+        if (global.console) console.error("[Tempur] applyBattleResult gagal:", err);
+      }
+    }
 
     const cb = B.onFinish;
     const capturedSession = B.sessionId;
@@ -3281,7 +3299,7 @@
       B.finishTimerId = 0;
       if (B.sessionId !== capturedSession) return;
       Tempur.stop();
-      if (typeof cb === "function") cb(payload);
+      if (typeof cb === "function") cb(payload, applied);
     }, 950);
   }
 

@@ -819,17 +819,24 @@
     if (d.next) d.next.hidden = true;
     _waitingInput = false;
 
-    const handleResult = function (result) {
+    // `applied` = nilai balik Sistem.applyBattleResult; hasil sudah diterapkan oleh Tempur (K2).
+    // Di sini hanya pesan & alur cerita, tanpa menerapkan hasil lagi.
+    const handleResult = function (result, applied) {
       if (token !== _runToken) return;
       const res = result || { outcome: "WIN" };
       const st = getState();
 
-      if (res.bossClearedId && st.world) {
-        st.world.clearedDungeons = st.world.clearedDungeons || [];
-        if (st.world.clearedDungeons.indexOf(res.bossClearedId) === -1) {
-          st.world.clearedDungeons.push(res.bossClearedId);
-        }
+      if (applied && applied.gameOver) {
+        // Mode Ironman/Aeterna: save sudah dihapus Sistem; cerita berhenti, kembali ke layar judul.
+        finishScene();
+        switchScreen("TITLE");
+        return;
       }
+
+      if (applied && applied.message && res.outcome !== "DEFEAT") {
+        toast(applied.message, res.outcome === "WIN" ? "success" : "warn");
+      }
+      updateHUD();
 
       if (res.outcome === "WIN") {
         switchScreen("STORY");
@@ -856,9 +863,12 @@
         finishScene();
         switchScreen("TITLE");
       } else {
-        const sora = st.roster && st.roster.sora;
-        if (sora) { sora.hp = sora.maxHp; sora.fp = sora.maxFp; }
-        toast("Kalah bertempur. Kembali ke Kota Aman.", "warn");
+        // Pemulihan HP/FP saat kalah ditangani Sistem.applyBattleResult; ini hanya untuk mode uji tanpa Sistem.
+        if (!applied) {
+          const sora = st.roster && st.roster.sora;
+          if (sora) { sora.hp = sora.maxHp; sora.fp = sora.maxFp; }
+          toast("Kalah bertempur. Kembali ke Kota Aman.", "warn");
+        }
         finishScene();
         switchScreen("TOWN");
       }
