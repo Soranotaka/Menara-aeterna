@@ -61,10 +61,9 @@
     }
   }
 
+  // Membaca state tidak boleh membuat game baru atau menulis save (K1).
+  // Sebelum newGame()/load()/importCode() berhasil, state bernilai null.
   function ensureState() {
-    if (!currentState) {
-      newGame("STANDARD");
-    }
     return currentState;
   }
 
@@ -2141,7 +2140,7 @@
    * -------------------------------------------------------------------------- */
   const SistemAPI = {
     get state() {
-      return ensureState();
+      return currentState;
     },
     set state(val) {
       currentState = val;
