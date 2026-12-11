@@ -3,7 +3,7 @@
  * Patuh P0_Kontrak_Teknis_PWA.md — Vanilla JS tanpa bundler/npm
  * ============================================================================ */
 
-const CACHE_NAME = "aeterna-pwa-v3.4-4";
+const CACHE_NAME = "aeterna-pwa-v3.4-5";
 
 const CORE_SHELL_ASSETS = [
   "./",

@@ -67,6 +67,12 @@
     return currentState;
   }
 
+  // Penjaga state null (K1, Bab 2.2 butir 1 & 5): tanpa permainan aktif (mis. run Ironman sudah berakhir),
+  // fungsi pengubah state tidak menulis apa pun, tidak melempar galat, dan tidak membuat game baru.
+  function noActiveRun() {
+    return { ok: false, message: "Tidak ada permainan aktif." };
+  }
+
   function getMaterialKey(zone, tier) {
     const z = getData().helpers.clampZone(zone);
     return "mat_z" + z + "_" + String(tier || "u").toLowerCase();
@@ -80,6 +86,7 @@
 
   function addMaterial(zone, tier, delta) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const key = getMaterialKey(zone, tier);
     const prev = Math.max(0, Math.floor(Number(st.inventory.materials[key]) || 0));
     const next = Math.max(0, prev + Math.floor(Number(delta) || 0));
@@ -808,6 +815,7 @@
 
   function addExp(amount, isPartyBattle, refLevel) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const baseAmt = Math.max(0, Number(amount) || 0);
     if (baseAmt <= 0) return { gains: {}, anyLevelUp: false };
 
@@ -847,6 +855,7 @@
    * -------------------------------------------------------------------------- */
   function allocateStat(charId, statKey, points) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const c = st.roster[charId];
     const pts = Math.max(1, Math.floor(Number(points) || 1));
 
@@ -901,6 +910,7 @@
 
   function learnOrUpgradeSkill(charId, skillId) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const check = canLearnSkill(charId, skillId);
     if (!check.ok) {
       playSfx("fail");
@@ -926,6 +936,7 @@
 
   function respecCharacter(charId) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const c = st.roster[charId];
     const tpl = D.ROSTER_TEMPLATES[charId];
@@ -996,6 +1007,7 @@
 
   function autoRefillPouch() {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const p = st.inventory.pouch;
     const s = st.inventory.storage;
     const status = getPouchStatus();
@@ -1049,6 +1061,7 @@
 
   function transferConsumable(itemId, qty, direction) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const item = D.CONSUMABLES[itemId];
     const count = Math.max(1, Math.floor(Number(qty) || 1));
@@ -1087,6 +1100,7 @@
    * -------------------------------------------------------------------------- */
   function equipGear(charId, gearUid) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const c = st.roster[charId];
     if (!c || !c.recruited) return { ok: false, message: "Karakter tidak tersedia." };
@@ -1130,6 +1144,7 @@
 
   function unequipGear(charId, slot) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const c = st.roster[charId];
     if (!c || !c.equip || !c.equip[slot]) return { ok: false, message: "Slot kosong." };
 
@@ -1153,6 +1168,7 @@
 
   function setSoraStance(stance) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const sora = st.roster.sora;
     const key = String(stance || "BALANCED").toUpperCase();
@@ -1170,6 +1186,7 @@
 
   function setSoraLeftHand(style) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const sora = st.roster.sora;
     const key = String(style || "FREE_HAND").toUpperCase();
     if (!["FREE_HAND", "SHIELD", "DUAL"].includes(key)) {
@@ -1235,6 +1252,7 @@
 
   function buyConsumable(itemId, qty) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const item = D.CONSUMABLES[itemId];
     const count = Math.max(1, Math.floor(Number(qty) || 1));
@@ -1270,6 +1288,7 @@
 
   function sellConsumable(itemId, qty, source) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const item = D.CONSUMABLES[itemId];
     const count = Math.max(1, Math.floor(Number(qty) || 1));
@@ -1292,6 +1311,7 @@
 
   function buyShopGear(slot, subtype, grade, zoneOverride) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const z = D.helpers.clampZone(zoneOverride || st.world.zone);
     const gKey = String(grade || "COMMON").toUpperCase();
@@ -1320,6 +1340,7 @@
 
   function sellGear(gearUid) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const idx = st.inventory.gearBag.findIndex((g) => g.uid === gearUid);
     if (idx === -1) return { ok: false, message: "Gear tidak ditemukan di tas." };
 
@@ -1336,6 +1357,7 @@
 
   function sellMaterial(matKey, qty) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const count = Math.max(1, Math.floor(Number(qty) || 1));
     const have = Math.max(0, Math.floor(Number(st.inventory.materials[matKey]) || 0));
@@ -1362,6 +1384,7 @@
    * -------------------------------------------------------------------------- */
   function addUnappraised(zone, minGrade, customName) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const z = D.helpers.clampZone(zone || st.world.zone);
     const grade = String(minGrade || "RARE").toUpperCase();
@@ -1378,6 +1401,7 @@
 
   function appraiseItem(uid) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const idx = st.inventory.unappraised.findIndex((u) => u.uid === uid);
     if (idx === -1) return { ok: false, message: "Item belum dinilai tidak ditemukan." };
@@ -1490,6 +1514,7 @@
 
   function forgeGear(opts) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const o = opts || {};
     const check = canForgeGear(o.grade, o.zone || st.world.zone, o.useAkane !== false);
     if (!check.ok) {
@@ -1593,6 +1618,7 @@
 
   function reinforceGear(gearRef) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const info = getReinforceCost(gearRef);
     if (!info.ok) {
       playSfx("fail");
@@ -1631,6 +1657,7 @@
    * -------------------------------------------------------------------------- */
   function buyMiniDungeonCoords(mdId) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const md = D.MINI_DUNGEONS[mdId];
     if (!md) return { ok: false, message: "Koordinat Mini Dungeon tidak valid." };
@@ -1655,6 +1682,7 @@
 
   function buyBossDossier(bossId, effect) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const boss = D.LABYRINTH_BOSSES[bossId];
     const eff = String(effect || "").toUpperCase();
@@ -1685,6 +1713,7 @@
 
   function hireFieldService(serviceType) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const key = String(serviceType || "").toUpperCase();
     if (!["PATHFINDER", "TRAPBREAKER"].includes(key)) {
       return { ok: false, message: "Layanan lapangan tidak dikenal." };
@@ -1708,6 +1737,7 @@
    * -------------------------------------------------------------------------- */
   function startQuest(questId, customDef) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     if (st.quests.completed.includes(questId)) {
       return { ok: false, message: "Quest sudah selesai." };
@@ -1741,6 +1771,7 @@
 
   function updateQuestProgress(questId, deltaOrVal, isAbsolute) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const q = st.quests.active.find((item) => item.id === questId);
     if (!q) return { ok: false, message: "Quest tidak aktif." };
 
@@ -1756,6 +1787,7 @@
 
   function completeQuest(questId) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const idx = st.quests.active.findIndex((q) => q.id === questId);
 
@@ -1848,6 +1880,7 @@
    * -------------------------------------------------------------------------- */
   function setFlag(key, val) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const prev = st.flags[key];
     st.flags[key] = val;
 
@@ -1926,6 +1959,7 @@
 
   function enterZone(newZone) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const z = D.helpers.clampZone(newZone);
     const minFloor = (z - 1) * 10 + 1;
@@ -1966,6 +2000,7 @@
    * -------------------------------------------------------------------------- */
   function recruitCompanion(charId) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const c = st.roster[charId];
     if (!c) return { ok: false, message: "Karakter tidak ditemukan." };
@@ -2002,6 +2037,7 @@
 
   function setActiveParty(charIds) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const list = Array.isArray(charIds) ? charIds : ["sora"];
     const unique = [];
     list.forEach((cid) => {
@@ -2021,6 +2057,7 @@
 
   function restAtTown(advanceDay) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     st.world.locationType = "TOWN";
     if (advanceDay !== false) {
       st.world.day += 1;
@@ -2045,6 +2082,7 @@
 
   function adjustStress(delta) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const d = getDerivedStats("sora");
     let adj = Number(delta) || 0;
     if (adj > 0) {
@@ -2058,6 +2096,7 @@
 
   function applyBattleResult(result) {
     const st = ensureState();
+    if (!st) return noActiveRun();
     const D = getData();
     const res = result || {};
 
@@ -2066,6 +2105,8 @@
         st.roster.sora.alive = false;
         st.roster.sora.hp = 0;
         deleteSave();
+        // Run berakhir: state dikosongkan agar tidak ada jalur (adegan, roaming, tombol) yang menulis save lagi.
+        currentState = null;
         notifyUI("IRONMAN FALLEN — Perjalanan berakhir permanen.", "danger");
         return { ok: true, message: "IRONMAN FALLEN — Perjalanan berakhir permanen.", gameOver: true, mode: "IRONMAN" };
       }

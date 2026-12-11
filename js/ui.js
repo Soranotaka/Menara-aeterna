@@ -276,9 +276,27 @@
     return d.getDate() + " " + MONTHS_ID[d.getMonth()] + " " + d.getFullYear();
   }
 
+  // Tombol Lanjutkan hanya memakai Sistem.hasSave() (P0 Bab 2.2 butir 3).
   function hasSavedGame() {
+    if (global.Sistem && typeof global.Sistem.hasSave === "function") {
+      try { return Boolean(global.Sistem.hasSave()); }
+      catch (_) { return false; }
+    }
     try { return Boolean(localStorage.getItem(SAVE_KEY)); }
     catch (_) { return false; }
+  }
+
+  function refreshContinueButton() {
+    if ($("btn-continue")) $("btn-continue").disabled = !hasSavedGame();
+  }
+
+  // State null (belum ada permainan / run Ironman berakhir): kosongkan tampilan HUD tanpa membaca state.
+  function clearHUD() {
+    ["hud-floor", "hud-zone", "hud-hp-text", "hud-fp-text", "hud-coins", "hud-date"].forEach(function (id) {
+      if ($(id)) $(id).textContent = "-";
+    });
+    if ($("hud-hp-fill")) $("hud-hp-fill").style.width = "0%";
+    if ($("hud-fp-fill")) $("hud-fp-fill").style.width = "0%";
   }
 
   function getRecruitedChars() {
@@ -311,7 +329,11 @@
   function updateHUD() {
     ensureSistemFallback();
     const st = global.Sistem.state;
-    if (!st || !st.world || !st.roster) return;
+    if (!st || !st.world || !st.roster) {
+      clearHUD();
+      refreshContinueButton();
+      return;
+    }
 
     const sora = st.roster.sora;
     const derived = global.Sistem.getDerivedStats ? global.Sistem.getDerivedStats("sora") : { maxHp: sora.maxHp, maxFp: sora.maxFp };
@@ -337,7 +359,7 @@
     if ($("town-pop")) $("town-pop").textContent = Number(st.world.population || 10000).toLocaleString("id-ID");
     if ($("town-mode")) $("town-mode").textContent = st.meta && st.meta.mode === "IRONMAN" ? "Aeterna" : "Standar";
 
-    if ($("btn-continue")) $("btn-continue").disabled = !hasSavedGame();
+    refreshContinueButton();
   }
 
   function closeModal() {
@@ -364,6 +386,12 @@
       prevScreen = key;
     }
 
+    // Kembali ke TITLE dari layar permainan saat Sistem.state null = run Ironman berakhir (Bab 2.2 butir 5).
+    const runEnded = key === "TITLE" && currentScreen !== "TITLE" && !global.Sistem._isDummy && !global.Sistem.state;
+    if (runEnded) {
+      prevScreen = "TOWN";
+    }
+
     closeModal();
     currentScreen = key;
 
@@ -383,6 +411,9 @@
     }
 
     updateHUD();
+    if (runEnded) {
+      toast("Run Aeterna berakhir. Save telah dihapus.", "danger");
+    }
   }
 
   // --- Panel Modal: Pembuka & Renderer ---
@@ -1492,7 +1523,7 @@
     ensureSistemFallback();
     bindGlobalEvents();
     // Boot: state masih null; tombol Lanjutkan hanya mengikuti keberadaan save (K1).
-    if ($("btn-continue")) $("btn-continue").disabled = !hasSavedGame();
+    refreshContinueButton();
     updateHUD();
     registerServiceWorker();
   }
