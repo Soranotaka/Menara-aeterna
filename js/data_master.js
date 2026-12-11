@@ -5999,8 +5999,8 @@
         "sp": 1
       }
     },
-    "bq_z1_hunt": {
-      "id": "bq_z1_hunt",
+    "brd_z1_hunt": {
+      "id": "brd_z1_hunt",
       "type": "BOARD",
       "zone": 1,
       "title": "Pembersihan Padang Lonceng",
@@ -6014,8 +6014,8 @@
         }
       }
     },
-    "bq_z1_herb": {
-      "id": "bq_z1_herb",
+    "brd_z1_herb": {
+      "id": "brd_z1_herb",
       "type": "BOARD",
       "zone": 1,
       "title": "Pasokan Material Awal",
@@ -6030,8 +6030,8 @@
         }
       }
     },
-    "bond_toma_1": {
-      "id": "bond_toma_1",
+    "bq_toma_1": {
+      "id": "bq_toma_1",
       "type": "BOND",
       "zone": 1,
       "charId": "toma",
@@ -6045,8 +6045,8 @@
         "sp": 1
       }
     },
-    "bond_shiori_1": {
-      "id": "bond_shiori_1",
+    "bq_shiori_1": {
+      "id": "bq_shiori_1",
       "type": "BOND",
       "zone": 2,
       "charId": "shiori",
@@ -6060,8 +6060,8 @@
         "sp": 1
       }
     },
-    "bond_akane_1": {
-      "id": "bond_akane_1",
+    "bq_akane_1": {
+      "id": "bq_akane_1",
       "type": "BOND",
       "zone": 2,
       "charId": "akane",

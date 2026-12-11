@@ -1315,8 +1315,8 @@
       playClick();
       global.Sistem.newGame(mode);
       updateHUD();
-      if (global.Cerita && global.AeternaStory && global.AeternaStory.arc1 && global.AeternaStory.arc1.z1_intro) {
-        global.Cerita.play("arc1", "z1_intro", function () { switchScreen("TOWN"); });
+      if (global.Cerita && global.AeternaStory && global.AeternaStory.arc1 && global.AeternaStory.arc1.z1_f1_intro) {
+        global.Cerita.play("arc1", "z1_f1_intro", function () { switchScreen("TOWN"); });
       } else {
         switchScreen("TOWN");
       }

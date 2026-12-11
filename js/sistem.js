@@ -1821,7 +1821,7 @@
     );
 
     // Tambah kontrak Papan Misi parametrik agar Zona 2..10 selalu punya Board Quest
-    const dynamicId = "bq_z" + z + "_patrol";
+    const dynamicId = "brd_z" + z + "_patrol";
     if (!staticQuests.some((q) => q.id === dynamicId) && !st.quests.completed.includes(dynamicId)) {
       const dynQuest = {
         id: dynamicId,
