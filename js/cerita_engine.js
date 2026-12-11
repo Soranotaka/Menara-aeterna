@@ -66,6 +66,7 @@
   let _commands = [];
   let _index = 0;
   let _onComplete = null;
+  let _startedWithRun = false; // adegan dimulai saat Sistem.state ada (bukan uji mandiri tanpa permainan)
 
   let _typeTimer = null;
   let _typeOnDone = null; // callback ketikan yang belum jalan (mis. tombol jawaban teka-teki)
@@ -468,6 +469,27 @@
     step(_runToken);
   }
 
+  // Run Ironman berakhir (P0 Bab 2.2 butir 5): hentikan adegan dan antrean pemicu tanpa memanggil
+  // onComplete/done, agar tidak ada setFlag SEEN, perintah lanjutan, atau roaming yang dilanjutkan.
+  function abortForRunEnd() {
+    _runToken += 1;
+    clearTypewriter();
+    _playing = false;
+    _waitingInput = false;
+    _onComplete = null;
+    _commands = [];
+    _index = 0;
+    const d = getDOM();
+    if (d.choices) d.choices.innerHTML = "";
+    triggerQueue.length = 0;
+    triggerBusy = false;
+  }
+
+  // Sistem ada tetapi state-nya null di tengah adegan = run sudah berakhir.
+  function isRunEnded() {
+    return Boolean(global.Sistem && !global.Sistem._isDummy && !global.Sistem.state);
+  }
+
   function finishScene() {
     clearTypewriter();
     _playing = false;
@@ -844,8 +866,9 @@
       const st = getState();
 
       if (applied && applied.gameOver) {
-        // Mode Ironman/Aeterna: save sudah dihapus Sistem; cerita berhenti, kembali ke layar judul.
-        finishScene();
+        // Mode Ironman/Aeterna: save sudah dihapus dan state dikosongkan Sistem. Cerita berhenti total:
+        // tanpa onComplete, tanpa SEEN, tanpa perintah berikutnya, tanpa melanjutkan roaming.
+        abortForRunEnd();
         switchScreen("TITLE");
         return;
       }
@@ -875,7 +898,11 @@
         return;
       }
 
-      if (st.meta && st.meta.mode === "IRONMAN") {
+      if (isRunEnded()) {
+        // Run sudah diakhiri Sistem (state null): berhenti total, tanpa onComplete/SEEN/roaming.
+        abortForRunEnd();
+        switchScreen("TITLE");
+      } else if (st.meta && st.meta.mode === "IRONMAN") {
         toast("Mode Aeterna: Sora gugur. Perjalanan berakhir.", "danger");
         finishScene();
         switchScreen("TITLE");
@@ -950,6 +977,10 @@
 
   function runStep(token) {
     if (token !== _runToken || !_playing) return;
+    if (_startedWithRun && isRunEnded()) {
+      abortForRunEnd();
+      return;
+    }
     if (_index >= _commands.length) {
       finishScene();
       return;
@@ -1144,6 +1175,7 @@
       _commands = resolved.list;
       _index = 0;
       _onComplete = typeof onComplete === "function" ? onComplete : null;
+      _startedWithRun = Boolean(global.Sistem && global.Sistem.state);
 
       const st = getState();
       if (st.world) st.world.activeArc = _arcId;
@@ -1270,6 +1302,11 @@
     const finish = function () {
       if (finished) return;
       finished = true;
+      if (isRunEnded()) {
+        // Run berakhir saat adegan berjalan: jangan tandai SEEN, jangan kembali ke layar lama, jangan panggil done.
+        abortForRunEnd();
+        return;
+      }
       try {
         if (played) setFlag("SEEN_" + entry.sceneId, true);
         if (prevScreen) switchScreen(prevScreen);

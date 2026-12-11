@@ -3600,9 +3600,12 @@
         if (u) B.allies.push(u);
       }
       if (B.allies.length === 0) {
-        if (!isDevTest() && sis.state.roster && sis.state.roster.sora && sis.state.roster.sora.alive === false) {
-          sis.state.roster.sora.alive = true;
-          sis.state.roster.sora.hp = Math.max(1, sis.state.roster.sora.hp || 1);
+        // Tempur tidak menghidupkan Sora sendiri (Bab 3.0: hanya hp/fp/stance). Jika tidak ada anggota
+        // party yang hidup di Sistem asli, kekalahan langsung dilaporkan lewat Sistem.applyBattleResult.
+        if (!isDevTest() && sis === global.Sistem) {
+          B.isSolo = true;
+          finishBattle("DEFEAT");
+          return;
         }
         const fallbackSora = buildPartyUnit("sora", 0, 1, sis);
         if (fallbackSora) B.allies.push(fallbackSora);
