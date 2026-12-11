@@ -919,7 +919,7 @@
   function getBranchesForChar(data, charId) {
     const tree = data.trees[charId] || {};
     return Object.keys(tree).map((brId) => {
-      const meta = data.branchMeta[brId] || {};
+      const meta = (data.branchMeta[charId] && data.branchMeta[charId][brId]) || {};
       const ids = Array.isArray(tree[brId]) ? tree[brId] : [];
       return {
         id: brId,
