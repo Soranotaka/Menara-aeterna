@@ -302,7 +302,7 @@
     d.bg.style.backgroundPosition = "center";
 
     // Coba muat gambar aset jika tersedia; bila 404 tetap pakai gradien prosedural
-    const imgPath = "assets/backgrounds/" + id + ".webp";
+    const imgPath = "assets/bg/" + id + ".webp";
     const probe = new Image();
     const token = _runToken;
     probe.onload = function () {
