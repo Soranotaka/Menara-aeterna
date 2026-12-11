@@ -64,42 +64,6 @@
     { id: "smoke_bomb",  name: "Smoke Bomb",   price: 60,  group: "med", desc: "Kabur cepat dari laga reguler" }
   ];
 
-  const FALLBACK_SKILLS = {
-    sora: {
-      branches: [
-        { id: "blade", name: "Seni Pedang", nodes: [
-          { id: "sora_thrust", name: "Tusukan Presisi", maxLv: 3, desc: "Serangan Pierce akurat, +1 Break ke musuh lemah Pierce." },
-          { id: "sora_cleave", name: "Tebasan Pembelah", maxLv: 3, desc: "Slash keras dengan bonus Guard-Break." },
-          { id: "sora_sweep",  name: "Tebasan Sapuan", maxLv: 3, desc: "Menyerang seluruh barisan depan musuh." }
-        ]},
-        { id: "stance", name: "Kuda-Kuda & Parry", nodes: [
-          { id: "sora_counter", name: "Counter Mastery", maxLv: 3, desc: "+20% damage Riposte saat Full Combo Parry." },
-          { id: "sora_razor",   name: "Razor Timing", maxLv: 2, desc: "+1 Break ekstra saat Perfect Parry." }
-        ]},
-        { id: "field", name: "Naluri Lapangan", nodes: [
-          { id: "sora_lantern", name: "Lentera Tajam", maxLv: 3, desc: "Memperluas radius cahaya 2.5D & sinyal feint." },
-          { id: "sora_pouch",   name: "Kantong Ekspedisi", maxLv: 3, desc: "+1 kapasitas Potion & Med di Pouch Lapangan." }
-        ]},
-        { id: "dual", name: "Seni Dua Bilah", reqFlag: "DUAL_WIELDER", nodes: [
-          { id: "sora_cross",   name: "Tebasan Silang", maxLv: 3, desc: "Serangan ganda membangun +1 Chain Tempo." },
-          { id: "sora_tempest", name: "Tebasan Badai", maxLv: 3, desc: "Kombo akhir Tempest Stance menghabiskan Chain Tempo." }
-        ]}
-      ]
-    },
-    _companion: {
-      branches: [
-        { id: "base", name: "Senjata Dasar", nodes: [
-          { id: "comp_strike", name: "Serangan Taktis", maxLv: 3, desc: "Jurus andalan senjata utama." },
-          { id: "comp_break",  name: "Hantaman Break", maxLv: 3, desc: "Menguras Break Gauge musuh lebih cepat." }
-        ]},
-        { id: "unique", name: "Unique Skill", reqFlag: "UNIQUE_AWAKENED", nodes: [
-          { id: "comp_unique_1", name: "Bangkitan Unik I", maxLv: 2, desc: "Membuka kemampuan Unique Skill khas Companion." },
-          { id: "comp_unique_2", name: "Bangkitan Unik II", maxLv: 2, desc: "Memperkuat efek Unique Skill pada party." }
-        ]}
-      ]
-    }
-  };
-
   // --- Standalone Fallback Sistem (P0 Bab 5.2) ---
   function createDummyState(mode) {
     return {
@@ -936,27 +900,87 @@
   }
 
   // --- 5. Panel Skill Tree ---
-  function getBranchesForChar(charId) {
-    if (global.AeternaData && global.AeternaData.skillTrees && global.AeternaData.skillTrees[charId]) {
-      return global.AeternaData.skillTrees[charId];
+  // Sumber data hanya window.AeternaData (kunci resmi: SKILLS, SKILL_TREES, SKILL_BRANCHES).
+  // Penulisan state (SP, skills) hanya lewat Sistem.learnOrUpgradeSkill (P0 Bab 3.1, 3.2, 6.1, 6.2).
+  const SKILL_KIND_LABEL = { ACTIVE: "Aktif", PASSIVE: "Pasif", STANCE: "Stance", KEYSTONE: "Keystone", ULTIMATE: "Ultimate" };
+
+  function getSkillData() {
+    const D = global.AeternaData;
+    if (!D || !D.SKILLS || !D.SKILL_TREES) return null;
+    return { skills: D.SKILLS, trees: D.SKILL_TREES, branchMeta: D.SKILL_BRANCHES || {} };
+  }
+
+  function humanizeBranchId(id) {
+    return String(id).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2")
+      .replace(/\b\w/g, (m) => m.toUpperCase());
+  }
+
+  // Cabang & urutan node mengikuti SKILL_TREES[charId]; ID yang tidak ada di SKILLS diabaikan.
+  function getBranchesForChar(data, charId) {
+    const tree = data.trees[charId] || {};
+    return Object.keys(tree).map((brId) => {
+      const meta = data.branchMeta[brId] || {};
+      const ids = Array.isArray(tree[brId]) ? tree[brId] : [];
+      return {
+        id: brId,
+        name: meta.name || humanizeBranchId(brId),
+        reqFlag: meta.reqFlag || null,
+        reqLv: meta.reqLv || 0,
+        nodes: ids.filter((sid) => data.skills[sid])
+      };
+    });
+  }
+
+  // Kunci tingkat cabang dari SKILL_BRANCHES (reqFlag / reqLv). null = terbuka.
+  function getBranchLockReason(branch, ch) {
+    if (!branch) return null;
+    if (branch.reqFlag && !global.Sistem.hasFlag(branch.reqFlag)) {
+      return "Cabang terkunci hingga syarat cerita (" + branch.reqFlag + ") aktif.";
     }
-    const spec = FALLBACK_SKILLS[charId] || FALLBACK_SKILLS._companion;
-    return spec.branches;
+    if (branch.reqLv && (ch.lv || 1) < branch.reqLv) {
+      return "Cabang terkunci: minimal Level " + branch.reqLv + ".";
+    }
+    return null;
+  }
+
+  function getSkillLvOf(ch, skillId) {
+    return Math.max(0, Math.floor(Number(ch && ch.skills && ch.skills[skillId]) || 0));
+  }
+
+  function formatSkillEffects(effects) {
+    return (Array.isArray(effects) ? effects : []).map((e) => {
+      const parts = Object.keys(e || {})
+        .filter((k) => k !== "tag" && e[k] !== null && typeof e[k] !== "object")
+        .map((k) => k + " " + e[k]);
+      return (e && e.tag ? e.tag : "?") + (parts.length ? " (" + parts.join(", ") + ")" : "");
+    }).join(" · ");
+  }
+
+  function addDetailLine(det, text, cls) {
+    const p = document.createElement("div");
+    if (cls) p.className = cls;
+    p.textContent = text;
+    det.appendChild(p);
   }
 
   function renderSkillsPanel() {
-    const st = global.Sistem.state;
+    const sis = global.Sistem;
+    const st = sis && sis.state;
+    if (!st || !st.roster) return; // K1: belum ada game baru/muat.
+
+    const tree = $("skill-tree");
+    const det = $("skill-detail");
+    const learnBtn = $("btn-skill-learn");
+    const data = getSkillData();
+
     const recruited = getRecruitedChars();
     if (!st.roster[uiState.skillCharId] || !st.roster[uiState.skillCharId].recruited) {
-      uiState.skillCharId = "sora";
-    }
-
-    const ch = st.roster[uiState.skillCharId];
-    const branches = getBranchesForChar(ch.id);
-    if (!branches.some((b) => b.id === uiState.skillBranchId)) {
-      uiState.skillBranchId = branches[0].id;
+      uiState.skillCharId = recruited.length ? recruited[0].id : "sora";
+      uiState.skillBranchId = null;
       uiState.selectedSkillId = null;
     }
+    const ch = st.roster[uiState.skillCharId];
+    if (!ch) return;
 
     const charWrap = $("skill-chars");
     if (charWrap) {
@@ -977,11 +1001,35 @@
       });
     }
 
+    if ($("skill-sp")) $("skill-sp").textContent = String(ch.sp || 0);
+
     const brWrap = $("skill-branches");
+    if (!data) {
+      // Mode uji mandiri tanpa AeternaData: tidak ada daftar skill cadangan.
+      if (brWrap) brWrap.innerHTML = "";
+      if (tree) tree.innerHTML = "";
+      if (det) det.textContent = "Data skill resmi (AeternaData) tidak dimuat.";
+      if (learnBtn) { learnBtn.disabled = true; learnBtn.textContent = "Pelajari node"; }
+      return;
+    }
+
+    const branches = getBranchesForChar(data, ch.id);
+    if (!branches.length) {
+      if (brWrap) brWrap.innerHTML = "";
+      if (tree) tree.innerHTML = "";
+      if (det) det.textContent = "Karakter ini belum punya skill tree di data resmi.";
+      if (learnBtn) { learnBtn.disabled = true; learnBtn.textContent = "Pelajari node"; }
+      return;
+    }
+    if (!branches.some((b) => b.id === uiState.skillBranchId)) {
+      uiState.skillBranchId = branches[0].id;
+      uiState.selectedSkillId = null;
+    }
+
     if (brWrap) {
       brWrap.innerHTML = "";
       branches.forEach((br) => {
-        const locked = br.reqFlag && !global.Sistem.hasFlag(br.reqFlag);
+        const locked = Boolean(getBranchLockReason(br, ch));
         const b = document.createElement("button");
         b.type = "button";
         b.className = br.id === uiState.skillBranchId ? "on" : "";
@@ -996,59 +1044,88 @@
       });
     }
 
-    if ($("skill-sp")) $("skill-sp").textContent = String(ch.sp || 0);
-
     const activeBranch = branches.find((b) => b.id === uiState.skillBranchId) || branches[0];
-    const branchLocked = activeBranch.reqFlag && !global.Sistem.hasFlag(activeBranch.reqFlag);
-    const tree = $("skill-tree");
-    let selectedNode = null;
+    const branchLock = getBranchLockReason(activeBranch, ch);
+    if (activeBranch.nodes.indexOf(uiState.selectedSkillId) === -1) uiState.selectedSkillId = null;
 
     if (tree) {
       tree.innerHTML = "";
-      (activeBranch.nodes || []).forEach((node) => {
-        const curLv = (ch.skills && ch.skills[node.id]) || 0;
+      activeBranch.nodes.forEach((sid) => {
+        const sk = data.skills[sid];
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "btn" + (uiState.selectedSkillId === node.id ? " primary" : " ghost");
-        b.textContent = node.name + " (" + curLv + "/" + (node.maxLv || 1) + ")";
+        b.className = "btn" + (uiState.selectedSkillId === sid ? " primary" : " ghost");
+        b.textContent = sk.name + " (" + getSkillLvOf(ch, sid) + "/" + (sk.maxLv || 1) + ")";
         b.addEventListener("click", function () {
           playClick();
-          uiState.selectedSkillId = node.id;
+          uiState.selectedSkillId = sid;
           renderSkillsPanel();
         });
-        if (uiState.selectedSkillId === node.id) selectedNode = node;
         tree.appendChild(b);
       });
     }
 
-    const det = $("skill-detail");
-    const learnBtn = $("btn-skill-learn");
-    if (selectedNode) {
-      const curLv = (ch.skills && ch.skills[selectedNode.id]) || 0;
-      const maxLv = selectedNode.maxLv || 1;
-      if (det) {
-        det.textContent = selectedNode.name + " (Lv " + curLv + "/" + maxLv + ") — " + selectedNode.desc
-          + (branchLocked ? " [Ranting terkunci: butuh progres cerita]" : "");
-      }
-      if (learnBtn) {
-        learnBtn.disabled = branchLocked || (ch.sp || 0) < 1 || curLv >= maxLv;
-        learnBtn.textContent = curLv >= maxLv ? "Sudah Maksimal" : (curLv === 0 ? "Pelajari (1 SP)" : "Tingkatkan (1 SP)");
-      }
-    } else {
-      if (det) det.textContent = branchLocked ? "Ranting ini masih terkunci oleh progres cerita." : "Pilih node untuk melihat detailnya.";
+    const sk = uiState.selectedSkillId ? data.skills[uiState.selectedSkillId] : null;
+    if (!sk) {
+      if (det) det.textContent = branchLock || "Pilih node untuk melihat detailnya.";
       if (learnBtn) { learnBtn.disabled = true; learnBtn.textContent = "Pelajari node"; }
+      return;
+    }
+
+    const curLv = getSkillLvOf(ch, sk.id);
+    const maxLv = sk.maxLv || 1;
+    const spCost = sk.spCost || 1;
+    const canFn = typeof sis.canLearnSkill === "function";
+    const check = canFn ? (sis.canLearnSkill(ch.id, sk.id) || { ok: false }) : { ok: false, reason: "Sistem belum mendukung belajar skill." };
+    const blockReason = branchLock || (check.ok ? null : (check.reason || check.message || "Tidak bisa dipelajari."));
+
+    if (det) {
+      det.innerHTML = "";
+      addDetailLine(det, sk.name + " — " + (SKILL_KIND_LABEL[sk.kind] || sk.kind || "-") + " (Lv " + curLv + "/" + maxLv + ")");
+      const costs = ["Biaya " + spCost + " SP"];
+      if (typeof sk.fpCost === "number") costs.push(sk.fpCost + " FP");
+      if (typeof sk.cd === "number") costs.push("CD " + sk.cd);
+      addDetailLine(det, costs.join(" · "));
+      const eff = formatSkillEffects(sk.effects);
+      if (eff) addDetailLine(det, "Efek: " + eff);
+      if (sk.milestoneLv5 && sk.milestoneLv5.desc) {
+        addDetailLine(det, "Lv5 — " + sk.milestoneLv5.desc + (curLv >= 5 ? " (aktif)" : ""));
+      }
+      if (blockReason && curLv < maxLv) addDetailLine(det, "🔒 " + blockReason);
+    }
+    if (learnBtn) {
+      learnBtn.disabled = Boolean(blockReason);
+      learnBtn.textContent = curLv >= maxLv ? "Sudah Maksimal"
+        : (curLv === 0 ? "Pelajari" : "Tingkatkan") + " (" + spCost + " SP)";
     }
   }
 
   function learnSelectedSkill() {
-    const st = global.Sistem.state;
-    const ch = st.roster[uiState.skillCharId];
-    if (!ch || !uiState.selectedSkillId || (ch.sp || 0) < 1) return;
-    ch.skills = ch.skills || {};
-    ch.skills[uiState.selectedSkillId] = (ch.skills[uiState.selectedSkillId] || 0) + 1;
-    ch.sp -= 1;
-    global.Sistem.save();
-    toast("Skill berhasil ditingkatkan!", "success");
+    const sis = global.Sistem;
+    const data = getSkillData();
+    if (!sis || !sis.state || !data) return;
+    if (typeof sis.learnOrUpgradeSkill !== "function") {
+      toast("Sistem belum mendukung belajar skill.", "warn");
+      return;
+    }
+    const ch = sis.state.roster[uiState.skillCharId];
+    const skillId = uiState.selectedSkillId;
+    if (!ch || !skillId || !data.skills[skillId]) return;
+
+    const branch = getBranchesForChar(data, ch.id).find((b) => b.nodes.indexOf(skillId) !== -1);
+    const branchLock = getBranchLockReason(branch, ch);
+    if (branchLock) {
+      toast(branchLock, "warn");
+      renderSkillsPanel();
+      return;
+    }
+
+    const res = sis.learnOrUpgradeSkill(ch.id, skillId);
+    if (res && res.ok) {
+      toast(data.skills[skillId].name + " kini Lv " + res.level + ".", "success");
+    } else {
+      toast((res && (res.message || res.reason)) || "Skill tidak bisa dipelajari.", "warn");
+    }
     updateHUD();
     renderSkillsPanel();
   }
