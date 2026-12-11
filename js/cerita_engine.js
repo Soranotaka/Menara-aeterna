@@ -68,6 +68,7 @@
   let _onComplete = null;
 
   let _typeTimer = null;
+  let _typeOnDone = null; // callback ketikan yang belum jalan (mis. tombol jawaban teka-teki)
   let _isTyping = false;
   let _fullText = "";
   let _waitingInput = false;
@@ -342,12 +343,17 @@
       _typeTimer = null;
     }
     _isTyping = false;
+    _typeOnDone = null; // dibatalkan (adegan baru / berhenti): callback lama tidak dijalankan
   }
 
+  // Ketukan saat teks masih diketik: tampilkan teks penuh DAN jalankan callback ketikan
+  // (tanpa ini, tombol jawaban teka-teki tidak pernah muncul dan cerita macet).
   function finishTypewriterNow() {
     const d = getDOM();
+    const cb = _typeOnDone;
     clearTypewriter();
     if (d.text) d.text.textContent = _fullText;
+    if (typeof cb === "function") cb();
   }
 
   function typeText(text, onDone) {
@@ -366,6 +372,7 @@
 
     let pos = 0;
     _isTyping = true;
+    _typeOnDone = onDone || null;
     const token = _runToken;
     _typeTimer = setInterval(function () {
       if (token !== _runToken) {
