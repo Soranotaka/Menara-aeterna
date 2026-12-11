@@ -1494,6 +1494,13 @@
     // Boot: state masih null; tombol Lanjutkan hanya mengikuti keberadaan save (K1).
     if ($("btn-continue")) $("btn-continue").disabled = !hasSavedGame();
     updateHUD();
+    registerServiceWorker();
+  }
+
+  // Daftarkan Service Worker (offline). Versi baru aktif setelah aplikasi ditutup & dibuka lagi.
+  function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("sw.js").catch(function () { /* tanpa offline bila gagal */ });
   }
 
   // --- Ekspor API Global: window.UI (P0 Bab 3.1) ---
