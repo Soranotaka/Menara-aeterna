@@ -311,7 +311,11 @@
       autoRefillPouch: function () { return true; },
       hasFlag: function (k) { return Boolean(this.state.flags[k]); },
       setFlag: function (k, v) { this.state.flags[k] = v; },
-      enterZone: function (z) { this.state.world.zone = z; }
+      enterZone: function (z) { this.state.world.zone = z; },
+      reachFloor: function (f) {
+        if (f > (this.state.world.highestFloor || 1)) this.state.world.highestFloor = f;
+        return { ok: true };
+      }
     };
   }
 
@@ -2305,9 +2309,7 @@
       const nextZone = Math.ceil(nextFloor / 10);
       if (sistem.state && sistem.state.world) {
         sistem.state.world.floor = nextFloor;
-        if (nextFloor > (sistem.state.world.highestFloor || 1)) {
-          sistem.state.world.highestFloor = nextFloor;
-        }
+        if (typeof sistem.reachFloor === 'function') sistem.reachFloor(nextFloor);
         if (nextZone > (sistem.state.world.zone || 1) && typeof sistem.enterZone === 'function') {
           sistem.enterZone(nextZone);
         } else {

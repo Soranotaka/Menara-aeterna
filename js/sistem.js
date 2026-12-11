@@ -1911,6 +1911,19 @@
     return upgraded;
   }
 
+  // Catat lantai yang benar-benar dicapai pemain (tangga atau perpindahan cerita): naikkan highestFloor.
+  // Tidak menurunkan highestFloor dan tidak mengubah lantai aktif. K1: tanpa state tidak menulis apa pun.
+  function reachFloor(floor) {
+    const st = ensureState();
+    if (!st || !st.world) return { ok: false, message: "Belum ada permainan." };
+    const f = clamp(Math.floor(Number(floor)) || 1, 1, 100);
+    if (f <= (st.world.highestFloor || 1)) return { ok: true, raised: false, highestFloor: st.world.highestFloor || 1 };
+    st.world.highestFloor = f;
+    save();
+    refreshHUD();
+    return { ok: true, raised: true, highestFloor: f };
+  }
+
   function enterZone(newZone) {
     const st = ensureState();
     const D = getData();
@@ -2165,6 +2178,7 @@
     setFlag,
     hasFlag,
     enterZone,
+    reachFloor,
 
     // Progresi, Stat, SP & Respec
     expToNextLevel,
