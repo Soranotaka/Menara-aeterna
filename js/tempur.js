@@ -844,7 +844,12 @@
       baseEva: d.eva + passiveEvaFlat,
       baseRes: d.res + passiveResFlat,
       skills: skillsObj,
+      // Jeda skill per karakter per skill, hanya di memori tempur ini (tidak ke state/save).
+      // cooldowns[id] = sisa giliran milik unit ini yang masih terkunci.
+      // cooldownsFresh[id] = baru dipasang pada giliran ini; tidak dikurangi di awal
+      // giliran berikutnya agar giliran itu benar-benar terkunci.
       cooldowns: {},
+      cooldownsFresh: {},
       buffs: [],
       ailments: [],
       guarding: false,
@@ -1757,6 +1762,11 @@
         if (unit.tempParryMod.turns <= 0) unit.tempParryMod = null;
       }
       for (const k in unit.cooldowns) {
+        if (unit.cooldownsFresh[k]) {
+          // Giliran ini adalah giliran pertama sesudah skill dipakai: tetap terkunci.
+          delete unit.cooldownsFresh[k];
+          continue;
+        }
         if (unit.cooldowns[k] > 0) unit.cooldowns[k]--;
       }
       if (unit.id === "sora") {
@@ -2220,10 +2230,17 @@
     const autoTiming = !!(sis.state.meta && sis.state.meta.autoTiming);
     const skillLv = (actor.skills && actor.skills[skillDef.id]) || 1;
 
-    // Potong FP & pasang Cooldown
+    // Tolak skill yang masih jeda (sama seperti cek CD Potion di doUseItem)
+    const cdLeft = actor.cooldowns[skillDef.id] || 0;
+    if (cdLeft > 0) { setLog(skillDef.name + " masih cooldown (" + cdLeft + " giliran)."); renderActions(); return; }
+
+    // Potong FP & pasang Cooldown (cd dari data resmi; berlaku di semua level, termasuk Lv5)
     const effCost = getSkillFpCost(actor, skillDef);
     actor.fp = Math.max(0, actor.fp - effCost);
-    if (skillDef.cd > 0) actor.cooldowns[skillDef.id] = skillDef.cd;
+    if (skillDef.cd > 0) {
+      actor.cooldowns[skillDef.id] = skillDef.cd;
+      actor.cooldownsFresh[skillDef.id] = true;
+    }
 
     // Catat untuk Kagerou MIMIC_COPY & Mesin Pembelajar ADAPT_SKILL
     if (actor.id === "sora") {
