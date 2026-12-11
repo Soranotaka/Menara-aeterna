@@ -188,8 +188,7 @@ window.AeternaStory.arc1 = {
         },
         {
           label: "Perkuat dinding perisai bersama Nata dan Kensei",
-          trust: { charId: "nata", delta: 1 },
-          trust: { charId: "kensei", delta: 1 },
+          trust: [{ charId: "nata", delta: 1 }, { charId: "kensei", delta: 1 }],
           setFlag: { "SHIELD_WALL_Z1": true },
           next: "z1_meet_shield"
         }
@@ -350,8 +349,7 @@ window.AeternaStory.arc1 = {
       options: [
         {
           label: "Instruksikan Shiori dan Toma mematahkan kuda-kuda saat Boss mengaum",
-          trust: { charId: "shiori", delta: 1 },
-          trust: { charId: "toma", delta: 1 },
+          trust: [{ charId: "shiori", delta: 1 }, { charId: "toma", delta: 1 }],
           setFlag: { "L5_BOSS_BREAK_PLAN": true },
           next: "z1_dungeon_l5_boss_fight"
         },

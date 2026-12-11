@@ -1053,7 +1053,12 @@
         if (targetScreen === "ROAMING") {
           switchScreen("ROAMING");
           if (global.Roaming && typeof global.Roaming.start === "function") {
-            global.Roaming.start(buildRoamingConfig(cmd.roamingConfig));
+            const roamCfg = buildRoamingConfig(cmd.roamingConfig);
+            // Cerita memindahkan pemain ke lantai ini: catat sebagai lantai yang sudah dicapai (lewat Sistem).
+            if (global.Sistem && global.Sistem.state && typeof global.Sistem.reachFloor === "function") {
+              global.Sistem.reachFloor(roamCfg.floor);
+            }
+            global.Roaming.start(roamCfg);
           } else {
             toast("Menuju eksplorasi (roaming.js belum dimuat).", "info");
           }
