@@ -432,35 +432,46 @@
     }
   }
 
-  function triggerStoryScene(sceneId, fallbackSpeaker, fallbackText) {
-    const sistem = getSistem();
-    const arcId = (sistem.state && sistem.state.world && sistem.state.world.activeArc) || 'arc1';
-
-    if (typeof state.config.onTriggerScene === 'function') {
-      Roaming.pause();
-      state.config.onTriggerScene(sceneId, function () {
-        Roaming.resume();
-      });
+  // Pemicu cerita (P0 Bab 3.3 & 4.3, K3): Roaming hanya mengirim event ke Cerita.trigger.
+  // Roaming dijeda selama adegan; `done` dipanggil sekali dengan info { played } lalu alur lanjut.
+  function sendStoryEvent(event, done) {
+    const finish = typeof done === 'function' ? done : function () {};
+    if (!global.Cerita || typeof global.Cerita.trigger !== 'function') {
+      finish({ played: false });
       return;
     }
-
-    if (global.Cerita && typeof global.Cerita.play === 'function' &&
-        global.AeternaStory && global.AeternaStory[arcId] && global.AeternaStory[arcId][sceneId]) {
-      Roaming.pause();
-      if (global.UI && typeof global.UI.switchScreen === 'function') {
-        global.UI.switchScreen('STORY');
+    let called = false;
+    try {
+      global.Cerita.trigger(event, function (info) {
+        if (called) return;
+        called = true;
+        finish(info || { played: false });
+      });
+    } catch (err) {
+      console.error('[Roaming] Cerita.trigger gagal:', err);
+      if (!called) {
+        called = true;
+        finish({ played: false });
       }
-      global.Cerita.play(arcId, sceneId, function () {
-        if (global.UI && typeof global.UI.switchScreen === 'function') {
-          global.UI.switchScreen('ROAMING');
-        }
-        Roaming.resume();
-      });
-      return;
     }
+  }
 
-    // Fallback dialog ringan jika adegan belum terdaftar / mode standalone
-    uiToast((fallbackSpeaker ? fallbackSpeaker + ': ' : '') + (fallbackText || ('[Adegan: ' + sceneId + ']')), 'info');
+  // Lanjutkan loop roaming hanya bila layar ROAMING memang sedang tampil.
+  function resumeIfVisible() {
+    if (!state.active) return;
+    if (global.UI && typeof global.UI.getScreen === 'function' && global.UI.getScreen() !== 'ROAMING') return;
+    Roaming.resume();
+  }
+
+  // NPC: TALK_NPC; tanpa adegan yang cocok, tampilkan fallbackText milik roaming (P0 Bab 4.3 poin 4).
+  function talkToNpc(obj) {
+    Roaming.pause();
+    sendStoryEvent({ type: 'TALK_NPC', npcId: obj.id, floor: state.floor, mapType: state.mapType }, function (info) {
+      resumeIfVisible();
+      if (!info || !info.played) {
+        uiToast((obj.name ? obj.name + ': ' : '') + (obj.fallbackText || '...'), 'info');
+      }
+    });
   }
 
   function openTownFacility(facility, tabName, label) {
@@ -663,8 +674,7 @@
       floor: floor,
       zone: zone,
       mapType: mapType,
-      onExitTown: state.config.onExitTown,
-      onTriggerScene: state.config.onTriggerScene
+      onExitTown: state.config.onExitTown
     });
     uiToast('Tes Peta: ' + mapType + ' (' + state.cols + 'x' + state.rows + ') Z' + zone + ' L' + floor, 'info');
   }
@@ -1136,7 +1146,7 @@
       }
     );
 
-    // NPC Kota Interaktif (memanggil onTriggerScene(sceneId) sesuai P0 Bab 4)
+    // NPC Kota Interaktif (bicara = event TALK_NPC ke Cerita.trigger; tanpa adegan = fallbackText)
     data.objects.push(
       {
         id: 'npc_toma', type: 'NPC', charId: 'toma', name: 'Toma',
@@ -2020,8 +2030,7 @@
       } else {
         Roaming.start({
           floor: 1, zone: state.zone, mapType: 'TOWN',
-          onExitTown: state.config.onExitTown,
-          onTriggerScene: state.config.onTriggerScene
+          onExitTown: state.config.onExitTown
         });
       }
       return;
@@ -2156,7 +2165,7 @@
     playSFX('ui_click');
 
     if (obj.type === 'NPC') {
-      triggerStoryScene(obj.sceneId, obj.name, obj.fallbackText);
+      talkToNpc(obj);
       return;
     }
 
@@ -2171,8 +2180,7 @@
         floor: state.floor,
         zone: state.zone,
         mapType: 'FLOOR',
-        onExitTown: state.config.onExitTown,
-        onTriggerScene: state.config.onTriggerScene
+        onExitTown: state.config.onExitTown
       });
       return;
     }
@@ -2250,24 +2258,29 @@
     if (obj.type === 'SEAL') {
       obj.activated = true;
       obj.label = 'Prasasti Aktif';
-      triggerStoryScene(
-        'z' + z + '_f' + state.floor + '_seal',
-        'Prasasti Labirin',
-        'Prasasti Labirin beresonansi... Aura Boss terasa kuat di sanctum utara.'
-      );
+      Roaming.pause();
+      sendStoryEvent({ type: 'OBJECT_USED', objectId: obj.id, floor: state.floor, mapType: state.mapType }, function (info) {
+        resumeIfVisible();
+        if (!info || !info.played) {
+          uiToast('Prasasti Labirin: Prasasti Labirin beresonansi... Aura Boss terasa kuat di sanctum utara.', 'info');
+        }
+      });
       return;
     }
 
     if (obj.type === 'MINI_DUNGEON_GATE' || obj.type === 'DUNGEON_GATE') {
       const targetType = obj.targetMapType || 'MINI_DUNGEON';
-      uiToast('Memasuki ' + targetType.replace('_', ' ') + '...', 'info');
-      Roaming.start({
-        floor: state.floor,
-        zone: state.zone,
-        mapType: targetType,
-        customMapId: obj.mdId || null,
-        onExitTown: state.config.onExitTown,
-        onTriggerScene: state.config.onTriggerScene
+      Roaming.pause();
+      // Gerbang khusus: OBJECT_USED dulu (adegan bila ada), baru masuk peta (ENTER_MAP dikirim Roaming.start).
+      sendStoryEvent({ type: 'OBJECT_USED', objectId: obj.id, floor: state.floor, mapType: state.mapType }, function () {
+        uiToast('Memasuki ' + targetType.replace('_', ' ') + '...', 'info');
+        Roaming.start({
+          floor: state.floor,
+          zone: state.zone,
+          mapType: targetType,
+          customMapId: obj.mdId || null,
+          onExitTown: state.config.onExitTown
+        });
       });
       return;
     }
@@ -2278,8 +2291,7 @@
         floor: state.floor,
         zone: state.zone,
         mapType: 'FLOOR',
-        onExitTown: state.config.onExitTown,
-        onTriggerScene: state.config.onTriggerScene
+        onExitTown: state.config.onExitTown
       });
       return;
     }
@@ -2315,15 +2327,13 @@
         floor: nextFloor,
         zone: nextZone,
         mapType: nextMapType,
-        onExitTown: state.config.onExitTown,
-        onTriggerScene: state.config.onTriggerScene
+        onExitTown: state.config.onExitTown
       });
       return;
     }
 
     if (obj.type === 'MINIBOSS' || obj.type === 'BOSS') {
       Roaming.pause();
-      playBGM('boss');
 
       const isLab = obj.type === 'BOSS' && obj.isLabyrinth;
       const encounter = {
@@ -2344,8 +2354,40 @@
         encounter.onPhaseGate = makeBossPhaseGate(obj.bossId);
       }
 
-      startBattleWithFallback(encounter, function (result, applied) {
-        handleBattleResult(result, obj, applied);
+      const startOwnBattle = function () {
+        playBGM('boss');
+        startBattleWithFallback(encounter, function (result, applied) {
+          handleBattleResult(result, obj, applied);
+        });
+      };
+
+      if (obj.type !== 'BOSS') {
+        startOwnBattle();
+        return;
+      }
+
+      // Ruang bos (K3): adegan bos diputar lebih dulu bila ada pemicu yang cocok. Adegan itu sendiri
+      // memulai tempur lewat perintah battle (Tempur.start), jadi Roaming TIDAK memulai tempur kedua.
+      sendStoryEvent({
+        type: 'OBJECT_USED', objectId: obj.id, floor: state.floor, mapType: state.mapType, bossId: obj.bossId
+      }, function (info) {
+        if (!info || !info.played) {
+          startOwnBattle();
+          return;
+        }
+        const sis = getSistem();
+        const clearedList = (sis.state && sis.state.world && sis.state.world.clearedDungeons) || [];
+        if (clearedList.indexOf(obj.bossId) !== -1) {
+          // Hasil tempur sudah diterapkan Tempur/Sistem; di sini hanya tampilan peta.
+          obj.defeated = true;
+          const stairs = state.objects.find(function (o) { return o.type === 'STAIRS'; });
+          if (stairs) {
+            stairs.locked = false;
+            stairs.label = 'Naik ke Lantai ' + (state.floor + 1);
+          }
+        }
+        playBGM(state.mapType === 'TOWN' ? 'town' : 'explore');
+        resumeIfVisible();
       });
     }
   }
@@ -3770,8 +3812,7 @@
         } else {
           Roaming.start({
             floor: state.floor, zone: state.zone, mapType: 'TOWN',
-            onExitTown: state.config.onExitTown,
-            onTriggerScene: state.config.onTriggerScene
+            onExitTown: state.config.onExitTown
           });
         }
       });
@@ -3819,7 +3860,8 @@
   const Roaming = {
     /**
      * Memulai sesi eksplorasi 2.5D.
-     * @param {Object} config { floor, zone, mapType, customMapId?, onExitTown?, onTriggerScene? }
+     * @param {Object} config { floor, zone, mapType, customMapId?, onExitTown? }
+     * Mengirim ENTER_MAP ke Cerita.trigger di akhir start (K3).
      */
     start: function (config) {
       const cfg = config || {};
@@ -3905,6 +3947,15 @@
       state.lastTime = 0;
       if (state.rafId) global.cancelAnimationFrame(state.rafId);
       state.rafId = global.requestAnimationFrame(loop);
+
+      // Pemicu cerita ENTER_MAP di setiap start (P0 Bab 4.3, K3). Adegan menjeda roaming; lanjut di done.
+      const enterEvent = { type: 'ENTER_MAP', floor: state.floor, mapType: state.mapType };
+      if (state.customMapId) enterEvent.mapId = state.customMapId;
+      const startSession = state.config;
+      sendStoryEvent(enterEvent, function () {
+        if (state.config !== startSession) return; // sudah pindah peta lain (mis. goto di dalam adegan)
+        resumeIfVisible();
+      });
     },
 
     /** Menjeda loop 60 FPS secara bersih saat masuk Battle, Story, atau Menu. */
