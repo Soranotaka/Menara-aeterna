@@ -114,7 +114,7 @@ window.AeternaStory.arc1 = {
         isDungeon: false,
         canFlee: true,
         enemies: [
-          { archetypeId: "beast", level: 1, customName: "Serigala Padang Liar" }
+          { archetypeId: "arch_beast", level: 1, customName: "Serigala Padang Liar" }
         ]
       },
       nextWin: "z1_first_floor_after",
@@ -133,7 +133,7 @@ window.AeternaStory.arc1 = {
         isDungeon: false,
         canFlee: true,
         enemies: [
-          { archetypeId: "beast", level: 1, customName: "Serigala Padang Liar" }
+          { archetypeId: "arch_beast", level: 1, customName: "Serigala Padang Liar" }
         ]
       },
       nextWin: "z1_first_floor_after",
@@ -156,8 +156,7 @@ window.AeternaStory.arc1 = {
       roamingConfig: {
         floor: 2,
         zone: 1,
-        mapType: "FLOOR",
-        onTriggerScene: "z1_meet_companions"
+        mapType: "FLOOR"
       }
     }
   ],
@@ -283,8 +282,8 @@ window.AeternaStory.arc1 = {
         isDungeon: true,
         canFlee: false,
         enemies: [
-          { archetypeId: "beast", level: 3, customName: "Serigala Kabut Lembah" },
-          { archetypeId: "beast", level: 3, customName: "Serigala Pengintai" }
+          { archetypeId: "arch_beast", level: 3, customName: "Serigala Kabut Lembah" },
+          { archetypeId: "arch_beast", level: 3, customName: "Serigala Pengintai" }
         ]
       },
       nextWin: "z1_dungeon_l5_puzzle",
@@ -329,8 +328,7 @@ window.AeternaStory.arc1 = {
       roamingConfig: {
         floor: 5,
         zone: 1,
-        mapType: "DUNGEON_L5",
-        onTriggerScene: "z1_dungeon_l5_boss"
+        mapType: "DUNGEON_L5"
       }
     }
   ],
@@ -379,7 +377,7 @@ window.AeternaStory.arc1 = {
         isDungeon: true,
         canFlee: false,
         enemies: [
-          { bossId: "boss_l5", level: 5, customName: "Raja Serigala Lembah" }
+          { bossId: "eboss_l5", level: 5, customName: "Raja Serigala Lembah" }
         ]
       },
       nextWin: "z1_dungeon_l5_victory",
@@ -413,3 +411,25 @@ window.AeternaStory.arc1 = {
     { type: "goto", screen: "TOWN" }
   ]
 };
+
+// =========================================================================
+// PEMICU SEMENTARA ARC 1 (P0 Bab 4.1 – 4.3, perbaikan K3)
+// SEMENTARA: berlaku sampai Juru Kisah dan Arsitek membuat tabel pemicu resmi.
+// Diturunkan dari tautan lama (isian onTriggerScene di goto yang sudah dihapus kontrak)
+// dan dari urutan quest Zona 1. Format: { arc, sceneId, event, match, reqFlag?, once? }.
+// once bawaannya true (SEEN_<sceneId>); bila beberapa entri cocok, entri pertama yang dipakai.
+// =========================================================================
+window.AeternaStory.triggers = window.AeternaStory.triggers || [];
+window.AeternaStory.triggers.push(
+  // Masuk Padang Lantai 1 untuk pertama kali (sesudah intro di Firstbell).
+  { arc: "arc1", sceneId: "z1_first_floor", event: "ENTER_MAP", match: { floor: 1, mapType: "FLOOR" } },
+  // Dulu: goto Lantai 2 di z1_first_floor_after membawa onTriggerScene "z1_meet_companions".
+  { arc: "arc1", sceneId: "z1_meet_companions", event: "ENTER_MAP", match: { floor: 2, mapType: "FLOOR" }, reqFlag: "SEEN_z1_first_floor" },
+  // Quest mq_z1_dungeon_l5 dimulai di z1_meet_resolve: adegan pembuka saat masuk Dungeon L5.
+  { arc: "arc1", sceneId: "z1_dungeon_l5_intro", event: "ENTER_MAP", match: { floor: 5, mapType: "DUNGEON_L5" }, reqFlag: "SEEN_z1_meet_companions" },
+  // Dulu: goto Dungeon L5 di z1_dungeon_l5_gate_open membawa onTriggerScene "z1_dungeon_l5_boss".
+  // Dipicu saat bos di ruang bos diajak bertarung; tempur dimulai oleh perintah battle di adegan.
+  { arc: "arc1", sceneId: "z1_dungeon_l5_boss", event: "OBJECT_USED", match: { objectId: "boss_encounter", floor: 5 }, reqFlag: "SEEN_z1_dungeon_l5_intro" },
+  // Coba lagi sesudah kalah dari Raja Serigala Lembah: langsung ke adegan tempur (bos hilang dari peta setelah menang).
+  { arc: "arc1", sceneId: "z1_dungeon_l5_boss_fight", event: "OBJECT_USED", match: { objectId: "boss_encounter", floor: 5 }, reqFlag: "SEEN_z1_dungeon_l5_boss", once: false }
+);

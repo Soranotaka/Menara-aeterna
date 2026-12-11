@@ -536,6 +536,16 @@
 
   function execRecruit(cmd) {
     if (!cmd.charId) return;
+    // Rekrut dicatat oleh Sistem (P0 Bab 3.5: hanya Sistem yang menulis state).
+    if (global.Sistem && global.Sistem.state && typeof global.Sistem.recruitCompanion === "function") {
+      const res = global.Sistem.recruitCompanion(cmd.charId);
+      if (res && res.ok) {
+        updateHUD();
+        return;
+      }
+      console.warn("[Cerita] recruitCompanion gagal untuk", cmd.charId, res && res.message);
+      return;
+    }
     const ch = ensureCharacter(cmd.charId);
     ch.recruited = true;
     ch.alive = true;
@@ -895,8 +905,43 @@
     makeSimBtn("Simulasi: Kalah Pertempuran", "DEFEAT");
   }
 
+  // goto ROAMING (P0 Bab 4.2/4.3): roamingConfig hanya { floor, zone, mapType, mapId? }.
+  // Fungsi atau nama adegan di dalamnya diabaikan; adegan berikutnya dipicu lewat ENTER_MAP
+  // yang dikirim Roaming.start ke Cerita.trigger (K3).
+  function buildRoamingConfig(raw) {
+    const st = getState();
+    const src = (raw && typeof raw === "object") ? raw : {};
+    if ("onTriggerScene" in src) {
+      console.warn("[Cerita] goto: isian onTriggerScene sudah dihapus kontrak, diabaikan:", src.onTriggerScene);
+    }
+    const cfg = {
+      floor: Number(src.floor) || (st.world && st.world.floor) || 1,
+      zone: Number(src.zone) || (st.world && st.world.zone) || 1,
+      mapType: typeof src.mapType === "string" ? src.mapType : "FLOOR",
+      onExitTown: function () {
+        if (global.Sistem && global.Sistem.autoRefillPouch) global.Sistem.autoRefillPouch();
+        switchScreen("TOWN");
+      }
+    };
+    if (typeof src.mapId === "string" && src.mapId) cfg.customMapId = src.mapId;
+    return cfg;
+  }
+
   // --- Loop Eksekutor Utama ---
+  // Galat di satu perintah menutup adegan (onComplete tetap terpanggil sekali), tidak membuat cerita macet.
   function step(token) {
+    try {
+      runStep(token);
+    } catch (err) {
+      console.error("[Cerita] Galat saat menjalankan adegan " + _arcId + "/" + _sceneId + " perintah #" + _index + ":", err);
+      if (token === _runToken && _playing) {
+        toast("Adegan dihentikan karena galat.", "warn");
+        finishScene();
+      }
+    }
+  }
+
+  function runStep(token) {
     if (token !== _runToken || !_playing) return;
     if (_index >= _commands.length) {
       finishScene();
@@ -1001,23 +1046,7 @@
         if (targetScreen === "ROAMING") {
           switchScreen("ROAMING");
           if (global.Roaming && typeof global.Roaming.start === "function") {
-            const st = getState();
-            const cfg = Object.assign({
-              floor: (st.world && st.world.floor) || 1,
-              zone: (st.world && st.world.zone) || 1,
-              mapType: "FLOOR",
-              onExitTown: function () {
-                if (global.Sistem && global.Sistem.autoRefillPouch) global.Sistem.autoRefillPouch();
-                switchScreen("TOWN");
-              },
-              onTriggerScene: function (sid) {
-                Cerita.play((st.world && st.world.activeArc) || "arc1", sid, function () {
-                  switchScreen("ROAMING");
-                  if (global.Roaming && global.Roaming.resume) global.Roaming.resume();
-                });
-              }
-            }, cmd.roamingConfig || {});
-            global.Roaming.start(cfg);
+            global.Roaming.start(buildRoamingConfig(cmd.roamingConfig));
           } else {
             toast("Menuju eksplorasi (roaming.js belum dimuat).", "info");
           }
@@ -1132,25 +1161,28 @@
     },
 
     trigger: function (event, done) {
-      triggerQueue.push({ event: event, done: once(done) });
+      triggerQueue.push({ event: event || {}, done: once(done) });
       if (!triggerBusy) runNextTrigger();
     }
   };
 
-  // --- Cerita.trigger (versi minimal: hanya event BOSS_PHASE, K4) ---
-  // Kontrak: cari pemicu di AeternaStory.triggers, putar adegannya, tandai SEEN_<sceneId>,
+  // --- Cerita.trigger (P0 Bab 3.5, 4.2, 4.3; K3, K4) ---
+  // Kontrak: cari pemicu di AeternaStory.triggers, putar adegannya, tandai SEEN_<sceneId> lewat Sistem.setFlag,
   // kembali ke layar sebelumnya, lalu panggil done TEPAT SATU KALI di semua jalur.
+  // done menerima satu argumen info { played, sceneId } agar pemanggil (Roaming) tahu apakah
+  // adegan benar-benar diputar (mis. untuk memakai fallbackText NPC). Pemanggil boleh mengabaikannya.
   // Pemicu datang berurutan (antrean) agar adegan kedua tidak merebut callback adegan pertama.
+  const TRIGGER_EVENTS = ["ENTER_MAP", "TALK_NPC", "OBJECT_USED", "BOSS_PHASE", "BATTLE_END", "QUEST_DONE"];
   const triggerQueue = [];
   let triggerBusy = false;
 
   function once(fn) {
     let called = false;
-    return function () {
+    return function (info) {
       if (called) return;
       called = true;
       if (typeof fn === "function") {
-        try { fn(); } catch (err) { console.error("[Cerita.trigger] done gagal:", err); }
+        try { fn(info); } catch (err) { console.error("[Cerita.trigger] done gagal:", err); }
       }
     };
   }
@@ -1167,13 +1199,18 @@
         if (event[keys[i]] !== m[keys[i]]) return false;
       }
     }
+    // reqFlag: "NAMA" = flag harus aktif, "!NAMA" = flag harus belum aktif (hasFlag menangani "!").
     if (entry.reqFlag && !hasFlag(entry.reqFlag)) return false;
+    // once bawaannya true: adegan yang sudah SEEN_<sceneId> tidak diputar lagi.
     if (entry.once !== false && hasFlag("SEEN_" + entry.sceneId)) return false;
     return true;
   }
 
+  // Entri pertama yang cocok di daftar yang dipakai.
   function findTrigger(event) {
-    if (!event || event.type !== "BOSS_PHASE") return null;
+    if (!event || TRIGGER_EVENTS.indexOf(event.type) === -1) return null;
+    // K1: sebelum game baru / muat, Sistem.state null; tidak ada cerita dan tidak ada tulisan.
+    if (global.Sistem && !global.Sistem.state) return null;
     const list = global.AeternaStory && global.AeternaStory.triggers;
     if (!Array.isArray(list)) return null;
     for (let i = 0; i < list.length; i++) {
@@ -1194,19 +1231,30 @@
     triggerBusy = true;
 
     let entry = null;
-    try { entry = findTrigger(job.event); } catch (_) { entry = null; }
+    try { entry = findTrigger(job.event); } catch (err) {
+      console.error("[Cerita.trigger] Gagal mencari pemicu:", err);
+      entry = null;
+    }
     if (!entry) {
       // Tidak ada pemicu yang cocok: langsung lanjut.
-      job.done();
+      job.done({ played: false, sceneId: null });
       runNextTrigger();
       return;
     }
 
     const arcId = entry.arc || "arc1";
+    if (!resolveScene(arcId, entry.sceneId)) {
+      // Pemicu cocok tetapi naskahnya tidak ada: tidak ada adegan, tidak ada flag SEEN.
+      console.warn("[Cerita.trigger] Naskah tidak ada:", arcId + "/" + entry.sceneId);
+      job.done({ played: false, sceneId: entry.sceneId, missing: true });
+      runNextTrigger();
+      return;
+    }
+
     let prevScreen = null;
     try { prevScreen = getActiveScreen(); } catch (_) { prevScreen = null; }
     let finished = false;
-    let played = false;
+    let played = true;
     const finish = function () {
       if (finished) return;
       finished = true;
@@ -1216,13 +1264,11 @@
       } catch (err) {
         console.error("[Cerita.trigger] Gagal menutup adegan:", entry.sceneId, err);
       }
-      job.done();
+      job.done({ played: played, sceneId: entry.sceneId });
       runNextTrigger();
     };
 
     try {
-      played = Boolean(resolveScene(arcId, entry.sceneId));
-      if (!played) console.warn("[Cerita.trigger] Naskah tidak ada:", arcId + "/" + entry.sceneId);
       Cerita.play(arcId, entry.sceneId, finish);
     } catch (err) {
       console.error("[Cerita.trigger] Adegan gagal diputar:", entry.sceneId, err);
