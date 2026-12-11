@@ -622,7 +622,11 @@
     expTotal: 0,
     coinsTotal: 0,
     drops: [],
-    bossClearedId: null
+    bossClearedId: null,
+
+    // Mode Aeterna (Ironman, P1 Bab 1.2): HP Sora 0 langsung mengakhiri tempur (DEFEAT)
+    ironman: false,
+    soraFellIronman: false
   };
 
   function clearAllTimers() {
@@ -718,6 +722,9 @@
     B.coinsTotal = 0;
     B.drops = [];
     B.bossClearedId = null;
+
+    B.ironman = false;
+    B.soraFellIronman = false;
   }
 
   function resetBattleDOM() {
@@ -1262,8 +1269,16 @@
     }
   }
 
+  // Mode Aeterna: Sora gugur = tempur berakhir. Satu titik cek karena SEMUA damage HP lewat fungsi ini.
+  function isSoraFallenIronman(unit) {
+    return B.ironman && unit && unit.side === "ALLY" && unit.id === "sora" && !unit.alive;
+  }
+
   function dealDamageToUnit(target, dmg, opts) {
     if (!target || !target.alive) return 0;
+    // Sora sudah gugur di Mode Aeterna: sisa aksi di tumpukan yang sama tidak boleh memberi damage lagi
+    // (tanpa serangan balik, tanpa bos ikut tumbang, tanpa gerbang fase/adegan).
+    if (B.soraFellIronman) return 0;
     opts = opts || {};
     let remain = dmg;
 
@@ -1338,6 +1353,13 @@
         spawnFloat(target, "GUGUR!", "#ff4d4d", 16);
       }
       renderTimeline();
+
+      if (isSoraFallenIronman(target)) {
+        // Langsung selesai: hentikan antrean giliran, parry/QTE, dan hasil DEFEAT diterapkan sekali.
+        B.soraFellIronman = true;
+        finishBattle("DEFEAT");
+        return remain;
+      }
     }
 
     if (triggeredPhase !== null && target.alive) {
@@ -1781,6 +1803,12 @@
   function checkBattleEnd() {
     const alliesAlive = B.allies.some(function (a) { return a.alive; });
     const enemiesAlive = B.enemies.some(function (e) { return e.alive; });
+    // Mode Aeterna: kematian Sora menang atas musuh yang ikut habis pada momen yang sama.
+    if (B.soraFellIronman || B.allies.some(isSoraFallenIronman)) {
+      B.soraFellIronman = true;
+      finishBattle("DEFEAT");
+      return true;
+    }
     if (!enemiesAlive) {
       finishBattle("WIN");
       return true;
@@ -3493,6 +3521,7 @@
 
   function finishBattle(outcome) {
     if (!B.active || B.phase === "ENDED") return;
+    if (B.soraFellIronman) outcome = "DEFEAT";
     clearAllTimers();
     B.phase = "ENDED";
     B.paused = false;
@@ -3515,7 +3544,8 @@
 
     const msg = outcome === "WIN"
       ? "MENANG! EXP +" + B.expTotal + " · Koin +" + B.coinsTotal
-      : outcome === "FLEE" ? "Berhasil melarikan diri." : "KALAH! Seluruh party tumbang.";
+      : outcome === "FLEE" ? "Berhasil melarikan diri."
+      : B.soraFellIronman ? "KALAH! Sora gugur — perjalanan Mode Aeterna berakhir." : "KALAH! Seluruh party tumbang.";
     setLog(msg);
     showBanner(outcome === "WIN" ? "VICTORY" : outcome, outcome === "WIN" ? "#69db7c" : "#ff6b6b");
 
@@ -3585,6 +3615,8 @@
       B.pendingAction = null;
       B.encounter = enc;
       B.onFinish = onFinish || null;
+      B.ironman = !!(sis.state.meta && sis.state.meta.mode === "IRONMAN");
+      B.soraFellIronman = false;
       B.floor = sis.state.world.floor || 1;
       B.zone = clamp(sis.state.world.zone || Math.ceil(B.floor / 10), 1, 10);
       B.assists = Array.isArray(enc.assists) ? enc.assists.slice() : ((enc.isRaid || enc.isBoss) ? ["assist_limit", "assist_guardian", "assist_medic"] : []);
