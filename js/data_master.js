@@ -3823,6 +3823,95 @@
       }
     }
   },
+  "SKILL_BRANCHES": {
+    "sora": {
+      "blade_arts": {
+        "name": "Seni Pedang"
+      },
+      "stance_parry": {
+        "name": "Kuda-Kuda, Tangan Kiri & Parry Mastery"
+      },
+      "fieldcraft": {
+        "name": "Naluri Lapangan"
+      },
+      "dual_wield": {
+        "name": "Seni Dua Bilah (Dual Wielder)",
+        "reqFlag": "DUAL_WIELDER"
+      }
+    },
+    "shiori": {
+      "branchA": {
+        "name": "Teknik Rapier"
+      },
+      "branchB": {
+        "name": "Unique Skill: Foresight",
+        "reqFlag": "UNIQUE_AWAKENED"
+      }
+    },
+    "toma": {
+      "branchA": {
+        "name": "Katana Dua Tangan"
+      },
+      "branchB": {
+        "name": "Unbroken Grit",
+        "reqLv": 15
+      }
+    },
+    "nata": {
+      "branchA": {
+        "name": "Pedang & Perisai Ringan"
+      },
+      "branchB": {
+        "name": "Unique Skill: Bond",
+        "reqFlag": "UNIQUE_AWAKENED"
+      }
+    },
+    "kensei": {
+      "branchA": {
+        "name": "Ksatria Perisai Besar"
+      },
+      "branchB": {
+        "name": "Unique Skill: Commander",
+        "reqFlag": "UNIQUE_AWAKENED"
+      }
+    },
+    "aoi": {
+      "branchA": {
+        "name": "Belati Cepat & P3K Dasar"
+      },
+      "branchB": {
+        "name": "Unique Skill: Medic",
+        "reqFlag": "UNIQUE_AWAKENED"
+      }
+    },
+    "kite": {
+      "branchA": {
+        "name": "Pedang Ringan & Pengintaian"
+      },
+      "branchB": {
+        "name": "Unique Skill: Detect",
+        "reqFlag": "UNIQUE_AWAKENED"
+      }
+    },
+    "bento": {
+      "branchA": {
+        "name": "Gada Pendek & Logistik"
+      },
+      "branchB": {
+        "name": "Unique Skill: Chef",
+        "reqFlag": "UNIQUE_AWAKENED"
+      }
+    },
+    "akane": {
+      "branchA": {
+        "name": "Palu Tempa Berat"
+      },
+      "branchB": {
+        "name": "Unique Skill: Blacksmith",
+        "reqFlag": "UNIQUE_AWAKENED"
+      }
+    }
+  },
   "SKILL_TREES": {
     "sora": {
       "blade_arts": [
