@@ -3533,7 +3533,7 @@
 
       if (movedDist > 0.1) {
         state.player.isMoving = true;
-        state.player.walkPhase += movedDist * 0.18;
+        state.player.walkPhase += movedDist * 0.06;
         state.stepAccum += movedDist;
         if (state.stepAccum >= 46) {
           state.stepAccum = 0;
