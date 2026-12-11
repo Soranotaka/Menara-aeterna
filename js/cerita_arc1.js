@@ -7,9 +7,9 @@
 window.AeternaStory = window.AeternaStory || {};
 window.AeternaStory.arc1 = {
   // =========================================================================
-  // ADEGAN UTAMA 1: z1_intro (Hari Pertama & Dentang Firstbell - Lantai 1)
+  // ADEGAN UTAMA 1: z1_f1_intro (Hari Pertama & Dentang Firstbell - Lantai 1)
   // =========================================================================
-  "z1_intro": [
+  "z1_f1_intro": [
     { type: "bgm", track: "town" },
     { type: "bg", id: "firstbell_plaza" },
     { type: "narasi", text: "6 November 2026. Angin pagi Dataran Mula menyapu Alun-Alun Firstbell, terasa terlalu nyata di kulit untuk sekadar simulasi VRMMO." },
@@ -36,19 +36,19 @@ window.AeternaStory.arc1 = {
           label: "Ajak Toma memeriksa papan persediaan kota dengan tenang",
           setFlag: { "CALM_START": true },
           trust: { charId: "toma", delta: 1 },
-          next: "z1_intro_calm"
+          next: "z1_f1_intro_calm"
         },
         {
           label: "Segera menuju gerbang luar sebelum titik berburu penuh",
           stress: 4,
           setFlag: { "RUSH_START": true },
-          next: "z1_intro_rush"
+          next: "z1_f1_intro_rush"
         }
       ]
     }
   ],
 
-  "z1_intro_calm": [
+  "z1_f1_intro_calm": [
     { type: "sfx", id: "ui_click" },
     { type: "dialog", speaker: "Sora", portrait: "sora_normal", text: "Namaku Sora. Sebelum keluar tembok kota, kita cek dulu stok obat dan perlengkapan dasar." },
     { type: "dialog", speaker: "Toma", portrait: "toma_senyum", text: "Aku Toma. Masuk akal—kalau nyawa jadi taruhannya, maju tanpa bekal sama saja bunuh diri." },
@@ -60,7 +60,7 @@ window.AeternaStory.arc1 = {
     { type: "goto", screen: "TOWN" }
   ],
 
-  "z1_intro_rush": [
+  "z1_f1_intro_rush": [
     { type: "sfx", id: "step" },
     { type: "bg", id: "firstbell_gate" },
     { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Pemain yang cepat sadar akan segera menguasai padang luar. Kita harus mengamankan ruang gerak lebih dulu." },
@@ -73,9 +73,9 @@ window.AeternaStory.arc1 = {
   ],
 
   // =========================================================================
-  // ADEGAN UTAMA 2: z1_first_floor (Padang Rumput Lantai 1 & Dasar Gerak)
+  // ADEGAN UTAMA 2: z1_f1_first_floor (Padang Rumput Lantai 1 & Dasar Gerak)
   // =========================================================================
-  "z1_first_floor": [
+  "z1_f1_first_floor": [
     { type: "bgm", track: "explore" },
     { type: "bg", id: "z1_plains_road" },
     { type: "narasi", text: "Padang rumput hijau Lantai 1 membentang luas di luar tembok batu Firstbell. Kincir angin tua berputar pelan di kejauhan, persis seperti yang kuingat." },
@@ -90,17 +90,17 @@ window.AeternaStory.arc1 = {
         {
           label: "Jawab jujur soal latihan Kendo, lalu bimbing posturnya",
           trust: { charId: "toma", delta: 1 },
-          next: "z1_first_floor_teach"
+          next: "z1_f1_first_floor_teach"
         },
         {
           label: "Tunjuk semak di depan: ada Serigala Padang yang mengintai",
-          next: "z1_first_floor_spot"
+          next: "z1_f1_first_floor_spot"
         }
       ]
     }
   ],
 
-  "z1_first_floor_teach": [
+  "z1_f1_first_floor_teach": [
     { type: "dialog", speaker: "Sora", portrait: "sora_senyum", text: "Ya, aku berlatih Kendo cukup lama. Di sini sistem membantu postur kita, tapi keseimbangan tetap datang dari kakimu sendiri." },
     { type: "dialog", speaker: "Toma", portrait: "toma_senyum", text: "Begitu rupanya. Aku cuma ikut klub olahraga sekolah, jadi bimbinganmu sangat membantu!" },
     { type: "sfx", id: "step" },
@@ -117,12 +117,12 @@ window.AeternaStory.arc1 = {
           { archetypeId: "arch_beast", level: 1, customName: "Serigala Padang Liar" }
         ]
       },
-      nextWin: "z1_first_floor_after",
-      nextLose: "z1_first_floor_after"
+      nextWin: "z1_f1_first_floor_after",
+      nextLose: "z1_f1_first_floor_after"
     }
   ],
 
-  "z1_first_floor_spot": [
+  "z1_f1_first_floor_spot": [
     { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Simpan obrolannya nanti. Lihat bayangan kelabu di balik semak kanan—dia mengincar titik butamu." },
     { type: "dialog", speaker: "Toma", portrait: "toma_serius", text: "Sial, cepat sekali! Aku siap di posisi!" },
     {
@@ -136,12 +136,12 @@ window.AeternaStory.arc1 = {
           { archetypeId: "arch_beast", level: 1, customName: "Serigala Padang Liar" }
         ]
       },
-      nextWin: "z1_first_floor_after",
-      nextLose: "z1_first_floor_after"
+      nextWin: "z1_f1_first_floor_after",
+      nextLose: "z1_f1_first_floor_after"
     }
   ],
 
-  "z1_first_floor_after": [
+  "z1_f1_first_floor_after": [
     { type: "bgm", track: "explore" },
     { type: "sfx", id: "ui_click" },
     { type: "narasi", text: "Serigala itu pecah menjadi serpihan cahaya biru setelah tebasan terakhir pedangku. Tidak ada darah, hanya angka pengalaman yang naik perlahan." },
@@ -162,9 +162,9 @@ window.AeternaStory.arc1 = {
   ],
 
   // =========================================================================
-  // ADEGAN UTAMA 3: z1_meet_companions (Perkenalan Nata, Shiori, & Kensei)
+  // ADEGAN UTAMA 3: z1_f2_meet_companions (Perkenalan Nata, Shiori, & Kensei)
   // =========================================================================
-  "z1_meet_companions": [
+  "z1_f2_meet_companions": [
     { type: "bgm", track: "battle" },
     { type: "bg", id: "z1_forest_camp" },
     { type: "narasi", text: "Di reruntuhan pos batu antara Lantai 2 dan Lantai 3, tiga ekor babi hutan bertaring mengepung dua pemula yang jatuh terduduk." },
@@ -259,9 +259,9 @@ window.AeternaStory.arc1 = {
   ],
 
   // =========================================================================
-  // ADEGAN UTAMA 4: z1_dungeon_l5_intro (Menyusuri Dungeon Lantai 5)
+  // ADEGAN UTAMA 4: z1_f5_intro (Menyusuri Dungeon Lantai 5)
   // =========================================================================
-  "z1_dungeon_l5_intro": [
+  "z1_f5_intro": [
     { type: "bgm", track: "explore" },
     { type: "bg", id: "z1_l5_entrance" },
     { type: "narasi", text: "Kabut tipis menyelimuti dasar lembah Lantai 5. Di hadapan kami berdiri gerbang batu berlumut dengan obor biru redup di kedua sisinya—pintu masuk Dungeon pertama." },
@@ -285,12 +285,12 @@ window.AeternaStory.arc1 = {
           { archetypeId: "arch_beast", level: 3, customName: "Serigala Pengintai" }
         ]
       },
-      nextWin: "z1_dungeon_l5_puzzle",
-      nextLose: "z1_dungeon_l5_retreat"
+      nextWin: "z1_f5_puzzle",
+      nextLose: "z1_f5_retreat"
     }
   ],
 
-  "z1_dungeon_l5_puzzle": [
+  "z1_f5_puzzle": [
     { type: "bgm", track: "tension" },
     { type: "narasi", text: "Di ujung koridor utama, sebuah pintu batu raksasa menghalangi jalan. Tiga tuas besi tertanam di depan pintu, masing-masing berukir lambang Bulan Sabit, Angin, dan Taring." },
     { type: "dialog", speaker: "Toma", portrait: "toma_terkejut", text: "Terkunci rapat! Kalau asal menarik tuas, jebakan panah di dinding itu pasti aktif." },
@@ -301,21 +301,21 @@ window.AeternaStory.arc1 = {
       prompt: "Tentukan urutan tarikan tuas untuk membuka segel pintu Boss Lantai 5:",
       hintStat: "ins",
       answers: [
-        { label: "Bulan Sabit -> Angin -> Taring", correct: true, next: "z1_dungeon_l5_gate_open" },
-        { label: "Taring -> Bulan Sabit -> Angin", correct: false, next: "z1_dungeon_l5_trap" },
-        { label: "Angin -> Taring -> Bulan Sabit", correct: false, next: "z1_dungeon_l5_trap" }
+        { label: "Bulan Sabit -> Angin -> Taring", correct: true, next: "z1_f5_gate_open" },
+        { label: "Taring -> Bulan Sabit -> Angin", correct: false, next: "z1_f5_trap" },
+        { label: "Angin -> Taring -> Bulan Sabit", correct: false, next: "z1_f5_trap" }
       ]
     }
   ],
 
-  "z1_dungeon_l5_trap": [
+  "z1_f5_trap": [
     { type: "sfx", id: "hit" },
     { type: "narasi", text: "Suara roda gigi berderit sumbang! Jarum-jarum tumpul melesat dari celah dinding, memaksa kami melompat mundur dengan napas terengah." },
     { type: "dialog", speaker: "Nata", portrait: "nata_terkejut", text: "Semuanya baik-baik saja?! Coba baca ulang petunjuk sajak di atas pintu!" },
-    { type: "jump", sceneId: "z1_dungeon_l5_puzzle" }
+    { type: "jump", sceneId: "z1_f5_puzzle" }
   ],
 
-  "z1_dungeon_l5_gate_open": [
+  "z1_f5_gate_open": [
     { type: "sfx", id: "ui_click" },
     { type: "narasi", text: "Ketiga tuas mengunci pada tempatnya dengan bunyi klik berat. Pintu batu raksasa bergeser terbuka, mengembuskan hawa dingin dari aula di baliknya." },
     { type: "dialog", speaker: "Toma", portrait: "toma_senyum", text: "Terbuka tanpa satu pun jebakan aktif! Pilihanmu tepat sasaran, Sora!" },
@@ -333,9 +333,9 @@ window.AeternaStory.arc1 = {
   ],
 
   // =========================================================================
-  // ADEGAN UTAMA 5: z1_dungeon_l5_boss (Extra Boss: Raja Serigala Lembah)
+  // ADEGAN UTAMA 5: z1_f5_boss (Extra Boss: Raja Serigala Lembah)
   // =========================================================================
-  "z1_dungeon_l5_boss": [
+  "z1_f5_boss": [
     { type: "bgm", track: "boss" },
     { type: "bg", id: "z1_l5_boss_room" },
     { type: "narasi", text: "Begitu kami melangkah masuk ke aula melingkar bermandikan cahaya pucat, pintu batu di belakang tertutup rapat dengan dentuman memekakkan telinga." },
@@ -351,20 +351,20 @@ window.AeternaStory.arc1 = {
           label: "Instruksikan Shiori dan Toma mematahkan kuda-kuda saat Boss mengaum",
           trust: [{ charId: "shiori", delta: 1 }, { charId: "toma", delta: 1 }],
           setFlag: { "L5_BOSS_BREAK_PLAN": true },
-          next: "z1_dungeon_l5_boss_fight"
+          next: "z1_f5_boss_fight"
         },
         {
           label: "Maju memancing sapuan cakar kanannya agar barisan tim aman",
           stress: 3,
           trust: { charId: "nata", delta: 1 },
           setFlag: { "L5_BOSS_BAIT_PLAN": true },
-          next: "z1_dungeon_l5_boss_fight"
+          next: "z1_f5_boss_fight"
         }
       ]
     }
   ],
 
-  "z1_dungeon_l5_boss_fight": [
+  "z1_f5_boss_fight": [
     { type: "sfx", id: "slash" },
     { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Formasi siap—kita tumbangkan Raja Serigala Lembah sekarang!" },
     {
@@ -378,12 +378,12 @@ window.AeternaStory.arc1 = {
           { bossId: "eboss_l5", level: 5, customName: "Raja Serigala Lembah" }
         ]
       },
-      nextWin: "z1_dungeon_l5_victory",
-      nextLose: "z1_dungeon_l5_retreat"
+      nextWin: "z1_f5_victory",
+      nextLose: "z1_f5_retreat"
     }
   ],
 
-  "z1_dungeon_l5_victory": [
+  "z1_f5_victory": [
     { type: "bgm", track: "town" },
     { type: "sfx", id: "crit" },
     { type: "narasi", text: "Pedang di tangan kananku menembus celah pertahanan terakhir sang raja binatang. Tubuh raksasa itu membeku sejenak sebelum pecah menjadi ribuan partikel cahaya." },
@@ -401,7 +401,7 @@ window.AeternaStory.arc1 = {
     { type: "goto", screen: "TOWN" }
   ],
 
-  "z1_dungeon_l5_retreat": [
+  "z1_f5_retreat": [
     { type: "bgm", track: "tension" },
     { type: "narasi", text: "Tekanan cakar Raja Serigala Lembah terlalu berat untuk ditahan lebih lama. Kensei menerobos masuk dari pintu belakang dan melemparkan bom asap untuk menarik kami mundur." },
     { type: "dialog", speaker: "Kensei", portrait: "kensei_serius", text: "Mundur dulu ke kota! Tidak ada gunanya memaksakan diri kalau nyawa jadi taruhannya!" },
@@ -420,14 +420,14 @@ window.AeternaStory.arc1 = {
 window.AeternaStory.triggers = window.AeternaStory.triggers || [];
 window.AeternaStory.triggers.push(
   // Masuk Padang Lantai 1 untuk pertama kali (sesudah intro di Firstbell).
-  { arc: "arc1", sceneId: "z1_first_floor", event: "ENTER_MAP", match: { floor: 1, mapType: "FLOOR" } },
-  // Dulu: goto Lantai 2 di z1_first_floor_after membawa onTriggerScene "z1_meet_companions".
-  { arc: "arc1", sceneId: "z1_meet_companions", event: "ENTER_MAP", match: { floor: 2, mapType: "FLOOR" }, reqFlag: "SEEN_z1_first_floor" },
+  { arc: "arc1", sceneId: "z1_f1_first_floor", event: "ENTER_MAP", match: { floor: 1, mapType: "FLOOR" } },
+  // Dulu: goto Lantai 2 di z1_f1_first_floor_after membawa onTriggerScene "z1_f2_meet_companions".
+  { arc: "arc1", sceneId: "z1_f2_meet_companions", event: "ENTER_MAP", match: { floor: 2, mapType: "FLOOR" }, reqFlag: "SEEN_z1_f1_first_floor" },
   // Quest mq_z1_dungeon_l5 dimulai di z1_meet_resolve: adegan pembuka saat masuk Dungeon L5.
-  { arc: "arc1", sceneId: "z1_dungeon_l5_intro", event: "ENTER_MAP", match: { floor: 5, mapType: "DUNGEON_L5" }, reqFlag: "SEEN_z1_meet_companions" },
-  // Dulu: goto Dungeon L5 di z1_dungeon_l5_gate_open membawa onTriggerScene "z1_dungeon_l5_boss".
+  { arc: "arc1", sceneId: "z1_f5_intro", event: "ENTER_MAP", match: { floor: 5, mapType: "DUNGEON_L5" }, reqFlag: "SEEN_z1_f2_meet_companions" },
+  // Dulu: goto Dungeon L5 di z1_f5_gate_open membawa onTriggerScene "z1_f5_boss".
   // Dipicu saat bos di ruang bos diajak bertarung; tempur dimulai oleh perintah battle di adegan.
-  { arc: "arc1", sceneId: "z1_dungeon_l5_boss", event: "OBJECT_USED", match: { objectId: "boss_encounter", floor: 5 }, reqFlag: "SEEN_z1_dungeon_l5_intro" },
+  { arc: "arc1", sceneId: "z1_f5_boss", event: "OBJECT_USED", match: { objectId: "boss_encounter", floor: 5 }, reqFlag: "SEEN_z1_f5_intro" },
   // Coba lagi sesudah kalah dari Raja Serigala Lembah: langsung ke adegan tempur (bos hilang dari peta setelah menang).
-  { arc: "arc1", sceneId: "z1_dungeon_l5_boss_fight", event: "OBJECT_USED", match: { objectId: "boss_encounter", floor: 5 }, reqFlag: "SEEN_z1_dungeon_l5_boss", once: false }
+  { arc: "arc1", sceneId: "z1_f5_boss_fight", event: "OBJECT_USED", match: { objectId: "boss_encounter", floor: 5 }, reqFlag: "SEEN_z1_f5_boss", once: false }
 );

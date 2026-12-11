@@ -601,7 +601,7 @@
       if (!exists) {
         st.quests.active.push({
           id: qid,
-          type: cmd.questType || (qid.startsWith("bq_") ? "BOARD" : qid.startsWith("bond_") ? "BOND" : "MAIN"),
+          type: cmd.questType || (qid.startsWith("brd_") ? "BOARD" : qid.startsWith("bq_") ? "BOND" : "MAIN"),
           progress: 0,
           target: Number(cmd.target || 1)
         });
