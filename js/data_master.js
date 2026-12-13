@@ -4293,6 +4293,635 @@
       "costPerZone": 120
     }
   },
+  "BAG_LIMITS": {"perConsumable":10,"gearSlots":12},
+  "BEAT_TEMPOS": {
+    "LAMBAT": {
+      "windup": 380,
+      "hold": 220,
+      "swing": 260
+    },
+    "NORMAL": {
+      "windup": 300,
+      "hold": 150,
+      "swing": 200
+    },
+    "CEPAT": {
+      "windup": 220,
+      "hold": 70,
+      "swing": 170
+    }
+  },
+  "PARRY_CONFIG": {"windowBeforeMs":110,"windowAfterMs":50,"fpPerBeat":1,"riposteBasePower":1.2,"breakOnFull":1},
+  "MONSTER_SPECIES": {
+    "mon_z1_wolf": {
+      "id": "mon_z1_wolf",
+      "archetypeId": "arch_beast",
+      "zone": 1,
+      "role": "MOB",
+      "name": "Serigala Padang",
+      "desc": "Serigala Padang — spesies Zona 1.",
+      "weak": [
+        "SLASH"
+      ],
+      "resist": [
+        "BLUNT"
+      ],
+      "tags": [
+        "BLEED"
+      ],
+      "statMod": {},
+      "moves": [
+        "mv_z1_wolf_bite",
+        "mv_z1_wolf_claw"
+      ],
+      "elite": {
+        "name": "Serigala Padang Pemimpin",
+        "addMoves": [
+          "mv_z1_wolf_pounce"
+        ]
+      }
+    },
+    "mon_z1_raider": {
+      "id": "mon_z1_raider",
+      "archetypeId": "arch_skirmisher",
+      "zone": 1,
+      "role": "MOB",
+      "name": "Penjarah Padang",
+      "desc": "Penjarah Padang — spesies Zona 1.",
+      "weak": [
+        "PIERCE"
+      ],
+      "resist": [
+        "SLASH"
+      ],
+      "tags": [
+        "BLIND"
+      ],
+      "statMod": {},
+      "moves": [
+        "mv_z1_raider_stab",
+        "mv_z1_raider_feint",
+        "mv_z1_raider_smoke"
+      ],
+      "elite": {
+        "name": "Penjarah Veteran",
+        "tempoMult": 0.9
+      }
+    },
+    "mon_z1_slime": {
+      "id": "mon_z1_slime",
+      "archetypeId": "arch_ooze",
+      "zone": 1,
+      "role": "MOB",
+      "name": "Lendir Embun",
+      "desc": "Lendir Embun — spesies Zona 1.",
+      "weak": [
+        "BLUNT"
+      ],
+      "resist": [
+        "PIERCE"
+      ],
+      "tags": [
+        "POISON"
+      ],
+      "statMod": {},
+      "moves": [
+        "mv_z1_slime_slam",
+        "mv_z1_slime_spit",
+        "mv_z1_slime_bounce"
+      ],
+      "elite": {
+        "name": "Lendir Embun Pekat",
+        "statMod": {
+          "hp": 1.2
+        },
+        "addMoves": [
+          "mv_z1_slime_burst"
+        ]
+      }
+    },
+    "mon_z1_sentinel": {
+      "id": "mon_z1_sentinel",
+      "archetypeId": "arch_armored",
+      "zone": 1,
+      "role": "MOB",
+      "name": "Penjaga Batu Lonceng",
+      "desc": "Penjaga Batu Lonceng — spesies Zona 1.",
+      "weak": [
+        "BLUNT",
+        "GUARD_BREAK"
+      ],
+      "resist": [
+        "SLASH",
+        "PIERCE"
+      ],
+      "tags": [
+        "DEF_HIGH"
+      ],
+      "statMod": {},
+      "moves": [
+        "mv_z1_sentinel_bash",
+        "mv_z1_sentinel_double"
+      ],
+      "elite": {
+        "name": "Penjaga Lonceng Tua",
+        "addMoves": [
+          "mv_z1_sentinel_toll"
+        ]
+      }
+    },
+    "mon_z1_raider_chief": {
+      "id": "mon_z1_raider_chief",
+      "archetypeId": "arch_skirmisher",
+      "zone": 1,
+      "role": "MINI_BOSS",
+      "name": "Kepala Penjarah",
+      "desc": "Kepala Penjarah — spesies Zona 1.",
+      "weak": [
+        "PIERCE"
+      ],
+      "resist": [
+        "SLASH"
+      ],
+      "tags": [
+        "LEADER"
+      ],
+      "statMod": {},
+      "moves": [
+        "mv_z1_raider_stab",
+        "mv_z1_chief_combo",
+        "mv_z1_raider_smoke"
+      ],
+      "shift": {
+        "on": "HP_BELOW",
+        "hpPct": 50,
+        "tempoMult": 0.85
+      }
+    }
+  },
+  "MONSTER_MOVES": {
+    "mv_z1_wolf_bite": {
+      "id": "mv_z1_wolf_bite",
+      "owner": "mon_z1_wolf",
+      "name": "Gigitan",
+      "target": "SINGLE",
+      "power": 1,
+      "dmgType": "SLASH",
+      "beats": [
+        {
+          "tempo": "CEPAT"
+        }
+      ]
+    },
+    "mv_z1_wolf_claw": {
+      "id": "mv_z1_wolf_claw",
+      "owner": "mon_z1_wolf",
+      "name": "Cakar Ganda",
+      "target": "SINGLE",
+      "power": 0.6,
+      "dmgType": "SLASH",
+      "effects": [
+        {
+          "tag": "AILMENT",
+          "type": "BLEED",
+          "chance": 30,
+          "turns": 2,
+          "target": "ENEMY"
+        }
+      ],
+      "beats": [
+        {
+          "tempo": "CEPAT",
+          "gap": 220
+        },
+        {
+          "tempo": "CEPAT"
+        }
+      ]
+    },
+    "mv_z1_wolf_pounce": {
+      "id": "mv_z1_wolf_pounce",
+      "owner": "mon_z1_wolf",
+      "name": "Terkam",
+      "target": "SINGLE",
+      "power": 1.4,
+      "dmgType": "PIERCE",
+      "beats": [
+        {
+          "tempo": "CEPAT",
+          "hold": 200,
+          "holdMax": 550
+        }
+      ]
+    },
+    "mv_z1_raider_stab": {
+      "id": "mv_z1_raider_stab",
+      "owner": "mon_z1_raider",
+      "name": "Tusukan Karat",
+      "target": "SINGLE",
+      "power": 1,
+      "dmgType": "PIERCE",
+      "beats": [
+        {
+          "tempo": "NORMAL"
+        }
+      ]
+    },
+    "mv_z1_raider_feint": {
+      "id": "mv_z1_raider_feint",
+      "owner": "mon_z1_raider",
+      "name": "Tebasan Tipu",
+      "target": "SINGLE",
+      "power": 1.2,
+      "dmgType": "SLASH",
+      "beats": [
+        {
+          "tempo": "NORMAL",
+          "hold": 150,
+          "holdMax": 650
+        }
+      ]
+    },
+    "mv_z1_raider_smoke": {
+      "id": "mv_z1_raider_smoke",
+      "owner": "mon_z1_raider",
+      "name": "Bom Asap",
+      "target": "AOE",
+      "power": 0.4,
+      "dmgType": "BLUNT",
+      "effects": [
+        {
+          "tag": "AILMENT",
+          "type": "BLIND",
+          "chance": 50,
+          "turns": 2,
+          "target": "ENEMY"
+        }
+      ],
+      "beats": [
+        {
+          "tempo": "LAMBAT"
+        }
+      ]
+    },
+    "mv_z1_slime_slam": {
+      "id": "mv_z1_slime_slam",
+      "owner": "mon_z1_slime",
+      "name": "Hantaman Lendir",
+      "target": "SINGLE",
+      "power": 1.1,
+      "dmgType": "BLUNT",
+      "beats": [
+        {
+          "tempo": "LAMBAT"
+        }
+      ]
+    },
+    "mv_z1_slime_spit": {
+      "id": "mv_z1_slime_spit",
+      "owner": "mon_z1_slime",
+      "name": "Ludah Asam",
+      "target": "SINGLE",
+      "power": 0.8,
+      "dmgType": "BLUNT",
+      "effects": [
+        {
+          "tag": "AILMENT",
+          "type": "POISON",
+          "chance": 40,
+          "turns": 3,
+          "target": "ENEMY"
+        }
+      ],
+      "beats": [
+        {
+          "tempo": "NORMAL"
+        }
+      ]
+    },
+    "mv_z1_slime_bounce": {
+      "id": "mv_z1_slime_bounce",
+      "owner": "mon_z1_slime",
+      "name": "Lompatan Tunda",
+      "target": "SINGLE",
+      "power": 1.3,
+      "dmgType": "BLUNT",
+      "beats": [
+        {
+          "tempo": "LAMBAT",
+          "hold": 300,
+          "holdMax": 800
+        }
+      ]
+    },
+    "mv_z1_slime_burst": {
+      "id": "mv_z1_slime_burst",
+      "owner": "mon_z1_slime",
+      "name": "Pecahan Embun",
+      "target": "AOE",
+      "power": 0.6,
+      "dmgType": "BLUNT",
+      "effects": [
+        {
+          "tag": "AILMENT",
+          "type": "POISON",
+          "chance": 50,
+          "turns": 3,
+          "target": "ENEMY"
+        }
+      ],
+      "beats": [
+        {
+          "tempo": "LAMBAT"
+        }
+      ]
+    },
+    "mv_z1_sentinel_bash": {
+      "id": "mv_z1_sentinel_bash",
+      "owner": "mon_z1_sentinel",
+      "name": "Hantam Perisai",
+      "target": "SINGLE",
+      "power": 1.2,
+      "dmgType": "BLUNT",
+      "beats": [
+        {
+          "tempo": "LAMBAT"
+        }
+      ]
+    },
+    "mv_z1_sentinel_double": {
+      "id": "mv_z1_sentinel_double",
+      "owner": "mon_z1_sentinel",
+      "name": "Tebasan Dua Arah",
+      "target": "SINGLE",
+      "power": 0.7,
+      "dmgType": "SLASH",
+      "beats": [
+        {
+          "tempo": "NORMAL",
+          "gap": 300
+        },
+        {
+          "tempo": "NORMAL"
+        }
+      ]
+    },
+    "mv_z1_sentinel_toll": {
+      "id": "mv_z1_sentinel_toll",
+      "owner": "mon_z1_sentinel",
+      "name": "Dentang Lonceng",
+      "target": "SINGLE",
+      "power": 0.8,
+      "dmgType": "BLUNT",
+      "beats": [
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "LAMBAT"
+        }
+      ],
+      "telegraph": true
+    },
+    "mv_z1_chief_combo": {
+      "id": "mv_z1_chief_combo",
+      "owner": "mon_z1_raider_chief",
+      "name": "Rangkaian Kapak",
+      "target": "SINGLE",
+      "power": 0.7,
+      "dmgType": "SLASH",
+      "beats": [
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "CEPAT"
+        },
+        {
+          "tempo": "NORMAL",
+          "hold": 150,
+          "holdMax": 600
+        }
+      ]
+    },
+    "mv_generic_1": {
+      "id": "mv_generic_1",
+      "owner": "generic",
+      "name": "Serangan",
+      "target": "SINGLE",
+      "power": 1,
+      "dmgType": "BLUNT",
+      "beats": [
+        {
+          "tempo": "NORMAL"
+        }
+      ]
+    },
+    "mv_generic_2": {
+      "id": "mv_generic_2",
+      "owner": "generic",
+      "name": "Serangan Ganda",
+      "target": "SINGLE",
+      "power": 0.6,
+      "dmgType": "BLUNT",
+      "beats": [
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "NORMAL"
+        }
+      ]
+    },
+    "mv_eboss_l5_bite": {
+      "id": "mv_eboss_l5_bite",
+      "owner": "eboss_l5",
+      "name": "Gigitan Raja",
+      "target": "SINGLE",
+      "power": 1.3,
+      "dmgType": "PIERCE",
+      "beats": [
+        {
+          "tempo": "CEPAT"
+        }
+      ]
+    },
+    "mv_eboss_l5_frenzy": {
+      "id": "mv_eboss_l5_frenzy",
+      "owner": "eboss_l5",
+      "name": "Amukan Taring",
+      "target": "SINGLE",
+      "power": 0.6,
+      "dmgType": "SLASH",
+      "effects": [
+        {
+          "tag": "AILMENT",
+          "type": "BLEED",
+          "chance": 40,
+          "turns": 2,
+          "target": "ENEMY"
+        }
+      ],
+      "beats": [
+        {
+          "tempo": "CEPAT",
+          "gap": 200
+        },
+        {
+          "tempo": "CEPAT",
+          "gap": 200
+        },
+        {
+          "tempo": "CEPAT"
+        }
+      ]
+    },
+    "mv_eboss_l5_pack": {
+      "id": "mv_eboss_l5_pack",
+      "owner": "eboss_l5",
+      "name": "Serbuan Kawanan",
+      "target": "RANDOM",
+      "power": 0.8,
+      "dmgType": "SLASH",
+      "beats": [
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "NORMAL"
+        }
+      ]
+    },
+    "mv_eboss_l5_howl": {
+      "id": "mv_eboss_l5_howl",
+      "owner": "eboss_l5",
+      "name": "Lolongan Lembah",
+      "target": "AOE",
+      "power": 0.7,
+      "dmgType": "BLUNT",
+      "effects": [
+        {
+          "tag": "DEBUFF",
+          "stat": "DEF",
+          "pct": -15,
+          "turns": 2,
+          "target": "ENEMY"
+        }
+      ],
+      "beats": [
+        {
+          "tempo": "LAMBAT",
+          "hold": 250,
+          "holdMax": 700
+        }
+      ],
+      "telegraph": true
+    },
+    "mv_boss_l10_rend": {
+      "id": "mv_boss_l10_rend",
+      "owner": "boss_l10",
+      "name": "Koyakan",
+      "target": "SINGLE",
+      "power": 0.8,
+      "dmgType": "SLASH",
+      "effects": [
+        {
+          "tag": "AILMENT",
+          "type": "BLEED",
+          "chance": 40,
+          "turns": 2,
+          "target": "ENEMY"
+        }
+      ],
+      "beats": [
+        {
+          "tempo": "CEPAT",
+          "gap": 220
+        },
+        {
+          "tempo": "CEPAT"
+        }
+      ]
+    },
+    "mv_boss_l10_feint": {
+      "id": "mv_boss_l10_feint",
+      "owner": "boss_l10",
+      "name": "Langkah Hampa",
+      "target": "SINGLE",
+      "power": 1.5,
+      "dmgType": "SLASH",
+      "beats": [
+        {
+          "tempo": "NORMAL",
+          "hold": 300,
+          "holdMax": 900
+        }
+      ]
+    },
+    "mv_boss_l10_storm": {
+      "id": "mv_boss_l10_storm",
+      "owner": "boss_l10",
+      "name": "Badai Taring",
+      "target": "RANDOM",
+      "power": 0.7,
+      "dmgType": "SLASH",
+      "beats": [
+        {
+          "tempo": "CEPAT"
+        },
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "CEPAT"
+        }
+      ]
+    },
+    "mv_boss_l10_roar": {
+      "id": "mv_boss_l10_roar",
+      "owner": "boss_l10",
+      "name": "Raungan Padang",
+      "target": "AOE",
+      "power": 1,
+      "dmgType": "BLUNT",
+      "beats": [
+        {
+          "tempo": "LAMBAT"
+        }
+      ],
+      "telegraph": true
+    },
+    "mv_boss_l10_hollow": {
+      "id": "mv_boss_l10_hollow",
+      "owner": "boss_l10",
+      "name": "Taring Hampa",
+      "target": "SINGLE",
+      "power": 0.6,
+      "dmgType": "SLASH",
+      "beats": [
+        {
+          "tempo": "CEPAT"
+        },
+        {
+          "tempo": "CEPAT"
+        },
+        {
+          "tempo": "CEPAT"
+        },
+        {
+          "tempo": "NORMAL",
+          "hold": 300,
+          "holdMax": 800
+        }
+      ]
+    }
+  },
   "ENEMY_CLASS_MULTS": {
     "MOB": {
       "hp": 1.0,
@@ -4944,6 +5573,9 @@
         "MULTI_2"
       ],
       "blindFight": false,
+      "sprite": "mon_boss_l10",
+      "moves": ["mv_boss_l10_rend","mv_boss_l10_feint","mv_boss_l10_storm","mv_boss_l10_roar"],
+      "shift": {"on":"HP_BELOW","hpPct":50,"addMoves":["mv_boss_l10_hollow"],"tempoMult":0.9},
       "specialRules": [
         "PHASE_CUTSCENE_50_HOLLOW"
       ],
@@ -5223,7 +5855,11 @@
       ],
       "breakGauge": 4,
       "slots": 2,
-      "bonusSp": 1
+      "bonusSp": 1,
+      "questId": "mq_z1_dungeon_l5",
+      "sprite": "mon_eboss_l5",
+      "moves": ["mv_eboss_l5_bite","mv_eboss_l5_frenzy","mv_eboss_l5_pack","mv_eboss_l5_howl"],
+      "shift": {"on":"AFTER_BROKEN","tempoMult":0.85}
     },
     "eboss_l15": {
       "id": "eboss_l15",
@@ -5349,6 +5985,7 @@
       "name": "Gua Akar Firstbell",
       "insightReq": 6,
       "miniBossName": "Serigala Alfa Gua",
+      "bossSpeciesId": "mon_z1_raider_chief",
       "archetypeId": "arch_beast",
       "ledgerCost": 150
     },
@@ -5359,6 +5996,7 @@
       "name": "Gudang Penjarah Lama",
       "insightReq": 8,
       "miniBossName": "Kepala Penjarah",
+      "bossSpeciesId": "mon_z1_raider_chief",
       "archetypeId": "arch_skirmisher",
       "ledgerCost": 150
     },
@@ -5971,6 +6609,301 @@
     }
   },
   "QUEST_CATALOG": {
+    "mq_z1_intro_hunt": {
+      "id": "mq_z1_intro_hunt",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Pemanasan di Padang",
+      "desc": "Kalahkan seekor Serigala Padang untuk pemanasan.",
+      "target": 1,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_wolf"
+      },
+      "rewards": {},
+      "autoComplete": true
+    },
+    "mq_z1_f1_rescue": {
+      "id": "mq_z1_f1_rescue",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Teriakan di Timur Padang",
+      "desc": "Dengar teriakan minta tolong dari timur padang dan selidiki.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_reach_f2_village": {
+      "id": "mq_z1_reach_f2_village",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Desa Sebelum Malam",
+      "desc": "Capai desa di Lantai 2 sebelum malam tiba.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {
+        "coins": 40,
+        "exp": 60
+      },
+      "autoComplete": false
+    },
+    "mq_z1_f2_village_pulse": {
+      "id": "mq_z1_f2_village_pulse",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Kabar di Desa",
+      "desc": "Dengarkan kabar terbaru dari warga desa.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {
+        "coins": 15,
+        "exp": 20
+      },
+      "autoComplete": false
+    },
+    "mq_z1_f2_visit_elder": {
+      "id": "mq_z1_f2_visit_elder",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Temui Sesepuh Desa",
+      "desc": "Temui Sesepuh Desa di Lantai 2.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {
+        "coins": 10,
+        "exp": 15
+      },
+      "autoComplete": false
+    },
+    "mq_z1_f2_clear_pass": {
+      "id": "mq_z1_f2_clear_pass",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Jalur Bukit Utara, lalu lapor ke Sesepuh",
+      "desc": "Bersihkan Jalur Bukit Utara, lalu lapor ke Sesepuh.",
+      "target": 1,
+      "objective": {
+        "kind": "FLAG",
+        "flag": "F2_PASS_CLEARED"
+      },
+      "rewards": {
+        "coins": 60,
+        "exp": 80,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "mq_z1_ascend_f3": {
+      "id": "mq_z1_ascend_f3",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Naik ke Lantai 3",
+      "desc": "Temukan tangga dan naik ke Lantai 3.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f3_reach_village": {
+      "id": "mq_z1_f3_reach_village",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Desa di Ceruk Hutan",
+      "desc": "Capai desa di ceruk hutan Lantai 3.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f3_visit_elder": {
+      "id": "mq_z1_f3_visit_elder",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Temui Sesepuh Desa",
+      "desc": "Temui Sesepuh Desa di Lantai 3.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f3_rest_inn": {
+      "id": "mq_z1_f3_rest_inn",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Bermalam di Penginapan",
+      "desc": "Bermalamlah di penginapan desa.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f3_clear_north": {
+      "id": "mq_z1_f3_clear_north",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Celah Akar Utara, lalu lapor ke Sesepuh",
+      "desc": "Bersihkan Celah Akar Utara, lalu lapor ke Sesepuh.",
+      "target": 1,
+      "objective": {
+        "kind": "FLAG",
+        "flag": "F3_PATH_CLEARED"
+      },
+      "rewards": {
+        "coins": 60,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 2
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "mq_z1_ascend_f4": {
+      "id": "mq_z1_ascend_f4",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Naik ke Lantai 4",
+      "desc": "Temukan tangga dan naik ke Lantai 4.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f4_reach_village": {
+      "id": "mq_z1_f4_reach_village",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Desa di Lekuk Tebing",
+      "desc": "Capai desa di lekuk tebing Lantai 4.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f4_visit_elder": {
+      "id": "mq_z1_f4_visit_elder",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Temui Sesepuh Desa",
+      "desc": "Temui Sesepuh Desa di Lantai 4.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f4_rest_inn": {
+      "id": "mq_z1_f4_rest_inn",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Bermalam di Penginapan",
+      "desc": "Bermalamlah di penginapan desa.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f4_clear_gate": {
+      "id": "mq_z1_f4_clear_gate",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Gerbang Reruntuhan Utara, lalu lapor ke Sesepuh",
+      "desc": "Bersihkan Gerbang Reruntuhan Utara, lalu lapor ke Sesepuh.",
+      "target": 1,
+      "objective": {
+        "kind": "FLAG",
+        "flag": "F4_GATE_CLEARED"
+      },
+      "rewards": {
+        "coins": 120,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 2
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "mq_z1_ascend_f5": {
+      "id": "mq_z1_ascend_f5",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Naik ke Lantai 5",
+      "desc": "Temukan tangga dan naik ke Lantai 5.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_dungeon_l5": {
+      "id": "mq_z1_dungeon_l5",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Gerbang Batu Kuno",
+      "desc": "Tembus Gerbang Batu Kuno dan kalahkan penjaganya.",
+      "target": 1,
+      "objective": {
+        "kind": "CLEAR",
+        "bossId": "eboss_l5"
+      },
+      "rewards": {
+        "coins": 300,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 2
+          }
+        ],
+        "setFlag": "L5_BOSS_CLEARED"
+      },
+      "autoComplete": false
+    },
+    "mq_z1_ascend_f6": {
+      "id": "mq_z1_ascend_f6",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Naik ke Lantai 6",
+      "desc": "Temukan tangga dan naik ke Lantai 6.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
     "mq_z1_first_step": {
       "id": "mq_z1_first_step",
       "type": "MAIN",
