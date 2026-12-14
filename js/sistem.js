@@ -879,6 +879,7 @@
     const sk = D.SKILLS[skillId];
 
     if (!c || !c.recruited) return { ok: false, reason: "Karakter belum direkrut." };
+    if (!c.alive) return { ok: false, reason: "Karakter tidak hidup." };
     if (!sk || sk.owner !== charId) return { ok: false, reason: "Skill tidak milik karakter ini." };
 
     const curLv = getSkillLv(c, skillId);
@@ -2004,6 +2005,10 @@
     const D = getData();
     const c = st.roster[charId];
     if (!c) return { ok: false, message: "Karakter tidak ditemukan." };
+    // Companion yang gugur permanen (Mode Aeterna, N34) tidak bisa direkrut ulang.
+    if (c.alive === false && charId !== "sora") {
+      return { ok: false, fallen: true, message: c.name + " telah gugur dan tidak bisa kembali." };
+    }
     if (c.recruited) return { ok: true, alreadyRecruited: true };
 
     c.recruited = true;
@@ -2064,6 +2069,18 @@
     }
     st.world.stress = Math.max(0, st.world.stress - 25);
 
+    restoreRecruitedVitals(st);
+
+    autoRefillPouch();
+    playSfx("heal");
+    save();
+    refreshHUD();
+    return { ok: true, day: st.world.day, dateStr: getDateString(st.world.day) };
+  }
+
+  // Pemulihan bersama restAtTown & restStory. Mode Standar: companion KO dihidupkan lagi (perilaku lama).
+  // Mode Aeterna: hanya yang masih hidup yang pulih; alive:false (gugur permanen, N34) dilewati.
+  function restoreRecruitedVitals(st) {
     Object.keys(st.roster).forEach((cid) => {
       const c = st.roster[cid];
       if (!c.recruited) return;
@@ -2072,12 +2089,59 @@
         syncCharacterVitals(cid, true);
       }
     });
+  }
 
-    autoRefillPouch();
+  // Istirahat dari adegan cerita (mis. bermalam di penginapan dalam alur cerita): HP/FP pulih
+  // dengan aturan yang sama dengan restAtTown, tanpa memajukan hari, memindah lokasi, atau mengisi pouch.
+  function restStory() {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    restoreRecruitedVitals(st);
     playSfx("heal");
     save();
     refreshHUD();
-    return { ok: true, day: st.world.day, dateStr: getDateString(st.world.day) };
+    return { ok: true };
+  }
+
+  // Daftar id karakter yang boleh dipilih masuk party: sudah direkrut dan masih hidup.
+  function getPartyCandidates() {
+    const st = ensureState();
+    if (!st) return [];
+    return Object.keys(st.roster).filter((cid) => st.roster[cid].recruited && st.roster[cid].alive);
+  }
+
+  // P0 v3.6 Bab 2.2 butir 6 (N34): gugur permanen berlaku hanya di Mode Aeterna (kode: IRONMAN)
+  // DAN setelah flag cerita PERMADEATH_ANNOUNCED menyala. Selain itu perilaku sama dengan Standar.
+  function isCompanionPermadeathActive() {
+    const st = ensureState();
+    if (!st) return false;
+    const mode = String(st.meta && st.meta.mode || "").toUpperCase();
+    return (mode === "IRONMAN" || mode === "AETERNA") && Boolean(st.flags && st.flags.PERMADEATH_ANNOUNCED);
+  }
+
+  // Satu-satunya penulis status gugur companion. Dipanggil Tempur saat HP companion mencapai 0.
+  // Sora tidak lewat sini: kematian Sora di Mode Aeterna ditangani applyBattleResult (DEFEAT).
+  function markCompanionFallen(charId) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const c = st.roster[charId];
+    if (!c || charId === "sora") return { ok: false, permanent: false, message: "Bukan companion." };
+    if (!isCompanionPermadeathActive()) {
+      // Standar / Aeterna sebelum pengumuman: KO biasa, pulih di kota seperti sekarang.
+      return { ok: true, permanent: false };
+    }
+    if (c.alive === false) return { ok: true, permanent: true, already: true };
+
+    c.alive = false;
+    c.hp = 0;
+    st.world.activeParty = (st.world.activeParty || []).filter((id) => id !== charId);
+    if (!st.world.activeParty.length && st.roster.sora && st.roster.sora.alive) {
+      st.world.activeParty = ["sora"];
+    }
+    save();
+    refreshHUD();
+    notifyUI(c.name + " gugur. Ia tidak akan kembali.", "danger");
+    return { ok: true, permanent: true, charId };
   }
 
   function adjustStress(delta) {
@@ -2267,7 +2331,11 @@
     // Party, Kota & Hasil Tempur
     recruitCompanion,
     setActiveParty,
+    getPartyCandidates,
     restAtTown,
+    restStory,
+    isCompanionPermadeathActive,
+    markCompanionFallen,
     adjustStress,
     applyBattleResult,
     getDateString
