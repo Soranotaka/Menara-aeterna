@@ -3055,6 +3055,23 @@
     };
   }
 
+  // PE-5b: penawaran penginapan untuk kotak konfirmasi UI (biaya dari TOWN_SERVICES.inn.cost, sama
+  // dengan restAtTown). HANYA MEMBACA: tidak mengubah koin, HP/FP, hari, atau save.
+  // { ok, available, name, cost, coins, canAfford, message }
+  function getInnQuote() {
+    const st = ensureState();
+    if (!st) return Object.assign(noActiveRun(), { available: false, cost: 0, coins: 0, canAfford: false });
+    const inn = getTownService("inn");
+    const available = isServiceAvailable("inn");
+    const cost = Math.max(0, Math.floor(Number(inn && inn.cost) || 0));
+    const coins = Math.max(0, Math.floor(Number(st.world.coins) || 0));
+    const canAfford = available && coins >= cost;
+    let message = "Menginap: " + cost + " Koin.";
+    if (!available) message = serviceUnavailable().message;
+    else if (!canAfford) message = "Koin tidak cukup untuk menginap (butuh " + cost + " Koin).";
+    return { ok: available, available, name: (inn && inn.name) || "Penginapan", cost, coins, canAfford, message };
+  }
+
   // Pemulihan bersama restAtTown & restStory. Mode Standar: companion KO dihidupkan lagi (perilaku lama).
   // Mode Aeterna: hanya yang masih hidup yang pulih; alive:false (gugur permanen, N34) dilewati.
   // Ailment yang tersimpan di roster (bila ada) ikut dibersihkan.
@@ -3962,6 +3979,7 @@
     setActiveParty,
     getPartyCandidates,
     restAtTown,
+    getInnQuote,
     restStory,
     isCompanionPermadeathActive,
     markCompanionFallen,

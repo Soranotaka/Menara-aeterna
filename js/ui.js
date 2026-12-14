@@ -21,12 +21,19 @@
     party: "party",
     market: "market",
     quest: "quest",
-    explore: "explore"
+    explore: "explore",
+    // PE-5b
+    menu: "quickmenu",
+    quickmenu: "quickmenu",
+    warp: "warp",
+    inn: "inn"
   };
 
+  // PE-5b: "TOWN" bukan lagi layar sendiri. switchScreen("TOWN") = alias yang membuka peta kota zona
+  // saat ini (town_z<zona>) lewat Roaming.start lalu menampilkan ROAMING (openTownMap). Hub lama
+  // #screen-town tidak dipakai lagi (elemennya dibiarkan di index.html).
   const SCREEN_MAP = {
     TITLE:   "screen-title",
-    TOWN:    "screen-town",
     ROAMING: "screen-roaming",
     BATTLE:  "screen-battle",
     STORY:   "screen-story",
@@ -53,7 +60,7 @@
     { key: "agi",   label: "Agility",   hint: "SPD CTB, CRIT%, EVA%, senjata ringan/ganda" },
     { key: "end",   label: "Endurance", hint: "Max HP, DEF fisik, tahan Bleeding/Poison" },
     { key: "ins",   label: "Insight",   hint: "Cahaya lentera, penetrasi, Parry feint, teka-teki" },
-    { key: "res",   label: "Resolve",   hint: "Max FP, pemulihan FP, tahan Stres" }
+    { key: "res",   label: "Resolve",   hint: "Max FP, pemulihan FP" }
   ];
 
   // --- Standalone Fallback Sistem (P0 Bab 5.2) ---
@@ -238,6 +245,10 @@
     exploreFloor: 1,
     exploreMapType: "FLOOR",
     questTab: "MAIN",
+    // PE-5b: "BOARD" = dibuka dari objek Papan Quest di peta (ambil & klaim); "VIEW" = hanya melihat.
+    questMode: "VIEW",
+    // PE-5b: true = panel party hanya untuk Sora (menu cepat "Status & Equip").
+    partySoloSora: false,
     marketTab: "PASAR",
     forgeSlot: "weapon",
     partyCharId: "sora",
@@ -343,6 +354,10 @@
     if ($("town-pop")) $("town-pop").textContent = Number(st.world.population || 10000).toLocaleString("id-ID");
     if ($("town-mode")) $("town-mode").textContent = st.meta && st.meta.mode === "IRONMAN" ? "Aeterna" : "Standar";
 
+    // TODO AR5-1: tunggu keputusan Arsitek. "Ke kota" dipertahankan sementara (memanggil switchScreen("TOWN")
+    // = peta kota). Di peta kota sendiri tombol itu tidak berguna (hub lama sudah tidak ada), jadi disembunyikan.
+    if ($("btn-roam-exit")) $("btn-roam-exit").hidden = st.world.locationType === "TOWN";
+
     refreshServiceButtons();
     refreshContinueButton();
   }
@@ -369,8 +384,10 @@
     if ($("btn-auto-refill")) $("btn-auto-refill").textContent = "Isi ulang pouch dari Tas";
   }
 
-  function closeModal() {
+  // opts.keepPaused: jangan lanjutkan Roaming (dipakai switchScreen & pindah peta).
+  function closeModal(opts) {
     const root = $("modal-root");
+    const wasOpen = Boolean(root && !root.hidden);
     if (root) root.hidden = true;
     document.querySelectorAll("#sheet-body .panel").forEach((p) => { p.hidden = true; });
     currentPanel = null;
@@ -380,6 +397,7 @@
       pendingPartyPick = null;
       cb({ ok: false, cancelled: true });
     }
+    if (wasOpen && !(opts && opts.keepPaused === true)) resumeRoamingAfterPanel();
   }
 
   // --- Pilih Party (P0 v3.6 Bab 9.1) ---
@@ -425,6 +443,7 @@
     panel.hidden = false;
     root.hidden = false;
     currentPanel = "partypick";
+    pauseRoamingForPanel();
     if ($("sheet-title")) $("sheet-title").textContent = panel.dataset.title;
 
     const selected = [];
@@ -477,6 +496,10 @@
   function switchScreen(screenName) {
     ensureSistemFallback();
     const key = String(screenName || "TITLE").toUpperCase();
+    if (key === "TOWN") {
+      openTownMap();
+      return;
+    }
     const targetId = SCREEN_MAP[key];
     if (!targetId) {
       toast("Layar tidak dikenal: " + screenName, "warn");
@@ -497,7 +520,7 @@
       prevScreen = "TOWN";
     }
 
-    closeModal();
+    closeModal({ keepPaused: true });
     currentScreen = key;
 
     document.querySelectorAll("#screens .screen").forEach((sec) => {
@@ -506,10 +529,6 @@
 
     const hud = $("hud");
     if (hud) hud.hidden = (key === "TITLE");
-
-    if (key === "TOWN" && global.AudioFX && typeof global.AudioFX.playBGM === "function") {
-      try { global.AudioFX.playBGM("town"); } catch (_) { /* ignore */ }
-    }
 
     if (key === "ROAMING" && global.Roaming && typeof global.Roaming.resume === "function") {
       try { global.Roaming.resume(); } catch (_) { /* ignore */ }
@@ -521,8 +540,72 @@
     }
   }
 
+  // PE-5b: alias layar "TOWN". Buka peta kota zona saat ini (Zona 1 = town_z1) lewat jalur PE-5a:
+  // Roaming.start({ mapId, spawn }) -> Sistem.enterSafeMap -> Sistem.setLocation (locationType TOWN,
+  // pouch diisi dari tas), lalu layar ROAMING. Dipakai oleh semua pemanggil lama switchScreen("TOWN"):
+  // "Ke kota", kalah tempur, goto TOWN dari naskah, Lanjutkan tanpa posisi, callback New Game.
+  function townMapIdForZone(zone) {
+    const S = global.Sistem;
+    const ref = "town_z" + zone;
+    const info = S && typeof S.getSafeMapInfo === "function" ? S.getSafeMapInfo(ref) : null;
+    return info && info.mapId ? info.mapId : ref;
+  }
+
+  function openTownMap() {
+    const S = global.Sistem;
+    // Tanpa permainan aktif (belum mulai / run Aeterna berakhir) tidak ada kota: ke layar judul.
+    if (!S || !S.state || !S.state.world) {
+      switchScreen("TITLE");
+      return;
+    }
+    const zone = Math.max(1, Math.min(10, Math.floor(Number(S.state.world.zone) || 1)));
+    switchScreen("ROAMING");
+    if (!global.Roaming || typeof global.Roaming.start !== "function") {
+      toast("Peta kota butuh roaming.js (mode standalone).", "info");
+      return;
+    }
+    global.Roaming.start({
+      mapId: townMapIdForZone(zone),
+      spawn: "default",
+      onExitTown: makeExitToTown(zone)
+    });
+  }
+
+  // PE-5b: buka peta kota/desa tujuan warp (jalur PE-5a) di titik from_warp.
+  function startSafeMap(mapId, spawn) {
+    const S = global.Sistem;
+    const info = S && typeof S.getSafeMapInfo === "function" ? S.getSafeMapInfo(mapId) : null;
+    const zone = info ? info.zone : ((S && S.state && S.state.world.zone) || 1);
+    closeModal({ keepPaused: true });
+    switchScreen("ROAMING");
+    if (!global.Roaming || typeof global.Roaming.start !== "function") {
+      toast("Warp butuh roaming.js (mode standalone).", "info");
+      return;
+    }
+    global.Roaming.start({ mapId: mapId, spawn: spawn || "default", onExitTown: makeExitToTown(zone) });
+  }
+
+  // Roaming dijeda selama panel terbuka di layar peta, dilanjutkan saat panel ditutup.
+  function pauseRoamingForPanel() {
+    if (currentScreen !== "ROAMING" || !global.Roaming || typeof global.Roaming.pause !== "function") return;
+    try { global.Roaming.pause(); } catch (_) { /* ignore */ }
+  }
+
+  function resumeRoamingAfterPanel() {
+    if (currentScreen !== "ROAMING" || !global.Roaming || typeof global.Roaming.resume !== "function") return;
+    try { global.Roaming.resume(); } catch (_) { /* ignore */ }
+  }
+
+  function hasPanel(rawName) {
+    const name = PANEL_ALIAS[String(rawName || "").toLowerCase()];
+    return Boolean(name && $("panel-" + name));
+  }
+
   // --- Panel Modal: Pembuka & Renderer ---
   // tab (opsional): tab awal panel Pasar, mis. openPanel("market", "TEMPA").
+  // PE-5b, panel quest: tab = mode. openPanel("quest") TANPA mode = dari objek Papan Quest di peta
+  // (Roaming memanggil UI.openPanel("quest", null)): ambil & klaim. openPanel("quest", "VIEW") = hanya
+  // melihat (menu cepat, tombol [data-open] lama). Panel party: openPanel("party", "SORA") = hanya Sora.
   function openPanel(rawName, tab) {
     ensureSistemFallback();
     const name = PANEL_ALIAS[String(rawName || "").toLowerCase()];
@@ -539,12 +622,22 @@
     panel.hidden = false;
     root.hidden = false;
     currentPanel = name;
+    pauseRoamingForPanel();
     if (name === "market" && tab) uiState.marketTab = String(tab).toUpperCase();
+    if (name === "quest") {
+      uiState.questMode = String(tab || "BOARD").toUpperCase() === "VIEW" ? "VIEW" : "BOARD";
+      if (uiState.questMode === "BOARD") uiState.questTab = "BOARD"; // Papan Quest dibuka di tab Papan
+    }
+    if (name === "party") uiState.partySoloSora = String(tab || "").toUpperCase() === "SORA";
 
     const title = $("sheet-title");
     if (title) title.textContent = panel.dataset.title || name;
+    if (title && name === "quest") title.textContent = uiState.questMode === "BOARD" ? "Papan Quest" : "Quest aktif";
 
     if (name === "explore") renderExplorePanel();
+    else if (name === "quickmenu") renderQuickMenuPanel();
+    else if (name === "warp") renderWarpPanel();
+    else if (name === "inn") renderInnPanel();
     else if (name === "quest") renderQuestPanel();
     else if (name === "market") renderMarketPanel();
     else if (name === "party") renderPartyPanel();
@@ -668,10 +761,44 @@
     return global.Sistem.save();
   }
 
-  // --- 2. Panel Quest ---
+  // --- 2. Panel Quest (PE-5b: dua mode) ---
+  // BOARD (dari objek Papan Quest): ambil quest papan (Sistem.getAvailableBoardQuests + startQuest) dan klaim
+  // quest BOARD/BOND yang progresnya penuh (Sistem.completeQuest). VIEW (menu cepat): hanya daftar aktif.
+  // Quest MAIN tidak pernah bisa diklaim dari panel (selesai lewat cerita): tombol Klaim tidak ditampilkan.
+  // Quest tanpa objective di QUEST_CATALOG (mis. brd_z<Z>_patrol dinamis) tidak ditampilkan.
+  function questCatalog() {
+    return (global.AeternaData && global.AeternaData.QUEST_CATALOG) || {};
+  }
+
+  function questHasObjective(questId) {
+    const def = questCatalog()[questId];
+    return Boolean(def && def.objective && def.objective.kind);
+  }
+
+  function questTypeOf(q) {
+    const def = questCatalog()[q.id];
+    return String((def && def.type) || q.type || "MAIN").toUpperCase();
+  }
+
+  function isQuestBoardMode() {
+    if (uiState.questMode !== "BOARD") return false;
+    const S = global.Sistem;
+    return typeof S.isServiceAvailable !== "function" || Boolean(S.isServiceAvailable("quest_board"));
+  }
+
+  // Hasil Sistem yang mengubah state quest: tampilkan message lewat toast (Sistem memberi toast sendiri saat sukses).
+  function afterQuestAction(res, failText) {
+    if (!res) toast("Sistem belum mendukung aksi ini.", "warn");
+    else if (!res.ok) toast(res.message || failText, "warn");
+    else if (res.ignored && res.message) toast(res.message, "info");
+    updateHUD();
+    renderQuestPanel();
+  }
+
   function renderQuestPanel() {
     const st = global.Sistem.state;
     const tab = uiState.questTab;
+    const boardMode = isQuestBoardMode();
     document.querySelectorAll("#quest-tabs button").forEach((b) => {
       b.classList.toggle("on", b.dataset.tab === tab);
     });
@@ -679,49 +806,185 @@
     const listEl = $("quest-list");
     if (!listEl) return;
     listEl.innerHTML = "";
+    if (!st) return;
 
-    const active = (st.quests && st.quests.active || []).filter((q) => (q.type || "MAIN") === tab);
-    const catalog = (global.AeternaData && global.AeternaData.quests) || [];
+    const catalog = questCatalog();
+    const active = ((st.quests && st.quests.active) || [])
+      .filter((q) => questTypeOf(q) === tab && questHasObjective(q.id));
     const doneIds = (st.quests && st.quests.completed) || [];
 
-    if (!active.length) {
+    const noteLi = function (text) {
       const li = document.createElement("li");
       li.className = "muted";
-      li.textContent = "Belum ada quest aktif di jalur ini.";
+      li.textContent = text;
       listEl.appendChild(li);
+    };
+
+    if (uiState.questMode === "BOARD" && !boardMode) noteLi("Papan Quest belum tersedia.");
+    if (!boardMode) noteLi("Hanya melihat. Ambil dan klaim quest di Papan Quest kota.");
+
+    if (!active.length) {
+      noteLi("Belum ada quest aktif di jalur ini.");
     } else {
       active.forEach((q) => {
-        const meta = catalog.find((c) => c.id === q.id) || {};
-        const li = document.createElement("li");
-        const ready = (q.progress || 0) >= (q.target || 1);
-        li.innerHTML = "<div><b>" + (q.title || meta.title || q.id) + "</b>"
-          + "<small class='muted'>Progres: " + (q.progress || 0) + "/" + (q.target || 1) + "</small></div>";
-
-        if (ready) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "btn primary";
-          btn.textContent = "Klaim";
-          btn.addEventListener("click", function () {
-            playClick();
+        const meta = catalog[q.id] || {};
+        const progress = Number(q.progress) || 0;
+        const target = Number(q.target) || 1;
+        const ready = progress >= target;
+        const isMain = tab === "MAIN";
+        const sub = ["Progres: " + progress + "/" + target];
+        if (meta.desc) sub.push(meta.desc);
+        if (isMain && ready) sub.push("Siap dilapor lewat cerita.");
+        const btn = (boardMode && ready && !isMain) ? {
+          label: "Klaim",
+          onClick: function () {
             // Klaim lewat Sistem.completeQuest (hadiah dari QUEST_CATALOG, sumber QUEST).
             const res = typeof global.Sistem.completeQuest === "function" ? global.Sistem.completeQuest(q.id) : null;
-            if (!res || !res.ok) toast((res && res.message) || "Quest belum bisa diklaim.", "warn");
-            updateHUD();
-            renderQuestPanel();
-          });
-          li.appendChild(btn);
-        }
-        listEl.appendChild(li);
+            afterQuestAction(res, "Quest belum bisa diklaim.");
+          }
+        } : null;
+        listEl.appendChild(noShrinkButtons(listRow(q.title || meta.title || q.id, sub, [btn])));
       });
     }
 
-    if (doneIds.length) {
-      const sep = document.createElement("li");
-      sep.className = "muted";
-      sep.textContent = "Selesai total: " + doneIds.length + " quest";
-      listEl.appendChild(sep);
+    // Quest papan yang bisa diambil (hanya mode Papan, tab Papan).
+    if (boardMode && tab === "BOARD" && typeof global.Sistem.getAvailableBoardQuests === "function") {
+      const activeIds = ((st.quests && st.quests.active) || []).map((q) => q.id);
+      const avail = (global.Sistem.getAvailableBoardQuests() || []).filter((q) =>
+        q && questHasObjective(q.id) && activeIds.indexOf(q.id) === -1 && doneIds.indexOf(q.id) === -1);
+      const head = document.createElement("li");
+      head.className = "muted";
+      head.textContent = "Tersedia di papan";
+      listEl.appendChild(head);
+      if (!avail.length) noteLi("Tidak ada quest baru di papan.");
+      avail.forEach((q) => {
+        const sub = ["Target: " + (Number(q.target) || 1)];
+        if (q.desc) sub.push(q.desc);
+        listEl.appendChild(noShrinkButtons(listRow(q.title || q.id, sub, [{
+          label: "Ambil",
+          onClick: function () {
+            const res = typeof global.Sistem.startQuest === "function" ? global.Sistem.startQuest(q.id) : null;
+            afterQuestAction(res, "Quest tidak bisa diambil.");
+          }
+        }])));
+      });
     }
+
+    if (doneIds.length) noteLi("Selesai total: " + doneIds.length + " quest");
+  }
+
+  // --- 2b. PE-5b: Menu cepat (tombol menu HUD di layar ROAMING) ---
+  function quickMenuButton(parent, label, onClick, cls) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn" + (cls ? " " + cls : "");
+    b.textContent = label;
+    b.addEventListener("click", function () {
+      playClick();
+      onClick();
+    });
+    parent.appendChild(b);
+    return b;
+  }
+
+  function renderQuickMenuPanel() {
+    const panel = $("panel-quickmenu");
+    if (!panel) return;
+    panel.innerHTML = "";
+    const wrap = document.createElement("div");
+    wrap.className = "stack";
+    panel.appendChild(wrap);
+
+    const hasCompanion = getRecruitedChars().some((c) => c.id !== "sora");
+    quickMenuButton(wrap, "Tas", function () { openPanel("gear"); });
+    quickMenuButton(wrap, "Skill", function () { openPanel("skills"); });
+    quickMenuButton(wrap, "Status & Equip", function () { openPanel("party", "SORA"); });
+    if (hasCompanion) quickMenuButton(wrap, "Party", function () { openPanel("party"); });
+    quickMenuButton(wrap, "Quest", function () { openPanel("quest", "VIEW"); });
+    // TODO AR5-1: tunggu keputusan Arsitek. Pilih lantai dulu hanya ada di hub kota lama (#screen-town);
+    // sementara dipindah ke sini.
+    quickMenuButton(wrap, "Jelajahi (sementara)", function () { openPanel("explore"); }, "ghost");
+    quickMenuButton(wrap, "Pengaturan", function () { openPanel("settings"); });
+    quickMenuButton(wrap, "Simpan", function () {
+      savePlayerGame();
+      toast("Permainan tersimpan.", "success");
+    });
+    // Tanpa hub kota lama, ini satu-satunya jalan ke layar judul dari peta.
+    quickMenuButton(wrap, "Simpan & ke layar judul", function () {
+      savePlayerGame();
+      switchScreen("TITLE");
+    }, "ghost");
+  }
+
+  // --- 2c. PE-5b: Panel warp (kristal warp di kota/desa) ---
+  // Tujuan dari Sistem.getWarpList() [{ floor, mapId, name }]. Tujuan yang sedang ditempati nonaktif.
+  function renderWarpPanel() {
+    const panel = $("panel-warp");
+    if (!panel) return;
+    panel.innerHTML = "";
+    const S = global.Sistem;
+    const st = S.state;
+    if (!st || typeof S.getWarpList !== "function") {
+      addNote(panel, "Warp belum tersedia.");
+      return;
+    }
+    const w = st.world;
+    const here = (w.locationType === "TOWN" || w.locationType === "VILLAGE") ? Number(w.floor) : null;
+    const list = S.getWarpList() || [];
+    addNote(panel, "Pilih tujuan warp.");
+    const ul = newList(panel);
+    if (!list.length) addNote(ul, "Belum ada titik warp terbuka.", "li");
+    list.forEach((dest) => {
+      const isHere = here !== null && Number(dest.floor) === here;
+      ul.appendChild(noShrinkButtons(listRow(dest.name, "Lantai " + dest.floor + (isHere ? " · Kamu di sini" : ""), [{
+        label: isHere ? "Di sini" : "Warp",
+        cls: isHere ? "ghost" : "primary",
+        disabled: isHere,
+        onClick: function () {
+          toast("Warp ke " + dest.name + "...", "info");
+          startSafeMap(dest.mapId, "from_warp");
+        }
+      }])));
+    });
+  }
+
+  // --- 2d. PE-5b: Konfirmasi penginapan (kota & desa) ---
+  // Biaya & kemampuan membayar dari Sistem.getInnQuote() (hanya membaca); Menginap = Sistem.restAtTown().
+  function renderInnPanel() {
+    const panel = $("panel-inn");
+    if (!panel) return;
+    panel.innerHTML = "";
+    const S = global.Sistem;
+    const quote = typeof S.getInnQuote === "function" ? S.getInnQuote() : null;
+    if (!quote) {
+      addNote(panel, "Penginapan belum tersedia.");
+      return;
+    }
+    const titleEl = $("sheet-title");
+    if (titleEl && quote.name) titleEl.textContent = quote.name;
+
+    const ul = newList(panel);
+    ul.appendChild(listRow("Biaya", quote.cost + " Koin"));
+    ul.appendChild(listRow("Koin kamu", quote.coins + " Koin"));
+    addNote(panel, "HP dan FP penuh, ailment hilang, hari tidak berganti.");
+    if (!quote.canAfford) addNote(panel, quote.message);
+
+    const row = document.createElement("div");
+    row.className = "row";
+    panel.appendChild(row);
+    quickMenuButton(row, "Batal", function () { closeModal(); }, "ghost");
+    const stay = quickMenuButton(row, "Menginap", function () {
+      const res = typeof S.restAtTown === "function" ? S.restAtTown() : null;
+      if (!res) {
+        toast("Sistem belum mendukung penginapan.", "warn");
+        return;
+      }
+      toast(res.message || (res.ok ? "Beristirahat di penginapan." : "Tidak bisa menginap."), res.ok ? "success" : "warn");
+      updateHUD();
+      if (res.ok) closeModal();
+      else renderInnPanel();
+    }, "primary");
+    stay.disabled = !quote.canAfford;
   }
 
   // --- 3. Panel Market (Beli, Jual, Nilai, Tempa, Glass Ledger) ---
@@ -806,6 +1069,12 @@
       });
       li.appendChild(btns.length === 1 ? wrap.firstChild : wrap);
     }
+    return li;
+  }
+
+  // PE-5b: tombol baris (Ambil/Klaim/Warp) tidak ikut menyusut di layar HP sempit.
+  function noShrinkButtons(li) {
+    li.querySelectorAll("button").forEach((b) => { b.style.flexShrink = "0"; });
     return li;
   }
 
@@ -1236,7 +1505,12 @@
 
   function renderPartyPanel() {
     const st = global.Sistem.state;
-    const recruited = getRecruitedChars();
+    // PE-5b: "Status & Equip" dari menu cepat = hanya Sora (tanpa pilihan anggota).
+    const recruited = getRecruitedChars().filter((c) => !uiState.partySoloSora || c.id === "sora");
+    if (uiState.partySoloSora && uiState.partyCharId !== "sora") {
+      uiState.partyCharId = "sora";
+      resetPendingStats();
+    }
     if (!st.roster[uiState.partyCharId] || !st.roster[uiState.partyCharId].recruited) {
       uiState.partyCharId = "sora";
       resetPendingStats();
@@ -1855,7 +2129,8 @@
       const openEl = ev.target.closest("[data-open]");
       if (openEl) {
         playClick();
-        openPanel(openEl.dataset.open);
+        // Tombol [data-open="quest"] lama (layar Menu) hanya melihat; ambil/klaim hanya di Papan Quest.
+        openPanel(openEl.dataset.open, openEl.dataset.open === "quest" ? "VIEW" : null);
         return;
       }
 
@@ -1888,13 +2163,20 @@
       });
     };
 
+    // PE-5b: selesai adegan pembuka. relocated:true = adegan sudah memindahkan pemain lewat goto
+    // (mis. ke floor_1 atau ke kota); jangan ditarik kembali ke kota.
+    function afterOpeningScene(info) {
+      if (info && info.relocated) return;
+      switchScreen("TOWN");
+    }
+
     // Layar Judul
     const startFresh = function (mode) {
       playClick();
       global.Sistem.newGame(mode);
       updateHUD();
       if (global.Cerita && global.AeternaStory && global.AeternaStory.arc1 && global.AeternaStory.arc1.z1_f1_intro) {
-        global.Cerita.play("arc1", "z1_f1_intro", function () { switchScreen("TOWN"); });
+        global.Cerita.play("arc1", "z1_f1_intro", afterOpeningScene);
       } else {
         switchScreen("TOWN");
       }
@@ -1924,6 +2206,12 @@
     if ($("btn-hud-menu")) {
       $("btn-hud-menu").addEventListener("click", function () {
         playClick();
+        // PE-5b: di layar peta, tombol menu membuka menu cepat (tutup bila sudah terbuka).
+        if (currentScreen === "ROAMING") {
+          if (currentPanel === "quickmenu") closeModal();
+          else openPanel("quickmenu");
+          return;
+        }
         switchScreen(currentScreen === "MENU" ? prevScreen : "MENU");
       });
     }
@@ -2168,6 +2456,7 @@
     closeModal: closeModal,
     getScreen: function () { return currentScreen; },
     pickParty: pickParty,
+    hasPanel: hasPanel,
     registerDevAction: registerDevAction
   };
 
