@@ -592,7 +592,7 @@
     }
 
     if (facility === 'gear') {
-      uiToast('Gudang & Storage: Pouch lapangan diisi ulang!', 'success');
+      uiToast('Tas: Pouch lapangan diisi ulang!', 'success');
     } else {
       uiToast('Fasilitas Kota: ' + (label || facility) + ' (mode standalone)', 'info');
     }
@@ -1227,7 +1227,7 @@
       },
       {
         id: 'fac_storage', type: 'FACILITY', facility: 'gear', tab: null,
-        c: 21, r: 23, label: 'Gudang & Refill Pouch', markerColor: '#38bdf8'
+        c: 21, r: 23, label: 'Tas & Isi Ulang Pouch', markerColor: '#38bdf8'
       }
     );
 
