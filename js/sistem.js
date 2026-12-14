@@ -19,7 +19,8 @@
 
   // Skema save P0 v3.6 (Bab 2.1). Kunci localStorage tetap SAVE_KEY.
   const SAVE_VERSION = "3.6";
-  // Lantai warp Zona 1 (Bab 2.2 butir 9). Zona lain belum punya data warp.
+  // Lantai warp Zona 1 (Bab 2.2 butir 9), dipakai migrasi save lama tanpa world.warps.
+  // Aturan umum lantai warp (PE-5a): 1, 6, 11, 16, ... (lantai mod 5 = 1), lihat isWarpFloor.
   const WARP_FLOORS_Z1 = [1, 6];
   // ID quest lama (v3.4) yang sudah diganti katalog quest Arc 1.
   const OBSOLETE_QUEST_PREFIXES = ["bq_z1_", "bond_"];
@@ -435,12 +436,18 @@
     return WARP_FLOORS_Z1.filter((f) => f <= Math.max(1, highestFloor));
   }
 
+  // Lantai warp hanya 1, 6, 11, 16, ... (lantai mod 5 = 1). Hanya membaca.
+  function isWarpFloor(floor) {
+    const n = Number(floor);
+    return Number.isInteger(n) && n >= 1 && n <= 100 && n % 5 === 1;
+  }
+
   function normalizeWarps(raw, highestFloor) {
     const list = Array.isArray(raw) ? raw : warpsReachedUpTo(highestFloor);
     const out = [];
     list.forEach((f) => {
       const n = Math.floor(Number(f));
-      if (Number.isFinite(n) && n >= 1 && n <= 100 && !out.includes(n)) out.push(n);
+      if (isWarpFloor(n) && !out.includes(n)) out.push(n);
     });
     if (!out.includes(1)) out.unshift(1);
     return out.sort((a, b) => a - b);
@@ -3014,8 +3021,9 @@
     return true;
   }
 
-  // Istirahat di kota: HP/FP penuh roster hidup, ailment hilang, companion KO pulih (Standar saja).
-  // TIDAK mengubah hari dan TIDAK mengubah Stress. Biaya = TOWN_SERVICES.inn.cost (Zona 1: 35); koin kurang = ditolak.
+  // Penginapan (kota atau desa, P0 v3.6 Bab 9.2): bayar TOWN_SERVICES.inn.cost (Zona 1: 35), lalu HP/FP penuh
+  // roster hidup, ailment hilang, companion KO pulih (Mode Standar saja). TIDAK mengubah hari dan TIDAK
+  // mengubah Stress. Koin kurang = ditolak tanpa perubahan apa pun.
   function restAtTown() {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -3024,10 +3032,12 @@
     const cost = Math.max(0, Math.floor(Number(inn.cost) || 0));
     if ((Number(st.world.coins) || 0) < cost) {
       playSfx("fail");
-      return { ok: false, message: "Koin tidak cukup untuk menginap (butuh " + cost + ")." };
+      return { ok: false, cost, message: "Koin tidak cukup untuk menginap (butuh " + cost + " Koin)." };
     }
     st.world.coins -= cost;
-    st.world.locationType = "TOWN";
+    // Penginapan hanya ada di kota/desa. Desa tetap VILLAGE; hub kota lama (locationType belum aman,
+    // mis. sesudah goto TOWN dari naskah) dianggap TOWN seperti sebelumnya.
+    if (!SAFE_LOCATION_TYPES.includes(st.world.locationType)) st.world.locationType = "TOWN";
 
     restoreRecruitedVitals(st);
 
@@ -3035,7 +3045,14 @@
     playSfx("heal");
     save();
     refreshHUD();
-    return { ok: true, spent: cost, day: st.world.day, dateStr: getDateString(st.world.day) };
+    return {
+      ok: true,
+      spent: cost,
+      coins: st.world.coins,
+      day: st.world.day,
+      dateStr: getDateString(st.world.day),
+      message: "Beristirahat di penginapan (-" + cost + " Koin). HP dan FP party pulih penuh."
+    };
   }
 
   // Pemulihan bersama restAtTown & restStory. Mode Standar: companion KO dihidupkan lagi (perilaku lama).
@@ -3644,12 +3661,109 @@
       // Kembali ke kota (layar kota): titik lanjut = titik awal kota. Roaming yang membuka peta
       // TOWN menulis posisinya sendiri sesudah ini (Roaming.start -> setPlayerPosition).
       if (l.locationType === "TOWN") setPlayerPosition(null);
-      // Masuk zona aman (TOWN/VILLAGE): pouch otomatis diisi ulang dari tas (PE-3a A2).
-      if (SAFE_LOCATION_TYPES.includes(l.locationType)) refillPouchFromBag(st);
     }
+    // Masuk zona aman (TOWN/VILLAGE): pouch otomatis diisi ulang dari tas (PE-3a A2, PE-5a).
+    const refill = (typeof l.locationType === "string" && SAFE_LOCATION_TYPES.includes(l.locationType))
+      ? autoRefillPouch() : null;
     save();
     refreshHUD();
-    return { ok: true, floor: st.world.floor, zone: st.world.zone, locationType: st.world.locationType };
+    return {
+      ok: true,
+      message: "Lokasi: " + st.world.locationType + " L" + st.world.floor + ".",
+      floor: st.world.floor,
+      zone: st.world.zone,
+      locationType: st.world.locationType,
+      refill
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+   * PE-5a: Kota, Desa & Warp. ID peta resmi: town_z<Z> (kota zona Z, lantai (Z-1)*10+1) dan
+   * village_<F> (desa lantai F; lantai mod 10 bukan 0, 1, atau 5). Contoh Zona 1: town_z1 "Firstbell",
+   * village_2..4 dan village_6..9. Warp hanya di kota/desa lantai 1, 6, 11, 16, ... (isWarpFloor).
+   * -------------------------------------------------------------------------- */
+  // Info peta aman dari ID resmi ("town_z1", "village_6") atau nomor lantai. Tidak sah = null. Hanya membaca.
+  function getSafeMapInfo(ref) {
+    const D = getData();
+    let mapType = null;
+    let floor = null;
+    const s = String(ref === undefined || ref === null ? "" : ref).trim();
+    let m;
+    if (/^\d+$/.test(s)) {
+      floor = Number(s);
+      mapType = floor % 10 === 1 ? "TOWN" : "VILLAGE";
+    } else if ((m = /^town_z(\d+)$/.exec(s))) {
+      const z = Number(m[1]);
+      if (z < 1 || z > 10) return null;
+      mapType = "TOWN";
+      floor = (z - 1) * 10 + 1;
+    } else if ((m = /^village_(\d+)$/.exec(s))) {
+      floor = Number(m[1]);
+      mapType = "VILLAGE";
+      if (floor % 10 === 1) return null; // lantai x1 adalah kota, bukan desa
+    } else {
+      return null;
+    }
+    if (!(floor >= 1 && floor <= 100)) return null;
+    if (floor % 10 === 0 || floor % 10 === 5) return null; // Labirin / Dungeon L5: tanpa desa
+    const zone = D.helpers.clampZone(Math.ceil(floor / 10));
+    const zd = D.ZONES && D.ZONES[String(zone)];
+    const isTown = mapType === "TOWN";
+    return {
+      mapId: isTown ? "town_z" + zone : "village_" + floor,
+      mapType,
+      zone,
+      floor,
+      name: isTown ? ((zd && zd.townName) || "Kota Zona " + zone) : "Desa Lantai " + floor,
+      hasWarp: isWarpFloor(floor)
+    };
+  }
+
+  // Masuk peta kota/desa (Roaming.start): locationType = jenis peta, setLocation, lalu pouch diisi dari tas.
+  function enterSafeMap(mapId) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const info = getSafeMapInfo(mapId);
+    if (!info) return { ok: false, message: "Peta kota/desa tidak dikenal: " + mapId };
+    const loc = setLocation({ floor: info.floor, zone: info.zone, locationType: info.mapType });
+    return Object.assign({}, info, {
+      ok: true,
+      locationType: st.world.locationType,
+      refill: loc.refill,
+      message: "Memasuki " + info.name + "."
+    });
+  }
+
+  // Titik warp terbuka (sentuh pertama kali). Aman dipanggil berulang: lantai yang sudah ada tidak ditambah lagi.
+  function unlockWarp(floor) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const f = Number(floor);
+    if (!isWarpFloor(f)) return { ok: false, message: "Lantai " + floor + " tidak punya titik warp." };
+    if (!Array.isArray(st.world.warps)) st.world.warps = normalizeWarps(st.world.warps, st.world.highestFloor);
+    const info = getSafeMapInfo(f);
+    const base = { floor: f, mapId: info.mapId, name: info.name };
+    if (st.world.warps.includes(f)) {
+      return Object.assign(base, { ok: true, added: false, warps: st.world.warps.slice(), message: "Warp " + info.name + " sudah terdaftar." });
+    }
+    st.world.warps.push(f);
+    st.world.warps.sort((a, b) => a - b);
+    save();
+    return Object.assign(base, { ok: true, added: true, warps: st.world.warps.slice(), message: "Titik warp " + info.name + " terbuka." });
+  }
+
+  // Daftar tujuan warp dari world.warps: [{ floor, mapId, name }], urut lantai. Hanya membaca.
+  function getWarpList() {
+    const st = ensureState();
+    if (!st || !Array.isArray(st.world.warps)) return [];
+    return st.world.warps
+      .filter(isWarpFloor)
+      .slice()
+      .sort((a, b) => a - b)
+      .map((f) => {
+        const info = getSafeMapInfo(f);
+        return { floor: f, mapId: info.mapId, name: info.name };
+      });
   }
 
   /* --------------------------------------------------------------------------
@@ -3876,7 +3990,14 @@
     // PE-2: save v3.6, posisi pemain & titik lanjut
     getLastLoadError,
     setPlayerPosition,
-    getResumePoint
+    getResumePoint,
+
+    // PE-5a: kota, desa & warp
+    getSafeMapInfo,
+    enterSafeMap,
+    isWarpFloor,
+    unlockWarp,
+    getWarpList
   };
 
   global.Sistem = SistemAPI;

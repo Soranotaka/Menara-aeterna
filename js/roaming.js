@@ -334,9 +334,54 @@
     return sistem[name].apply(sistem, Array.prototype.slice.call(arguments, 1));
   }
 
-  // ID peta untuk markObjectUsed: peta dibangun deterministik dari jenis, lantai, dan id mini dungeon.
+  // ID peta untuk markObjectUsed & posisi: "<mapType>:<floor>:<customMapId|->". Kota/desa memakai
+  // ID peta resmi sebagai customMapId (mis. "TOWN:1:town_z1", "VILLAGE:6:village_6").
   function getMapKey() {
     return state.mapType + ':' + state.floor + ':' + (state.customMapId || '-');
+  }
+
+  // Peta aman (PE-5a): kota (TOWN) dan desa (VILLAGE). Tanpa monster, Danger, peti, material, jebakan.
+  function isSafeMapType(mapType) {
+    return mapType === 'TOWN' || mapType === 'VILLAGE';
+  }
+
+  // Info peta kota/desa { mapId, mapType, zone, floor, name, hasWarp } dari ID resmi atau nomor lantai.
+  // Sumber tunggal: Sistem.getSafeMapInfo. Tafsir lokal di bawah HANYA untuk uji mandiri tanpa sistem.js.
+  function getSafeMapInfo(ref) {
+    const sistem = getSistem();
+    if (typeof sistem.getSafeMapInfo === 'function') return sistem.getSafeMapInfo(ref);
+    const s = String(ref === undefined || ref === null ? '' : ref);
+    let m = /^town_z(\d+)$/.exec(s);
+    let floor = null;
+    let mapType = null;
+    if (m) { mapType = 'TOWN'; floor = (Number(m[1]) - 1) * 10 + 1; }
+    else if ((m = /^village_(\d+)$/.exec(s))) { mapType = 'VILLAGE'; floor = Number(m[1]); }
+    if (!mapType || !(floor >= 1 && floor <= 100) || floor % 10 === 0 || floor % 10 === 5) return null;
+    if (mapType === 'VILLAGE' && floor % 10 === 1) return null;
+    const zone = Math.ceil(floor / 10);
+    return {
+      mapId: mapType === 'TOWN' ? 'town_z' + zone : 'village_' + floor,
+      mapType: mapType, zone: zone, floor: floor,
+      name: mapType === 'TOWN' ? getTownName(zone) : 'Desa Lantai ' + floor,
+      hasWarp: floor % 5 === 1
+    };
+  }
+
+  // Peta kota/desa yang dituju cfg Roaming.start: ID resmi (cfg.mapId / cfg.customMapId), atau
+  // TOWN/VILLAGE tanpa ID (save lama "TOWN:1:-", tombol uji lama) = kota zona / desa lantai itu.
+  // null = bukan peta aman (lantai, dungeon).
+  function resolveSafeMap(cfg, floor, zone) {
+    const ref = cfg.mapId || cfg.customMapId || null;
+    if (ref && (!cfg.mapType || isSafeMapType(cfg.mapType))) {
+      const byId = getSafeMapInfo(ref);
+      if (byId) return byId;
+    }
+    if (!isSafeMapType(cfg.mapType)) return null;
+    if (cfg.mapType === 'VILLAGE') {
+      const v = getSafeMapInfo('village_' + floor);
+      if (v && v.mapType === 'VILLAGE') return v;
+    }
+    return getSafeMapInfo('town_z' + zone);
   }
 
   // Posisi pemain saat ini (P0 v3.6 Bab 2.4): { mapType, floor, zone, mapId, col, row, dir }.
@@ -559,43 +604,69 @@
     });
   }
 
-  function openTownFacility(facility, tabName, label) {
-    const sistem = getSistem();
-    if (facility === 'gear' && typeof sistem.autoRefillPouch === 'function') {
-      sistem.autoRefillPouch();
-      uiUpdateHUD();
-    }
-
-    const modalRoot = document.getElementById('modal-root');
-    const triggerBtn = document.querySelector('[data-open="' + facility + '"]');
-
-    if (triggerBtn && modalRoot) {
-      Roaming.pause();
-      triggerBtn.click();
-
-      if (tabName && facility === 'market') {
-        const tabBtn = document.querySelector('#market-tabs [data-tab="' + tabName + '"]');
-        if (tabBtn) tabBtn.click();
-      }
-
-      // Pantau penutupan modal untuk melanjutkan loop 60 FPS secara bersih
-      if (typeof MutationObserver === 'function') {
-        const obs = new MutationObserver(function () {
-          if (modalRoot.hidden) {
-            obs.disconnect();
-            if (state.active) Roaming.resume();
-          }
-        });
-        obs.observe(modalRoot, { attributes: true, attributeFilter: ['hidden'] });
-      }
+  // Panel UI dari objek peta (Pasar, Tempa, Quest): UI.openPanel yang sudah ada. Roaming dijeda selama
+  // modal terbuka dan dilanjutkan saat modal ditutup. Tanpa ui.js (uji mandiri): hanya toast.
+  function openUiPanel(panelName, tabName, label) {
+    const UI = global.UI;
+    if (!UI || typeof UI.openPanel !== 'function') {
+      uiToast((label || panelName) + ' (mode standalone)', 'info');
       return;
     }
-
-    if (facility === 'gear') {
-      uiToast('Tas: Pouch lapangan diisi ulang!', 'success');
-    } else {
-      uiToast('Fasilitas Kota: ' + (label || facility) + ' (mode standalone)', 'info');
+    const modalRoot = document.getElementById('modal-root');
+    Roaming.pause();
+    UI.openPanel(panelName, tabName);
+    if (!modalRoot || modalRoot.hidden) {
+      resumeIfVisible(); // panel tidak terbuka: kembali bergerak
+      return;
     }
+    if (typeof MutationObserver === 'function') {
+      const obs = new MutationObserver(function () {
+        if (modalRoot.hidden) {
+          obs.disconnect();
+          resumeIfVisible();
+        }
+      });
+      obs.observe(modalRoot, { attributes: true, attributeFilter: ['hidden'] });
+    }
+  }
+
+  // Panel warp dikenal UI? (panel itu baru ada di PE-5b).
+  function isWarpPanelAvailable() {
+    const UI = global.UI;
+    if (!UI || typeof UI.openPanel !== 'function') return false;
+    if (typeof UI.hasPanel === 'function') return Boolean(UI.hasPanel('warp'));
+    return Boolean(document.getElementById('panel-warp'));
+  }
+
+  // Titik warp (hanya di kota/desa): sentuhan pertama mendaftarkan warp lewat Sistem.unlockWarp
+  // (aman dipanggil berulang), lalu membuka panel "warp" bila sudah ada.
+  function useWarpPoint(obj) {
+    const res = callSistem('unlockWarp', obj.warpFloor);
+    if (res && res.ok && res.added) {
+      addFloatingText(obj.c, obj.r, 'Warp terbuka!', '#a5f3fc');
+      uiToast(res.message, 'success');
+    } else if (res && !res.ok) {
+      uiToast(res.message || 'Warp gagal.', 'warn');
+      return;
+    }
+    if (!isWarpPanelAvailable()) {
+      uiToast('Panel warp belum tersedia', 'info');
+      return;
+    }
+    openUiPanel('warp', null, 'Warp');
+  }
+
+  // Penginapan (P0 Bab 9.2): sementara langsung Sistem.restAtTown() lalu toast pesannya.
+  // Konfirmasi biaya ditambahkan di PE-5b. Harga & syarat sepenuhnya milik Sistem.
+  function useInn(obj) {
+    const res = callSistem('restAtTown');
+    if (!res) {
+      uiToast('Penginapan (mode standalone)', 'info');
+      return;
+    }
+    if (res.ok) addFloatingText(obj.c, obj.r, 'HP & FP pulih!', '#4ade80');
+    uiToast(res.message || (res.ok ? 'Beristirahat di penginapan.' : 'Tidak bisa menginap.'), res.ok ? 'success' : 'warn');
+    uiUpdateHUD();
   }
 
   function injectDevTools() {
@@ -617,7 +688,7 @@
         });
 
         const tests = [
-          { label: 'TOWN 28', run: function () { launchTestMap('TOWN', 1, 1); } },
+          { label: 'TOWN', run: function () { launchTestMap('TOWN', 1, 1); } },
           { label: 'FLOOR 48', run: function () { launchTestMap('FLOOR', state.floor || 1, state.zone || 1); } },
           { label: 'DUNGEON 38', run: function () { launchTestMap('DUNGEON_L5', 5, state.zone || 1); } },
           { label: 'LABYRINTH', run: function () { launchTestMap('LABYRINTH', 10, state.zone || 1); } },
@@ -693,9 +764,24 @@
     };
   }
 
+  // Tombol uji panel TES (PE-5a): buka peta kota/desa resmi lewat Roaming.start(mapId + spawn).
+  function openSafeMapForTest(mapId, label) {
+    if (!global.Sistem || !global.Sistem.state) {
+      uiToast('Mulai game baru atau muat save dulu.', 'warn');
+      return;
+    }
+    const panel = document.getElementById('dev-panel');
+    if (panel) panel.hidden = true;
+    if (global.UI && typeof global.UI.switchScreen === 'function') global.UI.switchScreen('ROAMING');
+    Roaming.start({ mapId: mapId, spawn: 'default' });
+    uiToast('Tes: ' + label, 'info');
+  }
+
   // Tombol uji panel TES (K4): langsung menghadapi Bos L10 lewat jalur encounter bos yang asli.
   function registerBossTestAction() {
     if (!global.UI || typeof global.UI.registerDevAction !== 'function') return;
+    global.UI.registerDevAction('Buka Kota Firstbell', function () { openSafeMapForTest('town_z1', 'Kota Firstbell'); });
+    global.UI.registerDevAction('Buka Desa L6', function () { openSafeMapForTest('village_6', 'Desa Lantai 6'); });
     global.UI.registerDevAction('Tes Bos L10', function () {
       if (!global.Sistem || !global.Sistem.state) {
         uiToast('Mulai game baru atau muat save dulu.', 'warn');
@@ -1085,6 +1171,7 @@
     flashColor: '#ffffff',
 
     nearbyObj: null,
+    spawns: {},
 
     particles: [],
     floatingTexts: []
@@ -1156,12 +1243,15 @@
     stamp(x2, y2);
   }
 
-  // ---------- SKALA 1: TOWN (KOTA AMAN UTAMA — 28x28) ----------
+  // ---------- SKALA 1: TOWN (KOTA AMAN, ID resmi town_z<Z> — 28x28, maks 32x32) ----------
+  // Kota aman (danger false): tanpa monster, peti, material, dan jebakan. ID objek & NPC resmi
+  // memakai nomor zona (Zona 1: obj_warp_1, obj_tgate_1, npc_merchant_town1, ...).
   function generateTownMap(zone, floor, rng) {
     const cols = 28, rows = 28;
     const data = createEmptyMapData(cols, rows, TILE.FLOOR, rng);
     const grid = data.grid;
-    const theme = getTheme(zone);
+    const z = zone;
+    const townName = getTownName(zone);
 
     // Tembok batas kota (2 petak)
     for (let r = 0; r < rows; r++) {
@@ -1178,7 +1268,7 @@
     fillRectTile(grid, cols, rows, 9, 9, 10, 10, TILE.SAFE);
     fillRectTile(grid, cols, rows, 10, 10, 8, 8, TILE.ROAD);
 
-    // 4 Gedung fasilitas kota (padat, bergaya kota JRPG)
+    // 4 Gedung fasilitas: Pasar (barat laut), Tempa (timur laut), Papan Quest (barat daya), Penginapan (tenggara)
     fillRectTile(grid, cols, rows, 4, 4, 6, 4, TILE.BUILDING);
     fillRectTile(grid, cols, rows, 18, 4, 6, 4, TILE.BUILDING);
     fillRectTile(grid, cols, rows, 4, 19, 6, 4, TILE.BUILDING);
@@ -1188,10 +1278,9 @@
     fillRectTile(grid, cols, rows, 6, 16, 2, 2, TILE.WATER);
     fillRectTile(grid, cols, rows, 20, 16, 2, 2, TILE.WATER);
 
-    // Monumen Lonceng Firstbell di tengah alun-alun
+    // Monumen Lonceng di tengah alun-alun
     data.props.push({ kind: 'BELL_MONUMENT', c: 13.5, r: 13.5, solid: false });
 
-    // Pohon taman & lampu jalan dengan cahaya hangat
     const treeCoords = [
       [3, 3], [10, 3], [17, 3], [24, 3],
       [3, 10], [24, 10], [3, 17], [24, 17],
@@ -1211,64 +1300,76 @@
       data.torches.push({ c: pt[0], r: pt[1], radius: 112 });
     });
 
-    // Titik Akses Fasilitas Kota
+    // Fasilitas kota (Gudang sudah dihapus dari game, D34)
     data.objects.push(
       {
-        id: 'fac_market', type: 'FACILITY', facility: 'market', tab: 'PASAR',
-        c: 7, r: 8, label: 'Masuk Pasar & Appraiser', markerColor: '#38bdf8'
+        id: 'obj_fac_market', type: 'FACILITY', panel: 'market', tab: 'PASAR',
+        c: 7, r: 8, label: 'Masuk Pasar', markerColor: '#38bdf8'
       },
       {
-        id: 'fac_forge', type: 'FACILITY', facility: 'market', tab: 'TEMPA',
+        id: 'obj_fac_forge', type: 'FACILITY', panel: 'market', tab: 'TEMPA',
         c: 21, r: 8, label: 'Masuk Bengkel Tempa', markerColor: '#fb923c'
       },
       {
-        id: 'fac_quest', type: 'FACILITY', facility: 'quest', tab: 'MAIN',
-        c: 7, r: 23, label: 'Buka Terminal Quest', markerColor: '#22c55e'
+        id: 'obj_fac_quest', type: 'FACILITY', panel: 'quest', tab: null,
+        c: 7, r: 23, label: 'Buka Papan Quest', markerColor: '#22c55e'
       },
       {
-        id: 'fac_storage', type: 'FACILITY', facility: 'gear', tab: null,
-        c: 21, r: 23, label: 'Tas & Isi Ulang Pouch', markerColor: '#38bdf8'
+        id: 'obj_fac_inn', type: 'FACILITY', facility: 'inn',
+        c: 21, r: 23, label: 'Menginap di Penginapan', markerColor: '#facc15'
       }
     );
 
-    // NPC Kota Interaktif (bicara = event TALK_NPC ke Cerita.trigger; tanpa adegan = fallbackText)
+    // Titik warp, gerbang ke lantai, dan prasasti lonceng
     data.objects.push(
       {
-        id: 'npc_toma', type: 'NPC', charId: 'toma', name: 'Toma',
-        c: 11, r: 12, dir: 'DOWN',
-        sceneId: 'z' + zone + '_f' + floor + '_intro',
-        fallbackText: 'Gerbang utara sudah terbuka, Sora. Ayo cek perlengkapan di Pasar sebelum berangkat!',
-        label: 'Bicara: Toma'
+        id: 'obj_warp_' + floor, type: 'WARP', warpFloor: floor,
+        c: 16, r: 15, label: 'Sentuh Kristal Warp'
       },
       {
-        id: 'npc_shiori', type: 'NPC', charId: 'shiori', name: 'Shiori',
-        c: 16, r: 12, dir: 'DOWN',
-        sceneId: 'z' + zone + '_f' + floor + '_npc_shiori',
-        fallbackText: 'Aku mencatat pola monster di Lantai ' + floor + '. Naikkan Insight untuk melihat jebakan.',
-        label: 'Bicara: Shiori'
+        id: 'obj_tgate_' + floor, type: 'TOWN_GATE', targetFloor: floor,
+        c: 13, r: 2, label: 'Keluar ke Lantai ' + floor
       },
       {
-        id: 'npc_merchant', type: 'NPC', charId: 'npc_merchant', name: 'Pedagang Firstbell',
-        c: 8, r: 9, dir: 'DOWN',
-        sceneId: 'z' + zone + '_f' + floor + '_npc_merchant',
-        fallbackText: 'Material dari Padang Firstbell sedang dicari banyak penempa!',
+        id: 'obj_insc_town' + z + '_bell', type: 'INSCRIPTION',
+        c: 13, r: 15, label: 'Baca Prasasti Lonceng',
+        fallbackText: 'Prasasti Lonceng ' + townName + ': "Selama lonceng berdentang, kota ini tetap aman."'
+      }
+    );
+
+    // NPC kota tanpa potret (bicara = TALK_NPC ke Cerita.trigger; tanpa adegan = fallbackText sementara)
+    data.objects.push(
+      {
+        id: 'npc_merchant_town' + z, type: 'NPC', charId: 'npc_merchant', name: 'Pedagang',
+        c: 9, r: 9, dir: 'DOWN',
+        fallbackText: 'Selamat datang! Ramuan dan perlengkapan ada di Pasar.',
         label: 'Bicara: Pedagang'
       },
       {
-        id: 'npc_guard', type: 'NPC', charId: 'npc_guard', name: 'Penjaga Gerbang',
-        c: 15, r: 4, dir: 'DOWN',
-        sceneId: 'z' + zone + '_f' + floor + '_npc_guard',
-        fallbackText: 'Di luar gerbang ' + getTownName(zone) + ' adalah Padang Lantai ' + floor + '. Waspadai Danger Gauge.',
+        id: 'npc_blacksmith_town' + z, type: 'NPC', charId: 'npc_merchant', name: 'Pandai Besi',
+        c: 19, r: 9, dir: 'DOWN',
+        fallbackText: 'Bawa material, nanti kutempa jadi senjata yang layak.',
+        label: 'Bicara: Pandai Besi'
+      },
+      {
+        id: 'npc_innkeeper_town' + z, type: 'NPC', charId: 'npc_villager', name: 'Pemilik Penginapan',
+        c: 22, r: 24, dir: 'DOWN',
+        fallbackText: 'Kamar selalu siap. Istirahatlah sebelum naik lagi.',
+        label: 'Bicara: Pemilik Penginapan'
+      },
+      {
+        id: 'npc_guard_town' + z + '_1', type: 'NPC', charId: 'npc_guard', name: 'Penjaga Gerbang',
+        c: 11, r: 3, dir: 'DOWN',
+        fallbackText: 'Di balik gerbang ini Lantai ' + floor + '. Hati-hati di luar sana.',
+        label: 'Bicara: Penjaga'
+      },
+      {
+        id: 'npc_guard_town' + z + '_2', type: 'NPC', charId: 'npc_guard', name: 'Penjaga Gerbang',
+        c: 16, r: 3, dir: 'DOWN',
+        fallbackText: townName + ' aman selama kami berjaga.',
         label: 'Bicara: Penjaga'
       }
     );
-
-    // Gerbang Keluar ke Lantai Eksplorasi (Utara)
-    data.objects.push({
-      id: 'town_gate_north', type: 'TOWN_GATE',
-      c: 13, r: 2,
-      label: 'Keluar ke Lantai ' + floor
-    });
 
     // Seluruh peta kota langsung terlihat di minimap (kota aman)
     for (let r = 0; r < rows; r++) {
@@ -1277,7 +1378,92 @@
       }
     }
 
+    // Titik muncul bernama: default (alun-alun selatan), from_town (kembali dari lantai, depan gerbang),
+    // from_warp (di samping kristal warp).
     data.startTile = { c: 13, r: 21 };
+    data.spawns = {
+      from_town: { c: 13, r: 4, dir: 'DOWN' },
+      from_warp: { c: 15, r: 16, dir: 'DOWN' }
+    };
+    return data;
+  }
+
+  // ---------- SKALA 1b: VILLAGE (DESA AMAN, ID resmi village_<F> — 24x24) ----------
+  // Desa (danger false) hanya berisi penginapan, pintu keluar ke lantai, Tetua, pemilik penginapan,
+  // satu warga, dan (lantai warp saja) kristal warp.
+  function generateVillageMap(zone, floor, hasWarp, rng) {
+    const cols = 24, rows = 24;
+    const data = createEmptyMapData(cols, rows, TILE.FLOOR, rng);
+    const grid = data.grid;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (r <= 1 || r >= rows - 2 || c <= 1 || c >= cols - 2) grid[r][c] = TILE.WALL;
+      }
+    }
+
+    // Jalan desa utara-selatan, lapangan tengah, dan dua rumah (penginapan & rumah Tetua)
+    fillRectTile(grid, cols, rows, 10, 2, 4, 20, TILE.ROAD);
+    fillRectTile(grid, cols, rows, 7, 10, 10, 5, TILE.SAFE);
+    fillRectTile(grid, cols, rows, 4, 4, 5, 3, TILE.BUILDING);
+    fillRectTile(grid, cols, rows, 15, 4, 5, 3, TILE.BUILDING);
+    fillRectTile(grid, cols, rows, 17, 16, 2, 2, TILE.WATER);
+
+    [[3, 3], [20, 3], [3, 12], [20, 12], [3, 20], [20, 20], [6, 18]].forEach(function (pt) {
+      data.props.push({ kind: 'TREE', c: pt[0], r: pt[1], solid: true });
+      grid[pt[1]][pt[0]] = TILE.WALL;
+    });
+    [[9, 9], [14, 9], [9, 19], [14, 19]].forEach(function (pt) {
+      data.props.push({ kind: 'TORCH', c: pt[0], r: pt[1], solid: false });
+      data.torches.push({ c: pt[0], r: pt[1], radius: 120 });
+    });
+
+    data.objects.push(
+      {
+        id: 'obj_fac_inn_v' + floor, type: 'FACILITY', facility: 'inn',
+        c: 6, r: 7, label: 'Menginap di Penginapan Desa', markerColor: '#facc15'
+      },
+      {
+        id: 'obj_vexit_' + floor, type: 'VILLAGE_EXIT', targetFloor: floor,
+        c: 11, r: 21, label: 'Keluar ke Lantai ' + floor
+      },
+      {
+        id: 'npc_elder_f' + floor, type: 'NPC', charId: 'npc_elder', name: 'Tetua Desa',
+        c: 17, r: 8, dir: 'DOWN',
+        fallbackText: 'Selamat datang di desa Lantai ' + floor + '. Beristirahatlah sebelum melanjutkan.',
+        label: 'Bicara: Tetua Desa'
+      },
+      {
+        id: 'npc_innkeeper_f' + floor, type: 'NPC', charId: 'npc_villager', name: 'Pemilik Penginapan',
+        c: 8, r: 8, dir: 'DOWN',
+        fallbackText: 'Kamar kecil, tapi hangat. Mau menginap?',
+        label: 'Bicara: Pemilik Penginapan'
+      },
+      {
+        id: 'npc_villager_f' + floor, type: 'NPC', charId: 'npc_villager', name: 'Warga Desa',
+        c: 15, r: 15, dir: 'LEFT',
+        fallbackText: 'Jalan keluar desa ada di selatan.',
+        label: 'Bicara: Warga'
+      }
+    );
+
+    if (hasWarp) {
+      data.objects.push({
+        id: 'obj_warp_' + floor, type: 'WARP', warpFloor: floor,
+        c: 13, r: 12, label: 'Sentuh Kristal Warp'
+      });
+    }
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) data.explored[r][c] = 1;
+    }
+
+    // default = tengah desa, from_village = baru masuk dari lantai (dekat pintu keluar), from_warp = samping kristal.
+    data.startTile = { c: 11, r: 13 };
+    data.spawns = {
+      from_village: { c: 11, r: 19, dir: 'UP' },
+      from_warp: { c: 12, r: 13, dir: 'DOWN' }
+    };
     return data;
   }
 
@@ -1682,12 +1868,15 @@
     return data;
   }
 
-  function generateMap(zone, floor, mapType, customMapId) {
+  function generateMap(zone, floor, mapType, customMapId, safeInfo) {
     const seedStr = [zone, floor, mapType, customMapId || 'default', 'v3.1'].join(':');
     const rng = createRNG(hashString(seedStr));
 
     if (mapType === 'TOWN') {
       return generateTownMap(zone, floor, rng);
+    }
+    if (mapType === 'VILLAGE') {
+      return generateVillageMap(zone, floor, Boolean(safeInfo && safeInfo.hasWarp), rng);
     }
     if (isDungeonScale(mapType)) {
       return generateDungeonMap(zone, floor, mapType, customMapId, rng);
@@ -1973,7 +2162,7 @@
     const pc = Math.floor(state.player.x / TILE_W);
     const pr = Math.floor(state.player.y / TILE_H);
     const baseRadius = getLanternRadius();
-    const radiusPx = state.mapType === 'TOWN'
+    const radiusPx = isSafeMapType(state.mapType)
       ? Math.max(baseRadius * 1.4, 240)
       : (state.mapType === 'FLOOR' ? Math.max(baseRadius * 1.2, 200) : baseRadius);
     const radTiles = Math.max(3, Math.ceil(radiusPx / TILE_W) + 1);
@@ -2014,7 +2203,7 @@
   function updateDangerUI() {
     const el = state.dom.dangerFill;
     if (!el) return;
-    const pct = state.mapType === 'TOWN' ? 0 : clamp(state.danger, 0, 100);
+    const pct = isSafeMapType(state.mapType) ? 0 : clamp(state.danger, 0, 100);
     el.style.width = pct.toFixed(1) + '%';
 
     let color = '#22c55e';
@@ -2157,7 +2346,7 @@
     state.graceSteps = 2.4;
     if (typeof sistem.save === 'function') sistem.save();
     uiUpdateHUD();
-    playBGM(state.mapType === 'TOWN' ? 'town' : 'explore');
+    playBGM(isSafeMapType(state.mapType) ? 'town' : 'explore');
     Roaming.resume();
   }
 
@@ -2254,16 +2443,36 @@
     }
 
     if (obj.type === 'FACILITY') {
-      openTownFacility(obj.facility, obj.tab, obj.label);
+      if (obj.facility === 'inn') useInn(obj);
+      else openUiPanel(obj.panel, obj.tab, obj.label);
       return;
     }
 
-    if (obj.type === 'TOWN_GATE') {
-      uiToast('Memasuki Padang Eksplorasi Lantai ' + state.floor + '...', 'info');
+    if (obj.type === 'WARP') {
+      useWarpPoint(obj);
+      return;
+    }
+
+    if (obj.type === 'INSCRIPTION') {
+      Roaming.pause();
+      sendStoryEvent({ type: 'OBJECT_USED', objectId: obj.id, floor: state.floor, mapType: state.mapType }, function (info) {
+        resumeIfVisible();
+        if (!info || !info.played) uiToast(obj.fallbackText || 'Tulisan di prasasti sudah pudar.', 'info');
+      });
+      return;
+    }
+
+    // Gerbang kota: langsung ke lantai kota itu (Zona 1: floor_1) titik from_town, tanpa panel dan syarat.
+    // Gerbang desa: kembali ke lantai desa itu, titik from_village (depan gerbang desa).
+    // Titik bernama yang belum ada di peta lantai jatuh ke spawns.default tanpa galat.
+    if (obj.type === 'TOWN_GATE' || obj.type === 'VILLAGE_EXIT') {
+      const targetFloor = obj.targetFloor || state.floor;
+      uiToast('Memasuki Lantai ' + targetFloor + '...', 'info');
       Roaming.start({
-        floor: state.floor,
-        zone: state.zone,
+        floor: targetFloor,
+        zone: Math.ceil(targetFloor / 10),
         mapType: 'FLOOR',
+        spawn: obj.type === 'TOWN_GATE' ? 'from_town' : 'from_village',
         onExitTown: state.config.onExitTown
       });
       return;
@@ -2468,7 +2677,7 @@
             stairs.label = 'Naik ke Lantai ' + (state.floor + 1);
           }
         }
-        playBGM(state.mapType === 'TOWN' ? 'town' : 'explore');
+        playBGM(isSafeMapType(state.mapType) ? 'town' : 'explore');
         resumeIfVisible();
       });
     }
@@ -2848,7 +3057,7 @@
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      const icon = obj.tab === 'TEMPA' ? '⚒' : (obj.facility === 'quest' ? '!' : (obj.facility === 'gear' ? '▣' : '★'));
+      const icon = obj.tab === 'TEMPA' ? '⚒' : (obj.panel === 'quest' ? '!' : (obj.facility === 'inn' ? '☾' : '★'));
       ctx.fillText(icon, x, y - 10);
       return;
     }
@@ -2867,6 +3076,60 @@
       ctx.font = 'bold 11px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('▲', 0, 4 - Math.round(pulse * 3));
+      ctx.restore();
+      return;
+    }
+
+    if (obj.type === 'VILLAGE_EXIT') {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = 'rgba(74, 222, 128, ' + (0.20 + pulse * 0.2) + ')';
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 20, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#dcfce7';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('▼', 0, 4 + Math.round(pulse * 3));
+      ctx.restore();
+      return;
+    }
+
+    if (obj.type === 'WARP') {
+      drawSoftShadow(ctx, x, y + 4, 13, 6);
+      ctx.save();
+      ctx.translate(x, y - Math.round(pulse * 4));
+      ctx.fillStyle = 'rgba(103, 232, 249, 0.85)';
+      ctx.strokeStyle = '#ecfeff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -30);
+      ctx.lineTo(9, -14);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-9, -14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (obj.type === 'INSCRIPTION') {
+      drawSoftShadow(ctx, x, y + 4, 12, 6);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-10, -20, 20, 22);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(-10, -20, 20, 22);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('≡', 0, -5);
       ctx.restore();
       return;
     }
@@ -3302,6 +3565,8 @@
     ctx.save();
     const locTitle = state.mapType === 'TOWN'
       ? getTownName(state.zone) + ' · Kota Aman (L' + state.floor + ')'
+      : state.mapType === 'VILLAGE'
+      ? 'Desa Lantai ' + state.floor + ' · Zona Aman'
       : 'L' + state.floor + ' · Z' + state.zone + ' ' + theme.name +
         (state.mapType === 'FLOOR' ? '' : ' [' + state.mapType.replace('_', ' ') + ']');
     ctx.font = '600 11px system-ui, sans-serif';
@@ -3339,7 +3604,7 @@
     const flicker = Math.sin(state.elapsed * 7.2) * 3.2 + Math.cos(state.elapsed * 12.6) * 1.4;
     const radius = Math.max(90, getLanternRadius() + flicker);
 
-    const darkness = state.mapType === 'TOWN'
+    const darkness = isSafeMapType(state.mapType)
       ? theme.townDarkness
       : (isDungeonScale(state.mapType) ? theme.dungeonDarkness : theme.floorDarkness);
 
@@ -3649,7 +3914,7 @@
       }
     }
 
-    if (movedDist > 0.1 && state.mapType !== 'TOWN') {
+    if (movedDist > 0.1 && !isSafeMapType(state.mapType)) {
       checkTrapStep();
 
       if (!onSafeTile && state.graceSteps <= 0) {
@@ -3957,16 +4222,29 @@
       state.floor = clamp(cfg.floor || (sistem.state.world && sistem.state.world.floor) || 1, 1, 100);
       state.zone = clamp(cfg.zone || Math.ceil(state.floor / 10), 1, 10);
       state.mapType = cfg.mapType || 'FLOOR';
-      state.customMapId = cfg.customMapId || null;
+      state.customMapId = cfg.customMapId || cfg.mapId || null;
 
-      callSistem('setLocation', { floor: state.floor, zone: state.zone, locationType: state.mapType });
+      // Kota/desa (PE-5a): ID resmi menentukan jenis, lantai, dan zona peta.
+      const safeMap = resolveSafeMap(cfg, state.floor, state.zone);
+      if (safeMap) {
+        state.mapType = safeMap.mapType;
+        state.floor = safeMap.floor;
+        state.zone = safeMap.zone;
+        state.customMapId = safeMap.mapId;
+        // Sistem: locationType = jenis peta, setLocation, lalu pouch diisi dari tas (zona aman).
+        if (callSistem('enterSafeMap', safeMap.mapId) === null && typeof sistem.autoRefillPouch === 'function') {
+          sistem.autoRefillPouch();
+        }
+      } else {
+        callSistem('setLocation', { floor: state.floor, zone: state.zone, locationType: state.mapType });
+      }
 
       if (!bindDOM()) return;
       resizeCanvas();
 
       getTilesetEntry(state.zone);
 
-      const map = generateMap(state.zone, state.floor, state.mapType, state.customMapId);
+      const map = generateMap(state.zone, state.floor, state.mapType, state.customMapId, safeMap);
       state.cols = map.cols;
       state.rows = map.rows;
       state.grid = map.grid;
@@ -3979,6 +4257,7 @@
 
       // spawns.default = titik masuk peta. cfg.spawn (tombol Lanjutkan) = titik tersimpan.
       map.spawns = Object.assign({ default: { c: map.startTile.c, r: map.startTile.r } }, map.spawns || {});
+      state.spawns = map.spawns;
       const spawnTile = resolveSpawnTile(map, cfg.spawn);
       state.player.x = (spawnTile.c + 0.5) * TILE_W;
       state.player.y = (spawnTile.r + 0.5) * TILE_H;
@@ -4004,7 +4283,7 @@
       state.nearbyObj = null;
       state.floatingTexts = [];
 
-      if ((state.mapType === 'TOWN' || state.mapType === 'FLOOR') && typeof sistem.autoRefillPouch === 'function') {
+      if (state.mapType === 'FLOOR' && typeof sistem.autoRefillPouch === 'function') {
         sistem.autoRefillPouch();
       }
 
@@ -4026,7 +4305,7 @@
       initAmbientParticles();
       injectDevTools();
       uiUpdateHUD();
-      playBGM(state.mapType === 'TOWN' ? 'town' : 'explore');
+      playBGM(isSafeMapType(state.mapType) ? 'town' : 'explore');
 
       state.active = true;
       state.paused = false;
@@ -4080,6 +4359,34 @@
     getPosition: function () {
       if (!state.active) return null;
       return currentPosition();
+    },
+
+    /**
+     * Isi peta aktif (hanya membaca, untuk uji & panel TES): { mapId, mapType, floor, zone, customMapId,
+     * objects: [{ id, type, c, r }], spawns: { nama: { c, r } }, walkable: ["#.." per baris] }. null tanpa peta.
+     */
+    getMapInfo: function () {
+      if (!state.active && !state.grid.length) return null;
+      const spawns = {};
+      Object.keys(state.spawns || {}).forEach(function (k) {
+        spawns[k] = { c: state.spawns[k].c, r: state.spawns[k].r };
+      });
+      const walkable = [];
+      for (let r = 0; r < state.rows; r++) {
+        let line = '';
+        for (let c = 0; c < state.cols; c++) line += isWalkableTile(c, r) ? '.' : '#';
+        walkable.push(line);
+      }
+      return {
+        mapId: getMapKey(),
+        mapType: state.mapType,
+        floor: state.floor,
+        zone: state.zone,
+        customMapId: state.customMapId,
+        objects: state.objects.map(function (o) { return { id: o.id, type: o.type, c: o.c, r: o.r }; }),
+        spawns: spawns,
+        walkable: walkable
+      };
     },
 
     /** Ringkasan state untuk debug / HUD. */
