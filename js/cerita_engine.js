@@ -446,12 +446,16 @@
     }
   }
 
-  // Party adegan (setParty) dikembalikan ke party sebelum adegan setelah adegan selesai.
+  // Party adegan (setParty) bubar setelah adegan selesai (P0 v3.6 Bab 9.1): Sora solo lagi, kecuali
+  // adegan di dalam dungeon yang menimpa party dungeon (Sistem memulihkan party dungeon itu).
+  // Adegan tanpa setParty tidak mengubah party (party dungeon tetap).
   function resetSceneParty() {
     const sis = liveSistem();
-    if (sis && typeof sis.resetParty === "function") {
-      try { sis.resetParty(); } catch (err) { console.error("[Cerita] resetParty gagal:", err); }
-    }
+    if (!sis) return;
+    try {
+      if (typeof sis.endSceneParty === "function") sis.endSceneParty();
+      else if (typeof sis.resetParty === "function") sis.resetParty();
+    } catch (err) { console.error("[Cerita] reset party adegan gagal:", err); }
   }
 
   // Run Ironman berakhir (P0 Bab 2.2 butir 5): hentikan adegan dan antrean pemicu tanpa memanggil
@@ -534,7 +538,7 @@
     toast(cmd.charId + " bergabung (uji tanpa permainan, tidak disimpan).", "info");
   }
 
-  // setParty adegan → Sistem.setActiveParty(ids, "SCENE"); dipulihkan Sistem.resetParty() saat adegan selesai.
+  // setParty adegan → Sistem.setActiveParty(ids, "SCENE"); bubar lewat Sistem.endSceneParty() saat adegan selesai.
   // Companion yang belum direkrut / gugur dilewati Sistem tanpa error (tidak ada rekrut paksa).
   function execSetParty(cmd) {
     const sis = liveSistem();

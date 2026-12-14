@@ -1,7 +1,7 @@
 /* ============================================================================
  * js/sistem.js — window.Sistem (Menara Aeterna PWA v3.0)
  * Mesin Inti GameState, Save/Load, Base64 Export/Import, Derived Stats,
- * Soft EXP Scaling & 75% Reserve EXP, Stat/SP/Respec, Pouch vs Storage,
+ * Soft EXP Scaling & 75% Reserve EXP, Stat/SP/Respec, Pouch vs Tas,
  * Pasar, Appraisal, Tempa, Reinforce, Glass Ledger, Quest 3-Jalur,
  * dan Auto-Upgrade Gear Guild (enterZone).
  * Patuh mutlak P0_Kontrak_Teknis_PWA.md — Vanilla JS tanpa bundler/npm.
@@ -17,8 +17,23 @@
 
   const validStats = ["might", "agi", "end", "ins", "res"];
 
+  // Skema save P0 v3.6 (Bab 2.1). Kunci localStorage tetap SAVE_KEY.
+  const SAVE_VERSION = "3.6";
+  // Lantai warp Zona 1 (Bab 2.2 butir 9). Zona lain belum punya data warp.
+  const WARP_FLOORS_Z1 = [1, 6];
+  // ID quest lama (v3.4) yang sudah diganti katalog quest Arc 1.
+  const OBSOLETE_QUEST_PREFIXES = ["bq_z1_", "bond_"];
+  // Jenis peta yang dikenal posisi pemain (Bab 2.4).
+  const MAP_TYPES = ["TOWN", "VILLAGE", "FLOOR", "LABYRINTH", "MINI_DUNGEON", "DUNGEON_L5"];
+  // Peta dungeon yang memakai party dungeon (Bab 9.1). Mini dungeon: Sora solo.
+  const PARTY_DUNGEON_MAP_TYPES = ["DUNGEON_L5", "LABYRINTH"];
+  const PARTY_CONTEXTS = ["SCENE", "DUNGEON"];
+  const DIRS = ["UP", "DOWN", "LEFT", "RIGHT"];
+
   let uidCounter = 1;
   let currentState = null;
+  // Party dungeon yang ditimpa party adegan di dalam dungeon (memori saja), dipulihkan endSceneParty().
+  let scenePartyBackup = null;
 
   /* --------------------------------------------------------------------------
    * Utilitas Internal
@@ -270,7 +285,8 @@
         maxFp: tpl.baseFp || 8,
         stats: deepClone(tpl.stats),
         skills: deepClone(tpl.startSkills),
-        equip: deepClone(tpl.startEquip)
+        equip: deepClone(tpl.startEquip),
+        skin: 1
       };
 
       if (charId === "sora") {
@@ -307,7 +323,7 @@
 
     currentState = {
       meta: {
-        version: "3.0",
+        version: SAVE_VERSION,
         mode: normalizedMode,
         autoTiming: false,
         savedAt: Date.now()
@@ -318,20 +334,24 @@
         floor: 1,
         highestFloor: 1,
         locationType: "TOWN",
+        position: null,
+        checkpoint: null,
+        warps: [1],
+        usedObjects: [],
         population: 10000,
         coins: 150,
         stress: 0,
         activeArc: "arc1",
         activeParty: ["sora"],
+        partyContext: null,
         activeDossier: null,
         unlockedMiniDungeons: [],
-        clearedDungeons: [],
-        usedObjects: {}
+        clearedDungeons: []
       },
       roster: buildFreshRoster(),
       inventory: {
         pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 0 },
-        storage: { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 },
+        bag: { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 },
         materials: { mat_z1_u: 0, mat_z1_e: 0, mat_z1_l: 0 },
         gearBag: [],
         unappraised: []
@@ -346,9 +366,12 @@
         JINPEI_ACTIVE: false,
         AKANE_ACTIVE: false,
         HOLLOW_TITLE: false,
-        KAGEROU_MET: false
+        KAGEROU_MET: false,
+        PERMADEATH_ANNOUNCED: false,
+        GUILD_ACCESS: false
       }
     };
+    scenePartyBackup = null;
 
     Object.keys(currentState.roster).forEach((cid) => syncCharacterVitals(cid, true));
     save();
@@ -359,63 +382,225 @@
   /* --------------------------------------------------------------------------
    * Save / Load localStorage & Export / Import Base64 (P0 Bab 3.2)
    * -------------------------------------------------------------------------- */
+  // Versi save sebagai angka ("3.4" -> 3.4). Tanpa versi = save sangat lama (0).
+  function parseSaveVersion(v) {
+    const n = parseFloat(String(v === undefined || v === null ? "" : v));
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function isPlainObject(v) {
+    return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+  }
+
+  function toInt(v, fallback, min, max) {
+    const n = Math.floor(Number(v));
+    if (!Number.isFinite(n)) return fallback;
+    return clamp(n, min, max);
+  }
+
+  // Daftar consumable { id: qty } yang aman (angka bulat >= 0).
+  function sanitizeQtyMap(src, defaults) {
+    const out = Object.assign({}, defaults || {});
+    if (isPlainObject(src)) {
+      Object.keys(src).forEach((k) => {
+        out[k] = Math.max(0, Math.floor(Number(src[k]) || 0));
+      });
+    }
+    return out;
+  }
+
+  // Objek peta terpakai: daftar teks "<mapId>:<objectId>". Bentuk lama { mapId: { objectId: true } } diubah.
+  function normalizeUsedObjects(raw) {
+    const out = [];
+    const push = (key) => {
+      if (typeof key === "string" && key && !out.includes(key)) out.push(key);
+    };
+    if (Array.isArray(raw)) {
+      raw.forEach(push);
+    } else if (isPlainObject(raw)) {
+      Object.keys(raw).forEach((mapId) => {
+        const m = raw[mapId];
+        if (isPlainObject(m)) {
+          Object.keys(m).forEach((objId) => { if (m[objId]) push(mapId + ":" + objId); });
+        }
+      });
+    }
+    return out;
+  }
+
+  // Lantai warp terbuka: semua lantai warp yang sudah dicapai (Zona 1: 1 dan 6). Lantai 1 selalu ada.
+  function warpsReachedUpTo(highestFloor) {
+    return WARP_FLOORS_Z1.filter((f) => f <= Math.max(1, highestFloor));
+  }
+
+  function normalizeWarps(raw, highestFloor) {
+    const list = Array.isArray(raw) ? raw : warpsReachedUpTo(highestFloor);
+    const out = [];
+    list.forEach((f) => {
+      const n = Math.floor(Number(f));
+      if (Number.isFinite(n) && n >= 1 && n <= 100 && !out.includes(n)) out.push(n);
+    });
+    if (!out.includes(1)) out.unshift(1);
+    return out.sort((a, b) => a - b);
+  }
+
+  // Posisi pemain (Bab 2.4): null atau { mapType, floor, zone, mapId, col, row, dir }. Tidak sah = null.
+  function normalizePosition(raw) {
+    if (!isPlainObject(raw)) return null;
+    const mapType = String(raw.mapType || "").toUpperCase();
+    if (!MAP_TYPES.includes(mapType)) return null;
+    const col = Math.floor(Number(raw.col));
+    const row = Math.floor(Number(raw.row));
+    if (!Number.isFinite(col) || !Number.isFinite(row) || col < 0 || row < 0) return null;
+    const floor = toInt(raw.floor, 1, 1, 100);
+    const zone = getData().helpers.clampZone(raw.zone || Math.ceil(floor / 10));
+    const dir = DIRS.includes(String(raw.dir || "").toUpperCase()) ? String(raw.dir).toUpperCase() : "DOWN";
+    const mapId = typeof raw.mapId === "string" && raw.mapId ? raw.mapId : (mapType + ":" + floor + ":-");
+    return { mapType, floor, zone, mapId, col, row, dir };
+  }
+
+  // Checkpoint Safe Spot: null atau { mapId, spawn }. spawn = nama titik di peta atau { col, row, dir? }.
+  function normalizeCheckpoint(raw) {
+    if (!isPlainObject(raw) || typeof raw.mapId !== "string" || !raw.mapId) return null;
+    let spawn = null;
+    if (typeof raw.spawn === "string" && raw.spawn) {
+      spawn = raw.spawn;
+    } else if (isPlainObject(raw.spawn)) {
+      const col = Math.floor(Number(raw.spawn.col));
+      const row = Math.floor(Number(raw.spawn.row));
+      if (Number.isFinite(col) && Number.isFinite(row) && col >= 0 && row >= 0) {
+        spawn = { col, row };
+        const d = String(raw.spawn.dir || "").toUpperCase();
+        if (DIRS.includes(d)) spawn.dir = d;
+      }
+    }
+    return { mapId: raw.mapId, spawn };
+  }
+
+  function isObsoleteQuestId(id) {
+    return typeof id === "string" && OBSOLETE_QUEST_PREFIXES.some((p) => id.indexOf(p) === 0);
+  }
+
+  // Muat save + migrasi ke skema v3.6 (Bab 2.1 & 2.2 butir 9). Mengembalikan state baru atau null bila
+  // save tidak sah. Tidak menulis localStorage: save ditulis ulang saat pemain melakukan aksi yang menyimpan.
   function validateAndMigrateState(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    if (!raw.world || !raw.roster || !raw.roster.sora || !raw.inventory) return null;
+    if (!isPlainObject(raw)) return null;
+    if (!isPlainObject(raw.world) || !isPlainObject(raw.roster) || !isPlainObject(raw.roster.sora)) return null;
+    if (raw.inventory !== undefined && !isPlainObject(raw.inventory)) return null;
 
     const D = getData();
+    const rawMeta = isPlainObject(raw.meta) ? raw.meta : {};
+    const fromVersion = parseSaveVersion(rawMeta.version);
+    const isLegacy = fromVersion < parseSaveVersion(SAVE_VERSION);
+    const rw = raw.world;
+    const rinv = raw.inventory || {};
+    const consumableDefaults = { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 };
+
+    const highestFloor = toInt(rw.highestFloor, 1, 1, 100);
+    const floor = toInt(rw.floor, 1, 1, 100);
+    const mode = String(rawMeta.mode || "STANDARD").toUpperCase();
+
     const base = {
-      meta: Object.assign({ version: "3.0", mode: "STANDARD", autoTiming: false, savedAt: Date.now() }, raw.meta || {}),
-      world: Object.assign({
-        day: 1, zone: 1, floor: 1, highestFloor: 1, locationType: "TOWN",
-        population: 10000, coins: 150, stress: 0, activeArc: "arc1",
-        activeParty: ["sora"], activeDossier: null, unlockedMiniDungeons: [], clearedDungeons: [],
-        usedObjects: {}
-      }, raw.world),
+      meta: Object.assign({}, rawMeta, {
+        version: SAVE_VERSION,
+        mode: ["STANDARD", "IRONMAN", "AETERNA"].includes(mode) ? mode : "STANDARD",
+        autoTiming: Boolean(rawMeta.autoTiming),
+        savedAt: Number(rawMeta.savedAt) || Date.now()
+      }),
+      world: Object.assign({}, rw, {
+        day: toInt(rw.day, 1, 1, 1000000),
+        zone: D.helpers.clampZone(rw.zone || Math.ceil(floor / 10)),
+        floor: floor,
+        highestFloor: Math.max(highestFloor, floor),
+        locationType: typeof rw.locationType === "string" && rw.locationType ? rw.locationType : "TOWN",
+        position: normalizePosition(rw.position),
+        checkpoint: normalizeCheckpoint(rw.checkpoint),
+        warps: normalizeWarps(rw.warps, Math.max(highestFloor, floor)),
+        usedObjects: normalizeUsedObjects(rw.usedObjects),
+        population: Number.isFinite(Number(rw.population)) ? Math.max(0, Math.floor(Number(rw.population))) : 10000,
+        coins: Math.max(0, Math.floor(Number(rw.coins) || 0)),
+        // Stress dibekukan di v3.6: save apa pun dengan stress > 0 direset ke 0.
+        stress: 0,
+        activeArc: typeof rw.activeArc === "string" && rw.activeArc ? rw.activeArc : "arc1",
+        activeParty: Array.isArray(rw.activeParty) ? rw.activeParty.slice() : ["sora"],
+        partyContext: PARTY_CONTEXTS.includes(rw.partyContext) ? rw.partyContext : null,
+        activeDossier: isPlainObject(rw.activeDossier) ? rw.activeDossier : null,
+        unlockedMiniDungeons: Array.isArray(rw.unlockedMiniDungeons) ? rw.unlockedMiniDungeons.filter((x) => typeof x === "string") : [],
+        clearedDungeons: Array.isArray(rw.clearedDungeons) ? rw.clearedDungeons.filter((x) => typeof x === "string") : []
+      }),
       roster: {},
       inventory: {
-        pouch: Object.assign({ potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 }, raw.inventory.pouch || {}),
-        storage: Object.assign({ potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 }, raw.inventory.storage || {}),
-        materials: Object.assign({ mat_z1_u: 0, mat_z1_e: 0, mat_z1_l: 0 }, raw.inventory.materials || {}),
-        gearBag: Array.isArray(raw.inventory.gearBag) ? raw.inventory.gearBag : [],
-        unappraised: Array.isArray(raw.inventory.unappraised) ? raw.inventory.unappraised : []
+        pouch: sanitizeQtyMap(rinv.pouch, consumableDefaults),
+        // v3.4: storage dipindah ke bag (boleh melebihi batas tas), lalu storage dihapus.
+        bag: sanitizeQtyMap(rinv.bag, consumableDefaults),
+        materials: sanitizeQtyMap(rinv.materials, { mat_z1_u: 0, mat_z1_e: 0, mat_z1_l: 0 }),
+        gearBag: Array.isArray(rinv.gearBag) ? rinv.gearBag.filter(isPlainObject) : [],
+        unappraised: Array.isArray(rinv.unappraised) ? rinv.unappraised.filter(isPlainObject) : []
       },
       quests: {
-        active: (raw.quests && Array.isArray(raw.quests.active)) ? raw.quests.active : [],
-        completed: (raw.quests && Array.isArray(raw.quests.completed)) ? raw.quests.completed : []
+        active: (raw.quests && Array.isArray(raw.quests.active)) ? raw.quests.active.filter((q) => isPlainObject(q) && q.id) : [],
+        completed: (raw.quests && Array.isArray(raw.quests.completed)) ? raw.quests.completed.filter((q) => typeof q === "string") : []
       },
       flags: Object.assign({
         UNIQUE_AWAKENED: false, DUAL_WIELDER: false, JINPEI_ACTIVE: false,
-        AKANE_ACTIVE: false, HOLLOW_TITLE: false, KAGEROU_MET: false
-      }, raw.flags || {})
+        AKANE_ACTIVE: false, HOLLOW_TITLE: false, KAGEROU_MET: false,
+        PERMADEATH_ANNOUNCED: false, GUILD_ACCESS: false
+      }, isPlainObject(raw.flags) ? raw.flags : {})
     };
 
-    // Pastikan seluruh 9 karakter roster ada dan lengkap
+    if (isPlainObject(rinv.storage)) {
+      Object.keys(rinv.storage).forEach((k) => {
+        const q = Math.max(0, Math.floor(Number(rinv.storage[k]) || 0));
+        base.inventory.bag[k] = (base.inventory.bag[k] || 0) + q;
+      });
+    }
+
+    if (isLegacy) {
+      // v3.4: quest ber-ID lama dibuang dari daftar aktif dan selesai.
+      base.quests.active = base.quests.active.filter((q) => !isObsoleteQuestId(q.id));
+      base.quests.completed = base.quests.completed.filter((id) => !isObsoleteQuestId(id));
+      // v3.5: pemain lama dianggap sudah melewati pengumuman permadeath.
+      if (base.flags.PERMADEATH_ANNOUNCED !== true) {
+        base.flags.PERMADEATH_ANNOUNCED = Boolean(base.flags.SEEN_z1_f1_intro_toma) || base.world.highestFloor >= 2;
+      }
+    }
+    base.flags.PERMADEATH_ANNOUNCED = Boolean(base.flags.PERMADEATH_ANNOUNCED);
+    base.flags.GUILD_ACCESS = Boolean(base.flags.GUILD_ACCESS);
+
+    // Pastikan seluruh karakter roster ada dan lengkap (skin bawaan 1, companion punya trust).
     const freshRoster = buildFreshRoster();
     Object.keys(D.ROSTER_TEMPLATES).forEach((cid) => {
       const savedChar = raw.roster[cid];
-      if (savedChar && typeof savedChar === "object") {
-        base.roster[cid] = Object.assign({}, freshRoster[cid], savedChar, {
-          stats: Object.assign({}, freshRoster[cid].stats, savedChar.stats || {}),
-          skills: Object.assign({}, savedChar.skills || freshRoster[cid].skills),
-          equip: Object.assign({}, freshRoster[cid].equip, savedChar.equip || {})
+      if (isPlainObject(savedChar)) {
+        const c = Object.assign({}, freshRoster[cid], savedChar, {
+          stats: Object.assign({}, freshRoster[cid].stats, isPlainObject(savedChar.stats) ? savedChar.stats : {}),
+          skills: Object.assign({}, isPlainObject(savedChar.skills) ? savedChar.skills : freshRoster[cid].skills),
+          equip: Object.assign({}, freshRoster[cid].equip, isPlainObject(savedChar.equip) ? savedChar.equip : {})
         });
+        const skin = Math.floor(Number(c.skin));
+        c.skin = Number.isFinite(skin) && skin >= 1 ? skin : 1;
+        if (cid !== "sora") c.trust = Math.max(0, Number.isFinite(Number(c.trust)) ? Number(c.trust) : 1);
+        base.roster[cid] = c;
       } else {
         base.roster[cid] = freshRoster[cid];
       }
     });
 
-    // Objek peta yang sudah terpakai (markObjectUsed): { mapId: { objectId: true } }
-    if (!base.world.usedObjects || typeof base.world.usedObjects !== "object" || Array.isArray(base.world.usedObjects)) {
-      base.world.usedObjects = {};
-    }
-
-    // Sanitasi activeParty
-    base.world.activeParty = (Array.isArray(base.world.activeParty) ? base.world.activeParty : ["sora"])
-      .filter((id) => base.roster[id] && base.roster[id].recruited && base.roster[id].alive)
-      .slice(0, 4);
-    if (!base.world.activeParty.length && base.roster.sora.alive) {
+    // Party situasional (Bab 9.1). Party adegan tidak bertahan setelah muat (adegan tidak dilanjutkan).
+    if (base.world.partyContext === "SCENE") base.world.partyContext = null;
+    if (base.world.partyContext === null) {
       base.world.activeParty = ["sora"];
+    } else {
+      const party = [];
+      base.world.activeParty.forEach((id) => {
+        const c = base.roster[id];
+        if (party.length < 4 && !party.includes(id) && c && c.recruited && c.alive !== false) party.push(id);
+      });
+      if (!party.includes("sora")) {
+        party.unshift("sora");
+        if (party.length > 4) party.pop();
+      }
+      base.world.activeParty = party;
     }
 
     return base;
@@ -435,21 +620,42 @@
     }
   }
 
+  // Pesan penolakan muat terakhir (save rusak / tidak sah), untuk UI. null bila muat terakhir berhasil.
+  let lastLoadError = null;
+
+  // Muat save dari localStorage. Save rusak/tidak sah ditolak dengan pesan: state yang sedang berjalan
+  // tidak diganti, save lama tidak ditimpa, dan tidak ada game baru. Muat tidak menulis save.
   function load() {
+    lastLoadError = null;
+    let str = null;
     try {
       if (!global.localStorage) return null;
-      const str = global.localStorage.getItem(SAVE_KEY);
-      if (!str) return null;
-      const parsed = JSON.parse(str);
-      const migrated = validateAndMigrateState(parsed);
-      if (!migrated) return null;
-      currentState = migrated;
-      Object.keys(currentState.roster).forEach((cid) => syncCharacterVitals(cid, false));
-      refreshHUD();
-      return currentState;
+      str = global.localStorage.getItem(SAVE_KEY);
     } catch (_) {
+      lastLoadError = "Penyimpanan perangkat tidak bisa dibaca.";
       return null;
     }
+    if (!str) return null;
+    let migrated = null;
+    try {
+      migrated = validateAndMigrateState(JSON.parse(str));
+    } catch (_) {
+      migrated = null;
+    }
+    if (!migrated) {
+      lastLoadError = "Save rusak atau tidak sah. Save tidak dimuat dan tidak diubah.";
+      notifyUI(lastLoadError, "danger");
+      return null;
+    }
+    currentState = migrated;
+    scenePartyBackup = null;
+    Object.keys(currentState.roster).forEach((cid) => syncCharacterVitals(cid, false));
+    refreshHUD();
+    return currentState;
+  }
+
+  function getLastLoadError() {
+    return lastLoadError;
   }
 
   function hasSave() {
@@ -468,6 +674,7 @@
 
   function exportCode() {
     const st = ensureState();
+    if (!st) return "";
     st.meta.savedAt = Date.now();
     const json = JSON.stringify(st);
     return EXPORT_PREFIX + encodeBase64Utf8(json);
@@ -487,6 +694,7 @@
         return { ok: false, message: "Struktur data cadangan tidak sah." };
       }
       currentState = migrated;
+      scenePartyBackup = null;
       Object.keys(currentState.roster).forEach((cid) => syncCharacterVitals(cid, false));
       save();
       refreshHUD();
@@ -1017,7 +1225,7 @@
     const st = ensureState();
     if (!st) return noActiveRun();
     const p = st.inventory.pouch;
-    const s = st.inventory.storage;
+    const s = st.inventory.bag;
     const status = getPouchStatus();
 
     const refilled = { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 };
@@ -1060,7 +1268,7 @@
 
     if (totalMoved > 0) {
       playSfx("ui_click");
-      notifyUI("Pouch diisi ulang (+" + totalMoved + " item dari Storage).", "success");
+      notifyUI("Pouch diisi ulang (+" + totalMoved + " item dari Tas).", "success");
     }
     save();
     refreshHUD();
@@ -1076,7 +1284,7 @@
     if (!item) return { ok: false, message: "Item tidak valid." };
 
     const p = st.inventory.pouch;
-    const s = st.inventory.storage;
+    const s = st.inventory.bag;
 
     if (direction === "TO_STORAGE") {
       const have = p[itemId] || 0;
@@ -1095,7 +1303,7 @@
       ? Math.max(0, status.potMax - status.potUsed)
       : Math.max(0, status.medMax - status.medUsed);
     const move = Math.min(have, count, space);
-    if (move <= 0) return { ok: false, message: space <= 0 ? "Kapasitas Pouch penuh." : "Storage kosong." };
+    if (move <= 0) return { ok: false, message: space <= 0 ? "Kapasitas Pouch penuh." : "Tas kosong." };
 
     s[itemId] -= move;
     p[itemId] = (p[itemId] || 0) + move;
@@ -1286,7 +1494,7 @@
     const toStorage = count - toPouch;
 
     if (toPouch > 0) st.inventory.pouch[itemId] = (st.inventory.pouch[itemId] || 0) + toPouch;
-    if (toStorage > 0) st.inventory.storage[itemId] = (st.inventory.storage[itemId] || 0) + toStorage;
+    if (toStorage > 0) st.inventory.bag[itemId] = (st.inventory.bag[itemId] || 0) + toStorage;
 
     playSfx("coin");
     save();
@@ -1300,7 +1508,7 @@
     const D = getData();
     const item = D.CONSUMABLES[itemId];
     const count = Math.max(1, Math.floor(Number(qty) || 1));
-    const bucket = source === "pouch" ? st.inventory.pouch : st.inventory.storage;
+    const bucket = source === "pouch" ? st.inventory.pouch : st.inventory.bag;
 
     if (!item) return { ok: false, message: "Item tidak valid." };
     const have = bucket[itemId] || 0;
@@ -2065,46 +2273,86 @@
     return { ok: true, char: c };
   }
 
-  // Party sebelum adegan mengganti party (setActiveParty(ids, "SCENE")); dipulihkan resetParty().
-  // Hanya di memori: adegan tidak dilanjutkan setelah muat ulang.
-  let scenePartyBackup = null;
+  // Party situasional (P0 v3.6 Bab 9.1). Bawaan: activeParty ["sora"], partyContext null (Sora solo).
+  // Cadangan party dungeon: lihat scenePartyBackup di atas.
 
-  // setActiveParty(charIds, source): hanya companion yang sudah direkrut DAN hidup yang diterima;
-  // sisanya dilewati tanpa error. source "SCENE" = party sementara dari adegan cerita.
-  function setActiveParty(charIds, source) {
+  // setActiveParty(charIds, context): context wajib "SCENE" atau "DUNGEON". Tanpa context hanya
+  // ["sora"] yang diterima. Hanya companion yang sudah direkrut DAN hidup yang diterima; sisanya
+  // dilewati tanpa error. Sora selalu ikut, maksimal 4 orang.
+  function setActiveParty(charIds, context) {
     const st = ensureState();
     if (!st) return noActiveRun();
+    const ctx = String(context || "").toUpperCase();
     const list = Array.isArray(charIds) ? charIds : ["sora"];
     const unique = [];
     const skipped = [];
+    if (!PARTY_CONTEXTS.includes(ctx)) {
+      list.forEach((cid) => { if (cid !== "sora" && !skipped.includes(cid)) skipped.push(cid); });
+      applyParty(st, ["sora"], null);
+      save();
+      refreshHUD();
+      return { ok: true, activeParty: ["sora"], partyContext: null, skipped };
+    }
     list.forEach((cid) => {
-      if (unique.length < 4 && !unique.includes(cid) && st.roster[cid] && st.roster[cid].recruited && st.roster[cid].alive) {
+      const c = st.roster[cid];
+      if (unique.length < 4 && !unique.includes(cid) && c && c.recruited && c.alive !== false) {
         unique.push(cid);
-      } else if (!unique.includes(cid)) {
+      } else if (!unique.includes(cid) && !skipped.includes(cid)) {
         skipped.push(cid);
       }
     });
-    if (!unique.includes("sora") && st.roster.sora.alive) {
+    if (!unique.includes("sora")) {
       unique.unshift("sora");
-      if (unique.length > 4) unique.pop();
+      if (unique.length > 4) skipped.push(unique.pop());
     }
-    if (String(source || "").toUpperCase() === "SCENE" && !scenePartyBackup) {
+    if (ctx === "SCENE" && st.world.partyContext === "DUNGEON" && !scenePartyBackup) {
       scenePartyBackup = (st.world.activeParty || ["sora"]).slice();
     }
-    st.world.activeParty = unique;
+    if (ctx === "DUNGEON") scenePartyBackup = null;
+    applyParty(st, unique, ctx);
     save();
     refreshHUD();
-    return { ok: true, activeParty: unique, skipped };
+    return { ok: true, activeParty: unique.slice(), partyContext: ctx, skipped };
   }
 
-  // Kembalikan party sebelum adegan (setelah adegan selesai). Tanpa party adegan: tidak berbuat apa-apa.
+  function applyParty(st, ids, ctx) {
+    st.world.activeParty = ids.slice();
+    st.world.partyContext = ctx;
+  }
+
+  // Bubarkan party: Sora solo, partyContext null.
   function resetParty() {
+    scenePartyBackup = null;
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    applyParty(st, ["sora"], null);
+    save();
+    refreshHUD();
+    return { ok: true, activeParty: ["sora"], partyContext: null };
+  }
+
+  // Adegan selesai (cerita_engine): party adegan bubar. Bila adegan dimainkan di dalam dungeon dan
+  // menimpa party dungeon, party dungeon itu dipulihkan. Tanpa party adegan: tidak berbuat apa-apa.
+  function endSceneParty() {
     const st = ensureState();
     if (!st) { scenePartyBackup = null; return noActiveRun(); }
-    if (!scenePartyBackup) return { ok: true, unchanged: true, activeParty: (st.world.activeParty || []).slice() };
-    const prev = scenePartyBackup;
+    if (st.world.partyContext !== "SCENE") {
+      return { ok: true, unchanged: true, activeParty: (st.world.activeParty || []).slice(), partyContext: st.world.partyContext };
+    }
+    const backup = scenePartyBackup;
     scenePartyBackup = null;
-    return setActiveParty(prev);
+    if (backup && PARTY_DUNGEON_MAP_TYPES.includes(st.world.locationType)) {
+      return setActiveParty(backup, "DUNGEON");
+    }
+    return resetParty();
+  }
+
+  // Party dungeon bubar (keluar portal, kalah, mundur, pindah ke peta bukan dungeon). Tanpa simpan.
+  function disbandDungeonParty(st) {
+    if (st.world.partyContext !== "DUNGEON") return false;
+    scenePartyBackup = null;
+    applyParty(st, ["sora"], null);
+    return true;
   }
 
   // Istirahat di kota: HP/FP penuh roster hidup, ailment hilang, companion KO pulih (Standar saja).
@@ -2239,7 +2487,10 @@
       if (permadeath) return endIronmanRun(st);
 
       // Mode Standar (dan Aeterna sebelum flag): kembali ke Kota Aman dengan pemulihan. Stress dibekukan.
+      // Party dungeon bubar; titik lanjut = titik awal kota.
       st.world.locationType = "TOWN";
+      disbandDungeonParty(st);
+      setPlayerPosition(null);
       Object.keys(st.roster).forEach((cid) => {
         if (st.roster[cid].recruited) {
           st.roster[cid].alive = true;
@@ -2288,10 +2539,10 @@
             }
           } else if (drop.type === "consumable" && drop.id) {
             const q = Math.max(1, Math.floor(Number(drop.qty) || 1));
-            const have = Math.max(0, Math.floor(Number(st.inventory.storage[drop.id]) || 0));
+            const have = Math.max(0, Math.floor(Number(st.inventory.bag[drop.id]) || 0));
             const fit = Math.max(0, Math.min(q, limits.perConsumable - have));
             if (fit > 0) {
-              st.inventory.storage[drop.id] = have + fit;
+              st.inventory.bag[drop.id] = have + fit;
               emitEvent("ITEM_GAINED", { kind: "consumable", id: drop.id, qty: fit, source: "BATTLE" });
             }
             if (fit < q) leftBehind.push(itemLabel(drop.id) + " x" + (q - fit));
@@ -2457,7 +2708,7 @@
     const limits = getBagLimits();
     for (let i = 0; i < n.items.length; i++) {
       const it = n.items[i];
-      const have = Math.max(0, Math.floor(Number(st.inventory.storage[it.id]) || 0));
+      const have = Math.max(0, Math.floor(Number(st.inventory.bag[it.id]) || 0));
       if (have + it.qty > limits.perConsumable) return false;
     }
     if (n.gear.length && getGearSlotsUsed(st) + n.gear.length > limits.gearSlots) return false;
@@ -2491,7 +2742,7 @@
       granted.coins = n.coins;
     }
     n.items.forEach((it) => {
-      st.inventory.storage[it.id] = Math.max(0, Math.floor(Number(st.inventory.storage[it.id]) || 0)) + it.qty;
+      st.inventory.bag[it.id] = Math.max(0, Math.floor(Number(st.inventory.bag[it.id]) || 0)) + it.qty;
       granted.items.push({ id: it.id, qty: it.qty });
       emitEvent("ITEM_GAINED", { kind: "consumable", id: it.id, qty: it.qty, source: src });
     });
@@ -2513,7 +2764,7 @@
 
     // BOSS / QUEST / SCRIPT (dan MATERIAL) selalu masuk walau melebihi batas; tandai bila lewat batas.
     const overLimit = getGearSlotsUsed(st) > limits.gearSlots ||
-      Object.keys(st.inventory.storage).some((k) => (Number(st.inventory.storage[k]) || 0) > limits.perConsumable);
+      Object.keys(st.inventory.bag).some((k) => (Number(st.inventory.bag[k]) || 0) > limits.perConsumable);
 
     if (n.exp > 0) {
       addExp(n.exp, (st.world.activeParty || []).length > 1, st.world.floor); // addExp ikut menyimpan
@@ -2585,7 +2836,7 @@
     return { ok: true, itemId, left: p[itemId] };
   }
 
-  // Buang dari tas: consumable (storage), gear (uid), unappraised (uid). Material tidak bisa dibuang.
+  // Buang dari tas: consumable (bag), gear (uid), unappraised (uid). Material tidak bisa dibuang.
   // Ditolak saat tempur berlangsung.
   function discardItem(opts) {
     const st = ensureState();
@@ -2597,10 +2848,10 @@
       return { ok: false, message: "Material tidak bisa dibuang." };
     }
     if (kind === "consumable") {
-      const have = Math.max(0, Math.floor(Number(st.inventory.storage[o.id]) || 0));
+      const have = Math.max(0, Math.floor(Number(st.inventory.bag[o.id]) || 0));
       if (!o.id || have <= 0) return { ok: false, message: "Barang tidak ada di tas." };
       const q = Math.min(have, Math.max(1, Math.floor(Number(o.qty) || 1)));
-      st.inventory.storage[o.id] = have - q;
+      st.inventory.bag[o.id] = have - q;
       save();
       refreshHUD();
       return { ok: true, kind, id: o.id, discarded: q };
@@ -2618,23 +2869,27 @@
   }
 
   // Objek peta terpakai (peti, titik material, jebakan, dll.), tahan simpan/muat.
+  // Disimpan sebagai daftar teks "<mapId>:<objectId>" (skema v3.6).
+  function usedObjectKey(mapId, objectId) {
+    return String(mapId) + ":" + String(objectId);
+  }
+
   function markObjectUsed(mapId, objectId) {
     const st = ensureState();
     if (!st) return noActiveRun();
     if (!mapId || !objectId) return { ok: false, message: "mapId/objectId kosong." };
-    const used = st.world.usedObjects || (st.world.usedObjects = {});
-    const m = used[mapId] || (used[mapId] = {});
-    if (m[objectId]) return { ok: true, already: true };
-    m[objectId] = true;
+    if (!Array.isArray(st.world.usedObjects)) st.world.usedObjects = normalizeUsedObjects(st.world.usedObjects);
+    const key = usedObjectKey(mapId, objectId);
+    if (st.world.usedObjects.includes(key)) return { ok: true, already: true };
+    st.world.usedObjects.push(key);
     save();
     return { ok: true };
   }
 
   function isObjectUsed(mapId, objectId) {
     const st = ensureState();
-    if (!st || !st.world.usedObjects) return false;
-    const m = st.world.usedObjects[mapId];
-    return Boolean(m && m[objectId]);
+    if (!st || !Array.isArray(st.world.usedObjects)) return false;
+    return st.world.usedObjects.includes(usedObjectKey(mapId, objectId));
   }
 
   // Catat dungeon/mini dungeon selesai (mis. Mini Boss dikalahkan). Tanpa SP bonus (itu khusus boss).
@@ -2656,10 +2911,79 @@
     const l = loc || {};
     if (l.floor !== undefined) st.world.floor = clamp(Math.floor(Number(l.floor)) || 1, 1, 100);
     if (l.zone !== undefined) st.world.zone = D.helpers.clampZone(l.zone);
-    if (typeof l.locationType === "string" && l.locationType) st.world.locationType = l.locationType;
+    if (typeof l.locationType === "string" && l.locationType) {
+      st.world.locationType = l.locationType;
+      // Party dungeon bubar saat keluar dari peta dungeon dengan cara apa pun (Bab 9.1).
+      if (!PARTY_DUNGEON_MAP_TYPES.includes(l.locationType)) disbandDungeonParty(st);
+      // Kembali ke kota (layar kota): titik lanjut = titik awal kota. Roaming yang membuka peta
+      // TOWN menulis posisinya sendiri sesudah ini (Roaming.start -> setPlayerPosition).
+      if (l.locationType === "TOWN") setPlayerPosition(null);
+    }
     save();
     refreshHUD();
     return { ok: true, floor: st.world.floor, zone: st.world.zone, locationType: st.world.locationType };
+  }
+
+  /* --------------------------------------------------------------------------
+   * PE-2: Posisi Pemain & Titik Lanjut (P0 v3.6 Bab 2.4)
+   * -------------------------------------------------------------------------- */
+  // Satu-satunya penulis world.position. pos null = di kota (titik awal kota zona saat ini).
+  // Tidak menyimpan sendiri: pemanggil memanggil Sistem.save() sesudahnya.
+  function setPlayerPosition(pos) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (pos === null || pos === undefined) {
+      st.world.position = null;
+      return { ok: true, position: null };
+    }
+    const p = normalizePosition(pos);
+    if (!p) return { ok: false, message: "Posisi tidak sah." };
+    st.world.position = p;
+    return { ok: true, position: Object.assign({}, p) };
+  }
+
+  // Ambil customMapId (mis. id mini dungeon) dari mapId Roaming "<mapType>:<floor>:<customMapId|->".
+  function customMapIdFromMapId(mapId) {
+    const parts = String(mapId || "").split(":");
+    if (parts.length < 3) return null;
+    const rest = parts.slice(2).join(":");
+    return rest && rest !== "-" ? rest : null;
+  }
+
+  // Konfigurasi Roaming.start untuk tombol Lanjutkan. spawn null = titik masuk peta (spawns.default).
+  // atTown true = posisi null: mulai dari titik awal kota zona saat ini (layar kota).
+  // Hanya membaca: tidak mengubah party, posisi, atau save.
+  function getResumePoint() {
+    const st = ensureState();
+    if (!st) return null;
+    const w = st.world;
+    const pos = w.position;
+    if (!pos) {
+      const zone = getData().helpers.clampZone(w.zone || 1);
+      const minFloor = (zone - 1) * 10 + 1;
+      const floor = (Number(w.floor) >= minFloor && Number(w.floor) <= minFloor + 9) ? Number(w.floor) : minFloor;
+      return { atTown: true, mapType: "TOWN", floor, zone, customMapId: null, mapId: null, spawn: null };
+    }
+    const out = {
+      atTown: false,
+      mapType: pos.mapType,
+      floor: pos.floor,
+      zone: pos.zone,
+      mapId: pos.mapId,
+      customMapId: customMapIdFromMapId(pos.mapId),
+      spawn: null
+    };
+    if (pos.mapType === "TOWN" || pos.mapType === "VILLAGE" || pos.mapType === "FLOOR") {
+      out.spawn = { col: pos.col, row: pos.row, dir: pos.dir };
+    } else if (pos.mapType === "LABYRINTH") {
+      // Safe Spot hanya bila checkpoint tercatat di peta labirin yang sama.
+      const cp = w.checkpoint;
+      if (cp && cp.mapId === pos.mapId && cp.spawn) {
+        out.spawn = typeof cp.spawn === "string" ? cp.spawn : Object.assign({}, cp.spawn);
+      }
+    }
+    // MINI_DUNGEON & DUNGEON_L5: titik masuk peta. Party dungeon tetap (tidak disentuh di sini).
+    return out;
   }
 
   // Sinkron HP/FP/stance dari tempur ke roster agar HUD akurat. Tanpa simpan (hasil tempur yang menyimpan).
@@ -2807,7 +3131,13 @@
     adjustTrust,
     setActiveArc,
     setAutoTiming,
-    resetParty
+    resetParty,
+    endSceneParty,
+
+    // PE-2: save v3.6, posisi pemain & titik lanjut
+    getLastLoadError,
+    setPlayerPosition,
+    getResumePoint
   };
 
   global.Sistem = SistemAPI;

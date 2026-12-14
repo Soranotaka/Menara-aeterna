@@ -288,7 +288,7 @@
         },
         inventory: {
           pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 1 },
-          storage: { potion: 6, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 1 },
+          bag: { potion: 6, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 1 },
           materials: { mat_z1_u: 2, mat_z1_e: 0, mat_z1_l: 0 },
           gearBag: [],
           unappraised: []
@@ -337,6 +337,60 @@
   // ID peta untuk markObjectUsed: peta dibangun deterministik dari jenis, lantai, dan id mini dungeon.
   function getMapKey() {
     return state.mapType + ':' + state.floor + ':' + (state.customMapId || '-');
+  }
+
+  // Posisi pemain saat ini (P0 v3.6 Bab 2.4): { mapType, floor, zone, mapId, col, row, dir }.
+  function currentPosition() {
+    return {
+      mapType: state.mapType,
+      floor: state.floor,
+      zone: state.zone,
+      mapId: getMapKey(),
+      col: Math.floor(state.player.x / TILE_W),
+      row: Math.floor(state.player.y / TILE_H),
+      dir: state.player.dir || 'DOWN'
+    };
+  }
+
+  // Catat posisi ke Sistem (satu-satunya penulis world.position) lalu simpan.
+  function recordPosition() {
+    if (callSistem('setPlayerPosition', currentPosition()) === null) return;
+    callSistem('save');
+  }
+
+  // Titik muncul: spawn { col, row, dir? } atau nama titik di map.spawns. Sel yang tidak bisa
+  // dilewati (peta berubah) jatuh ke spawns.default tanpa error.
+  function resolveSpawnTile(map, spawn) {
+    const def = map.spawns.default;
+    let pt = null;
+    if (typeof spawn === 'string' && map.spawns[spawn]) pt = map.spawns[spawn];
+    else if (spawn && typeof spawn === 'object') pt = { c: Math.floor(Number(spawn.col)), r: Math.floor(Number(spawn.row)), dir: spawn.dir };
+    if (!pt || !Number.isFinite(pt.c) || !Number.isFinite(pt.r) || !isWalkableTile(pt.c, pt.r)) {
+      return { c: def.c, r: def.r, dir: 'UP' };
+    }
+    const d = String(pt.dir || (spawn && spawn.dir) || 'UP').toUpperCase();
+    return { c: pt.c, r: pt.r, dir: ['UP', 'DOWN', 'LEFT', 'RIGHT'].indexOf(d) !== -1 ? d : 'UP' };
+  }
+
+  // Party dungeon (Bab 9.1): masuk Dungeon L5 / Labirin memilih party lewat UI.pickParty.
+  // Peta lain (kota, lantai, mini dungeon): Sora solo, langsung masuk.
+  function isPartyDungeonMap(mapType) {
+    return mapType === 'DUNGEON_L5' || mapType === 'LABYRINTH';
+  }
+
+  function startWithDungeonParty(cfg) {
+    const sistem = getSistem();
+    const w = sistem.state && sistem.state.world;
+    if (!isPartyDungeonMap(cfg.mapType) || !w || w.partyContext === 'DUNGEON' ||
+        !global.UI || typeof global.UI.pickParty !== 'function') {
+      Roaming.start(cfg);
+      return;
+    }
+    Roaming.pause();
+    global.UI.pickParty({ context: 'DUNGEON', mapType: cfg.mapType, floor: cfg.floor }, function (res) {
+      if (res && res.ok) Roaming.start(cfg);
+      else resumeIfVisible(); // batal: tetap di peta sekarang
+    });
   }
 
   // Objek yang sudah terpakai di save (Sistem.isObjectUsed) langsung tampil terpakai saat peta dibangun ulang.
@@ -2054,6 +2108,8 @@
 
     if (outcome === 'DEFEAT') {
       if (!applied) uiToast('Party tumbang! Mundur ke Kota Aman...', 'danger');
+      // Sesi peta berakhir (Sistem sudah memindah pemain ke kota dan membubarkan party dungeon).
+      state.active = false;
       if (typeof state.config.onExitTown === 'function') {
         state.config.onExitTown();
       } else if (global.UI && typeof global.UI.switchScreen === 'function') {
@@ -2306,7 +2362,7 @@
       // Gerbang khusus: OBJECT_USED dulu (adegan bila ada), baru masuk peta (ENTER_MAP dikirim Roaming.start).
       sendStoryEvent({ type: 'OBJECT_USED', objectId: obj.id, floor: state.floor, mapType: state.mapType }, function () {
         uiToast('Memasuki ' + targetType.replace('_', ' ') + '...', 'info');
-        Roaming.start({
+        startWithDungeonParty({
           floor: state.floor,
           zone: state.zone,
           mapType: targetType,
@@ -2349,7 +2405,7 @@
       if (typeof sistem.save === 'function') sistem.save();
       uiUpdateHUD();
 
-      Roaming.start({
+      startWithDungeonParty({
         floor: nextFloor,
         zone: nextZone,
         mapType: nextMapType,
@@ -3884,7 +3940,8 @@
   const Roaming = {
     /**
      * Memulai sesi eksplorasi 2.5D.
-     * @param {Object} config { floor, zone, mapType, customMapId?, onExitTown? }
+     * @param {Object} config { floor, zone, mapType, customMapId?, spawn?, onExitTown? }
+     *   spawn: { col, row, dir? } atau nama titik di spawns peta; tidak sah = spawns.default.
      * Mengirim ENTER_MAP ke Cerita.trigger di akhir start (K3).
      */
     start: function (config) {
@@ -3920,15 +3977,18 @@
       state.torches = map.torches;
       applyUsedObjectMarks();
 
-      state.player.x = (map.startTile.c + 0.5) * TILE_W;
-      state.player.y = (map.startTile.r + 0.5) * TILE_H;
-      state.player.dir = 'UP';
+      // spawns.default = titik masuk peta. cfg.spawn (tombol Lanjutkan) = titik tersimpan.
+      map.spawns = Object.assign({ default: { c: map.startTile.c, r: map.startTile.r } }, map.spawns || {});
+      const spawnTile = resolveSpawnTile(map, cfg.spawn);
+      state.player.x = (spawnTile.c + 0.5) * TILE_W;
+      state.player.y = (spawnTile.r + 0.5) * TILE_H;
+      state.player.dir = spawnTile.dir;
       state.player.isMoving = false;
       state.player.walkPhase = 0;
 
       state.pathHistory = [];
       for (let i = 0; i < 45; i++) {
-        state.pathHistory.push({ x: state.player.x, y: state.player.y + i * 0.6, dir: 'UP' });
+        state.pathHistory.push({ x: state.player.x, y: state.player.y + i * 0.6, dir: state.player.dir });
       }
       state.companions = [];
       syncPartyCompanions();
@@ -3974,6 +4034,9 @@
       if (state.rafId) global.cancelAnimationFrame(state.rafId);
       state.rafId = global.requestAnimationFrame(loop);
 
+      // Selesai pindah peta: posisi = titik muncul di peta baru, lalu save ditulis (Bab 2.4).
+      recordPosition();
+
       // Pemicu cerita ENTER_MAP di setiap start (P0 Bab 4.3, K3). Adegan menjeda roaming; lanjut di done.
       const enterEvent = { type: 'ENTER_MAP', floor: state.floor, mapType: state.mapType };
       if (state.customMapId) enterEvent.mapId = state.customMapId;
@@ -4008,6 +4071,15 @@
       syncPartyCompanions();
       updateActionButton();
       state.rafId = global.requestAnimationFrame(loop);
+    },
+
+    /**
+     * Posisi pemain di peta aktif: { mapType, floor, zone, mapId, col, row, dir }.
+     * null bila tidak sedang di peta (mis. di layar kota atau sesi peta sudah berakhir).
+     */
+    getPosition: function () {
+      if (!state.active) return null;
+      return currentPosition();
     },
 
     /** Ringkasan state untuk debug / HUD. */
