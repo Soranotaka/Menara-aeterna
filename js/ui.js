@@ -65,6 +65,8 @@
   ];
 
   // --- Standalone Fallback Sistem (P0 Bab 5.2) ---
+  // Hanya aktif bila js/sistem.js TIDAK dimuat (uji mandiri ui.js). State dummy hidup di memori saja:
+  // tidak membaca dan tidak menulis save (localStorage) agar tidak pernah tercampur dengan permainan asli.
   function createDummyState(mode) {
     return {
       meta: { version: "3.0", mode: mode || "STANDARD", autoTiming: false, savedAt: Date.now() },
@@ -140,20 +142,11 @@
         return this.state;
       },
 
-      save: function () {
-        this.state.meta.savedAt = Date.now();
-        try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.state)); return true; }
-        catch (_) { return false; }
-      },
+      save: function () { return true; },
 
-      load: function () {
-        try {
-          const raw = localStorage.getItem(SAVE_KEY);
-          if (!raw) return false;
-          this.state = JSON.parse(raw);
-          return true;
-        } catch (_) { return false; }
-      },
+      hasSave: function () { return false; },
+
+      load: function () { return false; },
 
       exportCode: function () {
         try {
@@ -168,7 +161,6 @@
           const parsed = JSON.parse(jsonStr);
           if (!parsed || !parsed.world || !parsed.roster) return false;
           this.state = parsed;
-          this.save();
           return true;
         } catch (_) { return false; }
       },
@@ -241,8 +233,6 @@
       enterZone: function (z) { this.state.world.zone = z; }
     };
 
-    // Muat save lama jika tersedia di localStorage
-    dummy.load();
     global.Sistem = dummy;
   }
 
@@ -504,14 +494,13 @@
   }
 
   function launchExplore() {
-    const st = global.Sistem.state;
     const floor = uiState.exploreFloor;
     const zone = Math.ceil(floor / 10);
     const mapType = uiState.exploreMapType;
 
-    st.world.floor = floor;
-    st.world.zone = zone;
-    st.world.locationType = mapType;
+    if (typeof global.Sistem.setLocation === "function") {
+      global.Sistem.setLocation({ floor: floor, zone: zone, locationType: mapType });
+    }
     closeModal();
     switchScreen("ROAMING");
 
@@ -522,17 +511,9 @@
         mapType: mapType,
         onExitTown: function () {
           if (global.Sistem.autoRefillPouch) global.Sistem.autoRefillPouch();
-          st.world.locationType = "TOWN";
+          if (typeof global.Sistem.setLocation === "function") global.Sistem.setLocation({ locationType: "TOWN" });
           switchScreen("TOWN");
           toast("Kembali ke " + (TOWNS[zone] ? TOWNS[zone].name : "Kota") + ". Pouch diisi ulang.", "info");
-        },
-        onTriggerScene: function (sceneId) {
-          if (global.Cerita && typeof global.Cerita.play === "function") {
-            global.Cerita.play(st.world.activeArc || "arc1", sceneId, function () {
-              switchScreen("ROAMING");
-              if (global.Roaming && global.Roaming.resume) global.Roaming.resume();
-            });
-          }
         }
       });
     } else {
@@ -576,12 +557,9 @@
           btn.textContent = "Klaim";
           btn.addEventListener("click", function () {
             playClick();
-            st.quests.active = st.quests.active.filter((x) => x.id !== q.id);
-            if (doneIds.indexOf(q.id) === -1) doneIds.push(q.id);
-            st.world.coins += (meta.rewardCoins || 80);
-            if (global.Sistem.addExp) global.Sistem.addExp(meta.rewardExp || 60, false);
-            global.Sistem.save();
-            toast("Quest selesai! Hadiah diterima.", "success");
+            // Klaim lewat Sistem.completeQuest (hadiah dari QUEST_CATALOG, sumber QUEST).
+            const res = typeof global.Sistem.completeQuest === "function" ? global.Sistem.completeQuest(q.id) : null;
+            if (!res || !res.ok) toast((res && res.message) || "Quest belum bisa diklaim.", "warn");
             updateHUD();
             renderQuestPanel();
           });
@@ -619,7 +597,11 @@
     if (tab === "PASAR") {
       const ul = document.createElement("ul");
       ul.className = "list";
-      CONSUMABLE_CATALOG.forEach((item) => {
+      const zoneNow = st.world.zone || 1;
+      CONSUMABLE_CATALOG.forEach((catItem) => {
+        // Harga mengikuti data resmi (pricePerZone x zona) agar sama dengan yang ditagih Sistem.buyConsumable.
+        const official = global.AeternaData && global.AeternaData.CONSUMABLES && global.AeternaData.CONSUMABLES[catItem.id];
+        const item = Object.assign({}, catItem, official ? { price: official.pricePerZone * zoneNow } : {});
         const owned = (st.inventory.pouch[item.id] || 0) + (st.inventory.storage[item.id] || 0);
         const li = document.createElement("li");
         li.innerHTML = "<div><b>" + item.name + "</b> <small class='muted'>(Punya " + owned + ")</small><br><small class='muted'>" + item.desc + "</small></div>";
@@ -631,10 +613,9 @@
         btn.addEventListener("click", function () {
           playClick();
           if (st.world.coins < item.price) return;
-          st.world.coins -= item.price;
-          st.inventory.storage[item.id] = (st.inventory.storage[item.id] || 0) + 1;
-          global.Sistem.save();
-          toast("Membeli " + item.name + " (masuk Storage).", "success");
+          const res = typeof global.Sistem.buyConsumable === "function" ? global.Sistem.buyConsumable(item.id, 1) : null;
+          if (res && res.ok) toast("Membeli " + item.name + ".", "success");
+          else toast((res && res.message) || "Pembelian gagal.", "warn");
           updateHUD();
           renderMarketPanel();
         });
@@ -655,7 +636,9 @@
       ul.className = "list";
       bag.forEach((g) => {
         const r = Number(g.reinforce || 0);
-        const cost = (r + 1) * 120;
+        // Biaya dari Sistem.getReinforceCost (yang juga dipakai Sistem.reinforceGear).
+        const info = typeof global.Sistem.getReinforceCost === "function" ? global.Sistem.getReinforceCost(g.uid) : null;
+        const cost = info && info.ok ? info.coins : (r + 1) * 120;
         const needSpecialist = (g.grade === "Epic" || g.grade === "Legendary" || g.grade === "Myth") && !global.Sistem.hasFlag("AKANE_ACTIVE");
         const li = document.createElement("li");
         li.innerHTML = "<div><b>" + g.name + (r > 0 ? " +" + r : "") + "</b><br><small class='muted'>" + (g.grade || "Common") + " · " + g.slot + "</small></div>";
@@ -666,12 +649,8 @@
         btn.textContent = r >= 2 ? "Maks +2" : (needSpecialist ? "Butuh Akane" : "Tempa +" + (r + 1) + " (" + cost + "K)");
         btn.addEventListener("click", function () {
           playClick();
-          st.world.coins -= cost;
-          g.reinforce = r + 1;
-          if (g.atk) g.atk = Math.round(g.atk * 1.12);
-          if (g.def) g.def = Math.round(g.def * 1.12);
-          global.Sistem.save();
-          toast(g.name + " berhasil ditempa ke +" + g.reinforce + "!", "success");
+          const res = typeof global.Sistem.reinforceGear === "function" ? global.Sistem.reinforceGear(g.uid) : null;
+          if (!res || !res.ok) toast((res && res.message) || "Tempa gagal.", "warn");
           updateHUD();
           renderMarketPanel();
         });
@@ -702,22 +681,8 @@
         btn.textContent = needJinpei ? "Butuh Jinpei" : "Nilai (" + fee + "K)";
         btn.addEventListener("click", function () {
           playClick();
-          st.world.coins -= fee;
-          list.splice(idx, 1);
-          const revealed = {
-            uid: "g_" + Date.now(),
-            baseId: "wpn_z" + (u.zone || 1) + "_appraised",
-            name: "Bilah Teridentifikasi Z" + (u.zone || 1),
-            slot: "weapon",
-            zone: u.zone || 1,
-            grade: u.minGrade || "Uncommon",
-            reinforce: 0,
-            atk: 16 + (u.zone || 1) * 8,
-            uniqueEffect: null
-          };
-          st.inventory.gearBag.push(revealed);
-          global.Sistem.save();
-          toast("Terungkap: " + revealed.name + " (" + revealed.grade + ")!", "success");
+          const res = typeof global.Sistem.appraiseItem === "function" ? global.Sistem.appraiseItem(u.uid) : null;
+          if (!res || !res.ok) toast((res && res.message) || "Penilaian gagal.", "warn");
           updateHUD();
           renderMarketPanel();
         });
@@ -736,8 +701,9 @@
       ul.className = "list";
 
       const dossiers = [
-        { effect: "DEF_DOWN",   label: "Dossier Boss L" + (z * 10) + " (DEF Turun)", cost: 120 * z },
-        { effect: "BREAK_DOWN", label: "Dossier Boss L" + (z * 10) + " (-1 Break Awal)", cost: 140 * z }
+        // Biaya sama dengan yang ditagih Sistem.buyBossDossier (400 x zona boss).
+        { effect: "DEF_DOWN",   label: "Dossier Boss L" + (z * 10) + " (DEF Turun)", cost: 400 * z },
+        { effect: "BREAK_DOWN", label: "Dossier Boss L" + (z * 10) + " (-1 Break Awal)", cost: 400 * z }
       ];
       dossiers.forEach((d) => {
         const active = st.world.activeDossier && st.world.activeDossier.bossId === bossId && st.world.activeDossier.effect === d.effect;
@@ -750,10 +716,8 @@
         btn.textContent = active ? "Dimiliki" : d.cost + " K";
         btn.addEventListener("click", function () {
           playClick();
-          st.world.coins -= d.cost;
-          st.world.activeDossier = { bossId: bossId, effect: d.effect };
-          global.Sistem.save();
-          toast("Dossier Glass Ledger diperoleh!", "success");
+          const res = typeof global.Sistem.buyBossDossier === "function" ? global.Sistem.buyBossDossier(bossId, d.effect) : null;
+          if (!res || !res.ok) toast((res && res.message) || "Dossier gagal dibeli.", "warn");
           updateHUD();
           renderMarketPanel();
         });
@@ -762,7 +726,7 @@
       });
 
       const unlocked = (st.world.unlockedMiniDungeons || []).indexOf(mdId) !== -1;
-      const mdCost = 100 * z;
+      const mdCost = 150 * z; // sama dengan Sistem.buyMiniDungeonCoords (150 x zona)
       const liMd = document.createElement("li");
       liMd.innerHTML = "<div><b>Koordinat Mini Dungeon Rahasia Z" + z + "</b><br><small class='muted'>Membuka jalur cabang & peti material</small></div>";
       const btnMd = document.createElement("button");
@@ -772,10 +736,8 @@
       btnMd.textContent = unlocked ? "Terbuka" : mdCost + " K";
       btnMd.addEventListener("click", function () {
         playClick();
-        st.world.coins -= mdCost;
-        st.world.unlockedMiniDungeons.push(mdId);
-        global.Sistem.save();
-        toast("Koordinat Mini Dungeon Z" + z + " terbuka!", "success");
+        const res = typeof global.Sistem.buyMiniDungeonCoords === "function" ? global.Sistem.buyMiniDungeonCoords(mdId) : null;
+        if (!res || !res.ok) toast((res && res.message) || "Koordinat gagal dibeli.", "warn");
         updateHUD();
         renderMarketPanel();
       });
@@ -841,9 +803,9 @@
           sb.textContent = stc;
           sb.addEventListener("click", function () {
             playClick();
-            ch.stance = stc;
-            global.Sistem.save();
-            toast("Kuda-kuda Sora: " + stc, "info");
+            const res = typeof global.Sistem.setSoraStance === "function" ? global.Sistem.setSoraStance(stc) : null;
+            if (res && res.ok) toast("Kuda-kuda Sora: " + stc, "info");
+            else toast((res && res.message) || "Kuda-kuda tidak bisa dipakai.", "warn");
             renderPartyPanel();
           });
           row.appendChild(sb);
@@ -857,7 +819,8 @@
         btnToggle.textContent = inParty ? "Keluarkan dari Party Aktif" : "Masukkan ke Party Aktif";
         btnToggle.addEventListener("click", function () {
           playClick();
-          const p = st.world.activeParty || ["sora"];
+          // Salinan daftar; penulisan party hanya lewat Sistem.setActiveParty.
+          const p = (st.world.activeParty || ["sora"]).slice();
           const idx = p.indexOf(ch.id);
           if (idx !== -1) {
             p.splice(idx, 1);
@@ -867,7 +830,7 @@
             p.push(ch.id);
             toast(ch.name + " masuk ke party aktif!", "success");
           }
-          global.Sistem.save();
+          if (typeof global.Sistem.setActiveParty === "function") global.Sistem.setActiveParty(p);
           renderPartyPanel();
         });
         detail.appendChild(btnToggle);
@@ -911,21 +874,23 @@
 
   function applyPendingStats() {
     const st = global.Sistem.state;
+    if (!st) return;
     const ch = st.roster[uiState.partyCharId];
     if (!ch) return;
     const spent = Object.values(uiState.pendingStats).reduce((a, b) => a + b, 0);
     if (spent <= 0 || spent > (ch.statPoints || 0)) return;
 
+    // Alokasi lewat Sistem.allocateStat (validasi Stat Point, sinkron Max HP/FP, simpan).
+    let failMsg = null;
     Object.keys(uiState.pendingStats).forEach((k) => {
-      ch.stats[k] = (ch.stats[k] || 0) + uiState.pendingStats[k];
+      const n = uiState.pendingStats[k];
+      if (n <= 0 || failMsg) return;
+      const res = typeof global.Sistem.allocateStat === "function" ? global.Sistem.allocateStat(ch.id, k, n) : null;
+      if (!res || !res.ok) failMsg = (res && res.message) || "Alokasi stat gagal.";
     });
-    ch.statPoints -= spent;
-    const d = global.Sistem.getDerivedStats(ch.id);
-    ch.maxHp = d.maxHp;
-    ch.maxFp = d.maxFp;
     resetPendingStats();
-    global.Sistem.save();
-    toast("Alokasi stat diterapkan!", "success");
+    if (failMsg) toast(failMsg, "warn");
+    else toast("Alokasi stat diterapkan!", "success");
     updateHUD();
     renderPartyPanel();
   }
@@ -1187,10 +1152,8 @@
           btn.textContent = "Lepas";
           btn.addEventListener("click", function () {
             playClick();
-            if (typeof val === "object") st.inventory.gearBag.push(val);
-            ch.equip[sd.key] = null;
-            if (ch.id === "sora" && sd.key === "offhand") ch.leftHand = "FREE_HAND";
-            global.Sistem.save();
+            const res = typeof global.Sistem.unequipGear === "function" ? global.Sistem.unequipGear(ch.id, sd.key) : null;
+            if (!res || !res.ok) toast((res && res.message) || "Gear tidak bisa dilepas.", "warn");
             updateHUD();
             renderGearPanel();
           });
@@ -1228,16 +1191,9 @@
           btn.textContent = "Pasang";
           btn.addEventListener("click", function () {
             playClick();
-            const slot = g.slot || "weapon";
-            const prev = ch.equip[slot];
-            if (prev && typeof prev === "object") bag.push(prev);
-            ch.equip[slot] = g;
-            bag.splice(idx, 1);
-            if (ch.id === "sora" && slot === "offhand") {
-              ch.leftHand = g.isShield ? "SHIELD" : (global.Sistem.hasFlag("DUAL_WIELDER") ? "DUAL" : "FREE_HAND");
-            }
-            global.Sistem.save();
-            toast(g.name + " dipasang ke " + ch.name + ".", "success");
+            const res = typeof global.Sistem.equipGear === "function" ? global.Sistem.equipGear(ch.id, g.uid) : null;
+            if (res && res.ok) toast(g.name + " dipasang ke " + ch.name + ".", "success");
+            else toast((res && res.message) || "Gear tidak bisa dipasang.", "warn");
             updateHUD();
             renderGearPanel();
           });
@@ -1279,8 +1235,9 @@
         else toast("cerita_engine.js belum dimuat.", "warn");
       }},
       { label: "+300 Koin & +200 EXP", fn: () => {
-        global.Sistem.state.world.coins += 300;
-        global.Sistem.addExp(200, false);
+        if (!global.Sistem.state) { toast("Mulai atau lanjutkan permainan dulu.", "warn"); return; }
+        // Tombol uji lewat Sistem.grantLoot sumber SCRIPT (bukan tulis state langsung).
+        if (typeof global.Sistem.grantLoot === "function") global.Sistem.grantLoot({ coins: 300, exp: 200 }, "SCRIPT");
         updateHUD();
         toast("Cheat uji: +300 Koin, +200 EXP", "success");
       }},
@@ -1456,8 +1413,7 @@
           toast("Mulai atau lanjutkan permainan dulu.", "warn");
           return;
         }
-        global.Sistem.state.meta.autoTiming = Boolean(ev.target.checked);
-        global.Sistem.save();
+        if (typeof global.Sistem.setAutoTiming === "function") global.Sistem.setAutoTiming(ev.target.checked);
         toast("Auto-timing QTE: " + (ev.target.checked ? "Aktif" : "Nonaktif"), "info");
       });
     }
@@ -1498,7 +1454,9 @@
       $("btn-import").addEventListener("click", function () {
         playClick();
         const area = $("save-code");
-        const ok = area && global.Sistem.importCode(area.value);
+        const res = area && global.Sistem.importCode(area.value);
+        // Sistem.importCode mengembalikan { ok }, dummy uji mengembalikan boolean.
+        const ok = res === true || Boolean(res && res.ok);
         if (ok) {
           toast("Kode cadangan berhasil diimpor!", "success");
           updateHUD();
