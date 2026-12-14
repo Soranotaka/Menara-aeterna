@@ -105,7 +105,7 @@
       },
       inventory: {
         pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 0 },
-        storage: { potion: 3, high_potion: 1, antidote: 1, bandage: 2, smoke_bomb: 1 },
+        bag: { potion: 3, high_potion: 1, antidote: 1, bandage: 2, smoke_bomb: 1 },
         materials: { mat_z1_u: 3, mat_z1_e: 1, mat_z1_l: 0 },
         gearBag: [
           { uid: "g_demo_1", baseId: "wpn_z1_u_blade", name: "Pedang Baja Firstbell", slot: "weapon", zone: 1, grade: "Uncommon", reinforce: 0, atk: 18, uniqueEffect: null },
@@ -212,7 +212,7 @@
       autoRefillPouch: function () {
         const d = this.getDerivedStats("sora");
         const p = this.state.inventory.pouch;
-        const s = this.state.inventory.storage;
+        const s = this.state.inventory.bag;
         const fillGroup = (keys, cap) => {
           let cur = keys.reduce((acc, k) => acc + (p[k] || 0), 0);
           keys.forEach((k) => {
@@ -357,6 +357,104 @@
     if (root) root.hidden = true;
     document.querySelectorAll("#sheet-body .panel").forEach((p) => { p.hidden = true; });
     currentPanel = null;
+    // Pemilihan party yang ditutup tanpa "Berangkat" = batal.
+    if (pendingPartyPick) {
+      const cb = pendingPartyPick;
+      pendingPartyPick = null;
+      cb({ ok: false, cancelled: true });
+    }
+  }
+
+  // --- Pilih Party (P0 v3.6 Bab 9.1) ---
+  // Satu-satunya daftar pilihan party: dipakai saat masuk Dungeon L5 / Labirin (context "DUNGEON").
+  // Kandidat dari Sistem.getPartyCandidates() (sudah direkrut dan hidup). Sora selalu ikut.
+  // onDone(res): res = hasil Sistem.setActiveParty, atau { ok:false, cancelled:true } bila ditutup.
+  let pendingPartyPick = null;
+
+  function pickParty(opts, onDone) {
+    const o = opts || {};
+    const done = typeof onDone === "function" ? onDone : function () {};
+    const sis = global.Sistem;
+    const ctx = String(o.context || "DUNGEON").toUpperCase();
+    if (!sis || !sis.state || typeof sis.setActiveParty !== "function") {
+      done({ ok: false, cancelled: true });
+      return;
+    }
+    const st = sis.state;
+    const candidates = (typeof sis.getPartyCandidates === "function" ? sis.getPartyCandidates() : ["sora"])
+      .filter((id) => id !== "sora" && st.roster[id]);
+    if (!candidates.length) {
+      done(sis.setActiveParty(["sora"], ctx));
+      return;
+    }
+
+    const body = $("sheet-body");
+    const root = $("modal-root");
+    if (!body || !root) {
+      done(sis.setActiveParty(["sora"], ctx));
+      return;
+    }
+    if (pendingPartyPick) closeModal();
+
+    let panel = $("panel-partypick");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.className = "panel";
+      panel.id = "panel-partypick";
+      panel.dataset.title = "Pilih party";
+      body.appendChild(panel);
+    }
+    document.querySelectorAll("#sheet-body .panel").forEach((p) => { p.hidden = true; });
+    panel.hidden = false;
+    root.hidden = false;
+    currentPanel = "partypick";
+    if ($("sheet-title")) $("sheet-title").textContent = panel.dataset.title;
+
+    const selected = [];
+    const render = function () {
+      panel.innerHTML = "";
+      const info = document.createElement("p");
+      info.className = "muted";
+      info.textContent = "Sora selalu ikut. Pilih sampai 3 companion (" + selected.length + "/3). "
+        + "Yang tidak ikut mendapat 75% Reserve EXP.";
+      panel.appendChild(info);
+
+      const chips = document.createElement("div");
+      chips.className = "chips";
+      candidates.forEach((id) => {
+        const ch = st.roster[id];
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip" + (selected.indexOf(id) !== -1 ? " on" : "");
+        b.textContent = ch.name + " · Lv " + ch.lv;
+        b.addEventListener("click", function () {
+          playClick();
+          const idx = selected.indexOf(id);
+          if (idx !== -1) selected.splice(idx, 1);
+          else if (selected.length < 3) selected.push(id);
+          else { toast("Party maksimal 4 orang.", "warn"); return; }
+          render();
+        });
+        chips.appendChild(b);
+      });
+      panel.appendChild(chips);
+
+      const go = document.createElement("button");
+      go.type = "button";
+      go.className = "btn primary big";
+      go.textContent = "Berangkat";
+      go.addEventListener("click", function () {
+        playClick();
+        const res = sis.setActiveParty(["sora"].concat(selected), ctx);
+        pendingPartyPick = null;
+        closeModal();
+        updateHUD();
+        done(res);
+      });
+      panel.appendChild(go);
+    };
+    render();
+    pendingPartyPick = done;
   }
 
   function switchScreen(screenName) {
@@ -493,11 +591,33 @@
     }
   }
 
+  // Kembali dari peta ke layar kota (titik awal kota; party dungeon bubar lewat Sistem.setLocation).
+  function makeExitToTown(zone) {
+    return function () {
+      if (global.Sistem.autoRefillPouch) global.Sistem.autoRefillPouch();
+      if (typeof global.Sistem.setLocation === "function") global.Sistem.setLocation({ locationType: "TOWN" });
+      switchScreen("TOWN");
+      toast("Kembali ke " + (TOWNS[zone] ? TOWNS[zone].name : "Kota") + ". Pouch diisi ulang.", "info");
+    };
+  }
+
   function launchExplore() {
     const floor = uiState.exploreFloor;
     const zone = Math.ceil(floor / 10);
     const mapType = uiState.exploreMapType;
 
+    // Dungeon L5 / Labirin: pilih party dulu (Bab 9.1). Batal = tetap di kota.
+    if ((mapType === "DUNGEON_L5" || mapType === "LABYRINTH") && global.Sistem.state &&
+        global.Sistem.state.world.partyContext !== "DUNGEON") {
+      pickParty({ context: "DUNGEON", mapType: mapType, floor: floor }, function (res) {
+        if (res && res.ok) startExplore(floor, zone, mapType);
+      });
+      return;
+    }
+    startExplore(floor, zone, mapType);
+  }
+
+  function startExplore(floor, zone, mapType) {
     if (typeof global.Sistem.setLocation === "function") {
       global.Sistem.setLocation({ floor: floor, zone: zone, locationType: mapType });
     }
@@ -509,16 +629,26 @@
         floor: floor,
         zone: zone,
         mapType: mapType,
-        onExitTown: function () {
-          if (global.Sistem.autoRefillPouch) global.Sistem.autoRefillPouch();
-          if (typeof global.Sistem.setLocation === "function") global.Sistem.setLocation({ locationType: "TOWN" });
-          switchScreen("TOWN");
-          toast("Kembali ke " + (TOWNS[zone] ? TOWNS[zone].name : "Kota") + ". Pouch diisi ulang.", "info");
-        }
+        onExitTown: makeExitToTown(zone)
       });
     } else {
       toast("Masuk Lantai " + floor + " (" + mapType + ") — roaming.js belum dimuat.", "info");
     }
+  }
+
+  // Posisi pemain saat menekan Simpan (Bab 2.4): hanya bila sedang di peta (atau menu dibuka dari peta).
+  function capturePlayerPosition() {
+    const S = global.Sistem;
+    if (!S || !S.state || typeof S.setPlayerPosition !== "function") return;
+    const onMap = currentScreen === "ROAMING" || (currentScreen === "MENU" && prevScreen === "ROAMING");
+    if (!onMap || !global.Roaming || typeof global.Roaming.getPosition !== "function") return;
+    const pos = global.Roaming.getPosition();
+    if (pos) S.setPlayerPosition(pos);
+  }
+
+  function savePlayerGame() {
+    capturePlayerPosition();
+    return global.Sistem.save();
   }
 
   // --- 2. Panel Quest ---
@@ -602,7 +732,7 @@
         // Harga mengikuti data resmi (pricePerZone x zona) agar sama dengan yang ditagih Sistem.buyConsumable.
         const official = global.AeternaData && global.AeternaData.CONSUMABLES && global.AeternaData.CONSUMABLES[catItem.id];
         const item = Object.assign({}, catItem, official ? { price: official.pricePerZone * zoneNow } : {});
-        const owned = (st.inventory.pouch[item.id] || 0) + (st.inventory.storage[item.id] || 0);
+        const owned = (st.inventory.pouch[item.id] || 0) + (st.inventory.bag[item.id] || 0);
         const li = document.createElement("li");
         li.innerHTML = "<div><b>" + item.name + "</b> <small class='muted'>(Punya " + owned + ")</small><br><small class='muted'>" + item.desc + "</small></div>";
         const btn = document.createElement("button");
@@ -768,7 +898,9 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = "chip" + (ch.id === uiState.partyCharId ? " on" : "");
-        b.textContent = ch.name + (inParty ? " ★" : "") + (ch.alive === false ? " (KO)" : "");
+        // Gugur permanen (Mode Aeterna) dibedakan dari KO biasa (HP 0, pulih di kota).
+        const status = ch.alive === false ? " (Gugur)" : ((Number(ch.hp) || 0) <= 0 ? " (KO)" : "");
+        b.textContent = ch.name + (inParty ? " ★" : "") + status;
         b.addEventListener("click", function () {
           playClick();
           uiState.partyCharId = ch.id;
@@ -812,28 +944,13 @@
         });
         detail.appendChild(row);
       } else {
-        const btnToggle = document.createElement("button");
-        btnToggle.type = "button";
-        btnToggle.className = "btn " + (inParty ? "ghost" : "primary");
-        btnToggle.disabled = ch.alive === false;
-        btnToggle.textContent = inParty ? "Keluarkan dari Party Aktif" : "Masukkan ke Party Aktif";
-        btnToggle.addEventListener("click", function () {
-          playClick();
-          // Salinan daftar; penulisan party hanya lewat Sistem.setActiveParty.
-          const p = (st.world.activeParty || ["sora"]).slice();
-          const idx = p.indexOf(ch.id);
-          if (idx !== -1) {
-            p.splice(idx, 1);
-            toast(ch.name + " kembali ke cadangan (75% Reserve EXP).", "info");
-          } else {
-            if (p.length >= 4) { toast("Party aktif maksimal 4 orang.", "warn"); return; }
-            p.push(ch.id);
-            toast(ch.name + " masuk ke party aktif!", "success");
-          }
-          if (typeof global.Sistem.setActiveParty === "function") global.Sistem.setActiveParty(p);
-          renderPartyPanel();
-        });
-        detail.appendChild(btnToggle);
+        // Panel Party hanya melihat & mengatur; party dibentuk situasional (adegan / masuk dungeon).
+        const note = document.createElement("p");
+        note.className = "muted";
+        note.textContent = ch.alive === false
+          ? "Gugur permanen. Tidak bisa ikut party lagi."
+          : (inParty ? "Sedang ikut party." : "Tidak ikut party: menerima 75% Reserve EXP.");
+        detail.appendChild(note);
       }
     }
 
@@ -1167,10 +1284,10 @@
     if (pouchEl) {
       const d = global.Sistem.getDerivedStats("sora");
       const p = st.inventory.pouch || {};
-      const s = st.inventory.storage || {};
+      const s = st.inventory.bag || {};
       pouchEl.innerHTML = "<p class='muted'>Batas Pouch: " + d.pouchPotMax + " Potion / " + d.pouchMedMax + " Med</p>"
         + CONSUMABLE_CATALOG.map((c) =>
-          "<div><b>" + c.name + "</b>: Pouch " + (p[c.id] || 0) + " · Storage " + (s[c.id] || 0) + "</div>"
+          "<div><b>" + c.name + "</b>: Pouch " + (p[c.id] || 0) + " · Tas " + (s[c.id] || 0) + "</div>"
         ).join("");
     }
 
@@ -1298,6 +1415,24 @@
       if (ev.key === "Escape" && currentPanel) closeModal();
     });
 
+    // Lanjutkan dari titik tersimpan (Sistem.getResumePoint, Bab 2.4). Posisi null = layar kota.
+    const resumeFromSave = function () {
+      const rp = typeof global.Sistem.getResumePoint === "function" ? global.Sistem.getResumePoint() : null;
+      if (!rp || rp.atTown || !global.Roaming || typeof global.Roaming.start !== "function") {
+        switchScreen("TOWN");
+        return;
+      }
+      switchScreen("ROAMING");
+      global.Roaming.start({
+        floor: rp.floor,
+        zone: rp.zone,
+        mapType: rp.mapType,
+        customMapId: rp.customMapId || null,
+        spawn: rp.spawn,
+        onExitTown: makeExitToTown(rp.zone)
+      });
+    };
+
     // Layar Judul
     const startFresh = function (mode) {
       playClick();
@@ -1315,9 +1450,10 @@
         playClick();
         if (global.Sistem.load()) {
           toast("Save dimuat.", "success");
-          switchScreen("TOWN");
+          resumeFromSave();
         } else {
-          toast("Gagal memuat save.", "danger");
+          const err = typeof global.Sistem.getLastLoadError === "function" && global.Sistem.getLastLoadError();
+          toast(err || "Gagal memuat save.", "danger");
         }
       });
     }
@@ -1339,14 +1475,14 @@
     if ($("btn-menu-save")) {
       $("btn-menu-save").addEventListener("click", function () {
         playClick();
-        global.Sistem.save();
+        savePlayerGame();
         toast("Permainan tersimpan.", "success");
       });
     }
     if ($("btn-menu-title")) {
       $("btn-menu-title").addEventListener("click", function () {
         playClick();
-        global.Sistem.save();
+        savePlayerGame();
         switchScreen("TITLE");
       });
     }
@@ -1400,7 +1536,7 @@
       $("btn-auto-refill").addEventListener("click", function () {
         playClick();
         global.Sistem.autoRefillPouch();
-        toast("Pouch diisi ulang dari Storage.", "success");
+        toast("Pouch diisi ulang dari Tas.", "success");
         renderGearPanel();
       });
     }
@@ -1420,7 +1556,7 @@
     if ($("btn-save")) {
       $("btn-save").addEventListener("click", function () {
         playClick();
-        global.Sistem.save();
+        savePlayerGame();
         toast("Permainan disimpan ke localStorage.", "success");
       });
     }
@@ -1500,6 +1636,7 @@
     openPanel: openPanel,
     closeModal: closeModal,
     getScreen: function () { return currentScreen; },
+    pickParty: pickParty,
     registerDevAction: registerDevAction
   };
 
