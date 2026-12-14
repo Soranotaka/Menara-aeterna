@@ -412,11 +412,72 @@
     return out;
   }
 
+  /* PE-6a: ID peta resmi. Kota town_z<Z>, lantai floor_<F>, desa village_<F>, dungeon dungeon_l<F>,
+   * labirin labyrinth_l<F>, mini dungeon md_z<Z>_<N>, peta uji test_<nama>. ID lama Roaming
+   * "<TIPE>:<lantai>:<customMapId|->" dikonversi bila jelas; yang tidak bisa dipetakan = null (dibuang). */
+  function isOfficialMapId(id) {
+    const s = String(id || "");
+    let m;
+    if ((m = /^town_z(\d+)$/.exec(s))) return Number(m[1]) >= 1 && Number(m[1]) <= 10;
+    if ((m = /^(?:floor_|dungeon_l|labyrinth_l)(\d+)$/.exec(s))) return Number(m[1]) >= 1 && Number(m[1]) <= 100;
+    if (/^village_\d+$/.test(s)) return Boolean(getSafeMapInfo(s));
+    if (/^md_z\d+_\d+$/.test(s)) return true;
+    return /^test_[a-z0-9_]+$/.test(s);
+  }
+
+  function convertLegacyMapId(raw) {
+    const s = String(raw || "");
+    if (!s) return null;
+    if (isOfficialMapId(s)) return s;
+    const parts = s.split(":");
+    if (parts.length !== 3 || !MAP_TYPES.includes(parts[0]) || !/^\d+$/.test(parts[1])) return null;
+    const type = parts[0];
+    const floor = Number(parts[1]);
+    const custom = parts[2] && parts[2] !== "-" ? parts[2] : null;
+    if (!(floor >= 1 && floor <= 100)) return null;
+    let out = null;
+    if (type === "TOWN" || type === "VILLAGE") {
+      const info = getSafeMapInfo(custom || (type === "TOWN" ? "town_z" + Math.ceil(floor / 10) : "village_" + floor));
+      out = info && info.mapType === type ? info.mapId : null;
+    } else if (type === "FLOOR") {
+      out = custom ? null : "floor_" + floor;
+    } else if (type === "DUNGEON_L5") {
+      out = custom ? null : "dungeon_l" + floor;
+    } else if (type === "LABYRINTH") {
+      out = custom ? null : "labyrinth_l" + floor;
+    } else if (type === "MINI_DUNGEON") {
+      const table = getData().MINI_DUNGEONS || {};
+      if (custom) {
+        out = table[custom] ? custom : null;
+      } else {
+        const onFloor = Object.keys(table).filter((k) => table[k] && table[k].floor === floor);
+        out = onFloor.length === 1 ? onFloor[0] : null;
+      }
+    }
+    return out && isOfficialMapId(out) ? out : null;
+  }
+
+  // Satu kunci usedObjects "<mapId>:<objectId>": kunci lama "<TIPE>:<lantai>:<id|->:<objectId>" dikonversi.
+  function convertUsedObjectKey(key) {
+    if (typeof key !== "string" || !key) return null;
+    const parts = key.split(":");
+    if (MAP_TYPES.includes(parts[0])) {
+      if (parts.length < 4) return null;
+      const mapId = convertLegacyMapId(parts.slice(0, 3).join(":"));
+      const objId = parts.slice(3).join(":");
+      return mapId && objId ? mapId + ":" + objId : null;
+    }
+    if (parts.length < 2 || !isOfficialMapId(parts[0]) || !parts.slice(1).join(":")) return null;
+    return key;
+  }
+
   // Objek peta terpakai: daftar teks "<mapId>:<objectId>". Bentuk lama { mapId: { objectId: true } } diubah.
+  // PE-6a: kunci ber-ID lama dikonversi ke ID resmi; yang tidak bisa dipetakan dibuang tanpa galat.
   function normalizeUsedObjects(raw) {
     const out = [];
-    const push = (key) => {
-      if (typeof key === "string" && key && !out.includes(key)) out.push(key);
+    const push = (rawKey) => {
+      const key = convertUsedObjectKey(rawKey);
+      if (key && !out.includes(key)) out.push(key);
     };
     if (Array.isArray(raw)) {
       raw.forEach(push);
@@ -464,13 +525,17 @@
     const floor = toInt(raw.floor, 1, 1, 100);
     const zone = getData().helpers.clampZone(raw.zone || Math.ceil(floor / 10));
     const dir = DIRS.includes(String(raw.dir || "").toUpperCase()) ? String(raw.dir).toUpperCase() : "DOWN";
-    const mapId = typeof raw.mapId === "string" && raw.mapId ? raw.mapId : (mapType + ":" + floor + ":-");
+    // PE-6a: mapId resmi; ID lama dikonversi, yang tidak bisa dipetakan = posisi dibuang (titik awal kota).
+    const mapId = convertLegacyMapId(typeof raw.mapId === "string" && raw.mapId ? raw.mapId : (mapType + ":" + floor + ":-"));
+    if (!mapId) return null;
     return { mapType, floor, zone, mapId, col, row, dir };
   }
 
   // Checkpoint Safe Spot: null atau { mapId, spawn }. spawn = nama titik di peta atau { col, row, dir? }.
   function normalizeCheckpoint(raw) {
     if (!isPlainObject(raw) || typeof raw.mapId !== "string" || !raw.mapId) return null;
+    const cpMapId = convertLegacyMapId(raw.mapId);
+    if (!cpMapId) return null;
     let spawn = null;
     if (typeof raw.spawn === "string" && raw.spawn) {
       spawn = raw.spawn;
@@ -483,7 +548,7 @@
         if (DIRS.includes(d)) spawn.dir = d;
       }
     }
-    return { mapId: raw.mapId, spawn };
+    return { mapId: cpMapId, spawn };
   }
 
   function isObsoleteQuestId(id) {
@@ -3801,12 +3866,12 @@
     return { ok: true, position: Object.assign({}, p) };
   }
 
-  // Ambil customMapId (mis. id mini dungeon) dari mapId Roaming "<mapType>:<floor>:<customMapId|->".
+  // customMapId untuk Roaming.start dari mapId resmi (PE-6a): kota/desa, mini dungeon, dan peta uji
+  // membawa ID-nya sendiri; lantai, dungeon L5, dan labirin cukup lantai + jenis (null).
   function customMapIdFromMapId(mapId) {
-    const parts = String(mapId || "").split(":");
-    if (parts.length < 3) return null;
-    const rest = parts.slice(2).join(":");
-    return rest && rest !== "-" ? rest : null;
+    const id = convertLegacyMapId(mapId);
+    if (!id) return null;
+    return /^(town_z|village_|md_z|test_)/.test(id) ? id : null;
   }
 
   // Konfigurasi Roaming.start untuk tombol Lanjutkan. spawn null = titik masuk peta (spawns.default).
@@ -3816,7 +3881,9 @@
     const st = ensureState();
     if (!st) return null;
     const w = st.world;
-    const pos = w.position;
+    // PE-6a: posisi ber-ID lama dikonversi; yang tidak bisa dipetakan = mulai dari titik awal kota zona.
+    const posMapId = w.position ? convertLegacyMapId(w.position.mapId) : null;
+    const pos = posMapId ? Object.assign({}, w.position, { mapId: posMapId }) : null;
     if (!pos) {
       const zone = getData().helpers.clampZone(w.zone || 1);
       const minFloor = (zone - 1) * 10 + 1;
@@ -3837,7 +3904,7 @@
     } else if (pos.mapType === "LABYRINTH") {
       // Safe Spot hanya bila checkpoint tercatat di peta labirin yang sama.
       const cp = w.checkpoint;
-      if (cp && cp.mapId === pos.mapId && cp.spawn) {
+      if (cp && convertLegacyMapId(cp.mapId) === pos.mapId && cp.spawn) {
         out.spawn = typeof cp.spawn === "string" ? cp.spawn : Object.assign({}, cp.spawn);
       }
     }

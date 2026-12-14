@@ -22,7 +22,7 @@
  * Save di localStorage tidak disentuh service worker.
  * ============================================================================ */
 
-const BUILD = "v3.6-22";
+const BUILD = "v3.6-23";
 const SHELL_PREFIX = "aeterna-shell-";
 const SHELL_CACHE = SHELL_PREFIX + BUILD;
 const ASSET_VERSION = 1;
@@ -37,6 +37,7 @@ const SHELL_FILES = [
   "./manifest.json",
   "./sw.js",
   "./js/data_master.js",
+  "./js/peta_z1.js",
   "./js/audio.js",
   "./js/sistem.js",
   "./js/cerita_engine.js",

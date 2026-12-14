@@ -334,10 +334,20 @@
     return sistem[name].apply(sistem, Array.prototype.slice.call(arguments, 1));
   }
 
-  // ID peta untuk markObjectUsed & posisi: "<mapType>:<floor>:<customMapId|->". Kota/desa memakai
-  // ID peta resmi sebagai customMapId (mis. "TOWN:1:town_z1", "VILLAGE:6:village_6").
+  // ID peta resmi (PE-6a) untuk markObjectUsed & posisi: town_z<Z>, village_<F>, floor_<F>,
+  // dungeon_l<F>, labyrinth_l<F>, md_z<Z>_<N>, test_<nama>. Format lama "<TIPE>:<lantai>:<id|->"
+  // tidak dibuat lagi; save lama dikonversi oleh Sistem saat dimuat.
   function getMapKey() {
-    return state.mapType + ':' + state.floor + ':' + (state.customMapId || '-');
+    if (state.engine === 'TIERED' && tiered.map) return tiered.map.id;
+    switch (state.mapType) {
+      case 'TOWN': return state.customMapId || ('town_z' + state.zone);
+      case 'VILLAGE': return state.customMapId || ('village_' + state.floor);
+      case 'DUNGEON_L5': return 'dungeon_l' + state.floor;
+      case 'LABYRINTH': return 'labyrinth_l' + state.floor;
+      // Tanpa AeternaData (uji mandiri) tidak ada ID resmi: cadangan lama md_z<Z>_f<F>.
+      case 'MINI_DUNGEON': return state.mdMapId || state.customMapId || ('md_z' + state.zone + '_f' + state.floor);
+      default: return 'floor_' + state.floor;
+    }
   }
 
   // Peta aman (PE-5a): kota (TOWN) dan desa (VILLAGE). Tanpa monster, Danger, peti, material, jebakan.
@@ -386,6 +396,17 @@
 
   // Posisi pemain saat ini (P0 v3.6 Bab 2.4): { mapType, floor, zone, mapId, col, row, dir }.
   function currentPosition() {
+    if (state.engine === 'TIERED' && tiered.map) {
+      return {
+        mapType: state.mapType,
+        floor: state.floor,
+        zone: state.zone,
+        mapId: tiered.map.id,
+        col: tiered.player.c,
+        row: tiered.player.r,
+        dir: tiered.player.dir || 'DOWN'
+      };
+    }
     return {
       mapType: state.mapType,
       floor: state.floor,
@@ -1128,6 +1149,8 @@
     zone: 1,
     mapType: 'FLOOR', // "TOWN" | "FLOOR" | "MINI_DUNGEON" | "DUNGEON_L5" | "LABYRINTH"
     customMapId: null,
+    engine: 'LEGACY', // PE-6a: 'LEGACY' (penggambar lama) | 'TIERED' (peta AeternaMaps bertingkat)
+    mdMapId: null,    // ID resmi mini dungeon aktif (md_z<Z>_<N>) untuk peta MINI_DUNGEON lama
     config: {},
 
     dom: {
@@ -2451,6 +2474,12 @@
       return;
     }
 
+    // Mini bos peta uji test_big (PE-6a): hanya penanda; tempur & gerbang menyusul di PE-6b.
+    if (obj.type === 'TEST_BOSS') {
+      uiToast('Uji: belum aktif (PE-6b)', 'info');
+      return;
+    }
+
     if (obj.type === 'FACILITY') {
       if (obj.facility === 'inn') useInn(obj);
       else openUiPanel(obj.panel, obj.tab, obj.label);
@@ -2693,6 +2722,15 @@
   }
 
   function addFloatingText(c, r, text, color) {
+    if (state.engine === 'TIERED' && tiered.map) {
+      const ti = tIdx(tiered.map, c, r);
+      const tier = ti >= 0 ? tiered.map.height[ti] : 0;
+      state.floatingTexts.push({
+        x: c * TT + TT / 2, y: r * TT - tier * TL - 40,
+        text: text, color: color || '#ffffff', life: 1.7, maxLife: 1.7
+      });
+      return;
+    }
     state.floatingTexts.push({
       x: (c + 0.5) * TILE_W,
       y: r * TILE_H,
@@ -3964,14 +4002,25 @@
       state.rafId = null;
       return;
     }
-    const dt = state.lastTime ? Math.min((now - state.lastTime) / 1000, 0.05) : 0.016;
+    const realDt = state.lastTime ? (now - state.lastTime) / 1000 : 0.016;
+    const dt = Math.min(realDt, 0.05);
     state.lastTime = now;
+    updateFpsCounter(realDt);
 
-    update(dt);
+    // PE-6a jalur ganda: peta AeternaMaps memakai mesin bertingkat, peta lain penggambar lama.
+    const isTiered = state.engine === 'TIERED' && tiered.map;
+    tiered.lastDt = dt;
+    if (isTiered) updateTiered(dt);
+    else update(dt);
 
     if (!state.paused && state.active) {
-      renderMainCanvas();
-      renderMinimap();
+      if (state.engine === 'TIERED' && tiered.map) {
+        renderTiered();
+        renderTieredMinimap();
+      } else {
+        renderMainCanvas();
+        renderMinimap();
+      }
       state.rafId = global.requestAnimationFrame(loop);
     } else {
       state.rafId = null;
@@ -4067,6 +4116,7 @@
       const dir = (btn.getAttribute('data-dir') || '').toUpperCase();
       if (!(dir in state.inputDirs)) return false;
 
+      if (!state.inputDirs[dir]) tiered.queuedDir = dir; // ketukan singkat tetap jadi satu langkah
       state.inputDirs.UP = dir === 'UP';
       state.inputDirs.DOWN = dir === 'DOWN';
       state.inputDirs.LEFT = dir === 'LEFT';
@@ -4111,6 +4161,10 @@
     canvas.addEventListener('pointerdown', function (e) {
       if (!state.active || state.paused) return;
       if (e.button && e.button !== 0) return;
+      if (state.engine === 'TIERED' && tiered.map) {
+        tieredTap(e);
+        return;
+      }
 
       const rect = canvas.getBoundingClientRect();
       const tapX = e.clientX - rect.left + state.camera.x;
@@ -4181,6 +4235,7 @@
     global.addEventListener('keydown', function (e) {
       if (!state.active || state.paused) return;
       if (keyMap[e.code]) {
+        if (!e.repeat) tiered.queuedDir = keyMap[e.code]; // ketukan singkat tetap jadi satu langkah
         state.inputDirs[keyMap[e.code]] = true;
         e.preventDefault();
       } else if (e.code === 'Space' || e.code === 'Enter') {
@@ -4209,6 +4264,1765 @@
   }
 
   // ==========================================================================
+  // 13b. MESIN PETA BERTINGKAT (PE-6a) — HANYA untuk peta berformat AeternaMaps
+  // --------------------------------------------------------------------------
+  // Jalur ganda sementara: peta lama (kota, desa, lantai, dungeon hasil generator di atas) tetap
+  // memakai penggambar lama. Peta yang ada di window.AeternaMaps (js/peta_z1.js) dan peta uji
+  // test_big (generator berseed di bawah) memakai mesin ini. PE-9a memindahkan peta final ke sini.
+  // Satuan logis: ubin TT = 64, tingkat TL = 64, lebar layar logis 720 (tinggi mengikuti kanvas).
+  // ==========================================================================
+  const TT = 64;
+  const TL = 64;
+  const LOGICAL_W = 720;
+  const MAX_TIER = 2;
+  const VIEW_MARGIN = 2;
+  const NORTH_OVERSCROLL = 4 * TT;
+  const SETTINGS_KEY = 'aeterna_pwa_settings';
+  const SPRITE_SCALE = 0.75;      // sel sprite 128 digambar 96 logis
+  const STEP_TIME = 0.18;
+  const STAIR_STEP_TIME = 0.26;
+  const TOP_FADE_ALPHA = 0.4;
+  const PROP_LIGHT_RADIUS = 96;
+  const TILT_BAND = 0.15;
+  const MAP_TYPES_KNOWN = ['TOWN', 'VILLAGE', 'FLOOR', 'LABYRINTH', 'MINI_DUNGEON', 'DUNGEON_L5'];
+  const DIR_VEC = { UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] };
+  const SPRITE_DIR_ROW = { DOWN: 0, LEFT: 1, RIGHT: 2, UP: 3 }; // baris 1..4 lembar sprite
+  const EDGE_N = 1, EDGE_S = 2, EDGE_W = 4, EDGE_E = 8;
+  const FACE_MID = 1, FACE_L = 2, FACE_R = 3, FACE_LR = 4;
+
+  // Prop yang dikenal: berkas _top (selalu di atas tokoh), cahaya, dan ukuran siluet cadangan.
+  const PROP_DEFS = {
+    z1_tree_a: { top: 'z1_tree_a_top', split: 112, fallbackH: 176, color: '#2c4526' },
+    z1_house_a: { fallbackH: 176, color: '#6f5443' },
+    z1_stairs_next: { fallbackH: 96, color: '#8d8270' },
+    z1_bush: { fallbackH: 40, color: '#3c5a2c' },
+    z1_rock_s: { fallbackH: 36, color: '#6b6b66' },
+    torch: { light: true, lightY: 112, fallbackH: 110, color: '#6b4226' },
+    lamp_post: { light: true, lightY: 120, fallbackH: 128, color: '#334155' },
+    chest_closed: { fallbackH: 48, color: '#7a5230' },
+    chest_open: { fallbackH: 48, color: '#7a5230' }
+  };
+
+  const TILE_FALLBACK = {
+    z1_grass_a: '#4e7a3c', z1_dirt: '#8a6a44', z1_path: '#c2ab7f', z1_cobble: '#8d8c86',
+    z1_cliff: '#6d5c4a', z1_cliff_l: '#66563f', z1_cliff_r: '#66563f', z1_stairs: '#a99a7e'
+  };
+
+  const tiered = {
+    map: null,
+    player: {
+      c: 0, r: 0, tier: 0, dir: 'DOWN', moving: false,
+      fromC: 0, fromR: 0, fromT: 0, toC: 0, toR: 0, toT: 0, t: 0, dur: STEP_TIME,
+      walkPhase: 0, steps: 0
+    },
+    queuedDir: null,
+    path: [],
+    autoTarget: null,
+    tapMarker: null,
+    lastBump: -10,
+    cam: { x: 0, y: 0 },
+    view: { k: 1, vw: LOGICAL_W, vh: 1280, cssW: 360, cssH: 640, devW: 720, devH: 1280 },
+    visualFx: 'FULL',
+    showFps: false,
+    fps: { frames: 0, acc: 0, value: 0, renderMs: 0 },
+    stats: {
+      cellsDrawn: 0, cellsTotal: 0, propsDrawn: 0, propsTotal: 0, entitiesDrawn: 0, entitiesTotal: 0,
+      topsDrawn: 0, lightsDrawn: 0, tiltBands: 0, skyDrawn: 0, playerTopAlpha: 1, frames: 0
+    },
+    caches: { shadow: null, glow: null, lightKey: '', light: null, tilt: null, dark: null }
+  };
+
+  // ---------- Pengaturan Efek visual (localStorage "aeterna_pwa_settings") ----------
+  function readPwaSettings() {
+    try {
+      const raw = global.localStorage && global.localStorage.getItem(SETTINGS_KEY);
+      const obj = raw ? JSON.parse(raw) : {};
+      return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function getVisualFx() {
+    return String(readPwaSettings().visualFx || 'FULL').toUpperCase() === 'LITE' ? 'LITE' : 'FULL';
+  }
+
+  // Hanya kunci visualFx yang ditulis; kunci lain di pengaturan dibiarkan apa adanya.
+  function setVisualFx(mode) {
+    const value = String(mode || '').toUpperCase() === 'LITE' ? 'LITE' : 'FULL';
+    const obj = readPwaSettings();
+    obj.visualFx = value;
+    try {
+      if (global.localStorage) global.localStorage.setItem(SETTINGS_KEY, JSON.stringify(obj));
+    } catch (_) {}
+    tiered.visualFx = value;
+    return value;
+  }
+
+  // ---------- Pemuat gambar malas: status per nama berkas, berkas gagal tidak diminta lagi ----------
+  const imageEntries = new Map();
+  function imageEntry(path) {
+    let e = imageEntries.get(path);
+    if (e) return e;
+    e = { status: 'loading', img: null };
+    imageEntries.set(path, e);
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = function () {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        e.status = 'loaded';
+        e.img = img;
+      } else {
+        e.status = 'failed';
+      }
+    };
+    img.onerror = function () { e.status = 'failed'; e.img = null; };
+    img.src = path;
+    return e;
+  }
+
+  const kindEntries = { tile: new Map(), prop: new Map(), bd: new Map(), sprite: new Map() };
+  const KIND_PATH = {
+    tile: function (n) { return 'assets/tilesets/' + n + '.webp'; },
+    prop: function (n) { return 'assets/props/' + n + '.webp'; },
+    bd: function (n) { return 'assets/backdrops/' + n + '.webp'; },
+    sprite: function (n) { return 'assets/sprites/' + n + '.png'; }
+  };
+  // Gambar siap atau null (memicu unduh pertama kali dibutuhkan).
+  function kindImage(kind, name) {
+    if (!name) return null;
+    const m = kindEntries[kind];
+    let e = m.get(name);
+    if (!e) {
+      e = imageEntry(KIND_PATH[kind](name));
+      m.set(name, e);
+    }
+    return e.status === 'loaded' ? e.img : null;
+  }
+
+  function kindFailed(kind, name) {
+    const e = name ? kindEntries[kind].get(name) : null;
+    return Boolean(e && e.status === 'failed');
+  }
+
+  const fallbackColorCache = new Map();
+  function tileFallbackColor(name) {
+    if (TILE_FALLBACK[name]) return TILE_FALLBACK[name];
+    let col = fallbackColorCache.get(name);
+    if (!col) {
+      col = 'hsl(' + (hashString(String(name)) % 360) + ',22%,38%)';
+      fallbackColorCache.set(name, col);
+    }
+    return col;
+  }
+
+  // ---------- Peta: sumber data & penguraian ----------
+  function getAeternaMaps() {
+    return global.AeternaMaps && typeof global.AeternaMaps === 'object' ? global.AeternaMaps : null;
+  }
+
+  function getTieredSource(mapId) {
+    if (typeof mapId !== 'string' || !mapId) return null;
+    if (mapId === 'test_big') return getTestBigSource();
+    const M = getAeternaMaps();
+    const src = M && Object.prototype.hasOwnProperty.call(M, mapId) ? M[mapId] : null;
+    return src && Array.isArray(src.tiles) && Array.isArray(src.heights) ? src : null;
+  }
+
+  function resolveTieredMapId(cfg) {
+    const ids = [cfg.mapId, cfg.customMapId];
+    for (let i = 0; i < ids.length; i++) {
+      if (getTieredSource(ids[i])) return ids[i];
+    }
+    return null;
+  }
+
+  function tIdx(tm, c, r) {
+    return (c < 0 || r < 0 || c >= tm.w || r >= tm.h) ? -1 : r * tm.w + c;
+  }
+
+  // Sel bisa dilewati: walk, bukan kosong, tidak ada prop solid / NPC / objek solid.
+  function tPassable(tm, i) {
+    return i >= 0 && tm.walk[i] === 1 && tm.isVoid[i] === 0 && tm.block[i] === 0;
+  }
+
+  // Satu langkah ke sel tetangga: tingkat sama, atau melewati tangga (naik ke utara / turun ke selatan).
+  function tCanStep(tm, c, r, nc, nr) {
+    const i0 = tIdx(tm, c, r);
+    const i1 = tIdx(tm, nc, nr);
+    if (i0 < 0 || !tPassable(tm, i1)) return false;
+    if (Math.abs(nc - c) + Math.abs(nr - r) !== 1) return false;
+    const h0 = tm.height[i0];
+    const h1 = tm.height[i1];
+    if (h0 === h1) return true;
+    if (nc !== c) return false;
+    if (nr === r - 1 && tm.stairBottom[i0] && h1 === h0 + 1) return true;
+    if (nr === r + 1 && tm.stairBottom[i1] && h0 === h1 + 1) return true;
+    return false;
+  }
+
+  function warnMap(tm, msg) {
+    if (global.console) console.warn('[Roaming] Peta ' + tm.id + ': ' + msg);
+  }
+
+  function parseTieredMap(src) {
+    const M = getAeternaMaps() || {};
+    const legends = M.LEGEND || {};
+    const zone = clamp(Math.floor(Number(src.zone)) || 1, 1, 10);
+    const legend = legends[src.legend || ('z' + zone)] || legends.z1 || {};
+    const w = clamp(Math.floor(Number(src.w)) || 1, 1, 64);
+    const h = clamp(Math.floor(Number(src.h)) || 1, 1, 64);
+    const n = w * h;
+    const light = ['DAY', 'DUSK', 'DUNGEON'].indexOf(String(src.light || '').toUpperCase()) !== -1
+      ? String(src.light).toUpperCase() : 'DAY';
+    const tm = {
+      id: String(src.id || 'test_tanpa_id'),
+      mapType: MAP_TYPES_KNOWN.indexOf(src.mapType) !== -1 ? src.mapType : 'FLOOR',
+      zone: zone,
+      floor: clamp(Math.floor(Number(src.floor)) || 1, 1, 100),
+      name: src.name || String(src.id || ''),
+      w: w, h: h, danger: Boolean(src.danger), light: light,
+      bgm: src.bgm || null, arenaId: src.arenaId || null,
+      backdrop: src.backdrop && typeof src.backdrop === 'object' ? src.backdrop : null,
+      tile: new Array(n), faceName: new Array(n),
+      walk: new Uint8Array(n), isVoid: new Uint8Array(n), voidRow: new Uint8Array(h), height: new Int8Array(n), block: new Uint8Array(n),
+      stairBottom: new Uint8Array(n), stairTop: new Uint8Array(n),
+      edge: new Uint8Array(n), face: new Uint8Array(n), faceKind: new Uint8Array(n), ao: new Uint8Array(n),
+      shadeW: new Uint8Array(n),
+      explored: new Uint8Array(n),
+      stairs: [], props: [], propsByRow: [], entsByRow: [], objects: [], lights: [], spawns: {},
+      minimap: null, minimapDirty: true, reach: null
+    };
+    for (let r = 0; r < h; r++) { tm.propsByRow.push([]); tm.entsByRow.push([]); }
+
+    const unknown = {};
+    for (let r = 0; r < h; r++) {
+      const line = String(src.tiles[r] || '');
+      const hline = String((src.heights && src.heights[r]) || '');
+      for (let c = 0; c < w; c++) {
+        const i = r * w + c;
+        const ch = line.charAt(c) || '.';
+        const hv = parseInt(hline.charAt(c), 10);
+        tm.height[i] = clamp(Number.isFinite(hv) ? hv : 0, 0, MAX_TIER);
+        if (ch === '.') { tm.isVoid[i] = 1; tm.voidRow[r] = 1; tm.tile[i] = null; continue; }
+        const def = legend[ch];
+        if (!def) {
+          unknown[ch] = true;
+          tm.tile[i] = '?' + ch;
+          tm.faceName[i] = 'z1_cliff';
+          continue;
+        }
+        if (!def.tile) { tm.isVoid[i] = 1; tm.voidRow[r] = 1; tm.tile[i] = null; continue; }
+        tm.tile[i] = def.tile;
+        tm.walk[i] = def.walk ? 1 : 0;
+        tm.faceName[i] = def.face || 'z1_cliff';
+      }
+    }
+    Object.keys(unknown).forEach(function (ch) { warnMap(tm, "huruf '" + ch + "' tidak ada di LEGEND (dianggap tidak bisa dilewati)."); });
+
+    // Tangga: sel BAWAH (col,row), naik satu tingkat ke utara (row-1).
+    (Array.isArray(src.stairs) ? src.stairs : []).forEach(function (s) {
+      const c = Math.floor(Number(s && s.col));
+      const r = Math.floor(Number(s && s.row));
+      const ib = tIdx(tm, c, r);
+      const it = tIdx(tm, c, r - 1);
+      if (ib < 0 || it < 0 || tm.isVoid[ib] || tm.isVoid[it] || !tm.walk[ib] || !tm.walk[it] ||
+          tm.height[it] !== tm.height[ib] + 1) {
+        warnMap(tm, 'tangga (' + c + ',' + r + ') tidak sah, diabaikan.');
+        return;
+      }
+      tm.stairBottom[ib] = 1;
+      tm.stairTop[it] = 1;
+      tm.stairs.push({ c: c, r: r });
+    });
+
+    // Hiasan tepi, muka tebing (selisih tingkat ke selatan; sel kosong = tingkat -1), bayangan kontak.
+    for (let r = 0; r < h; r++) {
+      for (let c = 0; c < w; c++) {
+        const i = r * w + c;
+        if (tm.isVoid[i]) continue;
+        const t = tm.height[i];
+        let em = 0;
+        const iN = tIdx(tm, c, r - 1), iS = tIdx(tm, c, r + 1), iW = tIdx(tm, c - 1, r), iE = tIdx(tm, c + 1, r);
+        if (iN >= 0 && (tm.isVoid[iN] || tm.height[iN] < t)) em |= EDGE_N;
+        if (iS >= 0 && (tm.isVoid[iS] || tm.height[iS] < t)) em |= EDGE_S;
+        if (iW >= 0 && (tm.isVoid[iW] || tm.height[iW] < t)) em |= EDGE_W;
+        if (iE >= 0 && (tm.isVoid[iE] || tm.height[iE] < t)) em |= EDGE_E;
+        tm.edge[i] = em;
+        if (iN >= 0 && !tm.isVoid[iN] && tm.height[iN] > t) tm.ao[i] = 1;
+        // Cahaya dari kiri atas: sel di timur sel yang lebih tinggi mendapat bayangan di sisi kirinya.
+        if (iW >= 0 && !tm.isVoid[iW] && tm.height[iW] > t) tm.shadeW[i] = 1;
+        const southT = iS < 0 ? t : (tm.isVoid[iS] ? -1 : tm.height[iS]);
+        tm.face[i] = southT < t ? t - southT : 0;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (!tm.face[i]) continue;
+      const c = i % w;
+      const iW = c > 0 ? i - 1 : -1;
+      const iE = c < w - 1 ? i + 1 : -1;
+      // Tepi peta dianggap bersambung (tanpa ujung tebing).
+      const contW = iW < 0 || (!tm.isVoid[iW] && tm.face[iW] && tm.height[iW] === tm.height[i]);
+      const contE = iE < 0 || (!tm.isVoid[iE] && tm.face[iE] && tm.height[iE] === tm.height[i]);
+      tm.faceKind[i] = (!contW && !contE) ? FACE_LR : (!contW ? FACE_L : (!contE ? FACE_R : FACE_MID));
+    }
+
+    // Prop: (col,row) = sel kiri-atas tapak; tapak foot w x h (bawaan 1x1); solid bawaan true.
+    (Array.isArray(src.props) ? src.props : []).forEach(function (p) {
+      if (!p || !p.prop) return;
+      const fw = clamp(Math.floor(Number(p.foot && p.foot.w)) || 1, 1, 8);
+      const fh = clamp(Math.floor(Number(p.foot && p.foot.h)) || 1, 1, 8);
+      const c = Math.floor(Number(p.col));
+      const r = Math.floor(Number(p.row));
+      const footRow = r + fh - 1;
+      const ia = tIdx(tm, c, footRow);
+      if (ia < 0) { warnMap(tm, 'prop ' + p.prop + ' di luar peta, diabaikan.'); return; }
+      const def = PROP_DEFS[p.prop] || {};
+      const tier = tm.isVoid[ia] ? 0 : tm.height[ia];
+      const item = {
+        kind: 'PROP', name: String(p.prop), c: c, r: r, fw: fw, fh: fh, footRow: footRow, tier: tier,
+        x: (c + fw / 2) * TT, footY: (footRow + 1) * TT - tier * TL,
+        solid: p.solid !== false, top: def.top || null, split: def.split || 0,
+        light: Boolean(def.light), lightY: def.lightY || 96, topAlpha: 1, def: def
+      };
+      if (item.solid) {
+        for (let rr = r; rr <= footRow; rr++) {
+          for (let cc = c; cc < c + fw; cc++) {
+            const ii = tIdx(tm, cc, rr);
+            if (ii >= 0) tm.block[ii] = 1;
+          }
+        }
+      }
+      tm.props.push(item);
+      tm.propsByRow[footRow].push(item);
+      if (item.light) tm.lights.push(item);
+    });
+
+    // NPC & objek (pakai bentuk objek Roaming lama: c, r, type, label) agar aksi peti/NPC yang ada dipakai ulang.
+    function addEntity(obj, col, row) {
+      const c = Math.floor(Number(col));
+      const r = Math.floor(Number(row));
+      const i = tIdx(tm, c, r);
+      if (i < 0) { warnMap(tm, (obj.id || obj.type) + ' di luar peta, diabaikan.'); return; }
+      obj.c = c;
+      obj.r = r;
+      obj.tier = tm.isVoid[i] ? 0 : tm.height[i];
+      obj.footY = (r + 1) * TT - obj.tier * TL;
+      obj.x = c * TT + TT / 2;
+      if (obj.solid) tm.block[i] = 1;
+      tm.objects.push(obj);
+      tm.entsByRow[r].push(obj);
+    }
+    (Array.isArray(src.npcs) ? src.npcs : []).forEach(function (npc) {
+      if (!npc || !npc.id) return;
+      const dir = String(npc.dir || 'DOWN').toUpperCase();
+      addEntity({
+        id: String(npc.id), type: 'NPC', charId: npc.charId || 'npc_villager',
+        dir: DIR_VEC[dir] ? dir : 'DOWN', name: npc.name || 'Warga',
+        fallbackText: npc.fallbackText || npc.text || '...',
+        label: 'Bicara: ' + (npc.name || 'Warga'), solid: true
+      }, npc.col, npc.row);
+    });
+    (Array.isArray(src.objects) ? src.objects : []).forEach(function (o) {
+      if (!o || !o.id || !o.type) return;
+      const obj = Object.assign({}, o, { id: String(o.id), type: String(o.type), solid: o.solid !== false });
+      delete obj.col;
+      delete obj.row;
+      if (obj.type === 'CHEST') {
+        obj.opened = false;
+        obj.locked = Boolean(o.locked);
+        obj.label = o.label || 'Buka Peti';
+      } else if (obj.type === 'TEST_BOSS') {
+        obj.label = o.label || 'Periksa ' + (o.name || 'Mini Bos');
+      } else if (!obj.label) {
+        obj.label = 'Periksa';
+      }
+      addEntity(obj, o.col, o.row);
+    });
+
+    // Titik muncul { c, r, dir }. default wajib; tidak sah = sel pertama yang bisa dilewati.
+    const rawSpawns = src.spawns && typeof src.spawns === 'object' ? src.spawns : {};
+    Object.keys(rawSpawns).forEach(function (name) {
+      const s = rawSpawns[name];
+      const c = Math.floor(Number(s && s.col));
+      const r = Math.floor(Number(s && s.row));
+      const dir = String((s && s.dir) || 'UP').toUpperCase();
+      if (tPassable(tm, tIdx(tm, c, r))) tm.spawns[name] = { c: c, r: r, dir: DIR_VEC[dir] ? dir : 'UP' };
+    });
+    if (!tm.spawns.default) {
+      for (let i = 0; i < n; i++) {
+        if (tPassable(tm, i)) { tm.spawns.default = { c: i % w, r: Math.floor(i / w), dir: 'UP' }; break; }
+      }
+      warnMap(tm, 'spawns.default tidak sah, memakai sel pertama yang bisa dilewati.');
+    }
+    if (!tm.spawns.default) tm.spawns.default = { c: 0, r: 0, dir: 'UP' };
+
+    tm.reach = checkTieredReachability(tm);
+    if (!tm.reach.ok) warnMap(tm, 'uji keterjangkauan gagal: ' + JSON.stringify(tm.reach.summary));
+    return tm;
+  }
+
+  // ---------- Uji keterjangkauan ----------
+  function tieredFlood(tm, sc, sr) {
+    const n = tm.w * tm.h;
+    const seen = new Uint8Array(n);
+    const queue = new Int32Array(n);
+    const start = tIdx(tm, sc, sr);
+    if (start < 0) return seen;
+    let head = 0, tail = 0;
+    seen[start] = 1;
+    queue[tail++] = start;
+    while (head < tail) {
+      const cur = queue[head++];
+      const c = cur % tm.w;
+      const r = (cur - c) / tm.w;
+      for (let d = 0; d < 4; d++) {
+        const nc = c + (d === 2 ? -1 : d === 3 ? 1 : 0);
+        const nr = r + (d === 0 ? -1 : d === 1 ? 1 : 0);
+        const ni = tIdx(tm, nc, nr);
+        if (ni < 0 || seen[ni] || !tCanStep(tm, c, r, nc, nr)) continue;
+        seen[ni] = 1;
+        queue[tail++] = ni;
+      }
+    }
+    return seen;
+  }
+
+  // Semua sel yang bisa dilewati terhubung ke spawns.default; semua tangga dan objek bisa dicapai
+  // (objek solid: ada sel tetangga setingkat yang tercapai).
+  function checkTieredReachability(tm) {
+    const sp = tm.spawns.default;
+    const seen = tieredFlood(tm, sp.c, sp.r);
+    let passable = 0, reached = 0;
+    const unreachable = [];
+    for (let i = 0; i < seen.length; i++) {
+      if (!tPassable(tm, i)) continue;
+      passable++;
+      if (seen[i]) reached++;
+      else if (unreachable.length < 20) unreachable.push({ c: i % tm.w, r: Math.floor(i / tm.w) });
+    }
+    const stairsBad = tm.stairs.filter(function (s) {
+      return !seen[tIdx(tm, s.c, s.r)] || !seen[tIdx(tm, s.c, s.r - 1)];
+    });
+    const objectsBad = tm.objects.filter(function (o) {
+      const i = tIdx(tm, o.c, o.r);
+      if (!o.solid) return !seen[i];
+      const nb = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      for (let k = 0; k < 4; k++) {
+        const j = tIdx(tm, o.c + nb[k][0], o.r + nb[k][1]);
+        if (j >= 0 && seen[j] && tm.height[j] === tm.height[i]) return false;
+      }
+      return true;
+    }).map(function (o) { return o.id; });
+    const ok = passable > 0 && reached === passable && stairsBad.length === 0 && objectsBad.length === 0;
+    return {
+      ok: ok, passable: passable, reached: reached, unreachable: unreachable,
+      stairsBad: stairsBad, objectsBad: objectsBad,
+      summary: { passable: passable, reached: reached, stairsBad: stairsBad.length, objectsBad: objectsBad }
+    };
+  }
+
+  // ---------- Generator peta uji test_big (64x64, seed tetap) ----------
+  let testBigSource = null;
+  function getTestBigSource() {
+    if (!testBigSource) testBigSource = generateTestBig();
+    return testBigSource;
+  }
+
+  function generateTestBig() {
+    const W = 64, H = 64;
+    const rng = createRNG(hashString('test_big:pe6a:v1'));
+    function ri(a, b) { return a + Math.floor(rng() * (b - a + 1)); }
+    const tiles = [], hts = [];
+    for (let r = 0; r < H; r++) { tiles.push(new Array(W).fill('g')); hts.push(new Array(W).fill(0)); }
+    for (let c = 0; c < W; c++) tiles[0][c] = '.'; // tepi langit utara
+
+    const spawn = { col: 32, row: 60, dir: 'UP' };
+    const boss = { col: 32, row: 39 };
+    const reserved = [{ x0: 27, y0: 55, x1: 37, y1: 62 }, { x0: 27, y0: 35, x1: 37, y1: 44 }];
+    function overlaps(a, b, gap) {
+      return !(a.x1 + gap < b.x0 || b.x1 + gap < a.x0 || a.y1 + gap < b.y0 || b.y1 + gap < a.y0);
+    }
+
+    // Dataran tinggi tingkat 1 (dipisah min. 3 sel tanah), sebagian berisi tingkat 2. Tiap dataran satu tangga.
+    const plateaus = [];
+    const stairs = [];
+    for (let tries = 0; tries < 500 && plateaus.length < 14; tries++) {
+      const pw = ri(6, 12), ph = ri(5, 9);
+      const x0 = ri(2, W - 3 - pw), y0 = ri(3, H - 10 - ph);
+      const p = { x0: x0, y0: y0, x1: x0 + pw - 1, y1: y0 + ph - 1 };
+      if (plateaus.some(function (q) { return overlaps(p, q, 3); })) continue;
+      if (reserved.some(function (q) { return overlaps(p, q, 2); })) continue;
+      plateaus.push(p);
+    }
+    plateaus.forEach(function (p) {
+      for (let r = p.y0; r <= p.y1; r++) {
+        for (let c = p.x0; c <= p.x1; c++) { hts[r][c] = 1; tiles[r][c] = rng() < 0.12 ? 'd' : 'g'; }
+      }
+      const sx = ri(p.x0 + 1, p.x1 - 1);
+      stairs.push({ col: sx, row: p.y1 + 1 });
+      p.stair = { c: sx, r: p.y1 + 1 };
+      const pw = p.x1 - p.x0 + 1, ph = p.y1 - p.y0 + 1;
+      if (pw >= 8 && ph >= 7 && rng() < 0.75) {
+        const iw = ri(3, pw - 4), ih = ri(2, ph - 5);
+        const ix0 = ri(p.x0 + 2, p.x1 - 1 - iw), iy0 = p.y0 + 2;
+        const ix1 = ix0 + iw - 1, iy1 = iy0 + ih - 1;
+        for (let r = iy0; r <= iy1; r++) {
+          for (let c = ix0; c <= ix1; c++) { hts[r][c] = 2; tiles[r][c] = 'g'; }
+        }
+        const isx = ri(ix0, ix1);
+        stairs.push({ col: isx, row: iy1 + 1 });
+        tiles[iy1 + 1][isx] = 'd';
+      }
+    });
+
+    // Jalan setapak dari titik awal ke kaki tiap tangga dataran (hiasan; hanya di tanah tingkat 0).
+    function paint(c, r, ch) { if (hts[r][c] === 0 && tiles[r][c] !== '.') tiles[r][c] = ch; }
+    plateaus.forEach(function (p) {
+      let c = spawn.col, r = spawn.row;
+      while (r !== p.stair.r) { paint(c, r, 'p'); r += r > p.stair.r ? -1 : 1; }
+      while (c !== p.stair.c) { paint(c, r, 'p'); c += c > p.stair.c ? -1 : 1; }
+      paint(c, r, 'p');
+    });
+    for (let r = 57; r <= 62; r++) for (let c = 29; c <= 35; c++) paint(c, r, 'c');
+    for (let r = 36; r <= 43; r++) for (let c = 29; c <= 35; c++) paint(c, r, 'd');
+
+    // Status sel untuk uji keterjangkauan bertahap (penempatan yang memutus jalur dibatalkan).
+    const blocked = new Uint8Array(W * H);
+    const stairCells = new Uint8Array(W * H);
+    const stairBottomSet = new Uint8Array(W * H);
+    stairs.forEach(function (s) {
+      stairBottomSet[s.row * W + s.col] = 1;
+      for (let dr = -2; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const rr = s.row + dr, cc = s.col + dc;
+          if (rr >= 0 && rr < H && cc >= 0 && cc < W) stairCells[rr * W + cc] = 1;
+        }
+      }
+    });
+    function passable(i) { return tiles[Math.floor(i / W)][i % W] !== '.' && !blocked[i]; }
+    function canStep(c, r, nc, nr) {
+      if (nc < 0 || nr < 0 || nc >= W || nr >= H) return false;
+      const i1 = nr * W + nc;
+      if (!passable(i1)) return false;
+      const h0 = hts[r][c], h1 = hts[nr][nc];
+      if (h0 === h1) return true;
+      if (nc !== c) return false;
+      if (nr === r - 1 && stairBottomSet[r * W + c] && h1 === h0 + 1) return true;
+      if (nr === r + 1 && stairBottomSet[nr * W + nc] && h0 === h1 + 1) return true;
+      return false;
+    }
+    function connected() {
+      const seen = new Uint8Array(W * H);
+      const q = new Int32Array(W * H);
+      let head = 0, tail = 0, count = 0;
+      const s = spawn.row * W + spawn.col;
+      if (!passable(s)) return false;
+      seen[s] = 1; q[tail++] = s;
+      while (head < tail) {
+        const cur = q[head++];
+        count++;
+        const c = cur % W, r = (cur - c) / W;
+        const nbs = [[c, r - 1], [c, r + 1], [c - 1, r], [c + 1, r]];
+        for (let k = 0; k < 4; k++) {
+          const nc = nbs[k][0], nr = nbs[k][1];
+          if (nc < 0 || nr < 0 || nc >= W || nr >= H) continue;
+          const ni = nr * W + nc;
+          if (seen[ni] || !canStep(c, r, nc, nr)) continue;
+          seen[ni] = 1; q[tail++] = ni;
+        }
+      }
+      let total = 0;
+      for (let i = 0; i < W * H; i++) if (passable(i)) total++;
+      return count === total;
+    }
+    function freeCell(c, r, tier) {
+      if (c < 1 || r < 1 || c >= W - 1 || r >= H - 1) return false;
+      const i = r * W + c;
+      if (tiles[r][c] === '.' || blocked[i] || stairCells[i]) return false;
+      if (tier !== undefined && hts[r][c] !== tier) return false;
+      if (r === spawn.row && c === spawn.col) return false;
+      return true;
+    }
+    function hasOpenNeighbor(c, r) {
+      const nbs = [[c, r - 1], [c, r + 1], [c - 1, r], [c + 1, r]];
+      return nbs.some(function (p) {
+        const nc = p[0], nr = p[1];
+        return nc >= 0 && nr >= 0 && nc < W && nr < H && passable(nr * W + nc) && hts[nr][nc] === hts[r][c];
+      });
+    }
+    // Tempatkan penghalang di sel-sel; batalkan bila peta jadi tidak terhubung.
+    function tryBlock(cells, needNeighbor) {
+      for (let k = 0; k < cells.length; k++) blocked[cells[k][1] * W + cells[k][0]] = 1;
+      let ok = connected();
+      if (ok && needNeighbor) ok = hasOpenNeighbor(cells[0][0], cells[0][1]);
+      if (!ok) for (let k = 0; k < cells.length; k++) blocked[cells[k][1] * W + cells[k][0]] = 0;
+      return ok;
+    }
+
+    const props = [], objects = [], npcs = [];
+    // Mini bos uji di lokasi tetap (objek solid).
+    if (tryBlock([[boss.col, boss.row]], true)) {
+      objects.push({
+        id: 'test_big_miniboss', type: 'TEST_BOSS', col: boss.col, row: boss.row,
+        monster: 'mon_z1_raider_chief', name: 'Kepala Penjarah (uji)'
+      });
+    }
+
+    // Celah langit 2x2 di tanah.
+    for (let tries = 0, made = 0; tries < 200 && made < 6; tries++) {
+      const x0 = ri(3, W - 5), y0 = ri(3, H - 12);
+      const v = { x0: x0, y0: y0, x1: x0 + 1, y1: y0 + 1 };
+      if (plateaus.some(function (q) { return overlaps(v, q, 2); })) continue;
+      if (reserved.some(function (q) { return overlaps(v, q, 2); })) continue;
+      let clear = true;
+      for (let r = y0 - 1; r <= y0 + 2 && clear; r++) {
+        for (let c = x0 - 1; c <= x0 + 2; c++) if (stairCells[r * W + c] || tiles[r][c] === '.') clear = false;
+      }
+      if (!clear) continue;
+      const saved = [];
+      for (let r = y0; r <= y0 + 1; r++) for (let c = x0; c <= x0 + 1; c++) { saved.push([c, r, tiles[r][c]]); tiles[r][c] = '.'; }
+      if (connected()) made++;
+      else saved.forEach(function (s) { tiles[s[1]][s[0]] = s[2]; });
+    }
+
+    function placeProp(name, count, opts) {
+      const o = opts || {};
+      const fw = o.fw || 1, fh = o.fh || 1;
+      let placed = 0;
+      for (let tries = 0; tries < count * 12 && placed < count; tries++) {
+        const c = ri(1, W - 1 - fw), r = ri(2, H - 1 - fh);
+        const tier = hts[r + fh - 1][c];
+        if (o.tier !== undefined && tier !== o.tier) continue;
+        const cells = [];
+        let ok = true;
+        for (let rr = r; rr < r + fh && ok; rr++) {
+          for (let cc = c; cc < c + fw; cc++) {
+            if (!freeCell(cc, rr, tier)) { ok = false; break; }
+            cells.push([cc, rr]);
+          }
+        }
+        if (!ok) continue;
+        if (reserved.some(function (q) { return overlaps({ x0: c, y0: r, x1: c + fw - 1, y1: r + fh - 1 }, q, 0); })) continue;
+        if (!tryBlock(cells, false)) continue;
+        const entry = { prop: name, col: c, row: r };
+        if (fw > 1 || fh > 1) entry.foot = { w: fw, h: fh };
+        props.push(entry);
+        placed++;
+        if (o.cobble) {
+          for (let cc = c - 1; cc <= c + fw; cc++) {
+            const rr = r + fh;
+            if (rr < H && cc >= 0 && cc < W && hts[rr][cc] === 0 && tiles[rr][cc] !== '.') tiles[rr][cc] = 'c';
+          }
+        }
+      }
+    }
+    placeProp('z1_house_a', 8, { fw: 3, fh: 2, tier: 0, cobble: true });
+    placeProp('z1_tree_a', 150);
+    placeProp('torch', 18);
+    placeProp('z1_bush', 50);
+    placeProp('z1_rock_s', 40);
+    placeProp('z1_stairs_next', 1, { fw: 2, fh: 1, tier: 0 });
+
+    // Peti dan NPC: solid, harus punya tetangga setingkat yang tercapai.
+    for (let tries = 0, made = 0; tries < 400 && made < 10; tries++) {
+      const c = ri(2, W - 3), r = ri(2, H - 3);
+      if (!freeCell(c, r)) continue;
+      if (!tryBlock([[c, r]], true)) continue;
+      made++;
+      objects.push({ id: 'chest_test_big_' + made, type: 'CHEST', col: c, row: r, rarity: made % 3 === 0 ? 'RARE' : 'COMMON' });
+    }
+    for (let tries = 0, made = 0; tries < 200 && made < 3; tries++) {
+      const c = ri(2, W - 3), r = ri(2, H - 3);
+      if (!freeCell(c, r, 0)) continue;
+      if (!tryBlock([[c, r]], true)) continue;
+      made++;
+      npcs.push({
+        id: 'npc_test_big_' + made, col: c, row: r, charId: made === 2 ? 'npc_guard' : 'npc_villager',
+        dir: 'DOWN', name: 'Warga Uji ' + made, fallbackText: 'Peta ini dibuat generator berseed.'
+      });
+    }
+
+    return {
+      id: 'test_big', mapType: 'FLOOR', zone: 1, floor: 1, name: 'Peta Uji Besar 64x64',
+      w: W, h: H, danger: false, legend: 'z1',
+      tiles: tiles.map(function (row) { return row.join(''); }),
+      heights: hts.map(function (row) { return row.join(''); }),
+      stairs: stairs, props: props, npcs: npcs, objects: objects,
+      spawns: { default: spawn },
+      arenaId: 'arena_z1_field', bgm: 'explore',
+      backdrop: { sky: 'z1_sky', far: 'z1_far', fg: ['z1_fg_branch_l'] },
+      light: 'DAY'
+    };
+  }
+
+  // ---------- Gerak per sel ----------
+  function tieredPlayerFoot() {
+    const p = tiered.player;
+    let c = p.c, r = p.r, t = p.tier;
+    if (p.moving) {
+      const f = clamp(p.t, 0, 1);
+      c = p.fromC + (p.toC - p.fromC) * f;
+      r = p.fromR + (p.toR - p.fromR) * f;
+      t = p.fromT + (p.toT - p.fromT) * f;
+    }
+    return {
+      x: c * TT + TT / 2,
+      y: (r + 1) * TT - t * TL,
+      sortRow: p.moving ? Math.max(p.fromR, p.toR) : p.r
+    };
+  }
+
+  function tieredObjectAt(c, r) {
+    const tm = tiered.map;
+    if (!tm || r < 0 || r >= tm.h) return null;
+    const list = tm.entsByRow[r];
+    for (let i = 0; i < list.length; i++) if (list[i].c === c) return list[i];
+    return null;
+  }
+
+  function tieredTryStep(dir) {
+    const tm = tiered.map;
+    const p = tiered.player;
+    const v = DIR_VEC[dir];
+    if (!v) return false;
+    p.dir = dir;
+    const nc = p.c + v[0], nr = p.r + v[1];
+    if (tCanStep(tm, p.c, p.r, nc, nr)) {
+      const ni = tIdx(tm, nc, nr);
+      p.moving = true;
+      p.fromC = p.c; p.fromR = p.r; p.fromT = p.tier;
+      p.toC = nc; p.toR = nr; p.toT = tm.height[ni];
+      p.t = 0;
+      p.dur = p.toT !== p.fromT ? STAIR_STEP_TIME : STEP_TIME;
+      return true;
+    }
+    // Menabrak mini bos uji: hanya toast (PE-6b mengaktifkannya).
+    const o = tieredObjectAt(nc, nr);
+    if (o && o.type === 'TEST_BOSS' && state.elapsed - tiered.lastBump > 1.2) {
+      tiered.lastBump = state.elapsed;
+      uiToast('Uji: belum aktif (PE-6b)', 'info');
+    }
+    return false;
+  }
+
+  function markExploredAround(tm, c, r) {
+    const radTiles = Math.max(2, Math.ceil(getLanternRadius() / TT));
+    for (let rr = r - radTiles; rr <= r + radTiles; rr++) {
+      for (let cc = c - radTiles; cc <= c + radTiles; cc++) {
+        const i = tIdx(tm, cc, rr);
+        if (i >= 0 && (cc - c) * (cc - c) + (rr - r) * (rr - r) <= radTiles * radTiles && !tm.explored[i]) {
+          tm.explored[i] = 1;
+          tm.minimapDirty = true;
+        }
+      }
+    }
+  }
+
+  function onTieredArrive() {
+    const p = tiered.player;
+    const tm = tiered.map;
+    p.c = p.toC; p.r = p.toR; p.tier = p.toT;
+    p.moving = false;
+    p.steps++;
+    if (p.steps % 2 === 0) playSFX('step');
+    if (tm.light === 'DUNGEON') markExploredAround(tm, p.c, p.r);
+  }
+
+  function heldDir() {
+    const d = state.inputDirs;
+    if (d.UP) return 'UP';
+    if (d.DOWN) return 'DOWN';
+    if (d.LEFT) return 'LEFT';
+    if (d.RIGHT) return 'RIGHT';
+    return null;
+  }
+
+  // Jalur BFS dengan aturan langkah bertingkat ke sel tujuan (atau ke sel di sebelah objek, setingkat).
+  function tieredPathTo(goalC, goalR, obj) {
+    const tm = tiered.map;
+    const p = tiered.player;
+    const n = tm.w * tm.h;
+    const goal = new Uint8Array(n);
+    if (obj) {
+      const oi = tIdx(tm, obj.c, obj.r);
+      [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (d) {
+        const j = tIdx(tm, obj.c + d[0], obj.r + d[1]);
+        if (j >= 0 && tm.height[j] === tm.height[oi]) goal[j] = 1;
+      });
+    } else {
+      const gi = tIdx(tm, goalC, goalR);
+      if (gi < 0) return null;
+      goal[gi] = 1;
+    }
+    const start = tIdx(tm, p.c, p.r);
+    if (goal[start]) return [];
+    const from = new Int32Array(n).fill(-1);
+    const q = new Int32Array(n);
+    let head = 0, tail = 0, found = -1;
+    from[start] = start;
+    q[tail++] = start;
+    while (head < tail) {
+      const cur = q[head++];
+      if (goal[cur]) { found = cur; break; }
+      const c = cur % tm.w, r = (cur - c) / tm.w;
+      const nbs = [[c, r - 1], [c, r + 1], [c - 1, r], [c + 1, r]];
+      for (let k = 0; k < 4; k++) {
+        const ni = tIdx(tm, nbs[k][0], nbs[k][1]);
+        if (ni < 0 || from[ni] !== -1 || !tCanStep(tm, c, r, nbs[k][0], nbs[k][1])) continue;
+        from[ni] = cur;
+        q[tail++] = ni;
+      }
+    }
+    if (found < 0) return null;
+    const path = [];
+    let cur = found;
+    while (cur !== start) {
+      path.push({ c: cur % tm.w, r: Math.floor(cur / tm.w) });
+      cur = from[cur];
+    }
+    return path.reverse();
+  }
+
+  function tieredFindNearby() {
+    const tm = tiered.map;
+    const p = tiered.player;
+    if (p.moving) return null;
+    const ins = getSoraInsight();
+    const here = tIdx(tm, p.c, p.r);
+    const order = [p.dir, 'UP', 'DOWN', 'LEFT', 'RIGHT'];
+    for (let k = 0; k < order.length; k++) {
+      const v = DIR_VEC[order[k]];
+      const o = tieredObjectAt(p.c + v[0], p.r + v[1]);
+      if (!o || !isObjectInteractable(o, ins)) continue;
+      if (tm.height[tIdx(tm, o.c, o.r)] !== tm.height[here]) continue;
+      return o;
+    }
+    return null;
+  }
+
+  function updateTiered(dt) {
+    const tm = tiered.map;
+    const p = tiered.player;
+    state.elapsed += dt;
+    if (state.flashAlpha > 0) state.flashAlpha = Math.max(0, state.flashAlpha - dt * 1.8);
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      state.floatingTexts[i].life -= dt;
+      if (state.floatingTexts[i].life <= 0) state.floatingTexts.splice(i, 1);
+    }
+    if (tiered.tapMarker) {
+      tiered.tapMarker.life -= dt;
+      if (tiered.tapMarker.life <= 0) tiered.tapMarker = null;
+    }
+
+    if (p.moving) {
+      p.t += dt / p.dur;
+      p.walkPhase += dt * 9;
+      if (p.t >= 1) onTieredArrive();
+    }
+
+    if (!p.moving) {
+      const input = tiered.queuedDir || heldDir();
+      tiered.queuedDir = null;
+      if (input) {
+        tiered.path = [];
+        tiered.autoTarget = null;
+        tieredTryStep(input);
+      } else if (tiered.path.length) {
+        const next = tiered.path.shift();
+        const dir = next.r < p.r ? 'UP' : next.r > p.r ? 'DOWN' : next.c < p.c ? 'LEFT' : 'RIGHT';
+        if (!tieredTryStep(dir)) tiered.path = [];
+      } else if (tiered.autoTarget) {
+        const target = tiered.autoTarget;
+        tiered.autoTarget = null;
+        const dc = target.c - p.c, dr = target.r - p.r;
+        if (Math.abs(dc) + Math.abs(dr) === 1) {
+          p.dir = dr < 0 ? 'UP' : dr > 0 ? 'DOWN' : dc < 0 ? 'LEFT' : 'RIGHT';
+          state.nearbyObj = target;
+          updateActionButton();
+          executeContextAction();
+          return;
+        }
+      }
+    }
+
+    updateTieredCamera(dt, false);
+
+    const near = tieredFindNearby();
+    if (near !== state.nearbyObj) {
+      state.nearbyObj = near;
+      updateActionButton();
+    }
+  }
+
+  // ---------- Tampilan & kamera ----------
+  function computeTieredView() {
+    const canvas = state.dom.canvas;
+    const v = tiered.view;
+    v.cssW = Math.max(1, canvas.clientWidth || 360);
+    v.cssH = Math.max(1, canvas.clientHeight || 640);
+    v.devW = canvas.width || Math.round(v.cssW);
+    v.devH = canvas.height || Math.round(v.cssH);
+    v.k = v.devW / LOGICAL_W;
+    v.vw = LOGICAL_W;
+    v.vh = v.devH / v.k;
+  }
+
+  function updateTieredCamera(dt, snap) {
+    const tm = tiered.map;
+    const v = tiered.view;
+    const foot = tieredPlayerFoot();
+    const mapW = tm.w * TT, mapH = tm.h * TT;
+    let tx = foot.x - v.vw / 2;
+    let ty = foot.y - 48 - v.vh / 2;
+    tx = mapW <= v.vw ? (mapW - v.vw) / 2 : clamp(tx, 0, mapW - v.vw);
+    const minY = -NORTH_OVERSCROLL;
+    ty = clamp(ty, minY, Math.max(minY, mapH - v.vh));
+    if (snap) {
+      tiered.cam.x = tx;
+      tiered.cam.y = ty;
+    } else {
+      const a = Math.min(1, dt * 9);
+      tiered.cam.x += (tx - tiered.cam.x) * a;
+      tiered.cam.y += (ty - tiered.cam.y) * a;
+    }
+  }
+
+  // ---------- Sprite cadangan (bayangan, cahaya) dibuat sekali ----------
+  function getShadowSprite() {
+    if (tiered.caches.shadow) return tiered.caches.shadow;
+    const cv = document.createElement('canvas');
+    cv.width = 64; cv.height = 32;
+    const g = cv.getContext('2d');
+    const grad = g.createRadialGradient(32, 16, 2, 32, 16, 32);
+    grad.addColorStop(0, 'rgba(0,0,0,0.25)');
+    grad.addColorStop(0.6, 'rgba(0,0,0,0.18)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.setTransform(1, 0, 0, 0.5, 0, 8);
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(32, 16, 32, 0, Math.PI * 2);
+    g.fill();
+    tiered.caches.shadow = cv;
+    return cv;
+  }
+
+  function getGlowSprite() {
+    if (tiered.caches.glow) return tiered.caches.glow;
+    const cv = document.createElement('canvas');
+    cv.width = 96; cv.height = 96;
+    const g = cv.getContext('2d');
+    const grad = g.createRadialGradient(48, 48, 2, 48, 48, 48);
+    grad.addColorStop(0, 'rgba(255,214,120,0.55)');
+    grad.addColorStop(0.45, 'rgba(255,190,90,0.22)');
+    grad.addColorStop(1, 'rgba(255,170,70,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 96, 96);
+    tiered.caches.glow = cv;
+    return cv;
+  }
+
+  // Lapisan hangat dari kiri atas & sejuk di kanan bawah (resolusi rendah, diregangkan; murah).
+  function getLightOverlay(light) {
+    const key = light;
+    if (tiered.caches.lightKey === key && tiered.caches.light) return tiered.caches.light;
+    const cv = tiered.caches.light || document.createElement('canvas');
+    cv.width = 72; cv.height = 128;
+    const g = cv.getContext('2d');
+    g.clearRect(0, 0, 72, 128);
+    const dusk = light === 'DUSK';
+    if (dusk) {
+      g.fillStyle = 'rgba(120,60,40,0.16)';
+      g.fillRect(0, 0, 72, 128);
+    }
+    const warm = g.createRadialGradient(0, 0, 4, 0, 0, 120);
+    warm.addColorStop(0, dusk ? 'rgba(255,160,80,0.30)' : 'rgba(255,220,150,0.20)');
+    warm.addColorStop(1, 'rgba(255,200,120,0)');
+    g.fillStyle = warm;
+    g.fillRect(0, 0, 72, 128);
+    const cool = g.createRadialGradient(72, 128, 4, 72, 128, 120);
+    cool.addColorStop(0, dusk ? 'rgba(50,60,130,0.30)' : 'rgba(90,130,210,0.16)');
+    cool.addColorStop(1, 'rgba(90,130,210,0)');
+    g.fillStyle = cool;
+    g.fillRect(0, 0, 72, 128);
+    tiered.caches.light = cv;
+    tiered.caches.lightKey = key;
+    return cv;
+  }
+
+  function drawShadow(ctx, x, y, rw) {
+    const s = getShadowSprite();
+    const rh = Math.max(5, rw * 0.32);
+    ctx.drawImage(s, x - rw + 6, y - rh * 2 + 2, rw * 2, rh * 2);
+  }
+
+  // ---------- Penggambar lapisan dunia ----------
+  function drawTileImage(ctx, name, x, y, ov) {
+    const img = kindImage('tile', name);
+    if (img) {
+      ctx.drawImage(img, x, y, TT + ov, TT + ov);
+    } else {
+      ctx.fillStyle = tileFallbackColor(name);
+      ctx.fillRect(x, y, TT + ov, TT + ov);
+    }
+  }
+
+  function drawFaceSegment(ctx, tm, i, x, y, ov) {
+    const base = tm.faceName[i] || 'z1_cliff';
+    const kind = tm.faceKind[i];
+    if (kind === FACE_LR) {
+      const l = kindImage('tile', base + '_l');
+      const r = kindImage('tile', base + '_r');
+      if (l && r) {
+        ctx.drawImage(l, 0, 0, l.width / 2, l.height, x, y, TT / 2 + ov, TT + ov);
+        ctx.drawImage(r, r.width / 2, 0, r.width / 2, r.height, x + TT / 2, y, TT / 2 + ov, TT + ov);
+        return;
+      }
+      drawTileImage(ctx, base, x, y, ov);
+      return;
+    }
+    drawTileImage(ctx, kind === FACE_L ? base + '_l' : kind === FACE_R ? base + '_r' : base, x, y, ov);
+  }
+
+  function drawTieredCell(ctx, tm, i, c, r, ov) {
+    const t = tm.height[i];
+    const x = c * TT;
+    const y = r * TT - t * TL;
+    const name = tm.tile[i];
+    if (name && name.charAt(0) === '?') {
+      ctx.fillStyle = '#5b4f5f';
+      ctx.fillRect(x, y, TT + ov, TT + ov);
+    } else {
+      drawTileImage(ctx, name, x, y, ov);
+    }
+    if (tm.ao[i]) {
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(x, y, TT + ov, 18);
+      ctx.fillRect(x, y, TT + ov, 7);
+    }
+    if (tm.shadeW[i]) {
+      ctx.fillStyle = 'rgba(0,0,0,0.15)';
+      ctx.fillRect(x, y, 14, TT + ov);
+    }
+    const em = tm.edge[i];
+    if (em) {
+      if (em & EDGE_N) { const im = kindImage('tile', 'z1_edge_n'); if (im) ctx.drawImage(im, x, y, TT, TT); }
+      if (em & EDGE_S) { const im = kindImage('tile', 'z1_edge_s'); if (im) ctx.drawImage(im, x, y, TT, TT); }
+      if (em & EDGE_W) { const im = kindImage('tile', 'z1_edge_w'); if (im) ctx.drawImage(im, x, y, TT, TT); }
+      if (em & EDGE_E) { const im = kindImage('tile', 'z1_edge_e'); if (im) ctx.drawImage(im, x, y, TT, TT); }
+    }
+    const ft = tm.face[i];
+    if (ft) {
+      const kind = tm.faceKind[i];
+      const iS = r + 1 < tm.h ? i + tm.w : -1;
+      // Ujung tebing berlubang transparan: di belakangnya tampak permukaan sel selatan (lebih rendah).
+      const under = (kind !== FACE_MID && iS >= 0 && !tm.isVoid[iS]) ? tm.tile[iS] : null;
+      const stairs = tm.stairTop[i] && ft === 1;
+      for (let k = 0; k < ft; k++) {
+        const fy = y + TT + k * TL;
+        if (under && under.charAt(0) !== '?') drawTileImage(ctx, under, x, fy, ov);
+        if (stairs) {
+          drawTileImage(ctx, tm.faceName[i] || 'z1_cliff', x, fy, ov);
+          ctx.fillStyle = 'rgba(0,0,0,0.12)';
+          ctx.fillRect(x, fy, TT + ov, TT + ov);
+          drawTileImage(ctx, 'z1_stairs', x, fy, ov);
+        } else {
+          drawFaceSegment(ctx, tm, i, x, fy, ov);
+        }
+      }
+      if (!stairs) {
+        // Muka tebing sedikit lebih gelap dari permukaan (cahaya dari atas), dasarnya paling gelap.
+        ctx.fillStyle = 'rgba(0,0,0,0.10)';
+        ctx.fillRect(x, y + TT, TT + ov, ft * TL);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
+      ctx.fillRect(x, y + TT + ft * TL - 8, TT + ov, 8);
+    }
+  }
+
+  function drawPropSilhouette(ctx, item, height) {
+    const w = Math.max(28, item.fw * TT * 0.8);
+    ctx.fillStyle = (item.def && item.def.color) || '#2f3a2e';
+    ctx.globalAlpha = 0.9;
+    ctx.fillRect(Math.round(item.x - w / 2), Math.round(item.footY - height), Math.round(w), Math.round(height));
+    ctx.globalAlpha = 1;
+  }
+
+  function drawTieredProp(ctx, item) {
+    const img = kindImage('prop', item.name);
+    drawShadow(ctx, item.x, item.footY, Math.max(18, item.fw * TT * 0.38));
+    if (img) {
+      ctx.drawImage(img, Math.round(item.x - img.width / 2), Math.round(item.footY - img.height));
+    } else {
+      const fh = (item.def && item.def.fallbackH) || 48;
+      drawPropSilhouette(ctx, item, item.top ? Math.min(fh, 80) : fh);
+    }
+  }
+
+  function drawCharSprite(ctx, charId, x, footY, dir, frame) {
+    const img = kindImage('sprite', 'char_' + charId);
+    if (img) {
+      const cw = img.width / CHAR_SHEET_COLS;
+      const ch = img.height / CHAR_SHEET_ROWS;
+      const dw = Math.round(cw * SPRITE_SCALE), dh = Math.round(ch * SPRITE_SCALE);
+      const row = SPRITE_DIR_ROW[dir] || 0;
+      ctx.drawImage(img, Math.floor(frame * cw), Math.floor(row * ch), Math.floor(cw), Math.floor(ch),
+        Math.round(x - dw / 2), Math.round(footY - 4 - dh * (124 / 128)), dw, dh);
+      return;
+    }
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(footY - 14));
+    ctx.scale(2, 2);
+    drawProceduralCharacter(ctx, 0, 0, charId, dir, 0, false, false);
+    ctx.restore();
+  }
+
+  function drawTieredEntity(ctx, o) {
+    if (o.type === 'NPC') {
+      drawShadow(ctx, o.x, o.footY, 24);
+      drawCharSprite(ctx, o.charId, o.x, o.footY, o.dir, 0);
+      return;
+    }
+    if (o.type === 'CHEST') {
+      const name = o.opened ? 'chest_open' : 'chest_closed';
+      const img = kindImage('prop', name);
+      drawShadow(ctx, o.x, o.footY, 26);
+      if (img) ctx.drawImage(img, Math.round(o.x - img.width / 2), Math.round(o.footY - img.height - 2));
+      else drawPropSilhouette(ctx, { x: o.x, footY: o.footY, fw: 1, def: PROP_DEFS.chest_closed }, 44);
+      return;
+    }
+    if (o.type === 'TEST_BOSS') {
+      drawShadow(ctx, o.x, o.footY, 40);
+      const img = o.monster ? kindImage('sprite', o.monster) : null;
+      if (img) {
+        const cw = img.width / MON_SHEET_COLS, ch = img.height / MON_SHEET_ROWS;
+        const frame = Math.floor(state.elapsed * 4) % MON_SHEET_COLS;
+        const size = 144;
+        ctx.drawImage(img, Math.floor(frame * cw), 0, Math.floor(cw), Math.floor(ch),
+          Math.round(o.x - size / 2), Math.round(o.footY - size), size, size);
+      } else {
+        // Siluet mini bos (berkas sprite belum ada).
+        ctx.fillStyle = 'rgba(40,12,16,0.92)';
+        ctx.beginPath();
+        ctx.moveTo(o.x - 34, o.footY - 4);
+        ctx.lineTo(o.x - 26, o.footY - 70);
+        ctx.lineTo(o.x - 12, o.footY - 96);
+        ctx.lineTo(o.x + 12, o.footY - 96);
+        ctx.lineTo(o.x + 26, o.footY - 70);
+        ctx.lineTo(o.x + 34, o.footY - 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f87171';
+        ctx.fillRect(Math.round(o.x - 12), Math.round(o.footY - 80), 7, 5);
+        ctx.fillRect(Math.round(o.x + 5), Math.round(o.footY - 80), 7, 5);
+      }
+      return;
+    }
+    drawShadow(ctx, o.x, o.footY, 20);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(Math.round(o.x - 16), Math.round(o.footY - 40), 32, 36);
+  }
+
+  const rowItems = [];
+  const topItems = [];
+  function sortByFoot(a, b) { return a.footY - b.footY; }
+
+  function renderTiered() {
+    const ctx = state.dom.ctx;
+    const canvas = state.dom.canvas;
+    const tm = tiered.map;
+    if (!ctx || !canvas || !tm) return;
+    const t0 = (global.performance && performance.now) ? performance.now() : 0;
+    computeTieredView();
+    const v = tiered.view;
+    const k = v.k;
+    const full = tiered.visualFx === 'FULL';
+    const camX = Math.round(tiered.cam.x * k) / k; // kamera dibulatkan ke piksel perangkat utuh
+    const camY = Math.round(tiered.cam.y * k) / k;
+    const ov = 1 / k; // tumpang 1 piksel perangkat: tanpa garis sambungan antar ubin
+    const st = tiered.stats;
+    st.cellsDrawn = 0; st.propsDrawn = 0; st.entitiesDrawn = 0; st.topsDrawn = 0; st.lightsDrawn = 0; st.tiltBands = 0;
+    st.cellsTotal = tm.w * tm.h; st.propsTotal = tm.props.length; st.entitiesTotal = tm.objects.length + 1;
+    st.frames++;
+    const dark = tm.light === 'DUNGEON';
+    const bd = tm.backdrop || {};
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = dark ? '#030304' : '#0b0f14';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+
+    // (1) Langit, diam. Hanya bila ada celah langit di layar (tepi utara atau sel kosong);
+    // selain itu tanah menutup seluruh layar dan langit dilewati (hemat isi piksel).
+    let skyVisible = camY < TT * (MAX_TIER + 1);
+    if (!skyVisible) {
+      const vr0 = Math.max(0, Math.floor(camY / TT) - 1);
+      const vr1 = Math.min(tm.h - 1, Math.floor((camY + v.vh) / TT) + MAX_TIER + 1);
+      const vc0 = Math.max(0, Math.floor(camX / TT) - 1);
+      const vc1 = Math.min(tm.w - 1, Math.floor((camX + v.vw) / TT) + 1);
+      for (let r = vr0; r <= vr1 && !skyVisible; r++) {
+        if (!tm.voidRow[r]) continue;
+        for (let c = vc0; c <= vc1; c++) if (tm.isVoid[r * tm.w + c]) { skyVisible = true; break; }
+      }
+    }
+    st.skyDrawn = 0;
+    if (!dark && bd.sky && skyVisible) {
+      st.skyDrawn = 1;
+      const sky = kindImage('bd', bd.sky);
+      if (sky) {
+        const s = Math.max(v.vw / sky.width, v.vh / sky.height);
+        ctx.drawImage(sky, (v.vw - sky.width * s) / 2, (v.vh - sky.height * s) / 2, sky.width * s, sky.height * s);
+      } else {
+        ctx.fillStyle = '#86b6dd';
+        ctx.fillRect(0, 0, v.vw, v.vh);
+      }
+    }
+    // (2) Latar jauh: 0,3x gerak mendatar kamera; dasar pegunungan di tepi utara peta.
+    if (!dark && bd.far) {
+      const far = kindImage('bd', bd.far);
+      if (far) {
+        const fy = Math.round(TT * 1.5 - far.height / 2 - camY);
+        if (fy < v.vh && fy + far.height > 0) {
+          let fx = -((camX * 0.3) % far.width);
+          if (fx > 0) fx -= far.width;
+          for (; fx < v.vw; fx += far.width) ctx.drawImage(far, Math.round(fx), fy);
+        }
+      }
+    }
+
+    // (3) Dunia, diurutkan per baris utara ke selatan; area layar + margin 2 sel.
+    ctx.setTransform(k, 0, 0, k, -camX * k, -camY * k);
+    const c0 = Math.max(0, Math.floor(camX / TT) - VIEW_MARGIN);
+    const c1 = Math.min(tm.w - 1, Math.floor((camX + v.vw) / TT) + VIEW_MARGIN);
+    // Sel bertingkat digambar naik sampai 2 tingkat; muka tebing turun sampai 3 tingkat.
+    const r0 = Math.max(0, Math.floor(camY / TT) - VIEW_MARGIN - 3);
+    const r1 = Math.min(tm.h - 1, Math.floor((camY + v.vh) / TT) + VIEW_MARGIN + MAX_TIER);
+    const xMin = camX - VIEW_MARGIN * TT, xMax = camX + v.vw + VIEW_MARGIN * TT;
+    const foot = tieredPlayerFoot();
+    const p = tiered.player;
+    const frame = p.moving ? (Math.floor(p.walkPhase) % CHAR_SHEET_COLS) : 0;
+    const playerItem = { kind: 'PLAYER', footY: foot.y, x: foot.x };
+    topItems.length = 0;
+    const w = tm.w;
+    for (let r = r0; r <= r1; r++) {
+      const base = r * w;
+      for (let c = c0; c <= c1; c++) {
+        const i = base + c;
+        if (tm.isVoid[i]) continue;
+        if (dark && !tm.explored[i]) continue;
+        drawTieredCell(ctx, tm, i, c, r, ov);
+        st.cellsDrawn++;
+      }
+      rowItems.length = 0;
+      const props = tm.propsByRow[r];
+      for (let j = 0; j < props.length; j++) {
+        const it = props[j];
+        if (it.x + it.fw * TT < xMin || it.x - it.fw * TT > xMax) continue;
+        if (dark && !tm.explored[tIdx(tm, it.c, it.footRow)]) continue;
+        rowItems.push(it);
+      }
+      const ents = tm.entsByRow[r];
+      for (let j = 0; j < ents.length; j++) {
+        const o = ents[j];
+        if (o.x < xMin || o.x > xMax) continue;
+        if (dark && !tm.explored[tIdx(tm, o.c, o.r)]) continue;
+        rowItems.push(o);
+      }
+      if (foot.sortRow === r) rowItems.push(playerItem);
+      if (rowItems.length > 1) rowItems.sort(sortByFoot);
+      for (let j = 0; j < rowItems.length; j++) {
+        const it = rowItems[j];
+        if (it.kind === 'PROP') {
+          drawTieredProp(ctx, it);
+          st.propsDrawn++;
+          if (it.top) topItems.push(it);
+        } else if (it === playerItem) {
+          drawShadow(ctx, foot.x, foot.y, 24);
+          drawCharSprite(ctx, 'sora', foot.x, foot.y, p.dir, frame);
+          st.entitiesDrawn++;
+        } else {
+          drawTieredEntity(ctx, it);
+          st.entitiesDrawn++;
+        }
+      }
+    }
+
+    // Penanda ketuk.
+    if (tiered.tapMarker) {
+      const m = tiered.tapMarker;
+      const ratio = clamp(m.life / 0.9, 0, 1);
+      ctx.strokeStyle = 'rgba(250,204,21,' + ratio.toFixed(2) + ')';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(m.x, m.y - 14, 26 * (1.2 - ratio * 0.4), 12 * (1.2 - ratio * 0.4), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // (4) Semua berkas _top di atas tokoh; memudar ke 40% saat pemain di bawahnya.
+    const bodyX = foot.x, bodyY = foot.y - 44;
+    let playerTopAlpha = 1;
+    const dtFade = Math.min(0.1, tiered.lastDt || 0.016) * 6;
+    for (let j = 0; j < topItems.length; j++) {
+      const it = topItems[j];
+      const img = kindImage('prop', it.top);
+      const tw = img ? img.width : 128, th = img ? img.height : 192;
+      const split = it.split || th;
+      const left = it.x - tw / 2, topY = it.footY - th;
+      const under = bodyX > left + 12 && bodyX < left + tw - 12 && bodyY > topY && bodyY < topY + split;
+      const target = under ? TOP_FADE_ALPHA : 1;
+      it.topAlpha += (target - it.topAlpha) * Math.min(1, dtFade);
+      if (Math.abs(target - it.topAlpha) < 0.01) it.topAlpha = target;
+      if (under) playerTopAlpha = Math.min(playerTopAlpha, it.topAlpha);
+      ctx.globalAlpha = it.topAlpha;
+      if (img) {
+        ctx.drawImage(img, Math.round(left), Math.round(topY));
+      } else {
+        ctx.fillStyle = (it.def && it.def.color) || '#2c4526';
+        ctx.beginPath();
+        ctx.ellipse(it.x, topY + split * 0.55, tw * 0.45, split * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      st.topsDrawn++;
+    }
+    ctx.globalAlpha = 1;
+    st.playerTopAlpha = playerTopAlpha;
+
+    // Label interaksi & teks mengambang (koordinat dunia).
+    if (state.nearbyObj && state.nearbyObj.footY !== undefined) {
+      const o = state.nearbyObj;
+      const label = o.label || 'Periksa';
+      const ly = o.footY - (o.type === 'TEST_BOSS' ? 120 : 92) - ((Math.sin(state.elapsed * 4.2) + 1) * 3);
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      const lw = Math.ceil(ctx.measureText(label).width) + 24;
+      ctx.fillStyle = 'rgba(15,23,42,0.88)';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(o.x - lw / 2, ly - 22, lw, 34, 8);
+      else ctx.rect(o.x - lw / 2, ly - 22, lw, 34);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, o.x, ly + 2);
+    }
+    for (let j = state.floatingTexts.length - 1; j >= 0; j--) {
+      const ft = state.floatingTexts[j];
+      const a = clamp(ft.life / ft.maxLife, 0, 1);
+      ctx.globalAlpha = a;
+      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(ft.text, ft.x + 2, ft.y - (1 - a) * 48 + 2);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y - (1 - a) * 48);
+    }
+    ctx.globalAlpha = 1;
+
+    // (5) Cahaya: layar (bukan dunia).
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    if (dark) {
+      renderTieredDarkness(ctx, v, camX, camY, foot, full);
+    } else if (full) {
+      ctx.drawImage(getLightOverlay(tm.light), 0, 0, v.vw, v.vh);
+    }
+    if (full && !dark) {
+      const glow = getGlowSprite();
+      const flick = Math.sin(state.elapsed * 7.1) * 0.06 + Math.cos(state.elapsed * 11.3) * 0.04;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let j = 0; j < tm.lights.length; j++) {
+        const L = tm.lights[j];
+        const sx = L.x - camX, sy = L.footY - L.lightY - camY;
+        const rad = PROP_LIGHT_RADIUS * (1 + flick);
+        if (sx < -rad || sx > v.vw + rad || sy < -rad || sy > v.vh + rad) continue;
+        ctx.globalAlpha = 0.85;
+        ctx.drawImage(glow, sx - rad, sy - rad, rad * 2, rad * 2);
+        st.lightsDrawn++;
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    // (6) Siluet latar depan: hanya di tepi (lebar <= 20% layar per sisi), maks 85%.
+    if (Array.isArray(bd.fg) && bd.fg.length) drawTieredForeground(ctx, v, camX, camY, bd.fg);
+
+    // Kilat layar.
+    if (state.flashAlpha > 0.01) {
+      ctx.globalAlpha = state.flashAlpha;
+      ctx.fillStyle = state.flashColor;
+      ctx.fillRect(0, 0, v.vw, v.vh);
+      ctx.globalAlpha = 1;
+    }
+
+    // Nama peta (kanan atas, di bawah bar Danger).
+    ctx.font = '600 20px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillText(tm.name, v.vw - 14, 92);
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillText(tm.name, v.vw - 16, 90);
+
+    // (7) Tilt-shift: pita 15% atas & bawah dikaburkan bertahap (perkecil-perbesar, tanpa filter blur).
+    if (full) applyTiltShift(ctx, canvas);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    if (t0) {
+      const ms = performance.now() - t0;
+      tiered.fps.renderMs = tiered.fps.renderMs ? tiered.fps.renderMs * 0.9 + ms * 0.1 : ms;
+    }
+  }
+
+  function renderTieredDarkness(ctx, v, camX, camY, foot, full) {
+    let cv = tiered.caches.dark;
+    if (!cv) { cv = document.createElement('canvas'); tiered.caches.dark = cv; }
+    const dw = Math.ceil(v.vw / 4), dh = Math.ceil(v.vh / 4);
+    if (cv.width !== dw || cv.height !== dh) { cv.width = dw; cv.height = dh; }
+    const g = cv.getContext('2d');
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, dw, dh);
+    g.fillStyle = 'rgba(4,5,12,0.93)';
+    g.fillRect(0, 0, dw, dh);
+    g.globalCompositeOperation = 'destination-out';
+    const flick = Math.sin(state.elapsed * 7.2) * 3 + Math.cos(state.elapsed * 12.6) * 1.4;
+    const rad = Math.max(80, getLanternRadius() + flick) / 4;
+    const px = (foot.x - camX) / 4, py = (foot.y - 40 - camY) / 4;
+    const grad = g.createRadialGradient(px, py, rad * 0.15, px, py, rad);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(0.7, 'rgba(0,0,0,0.85)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(px, py, rad, 0, Math.PI * 2);
+    g.fill();
+    if (full) {
+      const tm = tiered.map;
+      for (let j = 0; j < tm.lights.length; j++) {
+        const L = tm.lights[j];
+        const sx = (L.x - camX) / 4, sy = (L.footY - L.lightY - camY) / 4, lr = PROP_LIGHT_RADIUS / 4;
+        if (sx < -lr || sx > dw + lr || sy < -lr || sy > dh + lr) continue;
+        const lg = g.createRadialGradient(sx, sy, 1, sx, sy, lr);
+        lg.addColorStop(0, 'rgba(0,0,0,0.95)');
+        lg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = lg;
+        g.fillRect(sx - lr, sy - lr, lr * 2, lr * 2);
+      }
+    }
+    g.globalCompositeOperation = 'source-over';
+    ctx.drawImage(cv, 0, 0, v.vw, v.vh);
+  }
+
+  function drawTieredForeground(ctx, v, camX, camY, names) {
+    const maxW = v.vw * 0.2; // 60% bagian tengah tidak pernah tertutup
+    const sway = (function () {
+      const s = (camX * 0.2 + camY * 0.05) % 64;
+      const m = s < 0 ? s + 64 : s;
+      return (m < 32 ? m : 64 - m); // 0..32, bergeser 1,2x relatif ke dunia
+    })();
+    ctx.globalAlpha = 0.85;
+    for (let j = 0; j < names.length; j++) {
+      const name = String(names[j]);
+      const side = /_r$/.test(name) ? 'R' : (/_b$/.test(name) ? 'B' : 'L');
+      const img = kindImage('bd', name);
+      if (side === 'B') {
+        const bh = v.vh * 0.14;
+        if (img) ctx.drawImage(img, -sway, v.vh - bh, v.vw + 64, bh);
+        else if (kindFailed('bd', name)) { ctx.fillStyle = '#0b120c'; ctx.fillRect(0, v.vh - bh * 0.4, v.vw, bh * 0.4); }
+        continue;
+      }
+      ctx.save();
+      if (side === 'R') { ctx.translate(v.vw, 0); ctx.scale(-1, 1); }
+      if (img) ctx.drawImage(img, -sway, 0, maxW, v.vh);
+      else if (kindFailed('bd', name)) { ctx.fillStyle = '#0b120c'; ctx.fillRect(0, 0, maxW * 0.35, v.vh); }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Tilt-shift murah: satu salinan kecil (1/3) dari pita atas & bawah, lalu diperbesar kembali
+  // dalam beberapa irisan dengan alfa menurun ke arah tengah (tanpa filter blur, tanpa masker penuh).
+  const TILT_SLICES = 4;
+  function applyTiltShift(ctx, canvas) {
+    const W = canvas.width, H = canvas.height;
+    const band = Math.max(4, Math.round(H * TILT_BAND));
+    const f = 3; // perkecil 1/3 lalu perbesar = kabur ~3 px di tepi, memudar ke 0 di dalam pita
+    let c = tiered.caches.tilt;
+    if (!c || c.W !== W || c.H !== H) {
+      c = { W: W, H: H, band: band, small: document.createElement('canvas') };
+      c.sw = Math.max(1, Math.ceil(W / f));
+      c.sh = Math.max(1, Math.ceil(band / f));
+      c.small.width = c.sw;
+      c.small.height = c.sh * 2;
+      c.sctx = c.small.getContext('2d');
+      tiered.caches.tilt = c;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const g = c.sctx;
+    g.imageSmoothingEnabled = true;
+    g.globalCompositeOperation = 'copy';
+    g.drawImage(canvas, 0, 0, W, band, 0, 0, c.sw, c.sh);
+    g.globalCompositeOperation = 'source-over';
+    g.drawImage(canvas, 0, H - band, W, band, 0, c.sh, c.sw, c.sh);
+    ctx.imageSmoothingEnabled = true;
+    const sliceSrc = c.sh / TILT_SLICES, sliceDst = band / TILT_SLICES;
+    for (let i = 0; i < TILT_SLICES; i++) {
+      ctx.globalAlpha = 1 - i / TILT_SLICES; // tepi luar 100%, memudar ke dalam
+      // pita atas: irisan i dari tepi atas
+      ctx.drawImage(c.small, 0, i * sliceSrc, c.sw, sliceSrc, 0, i * sliceDst, W, sliceDst);
+      // pita bawah: irisan i dari tepi bawah
+      ctx.drawImage(c.small, 0, c.sh * 2 - (i + 1) * sliceSrc, c.sw, sliceSrc, 0, H - (i + 1) * sliceDst, W, sliceDst);
+    }
+    ctx.globalAlpha = 1;
+    tiered.stats.tiltBands = 2;
+  }
+
+  // Mini-map peta bertingkat: satu piksel per sel, dibangun ulang hanya bila berubah.
+  function renderTieredMinimap() {
+    const tm = tiered.map;
+    const mctx = state.dom.minimapCtx;
+    const mm = state.dom.minimap;
+    if (!tm || !mctx || !mm) return;
+    if (!tm.minimap || tm.minimapDirty) {
+      const cv = tm.minimap || document.createElement('canvas');
+      cv.width = tm.w; cv.height = tm.h;
+      const g = cv.getContext('2d');
+      const data = g.createImageData(tm.w, tm.h);
+      const dark = tm.light === 'DUNGEON';
+      for (let i = 0; i < tm.w * tm.h; i++) {
+        let col = null;
+        if (dark && !tm.explored[i]) col = null;
+        else if (tm.isVoid[i]) col = [70, 110, 160];
+        else if (tm.stairBottom[i] || tm.stairTop[i]) col = [250, 204, 21];
+        else if (tm.block[i] || !tm.walk[i]) col = [40, 52, 40];
+        else col = tm.height[i] === 2 ? [150, 190, 110] : tm.height[i] === 1 ? [105, 150, 80] : [70, 110, 60];
+        const o = i * 4;
+        if (col) { data.data[o] = col[0]; data.data[o + 1] = col[1]; data.data[o + 2] = col[2]; data.data[o + 3] = 255; }
+      }
+      g.putImageData(data, 0, 0);
+      tm.minimap = cv;
+      tm.minimapDirty = false;
+    }
+    const mw = mm.width, mh = mm.height;
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
+    mctx.imageSmoothingEnabled = false;
+    mctx.fillStyle = '#070b14';
+    mctx.fillRect(0, 0, mw, mh);
+    const s = Math.min((mw - 6) / tm.w, (mh - 6) / tm.h);
+    const ox = (mw - tm.w * s) / 2, oy = (mh - tm.h * s) / 2;
+    mctx.drawImage(tm.minimap, ox, oy, tm.w * s, tm.h * s);
+    const p = tiered.player;
+    mctx.fillStyle = '#38bdf8';
+    mctx.beginPath();
+    mctx.arc(ox + (p.c + 0.5) * s, oy + (p.r + 0.5) * s, 3, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.strokeStyle = 'rgba(148,163,184,0.42)';
+    mctx.strokeRect(0.5, 0.5, mw - 1, mh - 1);
+  }
+
+  // ---------- Ketuk untuk berjalan (peta bertingkat) ----------
+  function tieredScreenToCell(clientX, clientY) {
+    const tm = tiered.map;
+    const canvas = state.dom.canvas;
+    const rect = canvas.getBoundingClientRect();
+    const scale = LOGICAL_W / Math.max(1, rect.width);
+    const camX = tiered.cam.x, camY = tiered.cam.y;
+    const lx = (clientX - rect.left) * scale + camX;
+    const ly = (clientY - rect.top) * scale + camY;
+    for (let t = MAX_TIER; t >= 0; t--) {
+      const c = Math.floor(lx / TT);
+      const r = Math.floor((ly + t * TL) / TT);
+      const i = tIdx(tm, c, r);
+      if (i >= 0 && !tm.isVoid[i] && tm.height[i] === t) return { c: c, r: r };
+    }
+    return null;
+  }
+
+  function tieredTap(e) {
+    const tm = tiered.map;
+    const p = tiered.player;
+    const hit = tieredScreenToCell(e.clientX, e.clientY);
+    if (!hit) return;
+    const ins = getSoraInsight();
+    const obj = tieredObjectAt(hit.c, hit.r);
+    const tappable = obj && isObjectInteractable(obj, ins) ? obj : null;
+    if (tappable && !p.moving && Math.abs(hit.c - p.c) + Math.abs(hit.r - p.r) === 1 &&
+        tm.height[tIdx(tm, hit.c, hit.r)] === tm.height[tIdx(tm, p.c, p.r)]) {
+      state.nearbyObj = tappable;
+      executeContextAction();
+      return;
+    }
+    const path = tappable ? tieredPathTo(0, 0, tappable) : tieredPathTo(hit.c, hit.r, null);
+    if (!path) return;
+    tiered.path = path;
+    tiered.autoTarget = tappable;
+    const hi = tIdx(tm, hit.c, hit.r);
+    tiered.tapMarker = { x: hit.c * TT + TT / 2, y: (hit.r + 1) * TT - tm.height[hi] * TL, life: 0.9 };
+  }
+
+  // ---------- FPS (tombol TES "Tampilkan FPS") ----------
+  function updateFpsCounter(realDt) {
+    const f = tiered.fps;
+    f.frames++;
+    f.acc += realDt;
+    if (f.acc >= 0.5) {
+      f.value = Math.round(f.frames / f.acc);
+      f.frames = 0;
+      f.acc = 0;
+      if (tiered.showFps) {
+        const el = getFpsElement();
+        el.textContent = f.value + ' fps' + (state.engine === 'TIERED' ? ' · ' + tiered.fps.renderMs.toFixed(1) + ' ms · ' + tiered.visualFx : '');
+      }
+    }
+  }
+
+  function getFpsElement() {
+    let el = document.getElementById('roam-fps');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'roam-fps';
+      Object.assign(el.style, {
+        position: 'absolute', right: '8px', top: '34px', zIndex: '55', padding: '2px 6px',
+        borderRadius: '4px', background: 'rgba(0,0,0,0.65)', color: '#86efac',
+        font: '600 12px ui-monospace, monospace', pointerEvents: 'none'
+      });
+      (document.getElementById('screen-roaming') || document.body).appendChild(el);
+    }
+    return el;
+  }
+
+  function setShowFps(on) {
+    tiered.showFps = Boolean(on);
+    const el = getFpsElement();
+    el.hidden = !tiered.showFps;
+    el.textContent = tiered.fps.value ? tiered.fps.value + ' fps' : '... fps';
+    return tiered.showFps;
+  }
+
+  // ---------- Masuk peta bertingkat ----------
+  function startTieredMap(cfg, mapId) {
+    const sistem = getSistem();
+    const tm = parseTieredMap(getTieredSource(mapId));
+    state.engine = 'TIERED';
+    tiered.map = tm;
+    state.config = cfg;
+    state.floor = tm.floor;
+    state.zone = tm.zone;
+    state.mapType = tm.mapType;
+    state.customMapId = tm.id;
+    state.mdMapId = null;
+
+    const safeInfo = isSafeMapType(tm.mapType) ? getSafeMapInfo(tm.id) : null;
+    if (safeInfo) {
+      if (callSistem('enterSafeMap', tm.id) === null && typeof sistem.autoRefillPouch === 'function') sistem.autoRefillPouch();
+    } else {
+      callSistem('setLocation', { floor: tm.floor, zone: tm.zone, locationType: tm.mapType });
+    }
+
+    if (!bindDOM()) return;
+    resizeCanvas();
+
+    state.cols = tm.w;
+    state.rows = tm.h;
+    state.grid = [];
+    state.objects = tm.objects;
+    state.props = [];
+    state.torches = [];
+    state.spawns = tm.spawns;
+    applyUsedObjectMarks();
+
+    let sp = null;
+    const sv = cfg.spawn;
+    if (typeof sv === 'string' && tm.spawns[sv]) sp = tm.spawns[sv];
+    else if (sv && typeof sv === 'object') {
+      const c = Math.floor(Number(sv.col)), r = Math.floor(Number(sv.row));
+      const d = String(sv.dir || 'UP').toUpperCase();
+      if (tPassable(tm, tIdx(tm, c, r))) sp = { c: c, r: r, dir: DIR_VEC[d] ? d : 'UP' };
+    }
+    if (!sp) sp = tm.spawns.default;
+    const p = tiered.player;
+    p.c = sp.c; p.r = sp.r; p.tier = tm.height[tIdx(tm, sp.c, sp.r)];
+    p.dir = sp.dir || 'UP';
+    p.moving = false; p.t = 0; p.walkPhase = 0; p.steps = 0;
+    tiered.queuedDir = null;
+    tiered.path = [];
+    tiered.autoTarget = null;
+    tiered.tapMarker = null;
+    tiered.visualFx = getVisualFx();
+    tm.props.forEach(function (it) { it.topAlpha = 1; });
+    if (tm.light === 'DUNGEON') markExploredAround(tm, p.c, p.r);
+
+    state.inputDirs = { UP: false, DOWN: false, LEFT: false, RIGHT: false };
+    state.dpadPointerId = null;
+    state.movePath = [];
+    state.tapMarker = null;
+    state.autoInteractTarget = null;
+    state.danger = 0;
+    state.graceSteps = 1.6;
+    state.wasInVillage = false;
+    state.nearbyObj = null;
+    state.floatingTexts = [];
+    state.companions = [];
+    state.particles = [];
+
+    if (state.dom.btnExit) state.dom.btnExit.textContent = tm.mapType === 'TOWN' ? 'Menu Kota' : 'Ke kota';
+    updateDangerUI();
+    updateActionButton();
+    computeTieredView();
+    updateTieredCamera(0, true);
+    injectDevTools();
+    uiUpdateHUD();
+    playBGM(tm.bgm || (isSafeMapType(tm.mapType) ? 'town' : 'explore'));
+
+    state.active = true;
+    state.paused = false;
+    state.lastTime = 0;
+    if (state.rafId) global.cancelAnimationFrame(state.rafId);
+    state.rafId = global.requestAnimationFrame(loop);
+
+    recordPosition();
+
+    // Peta uji (test_*) tidak memicu adegan cerita; peta lain mengirim ENTER_MAP seperti jalur lama.
+    if (/^test_/.test(tm.id)) return;
+    const startSession = state.config;
+    sendStoryEvent({ type: 'ENTER_MAP', floor: state.floor, mapType: state.mapType, mapId: tm.id }, function () {
+      if (state.config !== startSession) return;
+      resumeIfVisible();
+    });
+  }
+
+  // Tombol TES: buka peta uji bertingkat (butuh permainan aktif, sama seperti tombol kota/desa).
+  function openTieredTestMap(mapId) {
+    if (!global.Sistem || !global.Sistem.state) {
+      uiToast('Mulai game baru atau muat save dulu.', 'warn');
+      return;
+    }
+    const panel = document.getElementById('dev-panel');
+    if (panel) panel.hidden = true;
+    if (global.UI && typeof global.UI.switchScreen === 'function') global.UI.switchScreen('ROAMING');
+    Roaming.start({ mapId: mapId, spawn: 'default' });
+    const tm = tiered.map;
+    if (tm && tm.id === mapId) {
+      uiToast('Tes: ' + tm.name + ' (' + tm.w + 'x' + tm.h + ', ' + tiered.visualFx + ')', 'info');
+    }
+  }
+
+  function registerTieredDevActions() {
+    if (!global.UI || typeof global.UI.registerDevAction !== 'function') return;
+    global.UI.registerDevAction('Peta uji test_f1', function () { openTieredTestMap('test_f1'); });
+    global.UI.registerDevAction('Peta uji test_big', function () { openTieredTestMap('test_big'); });
+    global.UI.registerDevAction('Tampilkan FPS', function () {
+      const on = setShowFps(!tiered.showFps);
+      uiToast('FPS: ' + (on ? 'tampil' : 'sembunyi'), 'info');
+    });
+    global.UI.registerDevAction('Efek visual: Penuh/Ringan', function () {
+      const v = setVisualFx(getVisualFx() === 'FULL' ? 'LITE' : 'FULL');
+      uiToast('Efek visual: ' + (v === 'FULL' ? 'Penuh' : 'Ringan'), 'info');
+    });
+  }
+
+  // ==========================================================================
   // 14. API PUBLIK BAKU P0 BAB 3.3 (window.Roaming)
   // ==========================================================================
   const Roaming = {
@@ -4227,11 +6041,25 @@
         return;
       }
 
+      // PE-6a: peta berformat AeternaMaps (dan test_big) memakai mesin peta bertingkat.
+      const tieredId = resolveTieredMapId(cfg);
+      if (tieredId) {
+        startTieredMap(cfg, tieredId);
+        return;
+      }
+      state.engine = 'LEGACY';
+      tiered.map = null;
+
       state.config = cfg;
       state.floor = clamp(cfg.floor || (sistem.state.world && sistem.state.world.floor) || 1, 1, 100);
       state.zone = clamp(cfg.zone || Math.ceil(state.floor / 10), 1, 10);
       state.mapType = cfg.mapType || 'FLOOR';
       state.customMapId = cfg.customMapId || cfg.mapId || null;
+      state.mdMapId = null;
+      if (state.mapType === 'MINI_DUNGEON') {
+        const md = getMiniDungeon(state.zone, state.floor, state.customMapId);
+        state.mdMapId = md ? md.id : null;
+      }
 
       // Kota/desa (PE-5a): ID resmi menentukan jenis, lantai, dan zona peta.
       const safeMap = resolveSafeMap(cfg, state.floor, state.zone);
@@ -4343,6 +6171,9 @@
       state.movePath = [];
       state.autoInteractTarget = null;
       state.player.isMoving = false;
+      tiered.queuedDir = null;
+      tiered.path = [];
+      tiered.autoTarget = null;
       if (state.rafId) {
         global.cancelAnimationFrame(state.rafId);
         state.rafId = null;
@@ -4375,6 +6206,30 @@
      * objects: [{ id, type, c, r }], spawns: { nama: { c, r } }, walkable: ["#.." per baris] }. null tanpa peta.
      */
     getMapInfo: function () {
+      if (state.engine === 'TIERED' && tiered.map) {
+        const tm = tiered.map;
+        const tSpawns = {};
+        Object.keys(tm.spawns).forEach(function (k) { tSpawns[k] = { c: tm.spawns[k].c, r: tm.spawns[k].r }; });
+        const tWalk = [], tHeights = [];
+        for (let r = 0; r < tm.h; r++) {
+          let line = '', hl = '';
+          for (let c = 0; c < tm.w; c++) {
+            const i = r * tm.w + c;
+            line += tPassable(tm, i) ? '.' : '#';
+            hl += tm.isVoid[i] ? ' ' : String(tm.height[i]);
+          }
+          tWalk.push(line);
+          tHeights.push(hl);
+        }
+        return {
+          engine: 'TIERED', mapId: tm.id, mapType: tm.mapType, floor: tm.floor, zone: tm.zone,
+          customMapId: tm.id, w: tm.w, h: tm.h, light: tm.light,
+          objects: tm.objects.map(function (o) { return { id: o.id, type: o.type, c: o.c, r: o.r, opened: Boolean(o.opened) }; }),
+          props: tm.props.map(function (it) { return { prop: it.name, c: it.c, r: it.r, w: it.fw, h: it.fh, tier: it.tier, solid: it.solid }; }),
+          stairs: tm.stairs.map(function (st) { return { c: st.c, r: st.r }; }),
+          spawns: tSpawns, walkable: tWalk, heights: tHeights
+        };
+      }
       if (!state.active && !state.grid.length) return null;
       const spawns = {};
       Object.keys(state.spawns || {}).forEach(function (k) {
@@ -4387,12 +6242,15 @@
         walkable.push(line);
       }
       return {
+        engine: 'LEGACY',
         mapId: getMapKey(),
         mapType: state.mapType,
         floor: state.floor,
         zone: state.zone,
         customMapId: state.customMapId,
-        objects: state.objects.map(function (o) { return { id: o.id, type: o.type, c: o.c, r: o.r }; }),
+        objects: state.objects.map(function (o) {
+          return { id: o.id, type: o.type, c: o.c, r: o.r, used: Boolean(o.opened || o.gathered || o.disarmed) };
+        }),
         spawns: spawns,
         walkable: walkable
       };
@@ -4406,11 +6264,52 @@
         floor: state.floor,
         zone: state.zone,
         mapType: state.mapType,
+        engine: state.engine,
+        camera: state.engine === 'TIERED' ? { x: tiered.cam.x, y: tiered.cam.y } : { x: state.camera.x, y: state.camera.y },
         size: state.cols + 'x' + state.rows,
         danger: Math.round(state.danger),
         lanternRadius: getLanternRadius()
       };
-    }
+    },
+
+    /**
+     * PE-6a (uji & panel TES): statistik penggambar peta bertingkat. Hanya membaca.
+     * { engine, mapId, cellsDrawn, cellsTotal, propsDrawn, propsTotal, entitiesDrawn, topsDrawn,
+     *   playerTopAlpha, fps, renderMs, visualFx, player: { c, r, tier, dir, moving }, camera }
+     */
+    getRenderStats: function () {
+      const st = tiered.stats;
+      const p = tiered.player;
+      return {
+        engine: state.engine,
+        mapId: tiered.map ? tiered.map.id : null,
+        cellsDrawn: st.cellsDrawn, cellsTotal: st.cellsTotal,
+        propsDrawn: st.propsDrawn, propsTotal: st.propsTotal,
+        entitiesDrawn: st.entitiesDrawn, entitiesTotal: st.entitiesTotal,
+        topsDrawn: st.topsDrawn, lightsDrawn: st.lightsDrawn, tiltBands: st.tiltBands, skyDrawn: st.skyDrawn,
+        playerTopAlpha: st.playerTopAlpha, frames: st.frames,
+        fps: tiered.fps.value, renderMs: Math.round(tiered.fps.renderMs * 100) / 100,
+        visualFx: tiered.visualFx,
+        player: { c: p.c, r: p.r, tier: p.tier, dir: p.dir, moving: p.moving },
+        camera: { x: tiered.cam.x, y: tiered.cam.y, vw: tiered.view.vw, vh: tiered.view.vh, k: tiered.view.k }
+      };
+    },
+
+    /** PE-6a: hasil uji keterjangkauan peta bertingkat aktif (atau mapId tertentu). null bila bukan peta bertingkat. */
+    checkReachability: function (mapId) {
+      const src = mapId ? getTieredSource(mapId) : null;
+      const tm = src ? parseTieredMap(src) : tiered.map;
+      if (!tm) return null;
+      const res = checkTieredReachability(tm);
+      return { ok: res.ok, passable: res.passable, reached: res.reached, unreachable: res.unreachable,
+        stairs: tm.stairs.length, stairsBad: res.stairsBad, objects: tm.objects.length, objectsBad: res.objectsBad };
+    },
+
+    /** PE-6a: Efek visual "FULL" | "LITE" (localStorage aeterna_pwa_settings, hanya kunci visualFx). */
+    getVisualFx: getVisualFx,
+    setVisualFx: setVisualFx,
+    /** PE-6a: angka FPS di sudut layar (tombol TES "Tampilkan FPS"). */
+    setShowFps: setShowFps
   };
 
   if (document.readyState === 'loading') {
@@ -4422,8 +6321,10 @@
   // ui.js dimuat setelah roaming.js; daftarkan tombol uji setelah semua script siap.
   if (document.readyState === 'complete') {
     registerBossTestAction();
+    registerTieredDevActions();
   } else {
     document.addEventListener('DOMContentLoaded', registerBossTestAction);
+    document.addEventListener('DOMContentLoaded', registerTieredDevActions);
   }
 
   global.Roaming = Roaming;

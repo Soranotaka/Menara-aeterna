@@ -2055,6 +2055,39 @@
     const st = global.Sistem.state;
     const chk = $("opt-autotiming");
     if (chk) chk.checked = Boolean(st && st.meta && st.meta.autoTiming);
+    renderVisualFxOption();
+  }
+
+  // PE-6a: pilihan Efek visual (Penuh/Ringan). Disimpan di localStorage "aeterna_pwa_settings"
+  // kunci visualFx saja (kunci lain dibiarkan); dibaca roaming.js. Bukan bagian save permainan.
+  const PWA_SETTINGS_KEY = "aeterna_pwa_settings";
+  function readVisualFx() {
+    if (global.Roaming && typeof global.Roaming.getVisualFx === "function") return global.Roaming.getVisualFx();
+    try {
+      const o = JSON.parse(localStorage.getItem(PWA_SETTINGS_KEY) || "{}") || {};
+      return String(o.visualFx || "FULL").toUpperCase() === "LITE" ? "LITE" : "FULL";
+    } catch (_) {
+      return "FULL";
+    }
+  }
+
+  function writeVisualFx(value) {
+    const v = value === "LITE" ? "LITE" : "FULL";
+    if (global.Roaming && typeof global.Roaming.setVisualFx === "function") return global.Roaming.setVisualFx(v);
+    try {
+      let o = JSON.parse(localStorage.getItem(PWA_SETTINGS_KEY) || "{}");
+      if (!o || typeof o !== "object" || Array.isArray(o)) o = {};
+      o.visualFx = v;
+      localStorage.setItem(PWA_SETTINGS_KEY, JSON.stringify(o));
+    } catch (_) { /* ignore */ }
+    return v;
+  }
+
+  function renderVisualFxOption() {
+    const box = $("opt-visualfx");
+    if (!box) return;
+    const cur = readVisualFx();
+    box.querySelectorAll("[data-fx]").forEach((b) => b.classList.toggle("on", b.dataset.fx === cur));
   }
 
   // --- Standalone Test Dev Panel (P0 Bab 5.2) ---
@@ -2283,6 +2316,18 @@
         if (!res || !res.ok) toast((res && res.message) || "Pouch tidak bisa diisi ulang.", "warn");
         else if (!res.totalMoved) toast(res.message, "info");
         renderGearPanel();
+      });
+    }
+
+    // Settings: Efek visual (PE-6a)
+    if ($("opt-visualfx")) {
+      $("opt-visualfx").addEventListener("click", function (ev) {
+        const b = ev.target.closest("[data-fx]");
+        if (!b) return;
+        playClick();
+        const v = writeVisualFx(b.dataset.fx);
+        renderVisualFxOption();
+        toast("Efek visual: " + (v === "FULL" ? "Penuh" : "Ringan"), "info");
       });
     }
 
