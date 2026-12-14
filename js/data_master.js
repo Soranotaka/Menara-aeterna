@@ -6902,19 +6902,6 @@
       "rewards": {},
       "autoComplete": true
     },
-    "mq_z1_boss": {
-      "id": "mq_z1_boss",
-      "type": "MAIN",
-      "zone": 1,
-      "title": "Labirin Lantai 10: Alpha Padang",
-      "desc": "Tembus Labirin Lantai 10 dan taklukkan Alpha Padang untuk membuka Zona 2.",
-      "target": 1,
-      "rewards": {
-        "coins": 400,
-        "exp": 600,
-        "sp": 1
-      }
-    },
     "brd_z1_hunt": {
       "id": "brd_z1_hunt",
       "type": "BOARD",
