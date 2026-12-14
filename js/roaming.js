@@ -319,10 +319,37 @@
     };
   }
 
+  // Dummy HANYA untuk uji mandiri tanpa sistem.js (P0 Bab 5.2), tidak pernah menyimpan.
+  // Bila sistem.js dimuat, Sistem asli selalu dipakai: state null = tidak ada permainan (roaming tidak dimulai).
   function getSistem() {
-    if (global.Sistem && global.Sistem.state) return global.Sistem;
+    if (global.Sistem) return global.Sistem;
     if (!_dummySistem) _dummySistem = createDummySistem();
     return _dummySistem;
+  }
+
+  // Panggil fungsi penulis milik Sistem bila ada (dummy uji mandiri tidak punya: tidak menulis apa pun).
+  function callSistem(name) {
+    const sistem = getSistem();
+    if (!sistem.state || typeof sistem[name] !== 'function') return null;
+    return sistem[name].apply(sistem, Array.prototype.slice.call(arguments, 1));
+  }
+
+  // ID peta untuk markObjectUsed: peta dibangun deterministik dari jenis, lantai, dan id mini dungeon.
+  function getMapKey() {
+    return state.mapType + ':' + state.floor + ':' + (state.customMapId || '-');
+  }
+
+  // Objek yang sudah terpakai di save (Sistem.isObjectUsed) langsung tampil terpakai saat peta dibangun ulang.
+  function applyUsedObjectMarks() {
+    const sistem = getSistem();
+    if (!sistem.state || typeof sistem.isObjectUsed !== 'function') return;
+    const mapId = getMapKey();
+    state.objects.forEach(function (o) {
+      if (!sistem.isObjectUsed(mapId, o.id)) return;
+      if (o.type === 'CHEST') o.opened = true;
+      else if (o.type === 'MATERIAL') o.gathered = true;
+      else if (o.type === 'TRAP') o.disarmed = true;
+    });
   }
 
   function uiToast(msg, type) {
@@ -1206,7 +1233,7 @@
     const data = createEmptyMapData(cols, rows, TILE.FLOOR, rng);
     const grid = data.grid;
     const sistem = getSistem();
-    const unlockedMDs = (sistem.state.world && sistem.state.world.unlockedMiniDungeons) || [];
+    const unlockedMDs = (sistem.state && sistem.state.world && sistem.state.world.unlockedMiniDungeons) || [];
 
     // Batas hutan / tebing alami di sekeliling peta (2 petak)
     for (let r = 0; r < rows; r++) {
@@ -1439,7 +1466,7 @@
     const data = createEmptyMapData(cols, rows, TILE.WALL, rng);
     const grid = data.grid;
     const sistem = getSistem();
-    const cleared = (sistem.state.world && sistem.state.world.clearedDungeons) || [];
+    const cleared = (sistem.state && sistem.state.world && sistem.state.world.clearedDungeons) || [];
 
     const midX = 19;
 
@@ -2041,16 +2068,11 @@
     }
 
     if (outcome === 'WIN') {
-      if (sistem._isDummy && result) {
-        sistem.state.world.coins += (result.coinsTotal || 0);
-      }
       if (sourceObj) {
         if (sourceObj.type === 'MINIBOSS') {
           sourceObj.defeated = true;
-          const cleared = sistem.state.world.clearedDungeons;
-          if (cleared && sourceObj.mdId && !cleared.includes(sourceObj.mdId)) {
-            cleared.push(sourceObj.mdId);
-          }
+          // Mini dungeon selesai dicatat Sistem (penjaga tidak muncul lagi, peti langka terbuka permanen).
+          if (sourceObj.mdId) callSistem('markDungeonCleared', sourceObj.mdId);
           const rareChest = state.objects.find(function (o) { return o.id === 'md_rare_chest'; });
           if (rareChest) {
             rareChest.locked = false;
@@ -2096,11 +2118,13 @@
         state.flashColor = '#f97316';
         state.flashAlpha = 0.45;
 
+        callSistem('markObjectUsed', getMapKey(), obj.id);
         if (obj.trapKind === 'SPIKE') {
           const sistem = getSistem();
           const sora = sistem.state && sistem.state.roster && sistem.state.roster.sora;
           const dmg = Math.max(8, Math.round((sora ? sora.maxHp : 120) * 0.08));
-          if (sora) sora.hp = Math.max(1, sora.hp - dmg);
+          // Jebakan HP lewat Sistem.adjustHp: HP tidak pernah di bawah 1.
+          callSistem('adjustHp', 'sora', -dmg);
           addFloatingText(obj.c, obj.r, '-' + dmg + ' HP (Jebakan!)', '#f87171');
           uiToast('Terkena jebakan duri! Sora kehilangan ' + dmg + ' HP.', 'danger');
           uiUpdateHUD();
@@ -2194,23 +2218,30 @@
         uiToast('Peti ini masih dijaga musuh kuat!', 'warn');
         return;
       }
-      obj.opened = true;
       const coins = (obj.rarity === 'LEGEND_MAT' ? 140 : (obj.rarity === 'RARE' ? 85 : 45)) * z;
-      sistem.state.world.coins = (sistem.state.world.coins || 0) + coins;
+      const loot = { coins: coins };
 
       let extraMsg = '';
       if (obj.rarity === 'LEGEND_MAT') {
-        const keyL = 'mat_z' + z + '_l';
-        sistem.state.inventory.materials[keyL] = (sistem.state.inventory.materials[keyL] || 0) + 1;
+        loot.materials = [{ id: 'mat_z' + z + '_l', qty: 1 }];
         extraMsg = ' + 1 Material Langka (L)';
       } else if (obj.rarity === 'MATERIAL_E' || obj.rarity === 'RARE') {
-        const keyE = 'mat_z' + z + '_e';
-        sistem.state.inventory.materials[keyE] = (sistem.state.inventory.materials[keyE] || 0) + 1;
+        loot.materials = [{ id: 'mat_z' + z + '_e', qty: 1 }];
         extraMsg = ' + 1 Material Elit (E)';
       } else {
-        sistem.state.inventory.pouch.potion = (sistem.state.inventory.pouch.potion || 0) + 1;
+        // Isi peti masuk tas (bukan pouch): pouch hanya terisi dari tas di zona aman (D34).
+        loot.items = [{ id: 'potion', qty: 1 }];
         extraMsg = ' + 1 Potion';
       }
+
+      // Peti lewat Sistem.grantLoot sumber CHEST: tas tidak muat = peti tetap tertutup, tidak ada yang hilang.
+      const got = callSistem('grantLoot', loot, 'CHEST');
+      if (got && !got.ok) {
+        uiToast(got.message || 'Tas penuh', 'warn');
+        return;
+      }
+      obj.opened = true;
+      callSistem('markObjectUsed', getMapKey(), obj.id);
 
       addFloatingText(obj.c, obj.r, '+' + coins + ' Koin' + extraMsg, '#facc15');
       uiToast('Peti dibuka: +' + coins + ' Koin' + extraMsg, 'success');
@@ -2223,7 +2254,9 @@
       obj.gathered = true;
       const matKey = 'mat_z' + z + '_' + obj.tier;
       const qty = obj.tier === 'e' ? 1 : 2;
-      sistem.state.inventory.materials[matKey] = (sistem.state.inventory.materials[matKey] || 0) + qty;
+      // Kantong material tanpa batas: sumber MATERIAL selalu masuk.
+      callSistem('grantLoot', { materials: [{ id: matKey, qty: qty }] }, 'MATERIAL');
+      callSistem('markObjectUsed', getMapKey(), obj.id);
       const labelTier = obj.tier === 'e' ? 'Elit (E)' : 'Umum (U)';
       addFloatingText(obj.c, obj.r, '+' + qty + ' Mat ' + labelTier, '#38bdf8');
       uiToast('Mendapat ' + qty + '× Material ' + labelTier + ' Zona ' + z, 'info');
@@ -2234,6 +2267,7 @@
 
     if (obj.type === 'TRAP') {
       obj.disarmed = true;
+      callSistem('markObjectUsed', getMapKey(), obj.id);
       addFloatingText(obj.c, obj.r, 'Jebakan Dijinakkan!', '#4ade80');
       uiToast('Insight tinggi membantumu menjinakkan jebakan dengan aman.', 'success');
       return;
@@ -2244,14 +2278,8 @@
       state.danger = Math.max(0, state.danger - 45);
       updateDangerUI();
       if (typeof sistem.autoRefillPouch === 'function') sistem.autoRefillPouch();
-      const party = (sistem.state.world && sistem.state.world.activeParty) || ['sora'];
-      party.forEach(function (id) {
-        const ch = sistem.state.roster && sistem.state.roster[id];
-        if (ch && ch.alive) {
-          ch.hp = Math.min(ch.maxHp || 120, Math.round((ch.hp || 0) + (ch.maxHp || 120) * 0.35));
-          ch.fp = ch.maxFp || 8;
-        }
-      });
+      // HP +35% Max HP & FP penuh untuk party aktif yang hidup, lewat Sistem.restoreParty.
+      callSistem('restoreParty', { hpPct: 35, fpFull: true });
       addFloatingText(obj.c, obj.r, 'Pulih & Refill Pouch!', '#38bdf8');
       uiToast('Safe Alcove: HP pulih 35%, FP penuh & Pouch terisi ulang.', 'success');
       if (typeof sistem.save === 'function') sistem.save();
@@ -2308,13 +2336,9 @@
       const nextFloor = Math.min(100, state.floor + 1);
       const nextZone = Math.ceil(nextFloor / 10);
       if (sistem.state && sistem.state.world) {
-        sistem.state.world.floor = nextFloor;
-        if (typeof sistem.reachFloor === 'function') sistem.reachFloor(nextFloor);
-        if (nextZone > (sistem.state.world.zone || 1) && typeof sistem.enterZone === 'function') {
-          sistem.enterZone(nextZone);
-        } else {
-          sistem.state.world.zone = nextZone;
-        }
+        callSistem('reachFloor', nextFloor);
+        if (nextZone > (sistem.state.world.zone || 1)) callSistem('enterZone', nextZone);
+        callSistem('setLocation', { floor: nextFloor, zone: nextZone });
       }
 
       let nextMapType = 'FLOOR';
@@ -3802,9 +3826,7 @@
         Roaming.pause();
         state.active = false;
         const sistem = getSistem();
-        if (sistem.state && sistem.state.world) {
-          sistem.state.world.locationType = 'TOWN';
-        }
+        callSistem('setLocation', { locationType: 'TOWN' });
         if (typeof sistem.save === 'function') sistem.save();
 
         if (typeof state.config.onExitTown === 'function') {
@@ -3868,6 +3890,11 @@
     start: function (config) {
       const cfg = config || {};
       const sistem = getSistem();
+      if (!sistem.state) {
+        // Sistem asli tanpa permainan aktif (belum mulai / run Aeterna berakhir): tidak ada roaming.
+        uiToast('Mulai game baru atau muat save dulu.', 'warn');
+        return;
+      }
 
       state.config = cfg;
       state.floor = clamp(cfg.floor || (sistem.state.world && sistem.state.world.floor) || 1, 1, 100);
@@ -3875,11 +3902,7 @@
       state.mapType = cfg.mapType || 'FLOOR';
       state.customMapId = cfg.customMapId || null;
 
-      if (sistem.state && sistem.state.world) {
-        sistem.state.world.floor = state.floor;
-        sistem.state.world.zone = state.zone;
-        sistem.state.world.locationType = state.mapType;
-      }
+      callSistem('setLocation', { floor: state.floor, zone: state.zone, locationType: state.mapType });
 
       if (!bindDOM()) return;
       resizeCanvas();
@@ -3895,6 +3918,7 @@
       state.objects = map.objects;
       state.props = map.props;
       state.torches = map.torches;
+      applyUsedObjectMarks();
 
       state.player.x = (map.startTile.c + 0.5) * TILE_W;
       state.player.y = (map.startTile.r + 0.5) * TILE_H;

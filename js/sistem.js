@@ -325,7 +325,8 @@
         activeParty: ["sora"],
         activeDossier: null,
         unlockedMiniDungeons: [],
-        clearedDungeons: []
+        clearedDungeons: [],
+        usedObjects: {}
       },
       roster: buildFreshRoster(),
       inventory: {
@@ -368,7 +369,8 @@
       world: Object.assign({
         day: 1, zone: 1, floor: 1, highestFloor: 1, locationType: "TOWN",
         population: 10000, coins: 150, stress: 0, activeArc: "arc1",
-        activeParty: ["sora"], activeDossier: null, unlockedMiniDungeons: [], clearedDungeons: []
+        activeParty: ["sora"], activeDossier: null, unlockedMiniDungeons: [], clearedDungeons: [],
+        usedObjects: {}
       }, raw.world),
       roster: {},
       inventory: {
@@ -402,6 +404,11 @@
         base.roster[cid] = freshRoster[cid];
       }
     });
+
+    // Objek peta yang sudah terpakai (markObjectUsed): { mapId: { objectId: true } }
+    if (!base.world.usedObjects || typeof base.world.usedObjects !== "object" || Array.isArray(base.world.usedObjects)) {
+      base.world.usedObjects = {};
+    }
 
     // Sanitasi activeParty
     base.world.activeParty = (Array.isArray(base.world.activeParty) ? base.world.activeParty : ["sora"])
@@ -1740,11 +1747,12 @@
     const st = ensureState();
     if (!st) return noActiveRun();
     const D = getData();
+    // Pengulangan dari naskah tidak boleh error: quest aktif/selesai diabaikan tanpa perubahan.
     if (st.quests.completed.includes(questId)) {
-      return { ok: false, message: "Quest sudah selesai." };
+      return { ok: true, ignored: true, alreadyCompleted: true, message: "Quest sudah selesai." };
     }
     if (st.quests.active.some((q) => q.id === questId)) {
-      return { ok: false, message: "Quest sudah aktif." };
+      return { ok: true, ignored: true, alreadyActive: true, message: "Quest sudah aktif." };
     }
 
     const def = customDef || D.QUEST_CATALOG[questId];
@@ -1786,31 +1794,48 @@
     return { ok: true, quest: q, readyToComplete: q.progress >= q.target };
   }
 
-  function completeQuest(questId) {
+  // completeQuest(questId, opts): opts.source "SCRIPT" = dipanggil naskah cerita (target tidak diperiksa,
+  // quest boleh belum aktif). Quest yang sudah selesai ditolak tanpa error (ok:false, alreadyCompleted).
+  // Hadiah barang/koin/EXP lewat grantLoot sumber QUEST (selalu masuk walau tas penuh).
+  function completeQuest(questId, opts) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const D = getData();
+    const o = opts || {};
+    const fromScript = String(o.source || "").toUpperCase() === "SCRIPT";
+
+    if (st.quests.completed.includes(questId)) {
+      return { ok: false, alreadyCompleted: true, questId, message: "Quest sudah selesai." };
+    }
     const idx = st.quests.active.findIndex((q) => q.id === questId);
+    if (!fromScript) {
+      if (idx === -1) return { ok: false, message: "Quest tidak aktif." };
+      const q = st.quests.active[idx];
+      if ((Number(q.progress) || 0) < (Number(q.target) || 1)) {
+        return { ok: false, message: "Target quest belum tercapai." };
+      }
+    }
 
     if (idx !== -1) {
       st.quests.active.splice(idx, 1);
     }
-    if (!st.quests.completed.includes(questId)) {
-      st.quests.completed.push(questId);
-    }
+    st.quests.completed.push(questId);
 
     const def = D.QUEST_CATALOG[questId];
     const granted = { coins: 0, exp: 0, sp: 0 };
 
     if (def && def.rewards) {
       const r = def.rewards;
-      if (r.coins) {
-        st.world.coins += r.coins;
-        granted.coins = r.coins;
-      }
-      if (r.exp) {
-        addExp(r.exp, false, st.world.floor);
-        granted.exp = r.exp;
+      const loot = {};
+      if (r.coins) loot.coins = r.coins;
+      if (r.exp) loot.exp = r.exp;
+      if (r.items) loot.items = r.items;
+      if (r.materials) loot.materials = r.materials;
+      if (r.gear) loot.gear = r.gear;
+      if (Object.keys(loot).length) {
+        grantLootInternal(loot, "QUEST", { silentSave: true });
+        granted.coins = Number(r.coins) || 0;
+        granted.exp = Number(r.exp) || 0;
       }
       if (r.sp) {
         st.roster.sora.sp += r.sp;
@@ -1822,18 +1847,12 @@
       if (r.trust && def.charId && st.roster[def.charId]) {
         st.roster[def.charId].trust = (st.roster[def.charId].trust || 1) + r.trust;
       }
-      if (r.items) {
-        Object.keys(r.items).forEach((itemId) => {
-          st.inventory.storage[itemId] = (st.inventory.storage[itemId] || 0) + r.items[itemId];
-        });
-      }
-      if (r.materials) {
-        Object.keys(r.materials).forEach((mKey) => {
-          st.inventory.materials[mKey] = (st.inventory.materials[mKey] || 0) + r.materials[mKey];
-        });
-      }
       if (r.setFlag) {
-        Object.keys(r.setFlag).forEach((fk) => setFlag(fk, r.setFlag[fk]));
+        if (typeof r.setFlag === "string") {
+          setFlag(r.setFlag, true);
+        } else if (typeof r.setFlag === "object") {
+          Object.keys(r.setFlag).forEach((fk) => setFlag(fk, r.setFlag[fk]));
+        }
       }
     }
 
@@ -1890,6 +1909,9 @@
       st.flags.FREE_RESPEC_COUNT = (Number(st.flags.FREE_RESPEC_COUNT) || 0) + 1;
       notifyUI("Respec Total gratis 1x terbuka di Kota Aman!", "success");
     }
+
+    // Pencatat event (PE-4): dipanggil hanya bila Sistem.recordEvent sudah ada.
+    emitEvent("FLAG_SET", { flag: key, value: val });
 
     save();
     return st.flags[key];
@@ -2005,11 +2027,14 @@
     const D = getData();
     const c = st.roster[charId];
     if (!c) return { ok: false, message: "Karakter tidak ditemukan." };
+    // Idempoten: companion yang sudah direkrut (termasuk yang gugur permanen) tidak diubah sama sekali.
+    if (c.recruited) {
+      return { ok: true, alreadyRecruited: true, fallen: c.alive === false && charId !== "sora" };
+    }
     // Companion yang gugur permanen (Mode Aeterna, N34) tidak bisa direkrut ulang.
     if (c.alive === false && charId !== "sora") {
       return { ok: false, fallen: true, message: c.name + " telah gugur dan tidak bisa kembali." };
     }
-    if (c.recruited) return { ok: true, alreadyRecruited: true };
 
     c.recruited = true;
     c.alive = true;
@@ -2040,34 +2065,54 @@
     return { ok: true, char: c };
   }
 
-  function setActiveParty(charIds) {
+  // Party sebelum adegan mengganti party (setActiveParty(ids, "SCENE")); dipulihkan resetParty().
+  // Hanya di memori: adegan tidak dilanjutkan setelah muat ulang.
+  let scenePartyBackup = null;
+
+  // setActiveParty(charIds, source): hanya companion yang sudah direkrut DAN hidup yang diterima;
+  // sisanya dilewati tanpa error. source "SCENE" = party sementara dari adegan cerita.
+  function setActiveParty(charIds, source) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const list = Array.isArray(charIds) ? charIds : ["sora"];
     const unique = [];
+    const skipped = [];
     list.forEach((cid) => {
       if (unique.length < 4 && !unique.includes(cid) && st.roster[cid] && st.roster[cid].recruited && st.roster[cid].alive) {
         unique.push(cid);
+      } else if (!unique.includes(cid)) {
+        skipped.push(cid);
       }
     });
     if (!unique.includes("sora") && st.roster.sora.alive) {
       unique.unshift("sora");
       if (unique.length > 4) unique.pop();
     }
+    if (String(source || "").toUpperCase() === "SCENE" && !scenePartyBackup) {
+      scenePartyBackup = (st.world.activeParty || ["sora"]).slice();
+    }
     st.world.activeParty = unique;
     save();
     refreshHUD();
-    return { ok: true, activeParty: unique };
+    return { ok: true, activeParty: unique, skipped };
   }
 
-  function restAtTown(advanceDay) {
+  // Kembalikan party sebelum adegan (setelah adegan selesai). Tanpa party adegan: tidak berbuat apa-apa.
+  function resetParty() {
+    const st = ensureState();
+    if (!st) { scenePartyBackup = null; return noActiveRun(); }
+    if (!scenePartyBackup) return { ok: true, unchanged: true, activeParty: (st.world.activeParty || []).slice() };
+    const prev = scenePartyBackup;
+    scenePartyBackup = null;
+    return setActiveParty(prev);
+  }
+
+  // Istirahat di kota: HP/FP penuh roster hidup, ailment hilang, companion KO pulih (Standar saja).
+  // TIDAK mengubah hari dan TIDAK mengubah Stress. Biaya diurus kartu lain.
+  function restAtTown() {
     const st = ensureState();
     if (!st) return noActiveRun();
     st.world.locationType = "TOWN";
-    if (advanceDay !== false) {
-      st.world.day += 1;
-    }
-    st.world.stress = Math.max(0, st.world.stress - 25);
 
     restoreRecruitedVitals(st);
 
@@ -2080,6 +2125,7 @@
 
   // Pemulihan bersama restAtTown & restStory. Mode Standar: companion KO dihidupkan lagi (perilaku lama).
   // Mode Aeterna: hanya yang masih hidup yang pulih; alive:false (gugur permanen, N34) dilewati.
+  // Ailment yang tersimpan di roster (bila ada) ikut dibersihkan.
   function restoreRecruitedVitals(st) {
     Object.keys(st.roster).forEach((cid) => {
       const c = st.roster[cid];
@@ -2087,20 +2133,24 @@
       if (c.alive || st.meta.mode === "STANDARD") {
         c.alive = true;
         syncCharacterVitals(cid, true);
+        if (Array.isArray(c.ailments)) c.ailments = [];
       }
     });
   }
 
-  // Istirahat dari adegan cerita (mis. bermalam di penginapan dalam alur cerita): HP/FP pulih
-  // dengan aturan yang sama dengan restAtTown, tanpa memajukan hari, memindah lokasi, atau mengisi pouch.
-  function restStory() {
+  // Istirahat dari adegan cerita: gratis. HP/FP penuh roster hidup, ailment hilang, companion KO pulih
+  // (Standar saja), hari dunia bertambah `days` (bawaan 1). SATU-SATUNYA jalan hari bertambah.
+  // Tidak memindah lokasi dan tidak mengisi pouch.
+  function restStory(days) {
     const st = ensureState();
     if (!st) return noActiveRun();
+    const n = days === undefined || days === null ? 1 : Math.max(0, Math.floor(Number(days) || 0));
     restoreRecruitedVitals(st);
+    st.world.day = Math.max(1, Math.floor(Number(st.world.day) || 1)) + n;
     playSfx("heal");
     save();
     refreshHUD();
-    return { ok: true };
+    return { ok: true, day: st.world.day, daysAdded: n, dateStr: getDateString(st.world.day) };
   }
 
   // Daftar id karakter yang boleh dipilih masuk party: sudah direkrut dan masih hidup.
@@ -2112,6 +2162,7 @@
 
   // P0 v3.6 Bab 2.2 butir 6 (N34): gugur permanen berlaku hanya di Mode Aeterna (kode: IRONMAN)
   // DAN setelah flag cerita PERMADEATH_ANNOUNCED menyala. Selain itu perilaku sama dengan Standar.
+  // Satu sumber syarat juga untuk "HP Sora 0 mengakhiri run" (PE-1 bagian B).
   function isCompanionPermadeathActive() {
     const st = ensureState();
     if (!st) return false;
@@ -2144,18 +2195,20 @@
     return { ok: true, permanent: true, charId };
   }
 
-  function adjustStress(delta) {
-    const st = ensureState();
-    if (!st) return noActiveRun();
-    const d = getDerivedStats("sora");
-    let adj = Number(delta) || 0;
-    if (adj > 0) {
-      adj = Math.round(adj * d.stressGainMult);
-    }
-    st.world.stress = clamp(st.world.stress + adj, 0, 100);
-    save();
-    refreshHUD();
-    return st.world.stress;
+  // Stress dibekukan (P0 v3.6): Stress selalu 0 di Zona 1. Tidak mengubah apa pun.
+  function adjustStress() {
+    return { ok: true, frozen: true };
+  }
+
+  // Run Mode Aeterna berakhir: save dihapus dan state dikosongkan agar tidak ada jalur yang menulis lagi.
+  function endIronmanRun(st) {
+    st.roster.sora.alive = false;
+    st.roster.sora.hp = 0;
+    deleteSave();
+    currentState = null;
+    scenePartyBackup = null;
+    notifyUI("IRONMAN FALLEN — Perjalanan berakhir permanen.", "danger");
+    return { ok: true, message: "IRONMAN FALLEN — Perjalanan berakhir permanen.", gameOver: true, mode: "IRONMAN" };
   }
 
   function applyBattleResult(result) {
@@ -2165,18 +2218,28 @@
     const res = result || {};
 
     if (res.outcome === "DEFEAT") {
-      if (st.meta.mode === "IRONMAN") {
-        st.roster.sora.alive = false;
-        st.roster.sora.hp = 0;
-        deleteSave();
-        // Run berakhir: state dikosongkan agar tidak ada jalur (adegan, roaming, tombol) yang menulis save lagi.
-        currentState = null;
-        notifyUI("IRONMAN FALLEN — Perjalanan berakhir permanen.", "danger");
-        return { ok: true, message: "IRONMAN FALLEN — Perjalanan berakhir permanen.", gameOver: true, mode: "IRONMAN" };
+      const permadeath = isCompanionPermadeathActive();
+      const soraHp = Math.max(0, Number(st.roster.sora && st.roster.sora.hp) || 0);
+
+      // Kalah lunak (adegan/encounter softLose): HP anggota party yang 0 naik ke 1, tanpa akibat lain.
+      // Pengecualian: Aeterna + PERMADEATH_ANNOUNCED + HP Sora 0 tetap mengakhiri run.
+      if (res.softLose) {
+        if (permadeath && soraHp <= 0) return endIronmanRun(st);
+        (st.world.activeParty || []).forEach((cid) => {
+          const c = st.roster[cid];
+          if (c && c.alive !== false && (Number(c.hp) || 0) <= 0) c.hp = 1;
+        });
+        save();
+        refreshHUD();
+        return { ok: true, message: "Kalah, tetapi cerita berlanjut.", gameOver: false, softLose: true };
       }
-      // Mode STANDARD: Kembali ke Kota Aman dengan penalti ringan & pemulihan
+
+      // Aturan Ironman (PE-1 B): HP Sora 0 mengakhiri run hanya setelah PERMADEATH_ANNOUNCED menyala.
+      // Sebelum flag, kalah di Mode Aeterna diperlakukan persis seperti Mode Standar (save tidak dihapus).
+      if (permadeath) return endIronmanRun(st);
+
+      // Mode Standar (dan Aeterna sebelum flag): kembali ke Kota Aman dengan pemulihan. Stress dibekukan.
       st.world.locationType = "TOWN";
-      st.world.stress = clamp(st.world.stress + 15, 0, 100);
       Object.keys(st.roster).forEach((cid) => {
         if (st.roster[cid].recruited) {
           st.roster[cid].alive = true;
@@ -2197,20 +2260,41 @@
       const isParty = typeof res.isPartyBattle === "boolean" ? res.isPartyBattle : st.world.activeParty.length > 1;
       const expResult = addExp(Number(res.expTotal) || 0, isParty, res.enemyLevel || st.world.floor);
       let materialCount = 0;
+      const leftBehind = [];
 
-      // Proses Drops (material / unappraised / gear / consumable)
+      // Proses Drops: yang muat di tas masuk, sisanya tertinggal (material selalu muat).
       if (Array.isArray(res.drops)) {
+        const limits = getBagLimits();
         res.drops.forEach((drop) => {
           if (!drop) return;
           if (drop.type === "material" && drop.id) {
-            st.inventory.materials[drop.id] = (st.inventory.materials[drop.id] || 0) + (drop.qty || 1);
-            materialCount += (drop.qty || 1);
+            const q = Math.max(1, Math.floor(Number(drop.qty) || 1));
+            st.inventory.materials[drop.id] = (Number(st.inventory.materials[drop.id]) || 0) + q;
+            materialCount += q;
+            emitEvent("MATERIAL_GAINED", { id: drop.id, qty: q, source: "BATTLE" });
           } else if (drop.type === "unappraised") {
-            addUnappraised(drop.zone || st.world.zone, drop.minGrade || "RARE", drop.name);
+            if (getGearSlotsUsed(st) < limits.gearSlots) {
+              addUnappraised(drop.zone || st.world.zone, drop.minGrade || "RARE", drop.name);
+            } else {
+              leftBehind.push(drop.name || "Relik [Belum Dinilai]");
+            }
           } else if (drop.type === "gear") {
-            st.inventory.gearBag.push(drop.item || createGearItem(drop));
+            const g = drop.item || createGearItem(drop);
+            if (getGearSlotsUsed(st) < limits.gearSlots) {
+              st.inventory.gearBag.push(g);
+              emitEvent("ITEM_GAINED", { kind: "gear", id: g.baseId, uid: g.uid, qty: 1, source: "BATTLE" });
+            } else {
+              leftBehind.push(g.name || g.baseId || "Gear");
+            }
           } else if (drop.type === "consumable" && drop.id) {
-            st.inventory.storage[drop.id] = (st.inventory.storage[drop.id] || 0) + (drop.qty || 1);
+            const q = Math.max(1, Math.floor(Number(drop.qty) || 1));
+            const have = Math.max(0, Math.floor(Number(st.inventory.storage[drop.id]) || 0));
+            const fit = Math.max(0, Math.min(q, limits.perConsumable - have));
+            if (fit > 0) {
+              st.inventory.storage[drop.id] = have + fit;
+              emitEvent("ITEM_GAINED", { kind: "consumable", id: drop.id, qty: fit, source: "BATTLE" });
+            }
+            if (fit < q) leftBehind.push(itemLabel(drop.id) + " x" + (q - fit));
           }
         });
       }
@@ -2240,15 +2324,385 @@
 
       save();
       refreshHUD();
-      const winMsg = "Menang! +" + (Number(res.expTotal) || 0) + " EXP, +" + coinsEarned + " Koin" +
+      let winMsg = "Menang! +" + (Number(res.expTotal) || 0) + " EXP, +" + coinsEarned + " Koin" +
         (materialCount > 0 ? ", +" + materialCount + " Material" : "");
-      return { ok: true, message: winMsg, coinsEarned, expResult };
+      if (leftBehind.length) {
+        winMsg += ". Tas penuh, tertinggal: " + leftBehind.join(", ");
+        notifyUI("Tas penuh, tertinggal: " + leftBehind.join(", "), "warn");
+      }
+      return { ok: true, message: winMsg, coinsEarned, expResult, leftBehind };
     }
 
     // FLEE
     save();
     refreshHUD();
     return { ok: true, message: "Berhasil melarikan diri dari pertempuran.", fled: true };
+  }
+
+  /* --------------------------------------------------------------------------
+   * PE-1: Sistem satu-satunya penulis state — Loot, Tas, HP, Objek Peta, Lokasi
+   * -------------------------------------------------------------------------- */
+  const LOOT_SOURCES = ["CHEST", "MATERIAL", "SCRIPT", "QUEST", "BOSS"];
+
+  // Pencatat event (PE-4). Dipanggil hanya bila Sistem.recordEvent sudah ada; tanpa itu tidak berbuat apa-apa.
+  function emitEvent(type, payload) {
+    const api = global.Sistem;
+    if (api && typeof api.recordEvent === "function") {
+      try { api.recordEvent(type, payload || {}); } catch (_) { /* pencatat tidak boleh memutus alur */ }
+    }
+  }
+
+  function getBagLimits() {
+    const D = getData();
+    const L = D.BAG_LIMITS || {};
+    return {
+      perConsumable: Math.max(0, Math.floor(Number(L.perConsumable) || 10)),
+      gearSlots: Math.max(0, Math.floor(Number(L.gearSlots) || 12))
+    };
+  }
+
+  // Slot gear tas = gear di gearBag + relik [Belum Dinilai].
+  function getGearSlotsUsed(st) {
+    return (st.inventory.gearBag || []).length + (st.inventory.unappraised || []).length;
+  }
+
+  function itemLabel(id) {
+    const D = getData();
+    return (D.CONSUMABLES[id] && D.CONSUMABLES[id].name) || id;
+  }
+
+  function isBattleActive() {
+    try {
+      return Boolean(global.Tempur && typeof global.Tempur.getState === "function" && global.Tempur.getState().active);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // [{id, qty}] | {id: qty} | ["id"] → [{id, qty}] (qty bulat >= 1), digabung per id.
+  function normalizeQtyList(list) {
+    const out = {};
+    const add = (id, qty) => {
+      if (!id) return;
+      const q = Math.max(1, Math.floor(Number(qty) || 1));
+      out[id] = (out[id] || 0) + q;
+    };
+    if (Array.isArray(list)) {
+      list.forEach((it) => {
+        if (typeof it === "string") add(it, 1);
+        else if (it && it.id) add(it.id, it.qty !== undefined ? it.qty : it.count);
+      });
+    } else if (list && typeof list === "object") {
+      Object.keys(list).forEach((k) => add(k, list[k]));
+    }
+    return Object.keys(out).map((id) => ({ id, qty: out[id] }));
+  }
+
+  // Pisahkan loot menjadi bagian-bagian yang sah. items ber-id "mat_..." dianggap material.
+  function normalizeLoot(loot) {
+    const D = getData();
+    const l = loot || {};
+    const items = [];
+    const materials = normalizeQtyList(l.materials);
+    const skipped = [];
+    normalizeQtyList(l.items).forEach((it) => {
+      if (/^mat_/i.test(it.id)) materials.push(it);
+      else if (D.CONSUMABLES[it.id]) items.push(it);
+      else skipped.push(it.id);
+    });
+    const gear = [];
+    (Array.isArray(l.gear) ? l.gear : (l.gear ? [l.gear] : [])).forEach((g) => {
+      const baseId = typeof g === "string" ? g : (g && typeof g.baseId === "string" ? g.baseId : null);
+      if (baseId) gear.push(baseId);
+      else skipped.push("gear?");
+    });
+    return {
+      coins: Math.floor(Number(l.coins) || 0),
+      exp: Math.max(0, Math.floor(Number(l.exp) || 0)),
+      items,
+      materials,
+      gear,
+      skipped
+    };
+  }
+
+  const GRADE_LETTERS = { c: "COMMON", u: "UNCOMMON", r: "RARE", e: "EPIC", l: "LEGEND", m: "MASTER" };
+
+  // Objek gear dibuat Sistem dari ID dasar: STARTER_GEAR, atau pola "<slot3>_z<zona>_<grade>_<subtipe>".
+  function createGearFromBaseId(baseId) {
+    const D = getData();
+    if (D.STARTER_GEAR && D.STARTER_GEAR[baseId]) {
+      const g = deepClone(D.STARTER_GEAR[baseId]);
+      g.uid = nextUid("gear");
+      return g;
+    }
+    const m = /^([a-z]{3})_z(\d+)_([a-z])_([a-z_]+)$/i.exec(String(baseId || ""));
+    if (!m) return null;
+    const subtype = m[4].toLowerCase();
+    const sub = D.GEAR_SUBTYPES[subtype];
+    if (!sub) return null;
+    const grade = GRADE_LETTERS[m[3].toLowerCase()] || "COMMON";
+    const gradeInfo = D.helpers.getGradeInfo(grade);
+    return createGearItem({
+      slot: sub.slot || "weapon",
+      subtype,
+      zone: Number(m[2]) || 1,
+      grade,
+      baseId,
+      rollUnique: Boolean(gradeInfo && gradeInfo.uniqueSlots > 0)
+    });
+  }
+
+  function canCarryNormalized(st, n) {
+    const limits = getBagLimits();
+    for (let i = 0; i < n.items.length; i++) {
+      const it = n.items[i];
+      const have = Math.max(0, Math.floor(Number(st.inventory.storage[it.id]) || 0));
+      if (have + it.qty > limits.perConsumable) return false;
+    }
+    if (n.gear.length && getGearSlotsUsed(st) + n.gear.length > limits.gearSlots) return false;
+    return true;
+  }
+
+  // Hanya membaca: true jika SELURUH loot muat di tas (material selalu muat).
+  function canCarry(loot) {
+    const st = ensureState();
+    if (!st) return false;
+    return canCarryNormalized(st, normalizeLoot(loot));
+  }
+
+  function grantLootInternal(loot, source, opts) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const o = opts || {};
+    const src = String(source || "").toUpperCase();
+    const n = normalizeLoot(loot);
+
+    // CHEST: tidak muat = peti tetap tertutup, tidak ada yang diambil atau hilang.
+    if (src === "CHEST" && !canCarryNormalized(st, n)) {
+      return { ok: false, bagFull: true, source: src, message: "Tas penuh" };
+    }
+
+    const limits = getBagLimits();
+    const granted = { coins: 0, exp: 0, items: [], materials: [], gear: [] };
+
+    if (n.coins) {
+      st.world.coins = Math.max(0, (Number(st.world.coins) || 0) + n.coins);
+      granted.coins = n.coins;
+    }
+    n.items.forEach((it) => {
+      st.inventory.storage[it.id] = Math.max(0, Math.floor(Number(st.inventory.storage[it.id]) || 0)) + it.qty;
+      granted.items.push({ id: it.id, qty: it.qty });
+      emitEvent("ITEM_GAINED", { kind: "consumable", id: it.id, qty: it.qty, source: src });
+    });
+    n.materials.forEach((m) => {
+      st.inventory.materials[m.id] = Math.max(0, Math.floor(Number(st.inventory.materials[m.id]) || 0)) + m.qty;
+      granted.materials.push({ id: m.id, qty: m.qty });
+      emitEvent("MATERIAL_GAINED", { id: m.id, qty: m.qty, source: src });
+    });
+    n.gear.forEach((baseId) => {
+      const g = createGearFromBaseId(baseId);
+      if (!g) { n.skipped.push(baseId); return; }
+      st.inventory.gearBag.push(g);
+      granted.gear.push(g.uid);
+      emitEvent("ITEM_GAINED", { kind: "gear", id: g.baseId, uid: g.uid, qty: 1, source: src });
+    });
+    if (n.skipped.length && global.console) {
+      console.warn("[Sistem.grantLoot] Isian loot tidak dikenal, dilewati:", n.skipped);
+    }
+
+    // BOSS / QUEST / SCRIPT (dan MATERIAL) selalu masuk walau melebihi batas; tandai bila lewat batas.
+    const overLimit = getGearSlotsUsed(st) > limits.gearSlots ||
+      Object.keys(st.inventory.storage).some((k) => (Number(st.inventory.storage[k]) || 0) > limits.perConsumable);
+
+    if (n.exp > 0) {
+      addExp(n.exp, (st.world.activeParty || []).length > 1, st.world.floor); // addExp ikut menyimpan
+      granted.exp = n.exp;
+    }
+    if (!o.silentSave) {
+      save();
+      refreshHUD();
+    }
+    return { ok: true, source: src, granted, overLimit, skipped: n.skipped };
+  }
+
+  // grantLoot(loot, source) — satu pintu hadiah. source: CHEST | MATERIAL | SCRIPT | QUEST | BOSS.
+  // loot: { coins?, exp?, items?: [{id, qty}], materials?: [{id, qty}], gear?: ["id dasar"] }.
+  function grantLoot(loot, source) {
+    const src = String(source || "").toUpperCase();
+    if (LOOT_SOURCES.indexOf(src) === -1) {
+      return { ok: false, message: "Sumber loot tidak dikenal: " + source };
+    }
+    return grantLootInternal(loot, src);
+  }
+
+  // HP satu karakter berubah sebanyak delta; tidak pernah di bawah 1 (jebakan HP tidak membunuh).
+  function adjustHp(charId, delta) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const c = st.roster[charId];
+    if (!c || !c.recruited || c.alive === false) return { ok: false, message: "Karakter tidak tersedia." };
+    const maxHp = Math.max(1, Number(c.maxHp) || getDerivedStats(charId).maxHp || 1);
+    const before = Math.max(0, Number(c.hp) || 0);
+    c.hp = clamp(Math.round(before + (Number(delta) || 0)), 1, maxHp);
+    save();
+    refreshHUD();
+    return { ok: true, charId, hp: c.hp, change: c.hp - before };
+  }
+
+  // Pulihkan party aktif yang hidup: hpPct = persen Max HP yang dipulihkan (100 = penuh),
+  // fpFull = FP penuh, cleanse = ailment tersimpan dibersihkan.
+  function restoreParty(opts) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const o = opts || {};
+    const pct = Math.max(0, Number(o.hpPct) || 0);
+    const restored = [];
+    (st.world.activeParty || []).forEach((cid) => {
+      const c = st.roster[cid];
+      if (!c || !c.recruited || c.alive === false) return;
+      const d = getDerivedStats(cid);
+      c.maxHp = d.maxHp;
+      c.maxFp = d.maxFp;
+      if (pct > 0) c.hp = clamp(Math.round((Number(c.hp) || 0) + c.maxHp * pct / 100), 1, c.maxHp);
+      if (o.fpFull) c.fp = c.maxFp;
+      if (o.cleanse && Array.isArray(c.ailments)) c.ailments = [];
+      restored.push(cid);
+    });
+    save();
+    refreshHUD();
+    return { ok: true, restored };
+  }
+
+  // Pakai item dari pouch (dipanggil Tempur). Menolak bila stok 0. Disimpan saat hasil tempur diterapkan.
+  function consumePouchItem(itemId) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const p = st.inventory.pouch;
+    const have = Math.max(0, Math.floor(Number(p[itemId]) || 0));
+    if (have <= 0) return { ok: false, message: "Stok " + itemLabel(itemId) + " habis." };
+    p[itemId] = have - 1;
+    return { ok: true, itemId, left: p[itemId] };
+  }
+
+  // Buang dari tas: consumable (storage), gear (uid), unappraised (uid). Material tidak bisa dibuang.
+  // Ditolak saat tempur berlangsung.
+  function discardItem(opts) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const o = opts || {};
+    const kind = String(o.kind || "").toLowerCase();
+    if (isBattleActive()) return { ok: false, message: "Tidak bisa membuang barang saat tempur." };
+    if (kind === "material" || /^mat_/i.test(String(o.id || ""))) {
+      return { ok: false, message: "Material tidak bisa dibuang." };
+    }
+    if (kind === "consumable") {
+      const have = Math.max(0, Math.floor(Number(st.inventory.storage[o.id]) || 0));
+      if (!o.id || have <= 0) return { ok: false, message: "Barang tidak ada di tas." };
+      const q = Math.min(have, Math.max(1, Math.floor(Number(o.qty) || 1)));
+      st.inventory.storage[o.id] = have - q;
+      save();
+      refreshHUD();
+      return { ok: true, kind, id: o.id, discarded: q };
+    }
+    if (kind === "gear" || kind === "unappraised") {
+      const list = kind === "gear" ? st.inventory.gearBag : st.inventory.unappraised;
+      const idx = list.findIndex((g) => g.uid === o.uid);
+      if (idx === -1) return { ok: false, message: "Barang tidak ada di tas." };
+      const removed = list.splice(idx, 1)[0];
+      save();
+      refreshHUD();
+      return { ok: true, kind, uid: o.uid, discarded: removed };
+    }
+    return { ok: false, message: "Jenis barang tidak dikenal." };
+  }
+
+  // Objek peta terpakai (peti, titik material, jebakan, dll.), tahan simpan/muat.
+  function markObjectUsed(mapId, objectId) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (!mapId || !objectId) return { ok: false, message: "mapId/objectId kosong." };
+    const used = st.world.usedObjects || (st.world.usedObjects = {});
+    const m = used[mapId] || (used[mapId] = {});
+    if (m[objectId]) return { ok: true, already: true };
+    m[objectId] = true;
+    save();
+    return { ok: true };
+  }
+
+  function isObjectUsed(mapId, objectId) {
+    const st = ensureState();
+    if (!st || !st.world.usedObjects) return false;
+    const m = st.world.usedObjects[mapId];
+    return Boolean(m && m[objectId]);
+  }
+
+  // Catat dungeon/mini dungeon selesai (mis. Mini Boss dikalahkan). Tanpa SP bonus (itu khusus boss).
+  function markDungeonCleared(dungeonId) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (!dungeonId) return { ok: false, message: "ID dungeon kosong." };
+    if (st.world.clearedDungeons.includes(dungeonId)) return { ok: true, already: true };
+    st.world.clearedDungeons.push(dungeonId);
+    save();
+    return { ok: true };
+  }
+
+  // Lokasi aktif (lantai, zona, jenis peta). Tidak menaikkan highestFloor (itu reachFloor).
+  function setLocation(loc) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const D = getData();
+    const l = loc || {};
+    if (l.floor !== undefined) st.world.floor = clamp(Math.floor(Number(l.floor)) || 1, 1, 100);
+    if (l.zone !== undefined) st.world.zone = D.helpers.clampZone(l.zone);
+    if (typeof l.locationType === "string" && l.locationType) st.world.locationType = l.locationType;
+    save();
+    refreshHUD();
+    return { ok: true, floor: st.world.floor, zone: st.world.zone, locationType: st.world.locationType };
+  }
+
+  // Sinkron HP/FP/stance dari tempur ke roster agar HUD akurat. Tanpa simpan (hasil tempur yang menyimpan).
+  function syncBattleVitals(units) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    (Array.isArray(units) ? units : []).forEach((u) => {
+      const c = u && st.roster[u.id];
+      if (!c) return;
+      if (u.hp !== undefined) c.hp = Math.max(0, Math.round(Number(u.hp) || 0));
+      if (u.fp !== undefined) c.fp = Math.max(0, Math.round(Number(u.fp) || 0));
+      if (u.stance && u.id === "sora") c.stance = u.stance;
+    });
+    return { ok: true };
+  }
+
+  // Kepercayaan companion (naskah cerita). Tidak pernah di bawah 0.
+  function adjustTrust(charId, delta) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const c = st.roster[charId];
+    if (!c || charId === "sora") return { ok: false, message: "Companion tidak dikenal." };
+    c.trust = Math.max(0, (Number(c.trust) || 0) + (Number(delta) || 0));
+    save();
+    return { ok: true, charId, trust: c.trust };
+  }
+
+  function setActiveArc(arcId) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (!arcId || typeof arcId !== "string") return { ok: false, message: "Arc tidak valid." };
+    if (st.world.activeArc === arcId) return { ok: true, unchanged: true };
+    st.world.activeArc = arcId;
+    save();
+    return { ok: true, activeArc: arcId };
+  }
+
+  function setAutoTiming(on) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    st.meta.autoTiming = Boolean(on);
+    save();
+    return { ok: true, autoTiming: st.meta.autoTiming };
   }
 
   function getDateString(dayNum) {
@@ -2262,11 +2716,9 @@
    * Ekspor Namespace Global window.Sistem (Patuh P0 Bab 3.2)
    * -------------------------------------------------------------------------- */
   const SistemAPI = {
+    // Hanya getter: modul lain tidak bisa mengganti seluruh state (PE-1, Sistem satu-satunya penulis).
     get state() {
       return currentState;
-    },
-    set state(val) {
-      currentState = val;
     },
 
     // Kontrak Wajib P0 Bab 3.2
@@ -2338,7 +2790,24 @@
     markCompanionFallen,
     adjustStress,
     applyBattleResult,
-    getDateString
+    getDateString,
+
+    // PE-1: satu pintu penulisan state (loot, tas, HP, objek peta, lokasi, adegan)
+    grantLoot,
+    canCarry,
+    adjustHp,
+    restoreParty,
+    consumePouchItem,
+    discardItem,
+    markObjectUsed,
+    isObjectUsed,
+    markDungeonCleared,
+    setLocation,
+    syncBattleVitals,
+    adjustTrust,
+    setActiveArc,
+    setAutoTiming,
+    resetParty
   };
 
   global.Sistem = SistemAPI;

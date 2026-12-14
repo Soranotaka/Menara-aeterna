@@ -296,9 +296,10 @@
     }
   }
 
-  // Fallback Sistem dummy ringan jika standalone
+  // Sistem dummy ringan HANYA untuk uji mandiri tanpa sistem.js (P0 Bab 5.2). Bila sistem.js dimuat,
+  // Sistem asli selalu dipakai (state null = tidak ada permainan; tempur tidak dimulai). Dummy tidak menyimpan.
   function getSistemBridge() {
-    if (global.Sistem && global.Sistem.state) return global.Sistem;
+    if (global.Sistem) return global.Sistem;
     if (!global.__aeternaDummySistem) {
       const dummyState = {
         meta: { version: "3.0", mode: "STANDARD", autoTiming: false, savedAt: Date.now() },
@@ -345,6 +346,7 @@
         flags: { UNIQUE_AWAKENED: true, DUAL_WIELDER: false }
       };
       global.__aeternaDummySistem = {
+        _isDummy: true,
         state: dummyState,
         getDerivedStats: function (charId) {
           const c = dummyState.roster[charId] || dummyState.roster.sora;
@@ -521,6 +523,7 @@
   }
 
   function getBattlePouch(sis) {
+    if (!sis || !sis.state) return null;
     if (isDevTest()) {
       if (!B.devPouch) {
         const src = (sis.state.inventory && sis.state.inventory.pouch) || {};
@@ -2502,6 +2505,20 @@
     scheduleNextTurn(440);
   }
 
+  // Kurangi stok pouch: tempur uji = salinan lokal; Sistem asli = Sistem.consumePouchItem (menolak stok 0);
+  // dummy uji mandiri = state dummy di memori (tidak pernah ke save).
+  function consumeBattleItem(sis, itemId) {
+    if (isDevTest() || sis._isDummy) {
+      const pouch = getBattlePouch(sis);
+      if (!pouch || !(pouch[itemId] > 0)) return false;
+      pouch[itemId]--;
+      return true;
+    }
+    if (typeof sis.consumePouchItem !== "function") return false;
+    const res = sis.consumePouchItem(itemId);
+    return Boolean(res && res.ok);
+  }
+
   function doUseItem(actor, itemId, target) {
     const sis = getSistemBridge();
     const pouch = getBattlePouch(sis);
@@ -2519,18 +2536,20 @@
     if (item.cat === "POT" && B.potCd > 0) { setLog("Potion masih cooldown (" + B.potCd + " giliran)."); return; }
     if (item.cat === "MED" && B.medCd > 0) { setLog("Med masih cooldown (" + B.medCd + " giliran)."); return; }
 
+    // Smoke Bomb dicek sebelum stok dikurangi (tidak ada pengembalian stok ke pouch).
+    if (itemId === "smoke_bomb" && B.encounter && B.encounter.canFlee === false) {
+      setLog("Smoke Bomb tidak mempan di pertarungan ini!");
+      return;
+    }
+    if (!consumeBattleItem(sis, itemId)) {
+      setLog("Stok " + item.name + " habis.");
+      return;
+    }
+
     B.phase = "ANIMATING";
     renderActions();
-    pouch[itemId]--;
 
     if (itemId === "smoke_bomb") {
-      if (B.encounter && B.encounter.canFlee === false) {
-        pouch[itemId]++;
-        setLog("Smoke Bomb tidak mempan di pertarungan ini!");
-        B.phase = "PLAYER_INPUT";
-        renderActions();
-        return;
-      }
       setLog(actor.name + " melempar Smoke Bomb! Party berhasil kabur 100%!");
       scheduleTimer(function () { finishBattle("FLEE"); }, 520);
       return;
@@ -2608,14 +2627,12 @@
 
   function updateHostHUD() {
     const sis = getSistemBridge();
-    // Sinkronkan HP/FP terkini ke Sistem.state agar HUD tetap akurat (tidak untuk tempur uji)
-    for (let i = 0; i < B.allies.length && !isDevTest(); i++) {
-      const a = B.allies[i];
-      if (sis.state.roster && sis.state.roster[a.id]) {
-        sis.state.roster[a.id].hp = a.hp;
-        sis.state.roster[a.id].fp = a.fp;
-        sis.state.roster[a.id].stance = a.stance;
-      }
+    // Sinkronkan HP/FP terkini lewat Sistem.syncBattleVitals agar HUD tetap akurat
+    // (tidak untuk tempur uji, tidak untuk dummy uji mandiri).
+    if (!isDevTest() && sis.state && typeof sis.syncBattleVitals === "function") {
+      sis.syncBattleVitals(B.allies.map(function (a) {
+        return { id: a.id, hp: a.hp, fp: a.fp, stance: a.stance };
+      }));
     }
     if (global.UI && typeof global.UI.updateHUD === "function") {
       try { global.UI.updateHUD(); } catch (_) {}
@@ -3582,6 +3599,8 @@
         .map(function (e) { return e.archetypeId; })
     };
     if (outcome === "WIN" && B.bossClearedId) payload.bossClearedId = B.bossClearedId;
+    // Kalah lunak (encounter.softLose): Sistem hanya menaikkan HP 0 menjadi 1, tanpa akibat kalah lain.
+    if (outcome === "DEFEAT" && B.encounter && B.encounter.softLose) payload.softLose = true;
 
     // Terapkan hasil ke Sistem TEPAT SATU KALI (finishBattle dijaga phase ENDED)
     let applied = null;
@@ -3614,6 +3633,11 @@
       resetBattleDOM();
 
       const sis = getSistemBridge();
+      if (!sis.state) {
+        // Sistem asli tanpa permainan aktif (belum mulai / run Aeterna berakhir): tidak ada tempur.
+        if (global.console) console.warn("[Tempur] Tidak ada permainan aktif; tempur dibatalkan.");
+        return;
+      }
       const enc = encounter || { isBoss: false, isRaid: false, isDungeon: false, canFlee: true, enemies: [{ archetypeId: "arch_beast", level: 1 }] };
 
       // Pindah ke layar battle jika UI tersedia
@@ -3634,7 +3658,11 @@
       B.pendingAction = null;
       B.encounter = enc;
       B.onFinish = onFinish || null;
-      B.ironman = !!(sis.state.meta && sis.state.meta.mode === "IRONMAN");
+      // Sora gugur = tempur berakhir hanya bila aturan gugur permanen aktif (Aeterna + PERMADEATH_ANNOUNCED).
+      // Sebelum flag, Mode Aeterna bertempur persis seperti Standar (PE-1 bagian B).
+      B.ironman = typeof sis.isCompanionPermadeathActive === "function"
+        ? !!sis.isCompanionPermadeathActive()
+        : !!(sis.state.meta && sis.state.meta.mode === "IRONMAN");
       B.soraFellIronman = false;
       B.floor = sis.state.world.floor || 1;
       B.zone = clamp(sis.state.world.zone || Math.ceil(B.floor / 10), 1, 10);
@@ -3653,11 +3681,12 @@
       if (B.allies.length === 0) {
         // Tempur tidak menghidupkan Sora sendiri (Bab 3.0: hanya hp/fp/stance). Jika tidak ada anggota
         // party yang hidup di Sistem asli, kekalahan langsung dilaporkan lewat Sistem.applyBattleResult.
-        if (!isDevTest() && sis === global.Sistem) {
+        if (!sis._isDummy) {
           B.isSolo = true;
           finishBattle("DEFEAT");
           return;
         }
+        // Hanya dummy uji mandiri (tanpa sistem.js): Sora cadangan di memori.
         const fallbackSora = buildPartyUnit("sora", 0, 1, sis);
         if (fallbackSora) B.allies.push(fallbackSora);
         B.isSolo = true;
@@ -3723,8 +3752,13 @@
     },
 
     // Helper uji standalone (P0 Bab 5.2)
+    // Hanya untuk dummy uji mandiri (tanpa sistem.js); tidak pernah menulis state/save permainan asli.
     startDemo: function (preset) {
       const sis = getSistemBridge();
+      if (!sis._isDummy) {
+        if (global.console) console.warn("[Tempur] startDemo hanya untuk uji mandiri tanpa sistem.js.");
+        return;
+      }
       if (preset === "boss") {
         sis.state.world.activeParty = ["sora", "shiori", "toma", "nata"];
         sis.state.world.floor = 10;

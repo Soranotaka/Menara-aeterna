@@ -47,17 +47,6 @@
     black:           "linear-gradient(180deg, #07060a 0%, #0d0b12 100%)"
   };
 
-  const DEFAULT_ROSTER_STUBS = {
-    shiori:  { name: "Shiori",  stats: { might: 3, agi: 7, end: 4, ins: 7, res: 4 }, maxHp: 100, maxFp: 8, skills: { shiori_lunge: 1 } },
-    toma:    { name: "Toma",    stats: { might: 7, agi: 4, end: 6, ins: 3, res: 5 }, maxHp: 130, maxFp: 8, skills: { toma_smash: 1 } },
-    nata:    { name: "Nata",    stats: { might: 5, agi: 5, end: 7, ins: 4, res: 5 }, maxHp: 135, maxFp: 8, skills: { nata_guard: 1 } },
-    kensei:  { name: "Kensei",  stats: { might: 6, agi: 5, end: 5, ins: 6, res: 5 }, maxHp: 120, maxFp: 9, skills: { kensei_order: 1 } },
-    aoi:     { name: "Aoi",     stats: { might: 3, agi: 5, end: 5, ins: 6, res: 7 }, maxHp: 105, maxFp: 10, skills: { aoi_patch: 1 } },
-    kite:    { name: "Kite",    stats: { might: 4, agi: 7, end: 4, ins: 7, res: 4 }, maxHp: 100, maxFp: 8, skills: { kite_scan: 1 } },
-    bento:   { name: "Bento",   stats: { might: 5, agi: 4, end: 6, ins: 5, res: 6 }, maxHp: 125, maxFp: 9, skills: { bento_ration: 1 } },
-    akane:   { name: "Akane",   stats: { might: 7, agi: 4, end: 6, ins: 5, res: 4 }, maxHp: 125, maxFp: 8, skills: { akane_shatter: 1 } }
-  };
-
   let dom = null;
   let _playing = false;
   let _runToken = 0;
@@ -91,39 +80,25 @@
     return dom;
   }
 
+  // State hanya dibaca dari Sistem. Tanpa permainan (uji mandiri / belum mulai) dipakai objek kosong
+  // beku: cerita tetap bisa diputar, tetapi tidak ada yang ditulis (P0 v3.6: Sistem satu-satunya penulis).
+  const EMPTY_STATE = Object.freeze({
+    meta: Object.freeze({ mode: "STANDARD" }),
+    world: Object.freeze({ floor: 1, zone: 1, activeParty: Object.freeze(["sora"]) }),
+    roster: Object.freeze({}),
+    inventory: Object.freeze({}),
+    quests: Object.freeze({ active: Object.freeze([]), completed: Object.freeze([]) }),
+    flags: Object.freeze({})
+  });
+
   function getState() {
     if (global.Sistem && global.Sistem.state) return global.Sistem.state;
-    // Fallback state mandiri jika cerita_engine.js diuji tanpa sistem.js maupun ui.js
-    if (!global._AeternaFallbackState) {
-      global._AeternaFallbackState = {
-        meta: { version: "3.0", mode: "STANDARD", autoTiming: false, savedAt: Date.now() },
-        world: {
-          day: 1, zone: 1, floor: 1, highestFloor: 1, locationType: "TOWN",
-          population: 10000, coins: 150, stress: 0, activeArc: "arc1",
-          activeParty: ["sora"], activeDossier: null,
-          unlockedMiniDungeons: [], clearedDungeons: []
-        },
-        roster: {
-          sora: {
-            id: "sora", name: "Soranotaka", alive: true, recruited: true,
-            lv: 1, exp: 0, statPoints: 0, sp: 1, hp: 120, maxHp: 120, fp: 8, maxFp: 8,
-            stance: "BALANCED", leftHand: "FREE_HAND",
-            stats: { might: 5, agi: 5, end: 5, ins: 6, res: 5 },
-            skills: { sora_thrust: 1 },
-            equip: { weapon: "wpn_z1_c_sword", offhand: null, armor: "arm_z1_c_vest", acc: null }
-          }
-        },
-        inventory: {
-          pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 0 },
-          storage: { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 },
-          materials: { mat_z1_u: 0, mat_z1_e: 0, mat_z1_l: 0 },
-          gearBag: [], unappraised: []
-        },
-        quests: { active: [], completed: [] },
-        flags: {}
-      };
-    }
-    return global._AeternaFallbackState;
+    return EMPTY_STATE;
+  }
+
+  // Sistem dengan permainan aktif: satu-satunya jalan menulis state.
+  function liveSistem() {
+    return (global.Sistem && global.Sistem.state) ? global.Sistem : null;
   }
 
   function toast(msg, type) {
@@ -178,10 +153,6 @@
     if (!key) return;
     if (global.Sistem && typeof global.Sistem.setFlag === "function") {
       global.Sistem.setFlag(key, val);
-    } else {
-      const st = getState();
-      st.flags = st.flags || {};
-      st.flags[key] = val;
     }
   }
 
@@ -464,9 +435,23 @@
     _sceneId = resolved.sceneId;
     _commands = resolved.list;
     _index = 0;
-    const st = getState();
-    if (st.world) st.world.activeArc = _arcId;
+    setActiveArc(_arcId);
     step(_runToken);
+  }
+
+  function setActiveArc(arcId) {
+    const sis = liveSistem();
+    if (sis && typeof sis.setActiveArc === "function" && arcId && arcId.charAt(0) !== "_") {
+      sis.setActiveArc(arcId);
+    }
+  }
+
+  // Party adegan (setParty) dikembalikan ke party sebelum adegan setelah adegan selesai.
+  function resetSceneParty() {
+    const sis = liveSistem();
+    if (sis && typeof sis.resetParty === "function") {
+      try { sis.resetParty(); } catch (err) { console.error("[Cerita] resetParty gagal:", err); }
+    }
   }
 
   // Run Ironman berakhir (P0 Bab 2.2 butir 5): hentikan adegan dan antrean pemicu tanpa memanggil
@@ -494,6 +479,7 @@
     clearTypewriter();
     _playing = false;
     _waitingInput = false;
+    resetSceneParty();
     const cb = _onComplete;
     _onComplete = null;
     if (typeof cb === "function") cb();
@@ -513,61 +499,31 @@
     }
   }
 
-  function applyStress(delta) {
-    const num = Number(delta);
-    if (!num) return;
-    const st = getState();
-    if (!st.world) return;
-    st.world.stress = clamp((st.world.stress || 0) + num, 0, 100);
-    toast("Stres " + (num > 0 ? "+" + num : num) + " (" + st.world.stress + "/100)", num > 0 ? "warn" : "success");
-    updateHUD();
-  }
+  // Stress dibekukan (P0 v3.6): isian stress pada choice/puzzle diabaikan tanpa error.
+  function applyStress() {}
 
+  // Kepercayaan companion lewat Sistem.adjustTrust.
   function applyTrust(trustSpec) {
     if (!trustSpec) return;
+    const sis = liveSistem();
     const list = Array.isArray(trustSpec) ? trustSpec : [trustSpec];
-    const st = getState();
-    st.roster = st.roster || {};
     list.forEach((item) => {
       if (!item || !item.charId) return;
-      const ch = ensureCharacter(item.charId);
       const d = Number(item.delta || 0);
-      ch.trust = Math.max(0, (ch.trust || 0) + d);
-      toast("Kepercayaan " + ch.name + " " + (d >= 0 ? "+" + d : d), d >= 0 ? "success" : "warn");
+      const res = sis && typeof sis.adjustTrust === "function" ? sis.adjustTrust(item.charId, d) : null;
+      if (sis && (!res || !res.ok)) return;
+      const ch = getState().roster[item.charId];
+      const name = (ch && ch.name) || item.charId;
+      toast("Kepercayaan " + name + " " + (d >= 0 ? "+" + d : d), d >= 0 ? "success" : "warn");
     });
-  }
-
-  function ensureCharacter(charId) {
-    const st = getState();
-    st.roster = st.roster || {};
-    if (!st.roster[charId]) {
-      const stub = DEFAULT_ROSTER_STUBS[charId] || {
-        name: charId.charAt(0).toUpperCase() + charId.slice(1),
-        stats: { might: 5, agi: 5, end: 5, ins: 5, res: 5 },
-        maxHp: 110, maxFp: 8, skills: {}
-      };
-      st.roster[charId] = {
-        id: charId,
-        name: stub.name,
-        alive: true,
-        recruited: false,
-        trust: 1,
-        lv: 1, exp: 0, statPoints: 0, sp: 1,
-        hp: stub.maxHp, maxHp: stub.maxHp,
-        fp: stub.maxFp, maxFp: stub.maxFp,
-        stats: Object.assign({}, stub.stats),
-        skills: Object.assign({}, stub.skills),
-        equip: { weapon: null, offhand: null, armor: null, acc: null }
-      };
-    }
-    return st.roster[charId];
   }
 
   function execRecruit(cmd) {
     if (!cmd.charId) return;
     // Rekrut dicatat oleh Sistem (P0 Bab 3.5: hanya Sistem yang menulis state).
-    if (global.Sistem && global.Sistem.state && typeof global.Sistem.recruitCompanion === "function") {
-      const res = global.Sistem.recruitCompanion(cmd.charId);
+    const sis = liveSistem();
+    if (sis && typeof sis.recruitCompanion === "function") {
+      const res = sis.recruitCompanion(cmd.charId);
       if (res && res.ok) {
         updateHUD();
         return;
@@ -575,137 +531,90 @@
       console.warn("[Cerita] recruitCompanion gagal untuk", cmd.charId, res && res.message);
       return;
     }
-    const ch = ensureCharacter(cmd.charId);
-    ch.recruited = true;
-    ch.alive = true;
-    toast(ch.name + " bergabung sebagai Companion!", "success");
-    saveSafe();
-    updateHUD();
+    toast(cmd.charId + " bergabung (uji tanpa permainan, tidak disimpan).", "info");
   }
 
+  // setParty adegan → Sistem.setActiveParty(ids, "SCENE"); dipulihkan Sistem.resetParty() saat adegan selesai.
+  // Companion yang belum direkrut / gugur dilewati Sistem tanpa error (tidak ada rekrut paksa).
   function execSetParty(cmd) {
-    const st = getState();
+    const sis = liveSistem();
     const ids = Array.isArray(cmd.charIds) ? cmd.charIds.slice(0, 4) : ["sora"];
-    const valid = [];
-    ids.forEach((id) => {
-      const ch = ensureCharacter(id);
-      if (id !== "sora") ch.recruited = true;
-      if (ch.alive !== false && valid.indexOf(id) === -1) valid.push(id);
-    });
-    if (valid.length === 0) valid.push("sora");
-    st.world.activeParty = valid;
-    const names = valid.map((id) => (st.roster[id] && st.roster[id].name) || id).join(", ");
-    toast("Party aktif: " + names, "info");
-    saveSafe();
+    if (!sis || typeof sis.setActiveParty !== "function") return;
+    const res = sis.setActiveParty(ids, "SCENE");
+    const st = getState();
+    const names = ((res && res.activeParty) || []).map((id) => (st.roster[id] && st.roster[id].name) || id).join(", ");
+    if (names) toast("Party aktif: " + names, "info");
     updateHUD();
   }
 
+  // Quest dari naskah: START/COMPLETE/PROGRESS lewat Sistem. Pengulangan tidak error.
   function execQuest(cmd) {
     const action = String(cmd.action || "START").toUpperCase();
     const qid = cmd.questId;
-    if (!qid) return;
+    const sis = liveSistem();
+    if (!qid || !sis) return;
 
-    if (action === "START" && global.Sistem && typeof global.Sistem.startQuest === "function") {
-      global.Sistem.startQuest(qid);
-      toast("Quest dimulai: " + (cmd.title || qid), "info");
+    if (action === "START" && typeof sis.startQuest === "function") {
+      const res = sis.startQuest(qid);
+      if (res && res.ok && !res.ignored) toast("Quest dimulai: " + (cmd.title || qid), "info");
       return;
     }
-    if (action === "COMPLETE" && global.Sistem && typeof global.Sistem.completeQuest === "function") {
-      global.Sistem.completeQuest(qid);
-      toast("Quest selesai: " + (cmd.title || qid), "success");
+    if (action === "COMPLETE" && typeof sis.completeQuest === "function") {
+      // Dari naskah: target tidak diperiksa; quest yang sudah selesai ditolak Sistem tanpa error.
+      const res = sis.completeQuest(qid, { source: "SCRIPT" });
+      if (res && res.ok) toast("Quest selesai: " + (cmd.title || qid), "success");
       return;
     }
-
-    const st = getState();
-    st.quests = st.quests || { active: [], completed: [] };
-    if (action === "START") {
-      const exists = st.quests.active.some((q) => q.id === qid) || st.quests.completed.indexOf(qid) !== -1;
-      if (!exists) {
-        st.quests.active.push({
-          id: qid,
-          type: cmd.questType || (qid.startsWith("brd_") ? "BOARD" : qid.startsWith("bq_") ? "BOND" : "MAIN"),
-          progress: 0,
-          target: Number(cmd.target || 1)
-        });
-        toast("Quest baru: " + (cmd.title || qid), "info");
-      }
-    } else if (action === "COMPLETE") {
-      st.quests.active = st.quests.active.filter((q) => q.id !== qid);
-      if (st.quests.completed.indexOf(qid) === -1) st.quests.completed.push(qid);
-      toast("Quest selesai: " + (cmd.title || qid), "success");
-    } else if (action === "PROGRESS") {
-      const found = st.quests.active.find((q) => q.id === qid);
-      if (found) {
-        found.progress = Math.min(found.target, (found.progress || 0) + Number(cmd.delta || 1));
-        toast("Progres quest: " + found.progress + "/" + found.target, "info");
-      }
+    if (action === "PROGRESS" && typeof sis.updateQuestProgress === "function") {
+      const res = sis.updateQuestProgress(qid, Number(cmd.delta || 1));
+      if (res && res.ok && res.quest) toast("Progres quest: " + res.quest.progress + "/" + res.quest.target, "info");
     }
-    saveSafe();
   }
 
+  // Hadiah naskah di luar quest → Sistem.grantLoot sumber SCRIPT (selalu masuk walau tas penuh).
   function execReward(cmd) {
-    const st = getState();
     const parts = [];
+    const loot = {};
 
     if (cmd.coins) {
       const c = Number(cmd.coins);
-      st.world.coins = Math.max(0, (st.world.coins || 0) + c);
+      loot.coins = c;
       parts.push((c >= 0 ? "+" : "") + c + " Koin");
     }
-
     if (cmd.exp) {
       const e = Number(cmd.exp);
-      if (global.Sistem && typeof global.Sistem.addExp === "function") {
-        global.Sistem.addExp(e, Boolean(cmd.isPartyBattle || (st.world.activeParty && st.world.activeParty.length > 1)));
-      } else {
-        const sora = st.roster && st.roster.sora;
-        if (sora) {
-          sora.exp = (sora.exp || 0) + e;
-          while (sora.exp >= 200 * sora.lv && sora.lv < 100) {
-            sora.exp -= 200 * sora.lv;
-            sora.lv += 1;
-            sora.statPoints = (sora.statPoints || 0) + 3;
-            sora.sp = (sora.sp || 0) + 1;
-          }
-        }
-      }
+      loot.exp = e;
       parts.push("+" + e + " EXP");
     }
-
     if (cmd.items) {
-      const inv = st.inventory || (st.inventory = { pouch: {}, storage: {}, materials: {}, gearBag: [], unappraised: [] });
       const entries = [];
       if (Array.isArray(cmd.items)) {
         cmd.items.forEach((it) => {
-          if (typeof it === "string") entries.push([it, 1]);
-          else if (it && it.id) entries.push([it.id, Number(it.qty || it.count || 1)]);
+          if (typeof it === "string") entries.push({ id: it, qty: 1 });
+          else if (it && it.id) entries.push({ id: it.id, qty: Number(it.qty || it.count || 1) });
         });
       } else if (typeof cmd.items === "object") {
-        Object.keys(cmd.items).forEach((k) => entries.push([k, Number(cmd.items[k] || 1)]));
+        Object.keys(cmd.items).forEach((k) => entries.push({ id: k, qty: Number(cmd.items[k] || 1) }));
       }
-
-      entries.forEach(([id, qty]) => {
-        if (id.startsWith("mat_")) {
-          inv.materials[id] = (inv.materials[id] || 0) + qty;
-        } else if (id in (inv.storage || {}) || id in (inv.pouch || {})) {
-          inv.storage[id] = (inv.storage[id] || 0) + qty;
-        } else {
-          inv.materials[id] = (inv.materials[id] || 0) + qty;
-        }
-        parts.push(id + " x" + qty);
-      });
+      // ID "mat_..." dianggap material oleh Sistem.
+      loot.items = entries;
+      entries.forEach((it) => parts.push(it.id + " x" + it.qty));
+    }
+    if (Array.isArray(cmd.gear)) {
+      // Hanya ID dasar; objek gear dibuat Sistem (createGearItem).
+      loot.gear = cmd.gear.map((g) => (typeof g === "string" ? g : (g && g.baseId))).filter(Boolean);
+      cmd.gear.forEach((g) => parts.push((g && (g.name || g.baseId)) || g || "Gear"));
     }
 
-    if (cmd.gear && Array.isArray(cmd.gear)) {
-      st.inventory.gearBag = st.inventory.gearBag || [];
-      cmd.gear.forEach((g) => {
-        st.inventory.gearBag.push(Object.assign({ uid: "g_" + Date.now() + "_" + Math.floor(Math.random() * 999) }, g));
-        parts.push(g.name || g.baseId || "Gear");
-      });
+    const sis = liveSistem();
+    if (sis && typeof sis.grantLoot === "function") {
+      const res = sis.grantLoot(loot, "SCRIPT");
+      if (!res || !res.ok) {
+        console.warn("[Cerita] grantLoot gagal:", res && res.message);
+        return;
+      }
     }
-
     if (parts.length) toast("Hadiah: " + parts.join(", "), "success");
-    saveSafe();
     updateHUD();
   }
 
@@ -835,8 +744,7 @@
             }
           } else {
             playSFX("hit");
-            if (ans.stress) applyStress(ans.stress);
-            else toast(ans.wrongText || "Belum tepat. Coba periksa kembali.", "warn");
+            toast(ans.wrongText || "Belum tepat. Coba periksa kembali.", "warn");
             if (ans.next) {
               d.choices.innerHTML = "";
               jumpToScene(ans.next);
@@ -863,7 +771,6 @@
     const handleResult = function (result, applied) {
       if (token !== _runToken) return;
       const res = result || { outcome: "WIN" };
-      const st = getState();
 
       if (applied && applied.gameOver) {
         // Mode Ironman/Aeterna: save sudah dihapus dan state dikosongkan Sistem. Cerita berhenti total:
@@ -892,6 +799,13 @@
       }
 
       // DEFEAT
+      if (applied && applied.softLose) {
+        // Kalah lunak: Sistem hanya menaikkan HP 0 menjadi 1; cerita berlanjut.
+        switchScreen("STORY");
+        if (cmd.nextLose) jumpToScene(cmd.nextLose);
+        else { _index += 1; step(token); }
+        return;
+      }
       if (cmd.nextLose) {
         switchScreen("STORY");
         jumpToScene(cmd.nextLose);
@@ -902,29 +816,32 @@
         // Run sudah diakhiri Sistem (state null): berhenti total, tanpa onComplete/SEEN/roaming.
         abortForRunEnd();
         switchScreen("TITLE");
-      } else if (st.meta && st.meta.mode === "IRONMAN") {
-        toast("Mode Aeterna: Sora gugur. Perjalanan berakhir.", "danger");
-        finishScene();
-        switchScreen("TITLE");
       } else {
-        // Pemulihan HP/FP saat kalah ditangani Sistem.applyBattleResult; ini hanya untuk mode uji tanpa Sistem.
-        if (!applied) {
-          const sora = st.roster && st.roster.sora;
-          if (sora) { sora.hp = sora.maxHp; sora.fp = sora.maxFp; }
-          toast("Kalah bertempur. Kembali ke Kota Aman.", "warn");
-        }
+        // Standar, atau Aeterna sebelum PERMADEATH_ANNOUNCED: pemulihan & kembali ke kota oleh
+        // Sistem.applyBattleResult (gameOver sudah ditangani di atas).
+        if (!applied) toast("Kalah bertempur. Kembali ke Kota Aman.", "warn");
         finishScene();
         switchScreen("TOWN");
       }
     };
 
+    const encounter = Object.assign({}, cmd.encounter || {});
+    if (cmd.softLose) encounter.softLose = true;
+
     if (global.Tempur && typeof global.Tempur.start === "function") {
       switchScreen("BATTLE");
-      global.Tempur.start(cmd.encounter || {}, handleResult);
+      global.Tempur.start(encounter, handleResult);
       return;
     }
 
-    // Fallback Standalone Test jika tempur.js belum dimuat
+    if (global.Sistem && !global.Sistem._isDummy) {
+      // Permainan asli tanpa tempur.js: tidak ada hasil simulasi yang boleh masuk ke save.
+      toast("Modul tempur belum dimuat. Adegan dihentikan.", "warn");
+      finishScene();
+      return;
+    }
+
+    // Fallback Standalone Test (tanpa sistem.js dan tempur.js): hasil simulasi tidak menulis state.
     if (d.speaker) d.speaker.textContent = "Pertempuran (Mode Uji)";
     if (d.text) d.text.textContent = "Modul tempur.js belum dimuat. Pilih hasil simulasi untuk melanjutkan cerita:";
     const makeSimBtn = (label, outcome) => {
@@ -1177,8 +1094,7 @@
       _onComplete = typeof onComplete === "function" ? onComplete : null;
       _startedWithRun = Boolean(global.Sistem && global.Sistem.state);
 
-      const st = getState();
-      if (st.world) st.world.activeArc = _arcId;
+      setActiveArc(_arcId);
 
       switchScreen("STORY");
       step(_runToken);
@@ -1191,6 +1107,7 @@
       _playing = false;
       _waitingInput = false;
       _onComplete = null;
+      resetSceneParty();
     },
 
     isPlaying: function () {
