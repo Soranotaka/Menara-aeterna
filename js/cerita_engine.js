@@ -1,5 +1,5 @@
 /**
- * Menara Aeterna PWA (v3.0) — Visual Novel & Story Runner Engine
+ * Menara Aeterna PWA (v3.6) — Visual Novel & Story Runner Engine
  * File   : js/cerita_engine.js
  * Global : window.Cerita
  * Kontrak: P0 Bab 3.5 (window.Cerita), Bab 4 (Command List), Bab 5.1 (Procedural Fallback)
@@ -48,14 +48,16 @@
   };
 
   let dom = null;
-  let _playing = false;
+  // Token sesi aktif. Setiap sesi adegan punya token unik dari _tokenSeq; callback lama (ketikan,
+  // tombol, hasil tempur) yang tokennya bukan _runToken diabaikan.
+  let _tokenSeq = 0;
   let _runToken = 0;
-  let _arcId = null;
-  let _sceneId = null;
-  let _commands = [];
-  let _index = 0;
-  let _onComplete = null;
-  let _startedWithRun = false; // adegan dimulai saat Sistem.state ada (bukan uji mandiri tanpa permainan)
+
+  // Sesi adegan aktif (null = tidak ada adegan). Lihat newSession() untuk isiannya.
+  let cur = null;
+  // Tumpukan adegan (PE-4b #7): sesi luar yang sedang menunggu hasil tempur, sementara adegan fase bos
+  // (BOSS_PHASE) diputar di atasnya. Saat adegan fase selesai, sesi luar dipulihkan apa adanya.
+  const sceneStack = [];
 
   let _typeTimer = null;
   let _typeOnDone = null; // callback ketikan yang belum jalan (mis. tombol jawaban teka-teki)
@@ -63,6 +65,8 @@
   let _fullText = "";
   let _waitingInput = false;
   let _bound = false;
+  let _warnedSetSkin = false;
+  const _warnedChoice = typeof WeakSet === "function" ? new WeakSet() : null;
 
   // --- Helper akses DOM & Sistem ---
   function getDOM() {
@@ -362,7 +366,8 @@
 
   // --- Input Binding ---
   function handleNextAction() {
-    if (!_playing) return;
+    const s = cur;
+    if (!s || s.ended) return;
     if (_isTyping) {
       finishTypewriterNow();
       return;
@@ -370,8 +375,8 @@
     if (_waitingInput) {
       _waitingInput = false;
       playSFX("ui_click");
-      _index += 1;
-      step(_runToken);
+      s.index += 1;
+      step(s.token);
     }
   }
 
@@ -395,7 +400,7 @@
     }
 
     document.addEventListener("keydown", function (ev) {
-      if (!_playing) return;
+      if (!cur) return;
       const modal = document.getElementById("modal-root");
       if (modal && !modal.hidden) return;
       if (ev.key === "Enter" || ev.key === " ") {
@@ -424,19 +429,23 @@
     return null;
   }
 
-  function jumpToScene(sceneId, explicitArcId) {
-    const resolved = resolveScene(explicitArcId || _arcId, sceneId);
+  // Lompat ke adegan lain di rangkaian yang sama (jump, choice/puzzle next, nextWin, nextLose).
+  // Adegan tujuan tidak ada (#18): console.warn, adegan berakhir rapi sebagai galat, SEEN tidak dicatat.
+  function jumpToScene(s, sceneId, explicitArcId) {
+    if (!isLive(s)) return;
+    const resolved = resolveScene(explicitArcId || s.arcId, sceneId);
     if (!resolved) {
+      console.warn("[Cerita] Lompatan ke adegan yang tidak ada:", (explicitArcId || s.arcId) + "/" + sceneId);
       toast("Adegan tidak ditemukan: " + sceneId, "warn");
-      finishScene();
+      endScene(OUTCOME.ERROR, { missing: true });
       return;
     }
-    _arcId = resolved.arcId;
-    _sceneId = resolved.sceneId;
-    _commands = resolved.list;
-    _index = 0;
-    setActiveArc(_arcId);
-    step(_runToken);
+    s.arcId = resolved.arcId;
+    s.sceneId = resolved.sceneId;
+    s.commands = resolved.list;
+    s.index = 0;
+    setActiveArc(s.arcId);
+    step(s.token);
   }
 
   function setActiveArc(arcId) {
@@ -446,9 +455,13 @@
     }
   }
 
-  // Party adegan (setParty) bubar setelah adegan selesai (P0 v3.6 Bab 9.1): Sora solo lagi, kecuali
-  // adegan di dalam dungeon yang menimpa party dungeon (Sistem memulihkan party dungeon itu).
-  // Adegan tanpa setParty tidak mengubah party (party dungeon tetap).
+  // Party adegan (setParty) bubar setelah adegan selesai (P0 v3.6 Bab 9.1), SEBELUM onComplete/done.
+  // Sengaja memakai Sistem.endSceneParty(), BUKAN Sistem.resetParty() (keputusan pemilik, PE-4b):
+  //  - endSceneParty hanya bekerja bila partyContext = "SCENE". Adegan tanpa setParty tidak menyentuh
+  //    party, jadi party dungeon (partyContext "DUNGEON") tetap utuh.
+  //  - Bila adegan di dalam dungeon menimpa party dungeon, endSceneParty memulihkan party dungeon itu;
+  //    resetParty akan membubarkannya menjadi Sora solo.
+  // resetParty hanya dipakai bila Sistem lama tidak punya endSceneParty.
   function resetSceneParty() {
     const sis = liveSistem();
     if (!sis) return;
@@ -458,35 +471,191 @@
     } catch (err) { console.error("[Cerita] reset party adegan gagal:", err); }
   }
 
-  // Run Ironman berakhir (P0 Bab 2.2 butir 5): hentikan adegan dan antrean pemicu tanpa memanggil
-  // onComplete/done, agar tidak ada setFlag SEEN, perintah lanjutan, atau roaming yang dilanjutkan.
-  function abortForRunEnd() {
-    _runToken += 1;
-    clearTypewriter();
-    _playing = false;
-    _waitingInput = false;
-    _onComplete = null;
-    _commands = [];
-    _index = 0;
-    const d = getDOM();
-    if (d.choices) d.choices.innerHTML = "";
-    triggerQueue.length = 0;
-    triggerBusy = false;
-  }
-
   // Sistem ada tetapi state-nya null di tengah adegan = run sudah berakhir.
   function isRunEnded() {
     return Boolean(global.Sistem && !global.Sistem._isDummy && !global.Sistem.state);
   }
 
-  function finishScene() {
+  // ===========================================================================
+  // Sesi adegan, penutupan, dan antrean (PE-4b)
+  // ===========================================================================
+  // Cara adegan berakhir. Nilai ini dikirim sebagai info.ended ke done/onComplete.
+  const OUTCOME = {
+    DONE: "DONE",               // selesai normal (termasuk lewat nextLose / kalah lunak)
+    RELOCATED: "RELOCATED",     // goto: pindah tempat sungguhan
+    DEFEAT: "DEFEAT",           // kalah TANPA nextLose (pindah ke Kota seperti sebelumnya)
+    FLEE: "FLEE",               // kabur dari tempur di dalam adegan
+    ERROR: "ERROR",             // galat / adegan tujuan tidak ada / tempur tidak bisa dimulai
+    INTERRUPTED: "INTERRUPTED", // dihentikan Cerita.stop() atau ditimpa Cerita.play()
+    RUN_ENDED: "RUN_ENDED"      // run Ironman berakhir (Sistem.state null)
+  };
+
+  function once(fn) {
+    let called = false;
+    return function (info) {
+      if (called) return;
+      called = true;
+      if (typeof fn === "function") {
+        try { fn(info); } catch (err) { console.error("[Cerita] callback done/onComplete gagal:", err); }
+      }
+    };
+  }
+
+  function isLive(s, token) {
+    return Boolean(s && !s.ended && cur === s && _runToken === s.token && (token === undefined || token === s.token));
+  }
+
+  function getActiveScreen() {
+    if (global.UI && typeof global.UI.getScreen === "function") return global.UI.getScreen();
+    const el = document.querySelector("#screens .screen.active");
+    return el && el.id ? el.id.replace(/^screen-/, "").toUpperCase() : null;
+  }
+
+  function clearStoryUI() {
     clearTypewriter();
-    _playing = false;
     _waitingInput = false;
-    resetSceneParty();
-    const cb = _onComplete;
-    _onComplete = null;
-    if (typeof cb === "function") cb();
+    const d = getDOM();
+    if (d.choices) d.choices.innerHTML = "";
+  }
+
+  // kind "PLAY" (Cerita.play) atau "TRIGGER" (Cerita.trigger / checkQuestTriggers).
+  function newSession(o) {
+    return {
+      token: ++_tokenSeq,
+      kind: o.kind,
+      arcId: o.arcId,
+      sceneId: o.sceneId,
+      rootSceneId: o.sceneId,      // sceneId yang dipicu: dasar flag SEEN_<sceneId>
+      commands: o.list,
+      index: 0,
+      callback: o.callback,        // sudah dibungkus once()
+      prevScreen: o.prevScreen || null,
+      isPhase: Boolean(o.isPhase), // adegan BOSS_PHASE: diputar saat tempur dijeda
+      startedWithRun: Boolean(global.Sistem && global.Sistem.state),
+      inBattle: false,
+      ended: false
+    };
+  }
+
+  function startSession(o) {
+    if (o.nested && cur) sceneStack.push(cur); // sesi luar menunggu hasil tempur, tidak diubah
+    const s = newSession(o);
+    cur = s;
+    _runToken = s.token;
+    clearStoryUI();
+    if (global.Roaming && typeof global.Roaming.pause === "function") {
+      try { global.Roaming.pause(); } catch (_) { /* ignore */ }
+    }
+    setActiveArc(s.arcId);
+    switchScreen("STORY");
+    step(s.token);
+    return s;
+  }
+
+  function makeInfo(s, outcome, seen) {
+    const info = { played: true, sceneId: s.rootSceneId, seen: Boolean(seen), ended: outcome };
+    if (outcome === OUTCOME.RELOCATED) info.relocated = true;
+    if (outcome === OUTCOME.RUN_ENDED) info.runEnded = true;
+    if (outcome === OUTCOME.FLEE) info.fled = true;
+    if (outcome === OUTCOME.DEFEAT) info.defeated = true;
+    if (outcome === OUTCOME.ERROR) info.error = true;
+    if (outcome === OUTCOME.INTERRUPTED) info.interrupted = true;
+    return info;
+  }
+
+  function deliver(s, info) {
+    if (typeof s.callback === "function") s.callback(info);
+  }
+
+  // Tutup sesi paling atas. Tidak memompa antrean (pemanggil yang memanggil pump()).
+  // Urutan: bereskan UI → pulihkan sesi luar (tumpukan) → bubarkan party adegan (hanya sesi terluar)
+  // → SEEN (hanya DONE/RELOCATED pada sesi TRIGGER) → kembali ke layar semula (hanya DONE/FLEE/ERROR
+  // pada sesi TRIGGER) → done/onComplete tepat sekali.
+  function finishTop(outcome, extra) {
+    const s = cur;
+    if (!s || s.ended) return null;
+    s.ended = true;
+    s.inBattle = false;
+    clearStoryUI();
+
+    const outer = sceneStack.length ? sceneStack.pop() : null;
+    cur = outer;
+    _runToken = outer ? outer.token : 0;
+
+    // Adegan fase di dalam tempur adegan lain tidak membubarkan party adegan luar.
+    if (!outer) resetSceneParty();
+
+    let seen = false;
+    if (s.kind === "TRIGGER" && (outcome === OUTCOME.DONE || outcome === OUTCOME.RELOCATED)) {
+      try {
+        setFlag("SEEN_" + s.rootSceneId, true);
+        seen = true;
+      } catch (err) { console.error("[Cerita] Gagal mencatat SEEN:", s.rootSceneId, err); }
+    }
+
+    if (s.kind === "TRIGGER" && s.prevScreen &&
+        (outcome === OUTCOME.DONE || outcome === OUTCOME.FLEE || outcome === OUTCOME.ERROR)) {
+      try { switchScreen(s.prevScreen); } catch (err) { console.error("[Cerita] Gagal kembali ke layar:", err); }
+    }
+
+    const info = makeInfo(s, outcome, seen);
+    if (extra) Object.keys(extra).forEach((k) => { info[k] = extra[k]; });
+    deliver(s, info);
+    return info;
+  }
+
+  // Penutupan biasa: tutup sesi atas lalu lanjutkan antrean pemicu.
+  function endScene(outcome, extra) {
+    if (cur && cur.startedWithRun && isRunEnded()) {
+      endForRunEnd();
+      return;
+    }
+    finishTop(outcome, extra);
+    pump();
+  }
+
+  // Lepas semua sesi (aktif + tumpukan) tanpa memanggil callback. Mengembalikan daftar sesi, atas dulu.
+  function detachAll(outcome) {
+    const sessions = [];
+    if (cur) sessions.push(cur);
+    for (let i = sceneStack.length - 1; i >= 0; i--) sessions.push(sceneStack[i]);
+    sceneStack.length = 0;
+    cur = null;
+    _runToken = 0;
+    clearStoryUI();
+    sessions.forEach((s) => { s.ended = true; s.inBattle = false; });
+    if (outcome !== OUTCOME.RUN_ENDED && sessions.length) resetSceneParty();
+    return sessions;
+  }
+
+  // Run Ironman berakhir di tengah adegan (P0 Bab 2.2 butir 5; keputusan pemilik PE-4b #4).
+  // - Tidak ada fungsi Sistem yang dipanggil (tanpa SEEN, tanpa reset party, tanpa simpan).
+  // - Sisa perintah dan rangkaian adegan tidak dilanjutkan; layar pindah ke TITLE seperti sebelumnya.
+  // - Sesi pemicu: done({ played:true, sceneId, runEnded:true }) TEPAT SEKALI (dibungkus once).
+  //   Pemicu yang masih antre: done({ played:false, sceneId:null, runEnded:true }).
+  // - Sesi Cerita.play: onComplete SENGAJA TIDAK dipanggil, karena callback ui.js lama selalu
+  //   switchScreen("TOWN") dan itu tidak aman tanpa permainan aktif.
+  function endForRunEnd() {
+    const sessions = detachAll(OUTCOME.RUN_ENDED);
+    const jobs = triggerQueue.splice(0);
+    switchScreen("TITLE");
+    sessions.forEach((s) => {
+      if (s.kind === "TRIGGER") deliver(s, makeInfo(s, OUTCOME.RUN_ENDED, false));
+    });
+    jobs.forEach((j) => j.finish({ played: false, sceneId: null, seen: false, ended: OUTCOME.RUN_ENDED, runEnded: true }));
+  }
+
+  // Galat di dalam callback ketukan / hasil tempur: catat, hentikan adegan dengan rapi (tanpa SEEN).
+  function guard(s, label, fn) {
+    try {
+      fn();
+    } catch (err) {
+      console.error("[Cerita] Galat saat " + label + " di adegan " + (s && s.arcId) + "/" + (s && s.sceneId) + ":", err);
+      if (s && !s.ended && cur === s) {
+        toast("Adegan dihentikan karena galat.", "warn");
+        endScene(OUTCOME.ERROR);
+      }
+    }
   }
 
   // --- Eksekusi Perintah Khusus (State Mutations) ---
@@ -506,7 +675,8 @@
   // Stress dibekukan (P0 v3.6): isian stress pada choice/puzzle diabaikan tanpa error.
   function applyStress() {}
 
-  // Kepercayaan companion lewat Sistem.adjustTrust.
+  // Kepercayaan companion lewat Sistem.adjustTrust. Bentuk baku: daftar [{charId, delta}];
+  // objek tunggal dari naskah lama tetap diterima.
   function applyTrust(trustSpec) {
     if (!trustSpec) return;
     const sis = liveSistem();
@@ -524,7 +694,7 @@
 
   function execRecruit(cmd) {
     if (!cmd.charId) return;
-    // Rekrut dicatat oleh Sistem (P0 Bab 3.5: hanya Sistem yang menulis state).
+    // Rekrut dicatat oleh Sistem (P0 Bab 3.5: hanya Sistem yang menulis state). Idempoten.
     const sis = liveSistem();
     if (sis && typeof sis.recruitCompanion === "function") {
       const res = sis.recruitCompanion(cmd.charId);
@@ -538,7 +708,7 @@
     toast(cmd.charId + " bergabung (uji tanpa permainan, tidak disimpan).", "info");
   }
 
-  // setParty adegan → Sistem.setActiveParty(ids, "SCENE"); bubar lewat Sistem.endSceneParty() saat adegan selesai.
+  // setParty adegan → Sistem.setActiveParty(ids, "SCENE"); bubar lewat resetSceneParty() saat adegan selesai.
   // Companion yang belum direkrut / gugur dilewati Sistem tanpa error (tidak ada rekrut paksa).
   function execSetParty(cmd) {
     const sis = liveSistem();
@@ -551,7 +721,38 @@
     updateHUD();
   }
 
-  // Quest dari naskah: START/COMPLETE/PROGRESS lewat Sistem. Pengulangan tidak error.
+  // rest {days?} → Sistem.restStory(days), bawaan 1 hari. Satu-satunya jalan hari bertambah.
+  function execRest(cmd) {
+    const days = (cmd.days === undefined || cmd.days === null) ? 1 : cmd.days;
+    const sis = liveSistem();
+    if (!sis || typeof sis.restStory !== "function") {
+      toast("Beristirahat (uji tanpa permainan, tidak disimpan).", "info");
+      return;
+    }
+    const res = sis.restStory(days);
+    if (res && res.ok) {
+      toast("Party beristirahat" + (res.daysAdded ? " (+" + res.daysAdded + " hari)" : "") + ". HP & FP pulih.", "success");
+      updateHUD();
+    } else {
+      console.warn("[Cerita] restStory gagal:", res && res.message);
+    }
+  }
+
+  // setSkin: Sistem.setSkin belum ada (tidak dipakai di Zona 1). Dilewati dengan satu peringatan.
+  function execSetSkin(cmd) {
+    const sis = liveSistem();
+    if (sis && typeof sis.setSkin === "function") {
+      sis.setSkin(cmd.charId, cmd.skin);
+      updateHUD();
+      return;
+    }
+    if (!_warnedSetSkin) {
+      _warnedSetSkin = true;
+      console.warn("[Cerita] Perintah setSkin dilewati: Sistem.setSkin belum ada.", cmd.charId, cmd.skin);
+    }
+  }
+
+  // Quest dari naskah: START/COMPLETE/PROGRESS lewat Sistem. Penolakan (sudah aktif/selesai) bukan galat.
   function execQuest(cmd) {
     const action = String(cmd.action || "START").toUpperCase();
     const qid = cmd.questId;
@@ -575,7 +776,22 @@
     }
   }
 
+  // Daftar {id, qty} dari bentuk daftar atau objek { id: qty } (hanya untuk teks toast; Sistem menormalkan sendiri).
+  function qtyEntries(spec) {
+    const entries = [];
+    if (Array.isArray(spec)) {
+      spec.forEach((it) => {
+        if (typeof it === "string") entries.push({ id: it, qty: 1 });
+        else if (it && it.id) entries.push({ id: it.id, qty: Number(it.qty || it.count || 1) });
+      });
+    } else if (spec && typeof spec === "object") {
+      Object.keys(spec).forEach((k) => entries.push({ id: k, qty: Number(spec[k] || 1) }));
+    }
+    return entries;
+  }
+
   // Hadiah naskah di luar quest → Sistem.grantLoot sumber SCRIPT (selalu masuk walau tas penuh).
+  // Hadiah dobel dari naskah lama (reward + quest COMPLETE) TIDAK diperbaiki di sini (kartu lain).
   function execReward(cmd) {
     const parts = [];
     const loot = {};
@@ -591,23 +807,21 @@
       parts.push("+" + e + " EXP");
     }
     if (cmd.items) {
-      const entries = [];
-      if (Array.isArray(cmd.items)) {
-        cmd.items.forEach((it) => {
-          if (typeof it === "string") entries.push({ id: it, qty: 1 });
-          else if (it && it.id) entries.push({ id: it.id, qty: Number(it.qty || it.count || 1) });
-        });
-      } else if (typeof cmd.items === "object") {
-        Object.keys(cmd.items).forEach((k) => entries.push({ id: k, qty: Number(cmd.items[k] || 1) }));
-      }
       // ID "mat_..." dianggap material oleh Sistem.
+      const entries = qtyEntries(cmd.items);
       loot.items = entries;
       entries.forEach((it) => parts.push(it.id + " x" + it.qty));
     }
-    if (Array.isArray(cmd.gear)) {
+    if (cmd.materials) {
+      const mats = qtyEntries(cmd.materials);
+      loot.materials = mats;
+      mats.forEach((it) => parts.push(it.id + " x" + it.qty));
+    }
+    if (cmd.gear) {
+      const gearList = Array.isArray(cmd.gear) ? cmd.gear : [cmd.gear];
       // Hanya ID dasar; objek gear dibuat Sistem (createGearItem).
-      loot.gear = cmd.gear.map((g) => (typeof g === "string" ? g : (g && g.baseId))).filter(Boolean);
-      cmd.gear.forEach((g) => parts.push((g && (g.name || g.baseId)) || g || "Gear"));
+      loot.gear = gearList.map((g) => (typeof g === "string" ? g : (g && g.baseId))).filter(Boolean);
+      gearList.forEach((g) => parts.push((g && (g.name || g.baseId)) || g || "Gear"));
     }
 
     const sis = liveSistem();
@@ -655,7 +869,26 @@
     return { ok: ok, reason: reasons.join(" · ") };
   }
 
-  function renderChoices(cmd, token) {
+  // Batas tampilan choice (P0): maksimal 4 pilihan, label maksimal 40 karakter.
+  // Hanya dicatat (console.warn sekali per perintah); teks tidak dipotong.
+  function warnChoiceLimits(s, cmd, options) {
+    if (_warnedChoice) {
+      if (_warnedChoice.has(cmd)) return;
+      _warnedChoice.add(cmd);
+    }
+    const where = s.arcId + "/" + s.sceneId;
+    if (options.length > 4) {
+      console.warn("[Cerita] choice di " + where + " punya " + options.length + " pilihan (maksimal 4).");
+    }
+    options.forEach((opt) => {
+      const label = String((opt && opt.label) || "");
+      if (label.length > 40) {
+        console.warn("[Cerita] Label choice di " + where + " lebih dari 40 karakter (" + label.length + "): " + label);
+      }
+    });
+  }
+
+  function renderChoices(s, cmd) {
     const d = getDOM();
     if (!d.choices) return;
     d.choices.innerHTML = "";
@@ -667,6 +900,7 @@
     }
 
     const options = Array.isArray(cmd.options) ? cmd.options : [];
+    warnChoiceLimits(s, cmd, options);
     options.forEach((opt) => {
       const check = checkChoiceRequirements(opt);
       if (!check.ok && opt.hideIfLocked) return;
@@ -680,21 +914,24 @@
         : formatText(opt.label) + " [" + (check.reason || "Terkunci") + "]";
 
       btn.addEventListener("click", function () {
-        if (token !== _runToken || !check.ok) return;
-        playSFX("ui_click");
-        d.choices.innerHTML = "";
+        if (!isLive(s) || !check.ok) return;
+        guard(s, "memilih opsi", function () {
+          playSFX("ui_click");
+          d.choices.innerHTML = "";
 
-        if (opt.setFlag) applyFlagsInput(opt.setFlag);
-        if (opt.stress) applyStress(opt.stress);
-        if (opt.trust) applyTrust(opt.trust);
-        if (opt.reward) execReward(opt.reward);
+          if (opt.setFlag) applyFlagsInput(opt.setFlag);
+          if (opt.stress) applyStress(opt.stress);
+          if (opt.trust) applyTrust(opt.trust);
+          if (opt.reward) execReward(opt.reward);
 
-        if (opt.next) {
-          jumpToScene(opt.next);
-        } else {
-          _index += 1;
-          step(token);
-        }
+          if (!isLive(s)) return;
+          if (opt.next) {
+            jumpToScene(s, opt.next);
+          } else {
+            s.index += 1;
+            step(s.token);
+          }
+        });
       });
 
       d.choices.appendChild(btn);
@@ -702,7 +939,7 @@
   }
 
   // --- Teka-teki (Puzzle) ---
-  function renderPuzzle(cmd, token) {
+  function renderPuzzle(s, cmd) {
     const d = getDOM();
     if (!d.choices) return;
     d.choices.innerHTML = "";
@@ -724,128 +961,192 @@
     }
 
     typeText(promptText, function () {
-      if (token !== _runToken) return;
-      const answers = Array.isArray(cmd.answers) ? cmd.answers : [];
-      answers.forEach((ans) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn choice-btn";
-        const hintTag = (showHint && ans.correct && !cmd.hintText) ? " ★" : "";
-        btn.textContent = formatText(ans.label) + hintTag;
+      if (!isLive(s)) return;
+      guard(s, "menampilkan jawaban teka-teki", function () {
+        const answers = Array.isArray(cmd.answers) ? cmd.answers : [];
+        answers.forEach((ans) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn choice-btn";
+          const hintTag = (showHint && ans.correct && !cmd.hintText) ? " ★" : "";
+          btn.textContent = formatText(ans.label) + hintTag;
 
-        btn.addEventListener("click", function () {
-          if (token !== _runToken) return;
-          if (ans.correct) {
-            playSFX("parry_perfect");
-            toast("Teka-teki terpecahkan!", "success");
-            d.choices.innerHTML = "";
-            if (ans.setFlag) applyFlagsInput(ans.setFlag);
-            if (ans.next) {
-              jumpToScene(ans.next);
-            } else {
-              _index += 1;
-              step(token);
-            }
-          } else {
-            playSFX("hit");
-            toast(ans.wrongText || "Belum tepat. Coba periksa kembali.", "warn");
-            if (ans.next) {
-              d.choices.innerHTML = "";
-              jumpToScene(ans.next);
-            } else {
-              btn.disabled = true;
-            }
-          }
+          btn.addEventListener("click", function () {
+            if (!isLive(s)) return;
+            guard(s, "menjawab teka-teki", function () {
+              if (ans.correct) {
+                playSFX("parry_perfect");
+                toast("Teka-teki terpecahkan!", "success");
+                d.choices.innerHTML = "";
+                if (ans.setFlag) applyFlagsInput(ans.setFlag);
+                if (!isLive(s)) return;
+                if (ans.next) {
+                  jumpToScene(s, ans.next);
+                } else {
+                  s.index += 1;
+                  step(s.token);
+                }
+              } else {
+                playSFX("hit");
+                toast(ans.wrongText || "Belum tepat. Coba periksa kembali.", "warn");
+                if (ans.next) {
+                  d.choices.innerHTML = "";
+                  jumpToScene(s, ans.next);
+                } else {
+                  btn.disabled = true;
+                }
+              }
+            });
+          });
+
+          d.choices.appendChild(btn);
         });
-
-        d.choices.appendChild(btn);
       });
     });
   }
 
   // --- Pertempuran Terintegrasi (Battle) ---
-  function execBattle(cmd, token) {
+  // Hasil tempur diterapkan Tempur lewat Sistem.applyBattleResult (K2). Cerita hanya mengatur alur.
+  function prepareEncounter(cmd) {
+    const encounter = Object.assign({}, cmd.encounter || {});
+
+    // Kalah lunak: ada nextLose (aturan baku) atau isian softLose lama.
+    if (cmd.nextLose || cmd.softLose) encounter.softLose = true;
+
+    // Assist: hanya untuk tempur supportGauge dengan assists kosong, dan hanya bila Sistem punya
+    // getAvailableAssists. Tanpa fungsi itu encounter dibiarkan; Tempur memakai daftar bawaannya.
+    if (encounter.supportGauge === true && !(Array.isArray(encounter.assists) && encounter.assists.length)) {
+      const sis = liveSistem();
+      if (sis && typeof sis.getAvailableAssists === "function") {
+        const list = sis.getAvailableAssists();
+        if (Array.isArray(list)) encounter.assists = list.slice();
+      }
+    }
+
+    // Gerbang fase bos: adegan BOSS_PHASE lewat Cerita.trigger; resume tempur = done.
+    // Encounter yang sudah membawa onPhaseGate sendiri tidak diganti.
+    if (encounter.isBoss && typeof encounter.onPhaseGate !== "function") {
+      let bossId = encounter.bossId || null;
+      if (!bossId && Array.isArray(encounter.enemies)) {
+        const b = encounter.enemies.find((e) => e && e.bossId);
+        if (b) bossId = b.bossId;
+      }
+      encounter.onPhaseGate = function (phaseNum, resume) {
+        Cerita.trigger({ type: "BOSS_PHASE", bossId: bossId, phase: phaseNum }, resume);
+      };
+    }
+    return encounter;
+  }
+
+  function onBattleResult(s, cmd, result, applied) {
+    const res = result || { outcome: "WIN" };
+
+    if ((applied && applied.gameOver) || (s.startedWithRun && isRunEnded())) {
+      // Run Ironman berakhir: lihat endForRunEnd.
+      endForRunEnd();
+      return;
+    }
+
+    if (applied && applied.message && res.outcome !== "DEFEAT") {
+      toast(applied.message, res.outcome === "WIN" ? "success" : "warn");
+    }
+    updateHUD();
+
+    if (res.outcome === "WIN") {
+      switchScreen("STORY");
+      if (cmd.nextWin) jumpToScene(s, cmd.nextWin);
+      else { s.index += 1; step(s.token); }
+      return;
+    }
+
+    if (res.outcome === "FLEE") {
+      // Kabur (keputusan pemilik PE-4b #3), dengan atau tanpa nextLose: SEEN tidak dicatat, sisa
+      // adegan tidak dilanjutkan, pemain tetap di tempat (sesi pemicu kembali ke layar semula).
+      toast("Kabur dari pertempuran. Cerita ditunda.", "info");
+      endScene(OUTCOME.FLEE);
+      return;
+    }
+
+    // DEFEAT
+    if (cmd.nextLose) {
+      // Kalah lunak: Sistem hanya menaikkan HP 0 menjadi 1; cerita lanjut ke nextLose, pemain di tempat.
+      switchScreen("STORY");
+      jumpToScene(s, cmd.nextLose);
+      return;
+    }
+    if (applied && applied.softLose) {
+      // Isian softLose lama tanpa nextLose: lanjut ke perintah berikutnya.
+      switchScreen("STORY");
+      s.index += 1;
+      step(s.token);
+      return;
+    }
+
+    // Kalah biasa: SEEN tidak dicatat, TIDAK kembali ke layar semula; pemulihan & pindah ke Kota
+    // (perilaku lama dibiarkan) oleh Sistem.applyBattleResult lalu switchScreen("TOWN").
+    if (!applied) toast("Kalah bertempur. Kembali ke Kota Aman.", "warn");
+    finishTop(OUTCOME.DEFEAT);
+    switchScreen("TOWN");
+    pump();
+  }
+
+  function execBattle(s, cmd) {
     const d = getDOM();
     if (d.choices) d.choices.innerHTML = "";
     if (d.next) d.next.hidden = true;
     _waitingInput = false;
 
-    // `applied` = nilai balik Sistem.applyBattleResult; hasil sudah diterapkan oleh Tempur (K2).
-    // Di sini hanya pesan & alur cerita, tanpa menerapkan hasil lagi.
+    if (s.isPhase) {
+      // Adegan fase bos diputar saat tempur dijeda; tempur kedua akan mematikan tempur yang sedang jalan.
+      console.error("[Cerita] Perintah battle tidak boleh dipakai di adegan BOSS_PHASE:", s.arcId + "/" + s.sceneId);
+      endScene(OUTCOME.ERROR);
+      return;
+    }
+
+    const encounter = prepareEncounter(cmd);
+
     const handleResult = function (result, applied) {
-      if (token !== _runToken) return;
-      const res = result || { outcome: "WIN" };
-
-      if (applied && applied.gameOver) {
-        // Mode Ironman/Aeterna: save sudah dihapus dan state dikosongkan Sistem. Cerita berhenti total:
-        // tanpa onComplete, tanpa SEEN, tanpa perintah berikutnya, tanpa melanjutkan roaming.
-        abortForRunEnd();
-        switchScreen("TITLE");
-        return;
-      }
-
-      if (applied && applied.message && res.outcome !== "DEFEAT") {
-        toast(applied.message, res.outcome === "WIN" ? "success" : "warn");
-      }
-      updateHUD();
-
-      if (res.outcome === "WIN") {
-        switchScreen("STORY");
-        if (cmd.nextWin) jumpToScene(cmd.nextWin);
-        else { _index += 1; step(token); }
-        return;
-      }
-
-      if (res.outcome === "FLEE" && (cmd.nextFlee || cmd.nextLose)) {
-        switchScreen("STORY");
-        jumpToScene(cmd.nextFlee || cmd.nextLose);
-        return;
-      }
-
-      // DEFEAT
-      if (applied && applied.softLose) {
-        // Kalah lunak: Sistem hanya menaikkan HP 0 menjadi 1; cerita berlanjut.
-        switchScreen("STORY");
-        if (cmd.nextLose) jumpToScene(cmd.nextLose);
-        else { _index += 1; step(token); }
-        return;
-      }
-      if (cmd.nextLose) {
-        switchScreen("STORY");
-        jumpToScene(cmd.nextLose);
-        return;
-      }
-
-      if (isRunEnded()) {
-        // Run sudah diakhiri Sistem (state null): berhenti total, tanpa onComplete/SEEN/roaming.
-        abortForRunEnd();
-        switchScreen("TITLE");
-      } else {
-        // Standar, atau Aeterna sebelum PERMADEATH_ANNOUNCED: pemulihan & kembali ke kota oleh
-        // Sistem.applyBattleResult (gameOver sudah ditangani di atas).
-        if (!applied) toast("Kalah bertempur. Kembali ke Kota Aman.", "warn");
-        finishScene();
-        switchScreen("TOWN");
-      }
+      if (s.ended || cur !== s || _runToken !== s.token) return;
+      s.inBattle = false;
+      guard(s, "memproses hasil tempur", function () {
+        onBattleResult(s, cmd, result, applied);
+      });
     };
 
-    const encounter = Object.assign({}, cmd.encounter || {});
-    if (cmd.softLose) encounter.softLose = true;
-
     if (global.Tempur && typeof global.Tempur.start === "function") {
+      if (global.Sistem && !global.Sistem._isDummy && !global.Sistem.state) {
+        // Tempur.start keluar diam-diam tanpa permainan aktif (callback tidak pernah dipanggil).
+        if (s.startedWithRun) { endForRunEnd(); return; }
+        console.error("[Cerita] battle: tidak ada permainan aktif, adegan dihentikan:", s.arcId + "/" + s.sceneId);
+        toast("Tidak ada permainan aktif. Adegan dihentikan.", "warn");
+        endScene(OUTCOME.ERROR);
+        return;
+      }
+      s.inBattle = true;
       switchScreen("BATTLE");
-      global.Tempur.start(encounter, handleResult);
+      try {
+        global.Tempur.start(encounter, handleResult);
+      } catch (err) {
+        s.inBattle = false;
+        console.error("[Cerita] Tempur.start gagal:", err);
+        if (isLive(s)) {
+          toast("Pertempuran gagal dimulai. Adegan dihentikan.", "warn");
+          endScene(OUTCOME.ERROR);
+        }
+      }
       return;
     }
 
     if (global.Sistem && !global.Sistem._isDummy) {
       // Permainan asli tanpa tempur.js: tidak ada hasil simulasi yang boleh masuk ke save.
+      console.error("[Cerita] Modul tempur belum dimuat.");
       toast("Modul tempur belum dimuat. Adegan dihentikan.", "warn");
-      finishScene();
+      endScene(OUTCOME.ERROR);
       return;
     }
 
     // Fallback Standalone Test (tanpa sistem.js dan tempur.js): hasil simulasi tidak menulis state.
+    s.inBattle = true;
     if (d.speaker) d.speaker.textContent = "Pertempuran (Mode Uji)";
     if (d.text) d.text.textContent = "Modul tempur.js belum dimuat. Pilih hasil simulasi untuk melanjutkan cerita:";
     const makeSimBtn = (label, outcome) => {
@@ -858,6 +1159,7 @@
     };
     makeSimBtn("Simulasi: Menang Pertempuran", "WIN");
     makeSimBtn("Simulasi: Kalah Pertempuran", "DEFEAT");
+    makeSimBtn("Simulasi: Kabur", "FLEE");
   }
 
   // goto ROAMING (P0 Bab 4.2/4.3): roamingConfig hanya { floor, zone, mapType, mapId? }.
@@ -874,7 +1176,7 @@
       zone: Number(src.zone) || (st.world && st.world.zone) || 1,
       mapType: typeof src.mapType === "string" ? src.mapType : "FLOOR",
       onExitTown: function () {
-        if (global.Sistem && global.Sistem.autoRefillPouch) global.Sistem.autoRefillPouch();
+        if (global.Sistem && global.Sistem.state && global.Sistem.autoRefillPouch) global.Sistem.autoRefillPouch();
         switchScreen("TOWN");
       }
     };
@@ -882,35 +1184,74 @@
     return cfg;
   }
 
+  // goto (aturan C; keputusan pemilik PE-4b #5): SEEN dicatat, party adegan bubar, lalu
+  // done/onComplete({ relocated:true }) dipanggil SEBELUM pindah tempat dan TANPA kembali ke layar
+  // semula. Urutan ini menjaga callback ui.js lama (New Game: selalu switchScreen("TOWN")) dan
+  // callback Roaming lama tetap aman: perpindahan di bawah ini yang menentukan layar akhir.
+  function execGoto(s, cmd) {
+    if (s.isPhase) {
+      console.error("[Cerita] Perintah goto tidak boleh dipakai di adegan BOSS_PHASE:", s.arcId + "/" + s.sceneId);
+      endScene(OUTCOME.ERROR);
+      return;
+    }
+    if (s.startedWithRun && isRunEnded()) { endForRunEnd(); return; }
+    const targetScreen = String(cmd.screen || "TOWN").toUpperCase();
+    const roamCfg = targetScreen === "ROAMING" ? buildRoamingConfig(cmd.roamingConfig) : null;
+
+    finishTop(OUTCOME.RELOCATED);
+
+    if (targetScreen === "ROAMING") {
+      switchScreen("ROAMING");
+      if (global.Roaming && typeof global.Roaming.start === "function") {
+        // Cerita memindahkan pemain ke lantai ini: catat sebagai lantai yang sudah dicapai (lewat Sistem).
+        if (global.Sistem && global.Sistem.state && typeof global.Sistem.reachFloor === "function") {
+          global.Sistem.reachFloor(roamCfg.floor);
+        }
+        global.Roaming.start(roamCfg);
+      } else {
+        toast("Menuju eksplorasi (roaming.js belum dimuat).", "info");
+      }
+    } else {
+      if (targetScreen === "TOWN" && global.Sistem && global.Sistem.state && typeof global.Sistem.autoRefillPouch === "function") {
+        global.Sistem.autoRefillPouch();
+      }
+      if (global.Sistem && global.Sistem.state) saveSafe();
+      switchScreen(targetScreen);
+    }
+    pump();
+  }
+
   // --- Loop Eksekutor Utama ---
-  // Galat di satu perintah menutup adegan (onComplete tetap terpanggil sekali), tidak membuat cerita macet.
+  // Galat di satu perintah menutup adegan (done/onComplete tetap terpanggil sekali, tanpa SEEN).
   function step(token) {
+    const s = cur;
     try {
       runStep(token);
     } catch (err) {
-      console.error("[Cerita] Galat saat menjalankan adegan " + _arcId + "/" + _sceneId + " perintah #" + _index + ":", err);
-      if (token === _runToken && _playing) {
+      console.error("[Cerita] Galat saat menjalankan adegan " + (s && s.arcId) + "/" + (s && s.sceneId) + " perintah #" + (s && s.index) + ":", err);
+      if (s && !s.ended && cur === s && s.token === token) {
         toast("Adegan dihentikan karena galat.", "warn");
-        finishScene();
+        endScene(OUTCOME.ERROR);
       }
     }
   }
 
   function runStep(token) {
-    if (token !== _runToken || !_playing) return;
-    if (_startedWithRun && isRunEnded()) {
-      abortForRunEnd();
+    const s = cur;
+    if (!isLive(s, token)) return;
+    if (s.startedWithRun && isRunEnded()) {
+      endForRunEnd();
       return;
     }
-    if (_index >= _commands.length) {
-      finishScene();
+    if (s.index >= s.commands.length) {
+      endScene(OUTCOME.DONE);
       return;
     }
 
     const d = getDOM();
-    const cmd = _commands[_index];
+    const cmd = s.commands[s.index];
     if (!cmd || !cmd.type) {
-      _index += 1;
+      s.index += 1;
       step(token);
       return;
     }
@@ -918,19 +1259,19 @@
     switch (cmd.type) {
       case "bgm":
         playBGM(cmd.track);
-        _index += 1;
+        s.index += 1;
         step(token);
         break;
 
       case "sfx":
         playSFX(cmd.id || cmd.sfx);
-        _index += 1;
+        s.index += 1;
         step(token);
         break;
 
       case "bg":
         setBackground(cmd.id);
-        _index += 1;
+        s.index += 1;
         step(token);
         break;
 
@@ -953,80 +1294,71 @@
         break;
 
       case "choice":
-        renderChoices(cmd, token);
+        renderChoices(s, cmd);
         break;
 
       case "setFlag":
         if (cmd.flags) applyFlagsInput(cmd.flags);
         else setFlag(cmd.key, cmd.val);
-        _index += 1;
+        s.index += 1;
         step(token);
         break;
 
       case "recruit":
         execRecruit(cmd);
-        _index += 1;
+        s.index += 1;
         step(token);
         break;
 
       case "setParty":
         execSetParty(cmd);
-        _index += 1;
+        s.index += 1;
+        step(token);
+        break;
+
+      case "rest":
+        execRest(cmd);
+        s.index += 1;
+        step(token);
+        break;
+
+      case "setSkin":
+        execSetSkin(cmd);
+        s.index += 1;
         step(token);
         break;
 
       case "quest":
         execQuest(cmd);
-        _index += 1;
+        s.index += 1;
         step(token);
         break;
 
       case "reward":
         execReward(cmd);
-        _index += 1;
+        s.index += 1;
         step(token);
         break;
 
       case "battle":
-        execBattle(cmd, token);
+        execBattle(s, cmd);
         break;
 
       case "puzzle":
-        renderPuzzle(cmd, token);
+        renderPuzzle(s, cmd);
         break;
 
       case "jump":
-        jumpToScene(cmd.sceneId, cmd.arcId);
+        jumpToScene(s, cmd.sceneId, cmd.arcId);
         break;
 
-      case "goto": {
-        const targetScreen = String(cmd.screen || "TOWN").toUpperCase();
-        finishScene();
-        if (targetScreen === "ROAMING") {
-          switchScreen("ROAMING");
-          if (global.Roaming && typeof global.Roaming.start === "function") {
-            const roamCfg = buildRoamingConfig(cmd.roamingConfig);
-            // Cerita memindahkan pemain ke lantai ini: catat sebagai lantai yang sudah dicapai (lewat Sistem).
-            if (global.Sistem && global.Sistem.state && typeof global.Sistem.reachFloor === "function") {
-              global.Sistem.reachFloor(roamCfg.floor);
-            }
-            global.Roaming.start(roamCfg);
-          } else {
-            toast("Menuju eksplorasi (roaming.js belum dimuat).", "info");
-          }
-        } else {
-          if (targetScreen === "TOWN" && global.Sistem && typeof global.Sistem.autoRefillPouch === "function") {
-            global.Sistem.autoRefillPouch();
-          }
-          saveSafe();
-          switchScreen(targetScreen);
-        }
+      case "goto":
+        execGoto(s, cmd);
         break;
-      }
 
       default:
         console.warn("[Cerita] Perintah tidak dikenal:", cmd.type);
-        _index += 1;
+        s.index += 1;
         step(token);
         break;
     }
@@ -1072,84 +1404,33 @@
     }
   }
 
-  // --- Ekspor API Global: window.Cerita (P0 Bab 3.5) ---
-  const Cerita = {
-    play: function (arcId, sceneId, onComplete) {
-      bindEventsOnce();
-      clearTypewriter();
-      _runToken += 1;
-
-      const resolved = resolveScene(arcId, sceneId);
-      if (!resolved) {
-        toast("Naskah " + arcId + "/" + sceneId + " belum tersedia.", "warn");
-        if (typeof onComplete === "function") onComplete();
-        return false;
-      }
-
-      if (global.Roaming && typeof global.Roaming.pause === "function") {
-        try { global.Roaming.pause(); } catch (_) { /* ignore */ }
-      }
-
-      _playing = true;
-      _arcId = resolved.arcId;
-      _sceneId = resolved.sceneId;
-      _commands = resolved.list;
-      _index = 0;
-      _onComplete = typeof onComplete === "function" ? onComplete : null;
-      _startedWithRun = Boolean(global.Sistem && global.Sistem.state);
-
-      setActiveArc(_arcId);
-
-      switchScreen("STORY");
-      step(_runToken);
-      return true;
-    },
-
-    stop: function () {
-      _runToken += 1;
-      clearTypewriter();
-      _playing = false;
-      _waitingInput = false;
-      _onComplete = null;
-      resetSceneParty();
-    },
-
-    isPlaying: function () {
-      return _playing;
-    },
-
-    createPortraitFallback: createPortraitFallback,
-
-    runSample: function (onComplete) {
-      registerDemoStoryIfMissing();
-      return Cerita.play("_demo", "demo_full", onComplete);
-    },
-
-    trigger: function (event, done) {
-      triggerQueue.push({ event: event || {}, done: once(done) });
-      if (!triggerBusy) runNextTrigger();
-    }
-  };
-
-  // --- Cerita.trigger (P0 Bab 3.5, 4.2, 4.3; K3, K4) ---
-  // Kontrak: cari pemicu di AeternaStory.triggers, putar adegannya, tandai SEEN_<sceneId> lewat Sistem.setFlag,
-  // kembali ke layar sebelumnya, lalu panggil done TEPAT SATU KALI di semua jalur.
-  // done menerima satu argumen info { played, sceneId } agar pemanggil (Roaming) tahu apakah
-  // adegan benar-benar diputar (mis. untuk memakai fallbackText NPC). Pemanggil boleh mengabaikannya.
-  // Pemicu datang berurutan (antrean) agar adegan kedua tidak merebut callback adegan pertama.
+  // ===========================================================================
+  // Antrean pemicu (Cerita.trigger & Cerita.checkQuestTriggers)
+  // ===========================================================================
+  // Pemicu diproses satu per satu: pekerjaan berikutnya baru jalan bila tidak ada adegan aktif.
+  // Pengecualian: BOSS_PHASE saat adegan sedang menunggu tempur → langsung diputar di atasnya.
   const TRIGGER_EVENTS = ["ENTER_MAP", "TALK_NPC", "OBJECT_USED", "BOSS_PHASE", "BATTLE_END", "QUEST_DONE"];
   const triggerQueue = [];
-  let triggerBusy = false;
+  let _pumping = false;
+  let _holdPump = 0;
 
-  function once(fn) {
-    let called = false;
-    return function (info) {
-      if (called) return;
-      called = true;
-      if (typeof fn === "function") {
-        try { fn(info); } catch (err) { console.error("[Cerita.trigger] done gagal:", err); }
+  function pump() {
+    if (_pumping || _holdPump > 0) return;
+    _pumping = true;
+    try {
+      let guardCount = 0;
+      while (!cur && sceneStack.length === 0 && triggerQueue.length && guardCount++ < 1000) {
+        const job = triggerQueue.shift();
+        try {
+          job.run();
+        } catch (err) {
+          console.error("[Cerita.trigger] Pekerjaan pemicu gagal:", err);
+          job.finish({ played: false, sceneId: null, seen: false, ended: OUTCOME.ERROR, error: true });
+        }
       }
-    };
+    } finally {
+      _pumping = false;
+    }
   }
 
   function matchTrigger(entry, event) {
@@ -1157,6 +1438,7 @@
     if (entry.event !== event.type) return false;
     const m = entry.match;
     if (typeof m === "function") {
+      // Bentuk lama (fungsi) tetap diterima.
       try { if (!m(event)) return false; } catch (_) { return false; }
     } else if (m && typeof m === "object") {
       const keys = Object.keys(m);
@@ -1167,8 +1449,15 @@
     // reqFlag: "NAMA" = flag harus aktif, "!NAMA" = flag harus belum aktif (hasFlag menangani "!").
     if (entry.reqFlag && !hasFlag(entry.reqFlag)) return false;
     // once bawaannya true: adegan yang sudah SEEN_<sceneId> tidak diputar lagi.
-    if (entry.once !== false && hasFlag("SEEN_" + entry.sceneId)) return false;
+    // Pemicu QUEST_DONE SELALU once (spesifikasi D), apa pun isian once-nya.
+    const isOnce = entry.event === "QUEST_DONE" || entry.once !== false;
+    if (isOnce && hasFlag("SEEN_" + entry.sceneId)) return false;
     return true;
+  }
+
+  function triggerList() {
+    const list = global.AeternaStory && global.AeternaStory.triggers;
+    return Array.isArray(list) ? list : [];
   }
 
   // Entri pertama yang cocok di daftar yang dipakai.
@@ -1176,77 +1465,195 @@
     if (!event || TRIGGER_EVENTS.indexOf(event.type) === -1) return null;
     // K1: sebelum game baru / muat, Sistem.state null; tidak ada cerita dan tidak ada tulisan.
     if (global.Sistem && !global.Sistem.state) return null;
-    const list = global.AeternaStory && global.AeternaStory.triggers;
-    if (!Array.isArray(list)) return null;
+    const list = triggerList();
     for (let i = 0; i < list.length; i++) {
       if (matchTrigger(list[i], event)) return list[i];
     }
     return null;
   }
 
-  function getActiveScreen() {
-    if (global.UI && typeof global.UI.getScreen === "function") return global.UI.getScreen();
-    const el = document.querySelector("#screens .screen.active");
-    return el && el.id ? el.id.replace(/^screen-/, "").toUpperCase() : null;
-  }
-
-  function runNextTrigger() {
-    const job = triggerQueue.shift();
-    if (!job) { triggerBusy = false; return; }
-    triggerBusy = true;
-
+  function runTriggerJob(job, nested) {
     let entry = null;
     try { entry = findTrigger(job.event); } catch (err) {
       console.error("[Cerita.trigger] Gagal mencari pemicu:", err);
       entry = null;
     }
     if (!entry) {
-      // Tidak ada pemicu yang cocok: langsung lanjut.
-      job.done({ played: false, sceneId: null });
-      runNextTrigger();
+      job.finish({ played: false, sceneId: null, seen: false });
       return;
     }
-
     const arcId = entry.arc || "arc1";
-    if (!resolveScene(arcId, entry.sceneId)) {
+    const resolved = resolveScene(arcId, entry.sceneId);
+    if (!resolved) {
       // Pemicu cocok tetapi naskahnya tidak ada: tidak ada adegan, tidak ada flag SEEN.
       console.warn("[Cerita.trigger] Naskah tidak ada:", arcId + "/" + entry.sceneId);
-      job.done({ played: false, sceneId: entry.sceneId, missing: true });
-      runNextTrigger();
+      job.finish({ played: false, sceneId: entry.sceneId, seen: false, missing: true });
       return;
     }
-
     let prevScreen = null;
     try { prevScreen = getActiveScreen(); } catch (_) { prevScreen = null; }
-    let finished = false;
-    let played = true;
-    const finish = function () {
-      if (finished) return;
-      finished = true;
-      if (isRunEnded()) {
-        // Run berakhir saat adegan berjalan: jangan tandai SEEN, jangan kembali ke layar lama, jangan panggil done.
-        abortForRunEnd();
+    startSession({
+      kind: "TRIGGER",
+      arcId: resolved.arcId,
+      sceneId: resolved.sceneId,
+      list: resolved.list,
+      callback: job.finish,
+      prevScreen: prevScreen,
+      isPhase: job.event.type === "BOSS_PHASE",
+      nested: Boolean(nested)
+    });
+  }
+
+  // Pemicu QUEST_DONE pertama (urutan daftar) yang quest-nya ada di quests.completed, belum SEEN,
+  // reqFlag terpenuhi, dan naskahnya ada. Berdasar keadaan save, jadi tetap jalan setelah dimuat ulang.
+  function findQuestTrigger() {
+    const st = global.Sistem && global.Sistem.state;
+    if (!st || !st.quests || !Array.isArray(st.quests.completed)) return null;
+    const completed = st.quests.completed;
+    const list = triggerList();
+    for (let i = 0; i < list.length; i++) {
+      const entry = list[i];
+      if (!entry || entry.event !== "QUEST_DONE") continue;
+      for (let j = 0; j < completed.length; j++) {
+        if (!matchTrigger(entry, { type: "QUEST_DONE", questId: completed[j] })) continue;
+        const resolved = resolveScene(entry.arc || "arc1", entry.sceneId);
+        if (!resolved) {
+          console.warn("[Cerita] Naskah pemicu QUEST_DONE tidak ada:", (entry.arc || "arc1") + "/" + entry.sceneId);
+          break;
+        }
+        return { entry: entry, resolved: resolved };
+      }
+    }
+    return null;
+  }
+
+  function runQuestCheckJob(job) {
+    let found = null;
+    try { found = findQuestTrigger(); } catch (err) {
+      console.error("[Cerita.checkQuestTriggers] Gagal mencari pemicu:", err);
+      found = null;
+    }
+    const last = job.sceneIds.length ? job.sceneIds[job.sceneIds.length - 1] : null;
+    if (!found) {
+      job.finish({ played: job.sceneIds.length > 0, sceneId: last, sceneIds: job.sceneIds.slice(), seen: job.sceneIds.length > 0 });
+      return;
+    }
+    let prevScreen = null;
+    try { prevScreen = getActiveScreen(); } catch (_) { prevScreen = null; }
+    startSession({
+      kind: "TRIGGER",
+      arcId: found.resolved.arcId,
+      sceneId: found.resolved.sceneId,
+      list: found.resolved.list,
+      prevScreen: prevScreen,
+      callback: once(function (info) {
+        job.sceneIds.push(found.entry.sceneId);
+        if (info && info.ended === OUTCOME.DONE && info.seen) {
+          // Periksa lagi sebelum pemicu lain di antrean (pump dipanggil sesudah callback ini).
+          triggerQueue.unshift(job);
+          return;
+        }
+        // Berhenti: goto (relocated), kabur, kalah, galat, dihentikan, atau run berakhir.
+        // Sisa adegan quest diputar pada pemanggilan checkQuestTriggers berikutnya.
+        const out = Object.assign({}, info || {});
+        out.played = true;
+        out.sceneIds = job.sceneIds.slice();
+        job.finish(out);
+      })
+    });
+  }
+
+  // --- Ekspor API Global: window.Cerita (P0 Bab 3.5) ---
+  const Cerita = {
+    // Cerita.play(arcId, sceneId, onComplete): memutar adegan langsung. onComplete(info) dipanggil
+    // tepat sekali, KECUALI saat run Ironman berakhir di tengah adegan (lihat endForRunEnd).
+    play: function (arcId, sceneId, onComplete) {
+      bindEventsOnce();
+      const cb = once(onComplete);
+
+      const resolved = resolveScene(arcId, sceneId);
+      if (!resolved) {
+        toast("Naskah " + arcId + "/" + sceneId + " belum tersedia.", "warn");
+        cb({ played: false, sceneId: sceneId || null, seen: false, missing: true });
+        return false;
+      }
+
+      // Adegan lain masih jalan (#17): tutup dulu dengan rapi (tanpa SEEN), callback-nya tetap
+      // dipanggil sekali dengan { interrupted:true }. Antrean ditahan agar tidak menyela adegan baru.
+      if (cur || sceneStack.length) {
+        console.warn("[Cerita] play dipanggil saat adegan lain berjalan; adegan lama dihentikan.");
+        _holdPump += 1;
+        try {
+          const old = detachAll(OUTCOME.INTERRUPTED);
+          old.forEach((s) => deliver(s, makeInfo(s, OUTCOME.INTERRUPTED, false)));
+        } finally {
+          _holdPump -= 1;
+        }
+      }
+
+      startSession({
+        kind: "PLAY",
+        arcId: resolved.arcId,
+        sceneId: resolved.sceneId,
+        list: resolved.list,
+        callback: cb
+      });
+      return true;
+    },
+
+    // Hentikan semua cerita: adegan aktif (dan tumpukannya) ditutup tanpa SEEN dengan
+    // { interrupted:true }; pemicu yang masih antre selesai dengan { played:false, interrupted:true }.
+    stop: function () {
+      const sessions = detachAll(OUTCOME.INTERRUPTED);
+      const jobs = triggerQueue.splice(0);
+      sessions.forEach((s) => deliver(s, makeInfo(s, OUTCOME.INTERRUPTED, false)));
+      jobs.forEach((j) => j.finish({ played: false, sceneId: null, seen: false, ended: OUTCOME.INTERRUPTED, interrupted: true }));
+      pump();
+    },
+
+    isPlaying: function () {
+      return Boolean(cur);
+    },
+
+    createPortraitFallback: createPortraitFallback,
+
+    runSample: function (onComplete) {
+      registerDemoStoryIfMissing();
+      return Cerita.play("_demo", "demo_full", onComplete);
+    },
+
+    // Cerita.trigger(event, done) (P0 Bab 3.5, 4.2, 4.3; K3, K4): cari pemicu pertama yang cocok di
+    // AeternaStory.triggers, putar adegannya, catat SEEN (aturan G), kembali ke layar semula, lalu
+    // done(info) TEPAT SATU KALI di semua jalur. Tanpa pemicu cocok: done({ played:false }).
+    trigger: function (event, done) {
+      bindEventsOnce();
+      const job = { event: event || {}, finish: once(done) };
+      if (job.event.type === "BOSS_PHASE" && cur && cur.inBattle && !cur.ended) {
+        // Tumpukan adegan: tempur ini dimulai adegan lain yang sedang menunggu hasilnya.
+        try {
+          runTriggerJob(job, true);
+        } catch (err) {
+          console.error("[Cerita.trigger] Adegan fase bos gagal:", err);
+          job.finish({ played: false, sceneId: null, seen: false, ended: OUTCOME.ERROR, error: true });
+        }
         return;
       }
-      try {
-        if (played) setFlag("SEEN_" + entry.sceneId, true);
-        if (prevScreen) switchScreen(prevScreen);
-      } catch (err) {
-        console.error("[Cerita.trigger] Gagal menutup adegan:", entry.sceneId, err);
-      }
-      job.done({ played: played, sceneId: entry.sceneId });
-      runNextTrigger();
-    };
+      job.run = function () { runTriggerJob(job, false); };
+      triggerQueue.push(job);
+      pump();
+    },
 
-    try {
-      Cerita.play(arcId, entry.sceneId, finish);
-    } catch (err) {
-      console.error("[Cerita.trigger] Adegan gagal diputar:", entry.sceneId, err);
-      Cerita.stop();
-      played = false;
-      finish();
+    // Cerita.checkQuestTriggers(done) (spesifikasi D): putar adegan QUEST_DONE yang quest-nya sudah
+    // selesai dan adegannya belum SEEN, satu per satu sampai habis, lalu done(info) tepat sekali.
+    // Dipanggil Roaming (PE-6), BUKAN oleh mesin ini.
+    checkQuestTriggers: function (done) {
+      bindEventsOnce();
+      const job = { finish: once(done), sceneIds: [] };
+      job.run = function () { runQuestCheckJob(job); };
+      triggerQueue.push(job);
+      pump();
     }
-  }
+  };
 
   global.Cerita = Cerita;
 })(window);
