@@ -1204,9 +1204,10 @@
     const c = st.roster[charId];
     const tpl = D.ROSTER_TEMPLATES[charId];
 
-    if (!c || !tpl || !c.recruited) return { ok: false, message: "Karakter tidak valid." };
-    if (st.world.locationType !== "TOWN") {
-      return { ok: false, message: "Respec hanya tersedia di Kota Aman." };
+    if (!c || !tpl || !c.recruited) return { ok: false, message: "Karakter belum direkrut." };
+    if (c.alive === false) return { ok: false, message: c.name + " tidak hidup." };
+    if (!SAFE_LOCATION_TYPES.includes(st.world.locationType)) {
+      return { ok: false, message: "Respec hanya tersedia di kota atau desa." };
     }
 
     const costInfo = getRespecCost();
@@ -1429,8 +1430,6 @@
     const count = Math.max(1, Math.floor(Number(qty) || 1));
     const dir = String(direction || "").toUpperCase();
     if (!item) return { ok: false, message: "Item tidak valid." };
-    // Gudang dihapus (D34): arah lama TO_STORAGE tidak dipakai lagi.
-    if (dir === "TO_STORAGE") return { ok: false, message: "Layanan belum tersedia." };
     if (dir !== "TO_POUCH" && dir !== "TO_BAG") return { ok: false, message: "Arah pemindahan tidak dikenal." };
     if (!isSafeZone()) return rejectOutsideSafeZone("Memindah barang tas/pouch");
 
@@ -1531,6 +1530,11 @@
     if (!st) return noActiveRun();
     const c = st.roster[charId];
     if (!c || !c.equip || !c.equip[slot]) return { ok: false, message: "Slot kosong." };
+    // Gear yang dilepas masuk tas: ditolak bila slot gear tas sudah penuh (PE-3b F1).
+    if (isGearSlotsFull(st)) {
+      playSfx("fail");
+      return gearSlotsFullResult(st);
+    }
 
     const oldEquip = resolveEquipObject(c.equip[slot]);
     if (oldEquip) {
@@ -1580,7 +1584,8 @@
       return { ok: false, message: "Dual Wielder belum terbuka." };
     }
     if (key === "FREE_HAND" && sora.equip.offhand) {
-      unequipGear("sora", "offhand");
+      const un = unequipGear("sora", "offhand");
+      if (!un.ok) return un; // tas penuh: tangan kiri tetap seperti semula
     }
     sora.leftHand = key;
     if (key !== "DUAL" && sora.stance === "TEMPEST") {
@@ -1643,6 +1648,75 @@
 
   function getGearSellPrice(gearRef) {
     return Math.max(1, Math.floor(getGearBasePrice(gearRef) * 0.5));
+  }
+
+  // Harga jual satu material "mat_z<zona>_<u|e|l>". null bila kunci tidak sah.
+  function getMaterialSellPrice(matKey) {
+    const D = getData();
+    const match = /^mat_z(\d+)_([uel])$/i.exec(String(matKey || ""));
+    if (!match) return null;
+    const z = D.helpers.clampZone(Number(match[1]));
+    const tier = match[2].toUpperCase();
+    return Math.floor((D.MATERIAL_SELL_MULT[tier] || 15) * z);
+  }
+
+  // Biaya penilaian satu relik: layanan "appraiser" (grade minimal EPIC ke atas) atau "market".
+  function getAppraisalInfo(unapp) {
+    const D = getData();
+    const z = D.helpers.clampZone(unapp.zone);
+    const minGradeInfo = D.helpers.getGradeInfo(unapp.minGrade);
+    const needsAppraiser = minGradeInfo.rank >= D.GEAR_GRADES.EPIC.rank;
+    return {
+      zone: z,
+      minGradeInfo,
+      needsAppraiser,
+      serviceId: needsAppraiser ? "appraiser" : "market",
+      cost: (needsAppraiser ? 150 : 60) * z
+    };
+  }
+
+  function getDossierCost(boss) { return 400 * boss.zone; }
+  function getMiniDungeonCoordsCost(md) { return 150 * md.zone; }
+
+  // PE-3b: pembaca harga untuk UI (hanya membaca; angka sama dengan yang ditagih/dibayar fungsi tulisnya).
+  // kind: SELL_CONSUMABLE (id), SELL_GEAR (uid gearBag), SELL_MATERIAL (mat key), APPRAISE (uid relik),
+  //       DOSSIER (bossId), MD_COORDS (mdId). Hasil { ok, price, ... } atau { ok:false, message }.
+  function getPriceQuote(kind, ref) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const D = getData();
+    const k = String(kind || "").toUpperCase();
+    if (k === "SELL_CONSUMABLE") {
+      if (!D.CONSUMABLES[ref]) return { ok: false, message: "Item tidak valid." };
+      return { ok: true, price: getConsumableSellPrice(ref, st.world.zone) };
+    }
+    if (k === "SELL_GEAR") {
+      const g = (st.inventory.gearBag || []).find((x) => x.uid === ref);
+      if (!g) return { ok: false, message: "Gear tidak ditemukan di tas." };
+      return { ok: true, price: getGearSellPrice(g) };
+    }
+    if (k === "SELL_MATERIAL") {
+      const unit = getMaterialSellPrice(ref);
+      if (unit === null) return { ok: false, message: "Format kunci material tidak valid." };
+      return { ok: true, price: unit };
+    }
+    if (k === "APPRAISE") {
+      const u = (st.inventory.unappraised || []).find((x) => x.uid === ref);
+      if (!u) return { ok: false, message: "Item belum dinilai tidak ditemukan." };
+      const info = getAppraisalInfo(u);
+      return { ok: true, price: info.cost, service: info.serviceId, available: isServiceAvailable(info.serviceId) };
+    }
+    if (k === "DOSSIER") {
+      const boss = D.LABYRINTH_BOSSES[ref];
+      if (!boss) return { ok: false, message: "Target Boss Labirin tidak valid." };
+      return { ok: true, price: getDossierCost(boss), blindFight: Boolean(boss.blindFight) };
+    }
+    if (k === "MD_COORDS") {
+      const md = D.MINI_DUNGEONS[ref];
+      if (!md) return { ok: false, message: "Koordinat Mini Dungeon tidak valid." };
+      return { ok: true, price: getMiniDungeonCoordsCost(md) };
+    }
+    return { ok: false, message: "Jenis harga tidak dikenal." };
   }
 
   function gearSlotsFullResult(st) {
@@ -1821,17 +1895,12 @@
   function sellMaterial(matKey, qty) {
     const st = ensureState();
     if (!st) return noActiveRun();
-    const D = getData();
     const count = Math.max(1, Math.floor(Number(qty) || 1));
     const have = Math.max(0, Math.floor(Number(st.inventory.materials[matKey]) || 0));
     if (have < count) return { ok: false, message: "Material tidak mencukupi." };
 
-    const match = /^mat_z(\d+)_([uel])$/i.exec(matKey);
-    if (!match) return { ok: false, message: "Format kunci material tidak valid." };
-
-    const z = D.helpers.clampZone(Number(match[1]));
-    const tier = match[2].toUpperCase();
-    const unitPrice = Math.floor((D.MATERIAL_SELL_MULT[tier] || 15) * z);
+    const unitPrice = getMaterialSellPrice(matKey);
+    if (unitPrice === null) return { ok: false, message: "Format kunci material tidak valid." };
     const earned = unitPrice * count;
 
     st.inventory.materials[matKey] -= count;
@@ -1839,7 +1908,7 @@
     playSfx("coin");
     save();
     refreshHUD();
-    return { ok: true, earned };
+    return { ok: true, earned, unitPrice };
   }
 
   /* --------------------------------------------------------------------------
@@ -1873,10 +1942,10 @@
     if (idx === -1) return { ok: false, message: "Item belum dinilai tidak ditemukan." };
 
     const unapp = st.inventory.unappraised[idx];
-    const z = D.helpers.clampZone(unapp.zone);
-    const minGradeInfo = D.helpers.getGradeInfo(unapp.minGrade);
-    const needsAppraiser = minGradeInfo.rank >= D.GEAR_GRADES.EPIC.rank;
-    const serviceId = needsAppraiser ? "appraiser" : "market";
+    const ainfo = getAppraisalInfo(unapp);
+    const z = ainfo.zone;
+    const minGradeInfo = ainfo.minGradeInfo;
+    const serviceId = ainfo.serviceId;
 
     if (!isServiceAvailable(serviceId)) {
       playSfx("fail");
@@ -1889,7 +1958,7 @@
       return { ok: false, message: svc.name + " hanya bisa menilai sampai grade " + svc.appraiseMaxGrade + "." };
     }
 
-    const cost = (needsAppraiser ? 150 : 60) * z;
+    const cost = ainfo.cost;
     if (st.world.coins < cost) {
       playSfx("fail");
       return { ok: false, message: "Koin tidak cukup untuk Appraisal (butuh " + cost + ")." };
@@ -2143,7 +2212,7 @@
       return { ok: false, message: "Koordinat Mini Dungeon sudah dimiliki." };
     }
 
-    const cost = 150 * md.zone;
+    const cost = getMiniDungeonCoordsCost(md);
     if (st.world.coins < cost) {
       playSfx("fail");
       return { ok: false, message: "Koin tidak cukup (butuh " + cost + ")." };
@@ -2175,7 +2244,7 @@
       return { ok: false, message: "Pilih efek Dossier: DEF_DOWN atau BREAK_DOWN." };
     }
 
-    const cost = 400 * boss.zone;
+    const cost = getDossierCost(boss);
     if (st.world.coins < cost) {
       playSfx("fail");
       return { ok: false, message: "Koin tidak cukup (butuh " + cost + ")." };
@@ -3380,6 +3449,7 @@
 
     // Ekonomi Kota: Pasar, Appraisal, Tempa, Reinforce, Glass Ledger
     getShopCatalog,
+    getPriceQuote,
     buyConsumable,
     sellConsumable,
     buyShopGear,

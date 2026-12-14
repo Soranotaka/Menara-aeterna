@@ -56,14 +56,6 @@
     { key: "res",   label: "Resolve",   hint: "Max FP, pemulihan FP, tahan Stres" }
   ];
 
-  const CONSUMABLE_CATALOG = [
-    { id: "potion",      name: "Potion",       price: 35,  group: "pot", desc: "Pulihkan 45% Max HP" },
-    { id: "high_potion", name: "High Potion",  price: 110, group: "pot", desc: "Pulihkan 80% Max HP" },
-    { id: "antidote",    name: "Antidote",     price: 30,  group: "med", desc: "Sembuhkan Poison" },
-    { id: "bandage",     name: "Bandage",      price: 30,  group: "med", desc: "Sembuhkan Bleeding + 15% HP" },
-    { id: "smoke_bomb",  name: "Smoke Bomb",   price: 60,  group: "med", desc: "Kabur cepat dari laga reguler" }
-  ];
-
   // --- Standalone Fallback Sistem (P0 Bab 5.2) ---
   // Hanya aktif bila js/sistem.js TIDAK dimuat (uji mandiri ui.js). State dummy hidup di memori saja:
   // tidak membaca dan tidak menulis save (localStorage) agar tidak pernah tercampur dengan permainan asli.
@@ -226,6 +218,7 @@
         fillGroup(["potion", "high_potion"], d.pouchPotMax);
         fillGroup(["antidote", "bandage", "smoke_bomb"], d.pouchMedMax);
         this.save();
+        return { ok: true, totalMoved: 0, message: "Pouch diisi ulang (uji mandiri)." };
       },
 
       setFlag: function (k, v) { this.state.flags[k] = v; },
@@ -246,6 +239,7 @@
     exploreMapType: "FLOOR",
     questTab: "MAIN",
     marketTab: "PASAR",
+    forgeSlot: "weapon",
     partyCharId: "sora",
     pendingStats: { might: 0, agi: 0, end: 0, ins: 0, res: 0 },
     skillCharId: "sora",
@@ -349,7 +343,30 @@
     if ($("town-pop")) $("town-pop").textContent = Number(st.world.population || 10000).toLocaleString("id-ID");
     if ($("town-mode")) $("town-mode").textContent = st.meta && st.meta.mode === "IRONMAN" ? "Aeterna" : "Standar";
 
+    refreshServiceButtons();
     refreshContinueButton();
+  }
+
+  // E3. Tombol layanan kota hanya tampil bila Sistem.isServiceAvailable bernilai true.
+  // Pasar terbuka bila salah satu layanannya (market / forge / glass_ledger) tersedia.
+  function refreshServiceButtons() {
+    if (typeof global.Sistem.isServiceAvailable !== "function") return;
+    const S = global.Sistem;
+    const marketOn = ["market", "forge", "glass_ledger"].some((id) => S.isServiceAvailable(id));
+    document.querySelectorAll('#town-nav [data-open="market"]').forEach((b) => { b.hidden = !marketOn; });
+    document.querySelectorAll('#town-nav [data-open="quest"]').forEach((b) => { b.hidden = !S.isServiceAvailable("quest_board"); });
+  }
+
+  // G. Label panel tas (index.html tidak diubah di kartu ini): teks lama penyimpanan diganti "Tas".
+  function applyBagLabels() {
+    const panel = $("panel-gear");
+    if (panel) {
+      panel.dataset.title = "Tas";
+      const hs = panel.querySelectorAll("h3");
+      if (hs[0]) hs[0].textContent = "Pouch dan isi tas";
+      if (hs[1]) hs[1].textContent = "Gear di tas";
+    }
+    if ($("btn-auto-refill")) $("btn-auto-refill").textContent = "Isi ulang pouch dari Tas";
   }
 
   function closeModal() {
@@ -505,7 +522,8 @@
   }
 
   // --- Panel Modal: Pembuka & Renderer ---
-  function openPanel(rawName) {
+  // tab (opsional): tab awal panel Pasar, mis. openPanel("market", "TEMPA").
+  function openPanel(rawName, tab) {
     ensureSistemFallback();
     const name = PANEL_ALIAS[String(rawName || "").toLowerCase()];
     if (!name) {
@@ -521,6 +539,7 @@
     panel.hidden = false;
     root.hidden = false;
     currentPanel = name;
+    if (name === "market" && tab) uiState.marketTab = String(tab).toUpperCase();
 
     const title = $("sheet-title");
     if (title) title.textContent = panel.dataset.title || name;
@@ -558,9 +577,7 @@
       types.push({ id: "FLOOR", label: "Lantai Reguler" });
     }
 
-    const mdPrefix = "md_z" + zone + "_";
-    const hasMini = (st.world.unlockedMiniDungeons || []).some((id) => id.startsWith(mdPrefix));
-    if (hasMini) types.push({ id: "MINI_DUNGEON", label: "Mini Dungeon Z" + zone });
+    // Mini dungeon tidak dipilih dari sini (D15): hanya lewat gerbang yang terlihat dengan Insight di peta.
 
     if (!types.some((t) => t.id === uiState.exploreMapType)) {
       uiState.exploreMapType = types[0].id;
@@ -594,10 +611,10 @@
   // Kembali dari peta ke layar kota (titik awal kota; party dungeon bubar lewat Sistem.setLocation).
   function makeExitToTown(zone) {
     return function () {
-      if (global.Sistem.autoRefillPouch) global.Sistem.autoRefillPouch();
+      // Sistem.setLocation(TOWN) mengisi ulang pouch dari tas dan memberi toast sendiri bila ada yang terisi.
       if (typeof global.Sistem.setLocation === "function") global.Sistem.setLocation({ locationType: "TOWN" });
       switchScreen("TOWN");
-      toast("Kembali ke " + (TOWNS[zone] ? TOWNS[zone].name : "Kota") + ". Pouch diisi ulang.", "info");
+      toast("Kembali ke " + (TOWNS[zone] ? TOWNS[zone].name : "Kota") + ".", "info");
     };
   }
 
@@ -707,173 +724,406 @@
     }
   }
 
-  // --- 3. Panel Market (Pasar, Tempa, Appraiser, Glass Ledger) ---
+  // --- 3. Panel Market (Beli, Jual, Nilai, Tempa, Glass Ledger) ---
+  // UI hanya menampilkan & memanggil Sistem: harga, biaya, syarat, dan pesan berasal dari Sistem (PE-3b).
+  const MARKET_TABS = [
+    { id: "PASAR",     label: "Beli",         service: "market" },
+    { id: "JUAL",      label: "Jual",         service: "market" },
+    { id: "APPRAISER", label: "Nilai",        service: "market" },
+    { id: "TEMPA",     label: "Tempa",        service: "forge" },
+    { id: "LEDGER",    label: "Glass Ledger", service: "glass_ledger" }
+  ];
+
+  const FORGE_SLOTS = [
+    { slot: "weapon",  subtype: "sword",  label: "Senjata" },
+    { slot: "offhand", subtype: "shield", label: "Perisai" },
+    { slot: "armor",   subtype: "armor",  label: "Zirah" },
+    { slot: "acc",     subtype: "acc",    label: "Aksesori" }
+  ];
+
+  const MAT_TIER_LABEL = { u: "Umum", e: "Elit", l: "Legenda" };
+
+  function sisCall(fnName) {
+    const S = global.Sistem;
+    if (!S || typeof S[fnName] !== "function") return null;
+    return S[fnName].apply(S, Array.prototype.slice.call(arguments, 1));
+  }
+
+  function isServiceOn(serviceId) {
+    return Boolean(sisCall("isServiceAvailable", serviceId));
+  }
+
+  function materialLabel(key) {
+    const m = /^mat_z(\d+)_([uel])$/i.exec(String(key || ""));
+    return m ? "Material " + MAT_TIER_LABEL[m[2].toLowerCase()] + " Z" + m[1] : String(key);
+  }
+
+  // { U, E, L } dari hasil Sistem → "3 Material Umum Z1 + 2 Material Elit Z1".
+  function materialsText(mats, zone) {
+    const parts = [];
+    ["U", "E", "L"].forEach((t) => {
+      const n = Number(mats && mats[t]) || 0;
+      if (n > 0) parts.push(n + " " + materialLabel("mat_z" + zone + "_" + t.toLowerCase()));
+    });
+    return parts.length ? parts.join(" + ") : "tanpa material";
+  }
+
+  function consumableName(id) {
+    const C = global.AeternaData && global.AeternaData.CONSUMABLES;
+    return (C && C[id] && C[id].name) || id;
+  }
+
+  // Baris daftar: judul, keterangan, dan tombol [{ label, cls, disabled, onClick }].
+  function listRow(title, sub, buttons) {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    const b = document.createElement("b");
+    b.textContent = title;
+    info.appendChild(b);
+    (Array.isArray(sub) ? sub : [sub]).forEach((line) => {
+      if (!line) return;
+      const sm = document.createElement("small");
+      sm.className = "muted";
+      sm.textContent = line;
+      info.appendChild(sm);
+    });
+    li.appendChild(info);
+    const btns = (buttons || []).filter(Boolean);
+    if (btns.length) {
+      const wrap = document.createElement("div");
+      wrap.className = "row";
+      btns.forEach((d) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn " + (d.cls || "primary");
+        btn.textContent = d.label;
+        btn.disabled = Boolean(d.disabled);
+        btn.addEventListener("click", function () {
+          playClick();
+          d.onClick();
+        });
+        wrap.appendChild(btn);
+      });
+      li.appendChild(btns.length === 1 ? wrap.firstChild : wrap);
+    }
+    return li;
+  }
+
+  function addNote(parent, text, tag) {
+    const p = document.createElement(tag || "p");
+    p.className = "muted";
+    p.textContent = text;
+    parent.appendChild(p);
+    return p;
+  }
+
+  function addHeading(parent, text) {
+    const h = document.createElement("h3");
+    h.textContent = text;
+    parent.appendChild(h);
+  }
+
+  function newList(parent) {
+    const ul = document.createElement("ul");
+    ul.className = "list";
+    parent.appendChild(ul);
+    return ul;
+  }
+
+  // Tampilkan hasil Sistem: gagal → result.message; berhasil → teks sukses (opsional, Sistem bisa sudah memberi toast).
+  function showResult(res, successText) {
+    if (!res) {
+      toast("Sistem belum mendukung aksi ini.", "warn");
+      return false;
+    }
+    if (!res.ok) {
+      toast(res.message || res.reason || "Aksi ditolak.", "warn");
+      return false;
+    }
+    if (successText) toast(successText, "success");
+    return true;
+  }
+
+  function afterMarketAction() {
+    updateHUD();
+    if (currentPanel === "market") renderMarketPanel();
+  }
+
+  function renderMarketTabs() {
+    const wrap = $("market-tabs");
+    const visible = MARKET_TABS.filter((t) => isServiceOn(t.service));
+    if (!visible.some((t) => t.id === uiState.marketTab) && visible.length) uiState.marketTab = visible[0].id;
+    if (!wrap) return visible;
+    wrap.innerHTML = "";
+    MARKET_TABS.forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.tab = t.id;
+      b.textContent = t.label;
+      b.hidden = visible.indexOf(t) === -1;
+      b.classList.toggle("on", t.id === uiState.marketTab);
+      wrap.appendChild(b);
+    });
+    return visible;
+  }
+
   function renderMarketPanel() {
     const st = global.Sistem.state;
-    const tab = uiState.marketTab;
-    document.querySelectorAll("#market-tabs button").forEach((b) => {
-      b.classList.toggle("on", b.dataset.tab === tab);
-    });
-
     const body = $("market-body");
     if (!body) return;
+    const visible = renderMarketTabs();
     body.innerHTML = "";
-
-    const header = document.createElement("p");
-    header.className = "muted";
-    header.textContent = "Koin tersedia: " + (st.world.coins || 0);
-    body.appendChild(header);
-
-    if (tab === "PASAR") {
-      const ul = document.createElement("ul");
-      ul.className = "list";
-      const zoneNow = st.world.zone || 1;
-      CONSUMABLE_CATALOG.forEach((catItem) => {
-        // Harga mengikuti data resmi (pricePerZone x zona) agar sama dengan yang ditagih Sistem.buyConsumable.
-        const official = global.AeternaData && global.AeternaData.CONSUMABLES && global.AeternaData.CONSUMABLES[catItem.id];
-        const item = Object.assign({}, catItem, official ? { price: official.pricePerZone * zoneNow } : {});
-        const owned = (st.inventory.pouch[item.id] || 0) + (st.inventory.bag[item.id] || 0);
-        const li = document.createElement("li");
-        li.innerHTML = "<div><b>" + item.name + "</b> <small class='muted'>(Punya " + owned + ")</small><br><small class='muted'>" + item.desc + "</small></div>";
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn primary";
-        btn.textContent = item.price + " K";
-        btn.disabled = st.world.coins < item.price;
-        btn.addEventListener("click", function () {
-          playClick();
-          if (st.world.coins < item.price) return;
-          const res = typeof global.Sistem.buyConsumable === "function" ? global.Sistem.buyConsumable(item.id, 1) : null;
-          if (res && res.ok) toast("Membeli " + item.name + ".", "success");
-          else toast((res && res.message) || "Pembelian gagal.", "warn");
-          updateHUD();
-          renderMarketPanel();
-        });
-        li.appendChild(btn);
-        ul.appendChild(li);
-      });
-      body.appendChild(ul);
+    if (!st || typeof global.Sistem.getShopCatalog !== "function") {
+      addNote(body, "Pasar membutuhkan sistem permainan (js/sistem.js).");
+      return;
+    }
+    if (!visible.length) {
+      addNote(body, "Belum ada layanan yang buka di sini.");
       return;
     }
 
-    if (tab === "TEMPA") {
-      const bag = st.inventory.gearBag || [];
-      if (!bag.length) {
-        body.innerHTML += "<p class='muted'>Tidak ada gear di tas untuk di-Reinforce.</p>";
-        return;
-      }
-      const ul = document.createElement("ul");
-      ul.className = "list";
-      bag.forEach((g) => {
-        const r = Number(g.reinforce || 0);
-        // Biaya dari Sistem.getReinforceCost (yang juga dipakai Sistem.reinforceGear).
-        const info = typeof global.Sistem.getReinforceCost === "function" ? global.Sistem.getReinforceCost(g.uid) : null;
-        const cost = info && info.ok ? info.coins : (r + 1) * 120;
-        const needSpecialist = (g.grade === "Epic" || g.grade === "Legendary" || g.grade === "Myth") && !global.Sistem.hasFlag("AKANE_ACTIVE");
-        const li = document.createElement("li");
-        li.innerHTML = "<div><b>" + g.name + (r > 0 ? " +" + r : "") + "</b><br><small class='muted'>" + (g.grade || "Common") + " · " + g.slot + "</small></div>";
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn primary";
-        btn.disabled = r >= 2 || st.world.coins < cost || needSpecialist;
-        btn.textContent = r >= 2 ? "Maks +2" : (needSpecialist ? "Butuh Akane" : "Tempa +" + (r + 1) + " (" + cost + "K)");
-        btn.addEventListener("click", function () {
-          playClick();
-          const res = typeof global.Sistem.reinforceGear === "function" ? global.Sistem.reinforceGear(g.uid) : null;
-          if (!res || !res.ok) toast((res && res.message) || "Tempa gagal.", "warn");
-          updateHUD();
-          renderMarketPanel();
-        });
-        li.appendChild(btn);
-        ul.appendChild(li);
-      });
-      body.appendChild(ul);
-      return;
-    }
+    addNote(body, "Koin tersedia: " + (st.world.coins || 0));
+    const tab = uiState.marketTab;
+    if (tab === "PASAR") renderMarketBuy(body, st);
+    else if (tab === "JUAL") renderMarketSell(body, st);
+    else if (tab === "APPRAISER") renderMarketAppraise(body, st);
+    else if (tab === "TEMPA") renderMarketForge(body, st);
+    else if (tab === "LEDGER") renderMarketLedger(body, st);
+  }
 
-    if (tab === "APPRAISER") {
-      const list = st.inventory.unappraised || [];
-      if (!list.length) {
-        body.innerHTML += "<p class='muted'>Tidak ada item yang belum dinilai.</p>";
-        return;
-      }
-      const ul = document.createElement("ul");
-      ul.className = "list";
-      list.forEach((u, idx) => {
-        const fee = (u.zone || 1) * 60;
-        const needJinpei = (u.minGrade === "Epic" || u.minGrade === "Legendary") && !global.Sistem.hasFlag("JINPEI_ACTIVE");
-        const li = document.createElement("li");
-        li.innerHTML = "<div><b>" + u.name + "</b><br><small class='muted'>Zona " + (u.zone || 1) + " · Min " + (u.minGrade || "Common") + "</small></div>";
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn primary";
-        btn.disabled = st.world.coins < fee || needJinpei;
-        btn.textContent = needJinpei ? "Butuh Jinpei" : "Nilai (" + fee + "K)";
-        btn.addEventListener("click", function () {
-          playClick();
-          const res = typeof global.Sistem.appraiseItem === "function" ? global.Sistem.appraiseItem(u.uid) : null;
-          if (!res || !res.ok) toast((res && res.message) || "Penilaian gagal.", "warn");
-          updateHUD();
-          renderMarketPanel();
-        });
-        li.appendChild(btn);
-        ul.appendChild(li);
-      });
-      body.appendChild(ul);
-      return;
-    }
+  // B1. Beli: daftar & harga dari Sistem.getShopCatalog; barang masuk tas lalu pouch diisi Sistem.
+  function renderMarketBuy(body, st) {
+    const cat = global.Sistem.getShopCatalog();
+    const bag = sisCall("getBagStatus");
+    const pouch = st.inventory.pouch || {};
 
-    if (tab === "LEDGER") {
-      const z = st.world.zone || 1;
-      const bossId = "boss_l" + (z * 10);
-      const mdId = "md_z" + z + "_2";
-      const ul = document.createElement("ul");
-      ul.className = "list";
-
-      const dossiers = [
-        // Biaya sama dengan yang ditagih Sistem.buyBossDossier (400 x zona boss).
-        { effect: "DEF_DOWN",   label: "Dossier Boss L" + (z * 10) + " (DEF Turun)", cost: 400 * z },
-        { effect: "BREAK_DOWN", label: "Dossier Boss L" + (z * 10) + " (-1 Break Awal)", cost: 400 * z }
+    addHeading(body, "Konsumabel");
+    const ul = newList(body);
+    cat.consumables.forEach((item) => {
+      const inBag = bag && bag.consumables[item.id];
+      const sub = [
+        item.desc,
+        "Tas " + (inBag ? inBag.qty + "/" + inBag.limit : "-") + " · Pouch " + (pouch[item.id] || 0)
       ];
-      dossiers.forEach((d) => {
-        const active = st.world.activeDossier && st.world.activeDossier.bossId === bossId && st.world.activeDossier.effect === d.effect;
-        const li = document.createElement("li");
-        li.innerHTML = "<div><b>" + d.label + "</b><br><small class='muted'>Aktif di Safe Alcove Raid L" + (z * 10) + "</small></div>";
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn primary";
-        btn.disabled = active || st.world.coins < d.cost;
-        btn.textContent = active ? "Dimiliki" : d.cost + " K";
-        btn.addEventListener("click", function () {
-          playClick();
-          const res = typeof global.Sistem.buyBossDossier === "function" ? global.Sistem.buyBossDossier(bossId, d.effect) : null;
-          if (!res || !res.ok) toast((res && res.message) || "Dossier gagal dibeli.", "warn");
-          updateHUD();
-          renderMarketPanel();
-        });
-        li.appendChild(btn);
-        ul.appendChild(li);
-      });
+      ul.appendChild(listRow(item.name, sub, [{
+        label: item.price + " K",
+        onClick: function () {
+          const res = global.Sistem.buyConsumable(item.id, 1);
+          showResult(res, res && res.ok ? "Membeli " + item.name + " (-" + res.spent + " K)." : null);
+          afterMarketAction();
+        }
+      }]));
+    });
 
-      const unlocked = (st.world.unlockedMiniDungeons || []).indexOf(mdId) !== -1;
-      const mdCost = 150 * z; // sama dengan Sistem.buyMiniDungeonCoords (150 x zona)
-      const liMd = document.createElement("li");
-      liMd.innerHTML = "<div><b>Koordinat Mini Dungeon Rahasia Z" + z + "</b><br><small class='muted'>Membuka jalur cabang & peti material</small></div>";
-      const btnMd = document.createElement("button");
-      btnMd.type = "button";
-      btnMd.className = "btn primary";
-      btnMd.disabled = unlocked || st.world.coins < mdCost;
-      btnMd.textContent = unlocked ? "Terbuka" : mdCost + " K";
-      btnMd.addEventListener("click", function () {
+    addHeading(body, "Gear" + (cat.shopMaxGrade ? " (sampai " + cat.shopMaxGrade + ")" : ""));
+    if (bag) addNote(body, "Slot gear tas: " + bag.gear.used + "/" + bag.gear.limit);
+    const ulG = newList(body);
+    if (!cat.gearOffers.length) addNote(ulG, "Tidak ada gear yang dijual di zona ini.", "li");
+    cat.gearOffers.forEach((g) => {
+      ulG.appendChild(listRow(g.previewName, g.grade + " · " + g.slot, [{
+        label: g.price + " K",
+        onClick: function () {
+          const res = global.Sistem.buyShopGear(g.slot, g.subtype, g.grade);
+          showResult(res, res && res.ok ? "Membeli " + res.item.name + " (-" + res.spent + " K)." : null);
+          afterMarketAction();
+        }
+      }]));
+    });
+  }
+
+  // B2. Jual: harga satuan dari Sistem.getPriceQuote; konsumabel diambil Sistem dari tas lebih dulu, lalu pouch.
+  function renderMarketSell(body, st) {
+    const inv = st.inventory;
+    const quote = function (kind, ref) {
+      const q = sisCall("getPriceQuote", kind, ref);
+      return q && q.ok ? q.price : null;
+    };
+
+    addHeading(body, "Konsumabel");
+    const ulC = newList(body);
+    const ids = Object.keys(Object.assign({}, inv.bag || {}, inv.pouch || {}))
+      .filter((id) => ((inv.bag[id] || 0) + (inv.pouch[id] || 0)) > 0);
+    if (!ids.length) addNote(ulC, "Tidak ada konsumabel.", "li");
+    ids.forEach((id) => {
+      const price = quote("SELL_CONSUMABLE", id);
+      ulC.appendChild(listRow(consumableName(id), "Tas " + (inv.bag[id] || 0) + " · Pouch " + (inv.pouch[id] || 0), [{
+        label: "Jual 1" + (price !== null ? " (" + price + " K)" : ""),
+        onClick: function () {
+          const res = global.Sistem.sellConsumable(id, 1);
+          showResult(res, res && res.ok ? "Terjual " + consumableName(id) + " (+" + res.earned + " K)." : null);
+          afterMarketAction();
+        }
+      }]));
+    });
+
+    addHeading(body, "Gear cadangan");
+    const ulG = newList(body);
+    const gearBag = inv.gearBag || [];
+    if (!gearBag.length) addNote(ulG, "Tidak ada gear cadangan di tas.", "li");
+    gearBag.forEach((g) => {
+      const price = quote("SELL_GEAR", g.uid);
+      ulG.appendChild(listRow(g.name + (g.reinforce ? " +" + g.reinforce : ""), (g.grade || "-") + " · " + g.slot, [{
+        label: "Jual" + (price !== null ? " (" + price + " K)" : ""),
+        onClick: function () {
+          if (!global.confirm("Jual " + g.name + "?")) return;
+          const res = global.Sistem.sellGear(g.uid);
+          showResult(res, res && res.ok ? "Terjual " + g.name + " (+" + res.earned + " K)." : null);
+          afterMarketAction();
+        }
+      }]));
+    });
+    (inv.unappraised || []).forEach((u) => {
+      ulG.appendChild(listRow(u.name, "Belum dinilai: nilai dulu di tab Nilai sebelum dijual.", []));
+    });
+
+    addHeading(body, "Material");
+    const ulM = newList(body);
+    const mats = Object.keys(inv.materials || {}).filter((k) => (inv.materials[k] || 0) > 0);
+    if (!mats.length) addNote(ulM, "Kantong material kosong.", "li");
+    mats.forEach((k) => {
+      const price = quote("SELL_MATERIAL", k);
+      ulM.appendChild(listRow(materialLabel(k), "Punya " + inv.materials[k], [{
+        label: "Jual 1" + (price !== null ? " (" + price + " K)" : ""),
+        onClick: function () {
+          const res = global.Sistem.sellMaterial(k, 1);
+          showResult(res, res && res.ok ? "Terjual " + materialLabel(k) + " (+" + res.earned + " K)." : null);
+          afterMarketAction();
+        }
+      }]));
+    });
+  }
+
+  // B3. Nilai: layanan & biaya dari Sistem.getPriceQuote("APPRAISE"); relik grade tinggi butuh layanan
+  // "appraiser" (Jinpei), tampil hanya bila Sistem.isServiceAvailable("appraiser").
+  function renderMarketAppraise(body, st) {
+    const svc = global.AeternaData && global.AeternaData.TOWN_SERVICES && global.AeternaData.TOWN_SERVICES.market;
+    if (svc && svc.appraiseMaxGrade) addNote(body, "Pasar menilai sampai grade " + svc.appraiseMaxGrade + ".");
+    const list = st.inventory.unappraised || [];
+    const ul = newList(body);
+    if (!list.length) {
+      addNote(ul, "Tidak ada item yang belum dinilai.", "li");
+      return;
+    }
+    list.forEach((u) => {
+      const q = sisCall("getPriceQuote", "APPRAISE", u.uid);
+      const sub = "Zona " + (u.zone || 1) + " · Minimal " + (u.minGrade || "-");
+      let btn;
+      if (!q || !q.ok) {
+        btn = { label: "Nilai", disabled: true, onClick: function () {} };
+      } else if (q.service === "appraiser" && !q.available) {
+        btn = { label: "Butuh Jinpei", cls: "ghost", disabled: true, onClick: function () {} };
+      } else {
+        btn = {
+          label: (q.service === "appraiser" ? "Jinpei: " : "") + "Nilai (" + q.price + " K)",
+          onClick: function () {
+            showResult(global.Sistem.appraiseItem(u.uid), null);
+            afterMarketAction();
+          }
+        };
+      }
+      ul.appendChild(listRow(u.name, sub, [btn]));
+    });
+  }
+
+  // B4. Tempa: syarat & biaya dari Sistem.canForgeGear; Reinforce dari Sistem.getReinforceCost.
+  function renderMarketForge(body, st) {
+    const D = global.AeternaData;
+    const zone = st.world.zone || 1;
+    if (!FORGE_SLOTS.some((f) => f.slot === uiState.forgeSlot)) uiState.forgeSlot = "weapon";
+    const fslot = FORGE_SLOTS.find((f) => f.slot === uiState.forgeSlot);
+
+    addHeading(body, "Tempa gear baru");
+    const chips = document.createElement("div");
+    chips.className = "chips";
+    FORGE_SLOTS.forEach((f) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip" + (f.slot === fslot.slot ? " on" : "");
+      b.textContent = f.label;
+      b.addEventListener("click", function () {
         playClick();
-        const res = typeof global.Sistem.buyMiniDungeonCoords === "function" ? global.Sistem.buyMiniDungeonCoords(mdId) : null;
-        if (!res || !res.ok) toast((res && res.message) || "Koordinat gagal dibeli.", "warn");
-        updateHUD();
+        uiState.forgeSlot = f.slot;
         renderMarketPanel();
       });
-      liMd.appendChild(btnMd);
-      ul.appendChild(liMd);
-      body.appendChild(ul);
+      chips.appendChild(b);
+    });
+    body.appendChild(chips);
+
+    const ulF = newList(body);
+    const grades = (D && D.GEAR_GRADE_ORDER) || [];
+    grades.filter((g) => D.GEAR_GRADES[g] && D.GEAR_GRADES[g].forgeFeeMult).forEach((grade) => {
+      const chk = sisCall("canForgeGear", grade, zone, true) || { ok: false, reason: "Sistem belum mendukung Tempa." };
+      const sub = chk.ok
+        ? "Biaya " + chk.fee + " K · " + materialsText(chk.materials, chk.zone)
+        : chk.reason;
+      ulF.appendChild(listRow(grade + " · " + fslot.label, sub, [{
+        label: "Tempa",
+        disabled: !chk.ok,
+        onClick: function () {
+          showResult(global.Sistem.forgeGear({ grade: grade, slot: fslot.slot, subtype: fslot.subtype }), null);
+          afterMarketAction();
+        }
+      }]));
+    });
+
+    addHeading(body, "Reinforce gear di tas");
+    const ulR = newList(body);
+    const bag = st.inventory.gearBag || [];
+    if (!bag.length) addNote(ulR, "Tidak ada gear di tas untuk di-Reinforce.", "li");
+    bag.forEach((g) => {
+      const info = sisCall("getReinforceCost", g.uid) || { ok: false, reason: "Sistem belum mendukung Reinforce." };
+      const title = g.name + (g.reinforce ? " +" + g.reinforce : "");
+      const sub = [(g.grade || "-") + " · " + g.slot];
+      sub.push(info.ok
+        ? "+" + info.nextLv + ": " + info.coins + " K · " + materialsText(info.materials, info.zone)
+          + (info.discountPct ? " (diskon " + info.discountPct + "%)" : "")
+        : info.reason);
+      ulR.appendChild(listRow(title, sub, [{
+        label: info.ok ? "Perkuat +" + info.nextLv : "Tidak bisa",
+        disabled: !info.ok,
+        onClick: function () {
+          showResult(global.Sistem.reinforceGear(g.uid), null);
+          afterMarketAction();
+        }
+      }]));
+    });
+  }
+
+  // Glass Ledger (layanan guild): hanya dirender bila Sistem.isServiceAvailable("glass_ledger").
+  function renderMarketLedger(body, st) {
+    if (!isServiceOn("glass_ledger")) return;
+    const z = st.world.zone || 1;
+    const bossId = "boss_l" + (z * 10);
+    const mdId = "md_z" + z + "_2";
+    const ul = newList(body);
+
+    [
+      { effect: "DEF_DOWN",   label: "Dossier Boss L" + (z * 10) + " (DEF Turun)" },
+      { effect: "BREAK_DOWN", label: "Dossier Boss L" + (z * 10) + " (-1 Break Awal)" }
+    ].forEach((d) => {
+      const q = sisCall("getPriceQuote", "DOSSIER", bossId);
+      const owned = st.world.activeDossier && st.world.activeDossier.bossId === bossId && st.world.activeDossier.effect === d.effect;
+      ul.appendChild(listRow(d.label, q && q.ok ? "Aktif di Safe Alcove Raid L" + (z * 10) : (q && q.message), [{
+        label: owned ? "Dimiliki" : (q && q.ok ? q.price + " K" : "-"),
+        disabled: owned || !(q && q.ok),
+        onClick: function () {
+          showResult(global.Sistem.buyBossDossier(bossId, d.effect), null);
+          afterMarketAction();
+        }
+      }]));
+    });
+
+    const qMd = sisCall("getPriceQuote", "MD_COORDS", mdId);
+    if (qMd && qMd.ok) {
+      const unlocked = (st.world.unlockedMiniDungeons || []).indexOf(mdId) !== -1;
+      ul.appendChild(listRow("Koordinat Mini Dungeon Rahasia Z" + z, "Membuka jalur cabang & peti material", [{
+        label: unlocked ? "Terbuka" : qMd.price + " K",
+        disabled: unlocked,
+        onClick: function () {
+          showResult(global.Sistem.buyMiniDungeonCoords(mdId), null);
+          afterMarketAction();
+        }
+      }]));
     }
   }
 
@@ -915,10 +1165,11 @@
     const derived = global.Sistem.getDerivedStats(ch.id);
     const inParty = (st.world.activeParty || []).indexOf(ch.id) !== -1;
     const detail = $("party-detail");
+    const expNeed = typeof global.Sistem.expToNextLevel === "function" ? global.Sistem.expToNextLevel(ch.lv) : "-";
 
     if (detail) {
       detail.innerHTML = ""
-        + "<p><b>" + ch.name + "</b> · Lv " + ch.lv + " <small class='muted'>(EXP " + ch.exp + "/" + (200 * ch.lv) + ")</small></p>"
+        + "<p><b>" + ch.name + "</b> · Lv " + ch.lv + " <small class='muted'>(EXP " + ch.exp + "/" + expNeed + ")</small></p>"
         + "<p class='muted'>HP " + ch.hp + "/" + derived.maxHp + " · FP " + ch.fp + "/" + derived.maxFp
         + " · ATK " + derived.atk + " · DEF " + derived.def + " · SPD " + derived.spd
         + " · CRIT " + derived.crit + "% · EVA " + derived.eva + "%</p>";
@@ -1037,23 +1288,59 @@
       return {
         id: brId,
         name: meta.name || humanizeBranchId(brId),
-        reqFlag: meta.reqFlag || null,
-        reqLv: meta.reqLv || 0,
         nodes: ids.filter((sid) => data.skills[sid])
       };
     });
   }
 
-  // Kunci tingkat cabang dari SKILL_BRANCHES (reqFlag / reqLv). null = terbuka.
+  // Kunci cabang dibaca dari Sistem.canLearnSkill (kode BRANCH_LOCKED), bukan dihitung UI. null = terbuka.
   function getBranchLockReason(branch, ch) {
-    if (!branch) return null;
-    if (branch.reqFlag && !global.Sistem.hasFlag(branch.reqFlag)) {
-      return "Cabang terkunci hingga syarat cerita (" + branch.reqFlag + ") aktif.";
+    if (!branch || !branch.nodes.length || typeof global.Sistem.canLearnSkill !== "function") return null;
+    const chk = global.Sistem.canLearnSkill(ch.id, branch.nodes[0]) || {};
+    return chk.code === "BRANCH_LOCKED" ? (chk.reason || chk.message || "Cabang terkunci.") : null;
+  }
+
+  // Power dari Sistem.getSkillPower (satu-satunya penghitung). "" bila skill tanpa efek damage.
+  function skillPowerText(skillId, lv) {
+    if (typeof global.Sistem.getSkillPower !== "function") return "";
+    const pw = global.Sistem.getSkillPower(skillId, lv);
+    if (!pw || !pw.power) return "";
+    return "x" + pw.power + (pw.ignoreDefPct ? " (abaikan DEF " + pw.ignoreDefPct + "%)" : "");
+  }
+
+  // D1. Respec: biaya dari Sistem.getRespecCost, eksekusi & syarat dari Sistem.respecCharacter.
+  function renderRespecButton(ch) {
+    const learnBtn = $("btn-skill-learn");
+    if (!learnBtn || !learnBtn.parentNode) return;
+    let btn = $("btn-skill-respec");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "btn-skill-respec";
+      btn.className = "btn ghost";
+      learnBtn.parentNode.insertBefore(btn, learnBtn.nextSibling);
+      btn.addEventListener("click", function () {
+        playClick();
+        const S = global.Sistem;
+        const target = S.state && S.state.roster[uiState.skillCharId];
+        if (!target || typeof S.respecCharacter !== "function") return;
+        if (!global.confirm("Respec " + target.name + "? " + btn.dataset.costText + ". Semua stat point & SP dikembalikan.")) return;
+        // Berhasil: Sistem memberi toast sendiri. Gagal: tampilkan pesannya.
+        showResult(S.respecCharacter(target.id), null);
+        updateHUD();
+        renderSkillsPanel();
+      });
     }
-    if (branch.reqLv && (ch.lv || 1) < branch.reqLv) {
-      return "Cabang terkunci: minimal Level " + branch.reqLv + ".";
+    const S = global.Sistem;
+    if (typeof S.getRespecCost !== "function" || typeof S.respecCharacter !== "function") {
+      btn.hidden = true;
+      return;
     }
-    return null;
+    const cost = S.getRespecCost() || {};
+    const costText = cost.usesFreeToken ? "Gratis (token " + cost.freeCount + ")" : "Biaya " + cost.coins + " K";
+    btn.hidden = false;
+    btn.dataset.costText = costText;
+    btn.textContent = "Respec " + ch.name + " (" + costText + ")";
   }
 
   function getSkillLvOf(ch, skillId) {
@@ -1094,6 +1381,7 @@
     }
     const ch = st.roster[uiState.skillCharId];
     if (!ch) return;
+    renderRespecButton(ch);
 
     const charWrap = $("skill-chars");
     if (charWrap) {
@@ -1187,10 +1475,11 @@
 
     const curLv = getSkillLvOf(ch, sk.id);
     const maxLv = sk.maxLv || 1;
-    const spCost = sk.spCost || 1;
     const canFn = typeof sis.canLearnSkill === "function";
     const check = canFn ? (sis.canLearnSkill(ch.id, sk.id) || { ok: false }) : { ok: false, reason: "Sistem belum mendukung belajar skill." };
-    const blockReason = branchLock || (check.ok ? null : (check.reason || check.message || "Tidak bisa dipelajari."));
+    // Alasan penolakan apa adanya dari Sistem (urutan cek: karakter, cabang, syarat node, level maks, SP).
+    const blockReason = check.ok ? null : (check.reason || check.message || "Tidak bisa dipelajari.");
+    const spCost = check.ok ? check.cost : (sk.spCost || 1);
 
     if (det) {
       det.innerHTML = "";
@@ -1199,12 +1488,18 @@
       if (typeof sk.fpCost === "number") costs.push(sk.fpCost + " FP");
       if (typeof sk.cd === "number") costs.push("CD " + sk.cd);
       addDetailLine(det, costs.join(" · "));
+      const pwNow = curLv > 0 ? skillPowerText(sk.id, curLv) : "";
+      const pwNext = curLv < maxLv ? skillPowerText(sk.id, curLv + 1) : "";
+      if (pwNow || pwNext) {
+        addDetailLine(det, "Power" + (pwNow ? " Lv " + curLv + ": " + pwNow : "")
+          + (pwNext ? (pwNow ? " · " : " ") + "Lv " + (curLv + 1) + ": " + pwNext : ""));
+      }
       const eff = formatSkillEffects(sk.effects);
       if (eff) addDetailLine(det, "Efek: " + eff);
       if (sk.milestoneLv5 && sk.milestoneLv5.desc) {
         addDetailLine(det, "Lv5 — " + sk.milestoneLv5.desc + (curLv >= 5 ? " (aktif)" : ""));
       }
-      if (blockReason && curLv < maxLv) addDetailLine(det, "🔒 " + blockReason);
+      if (blockReason) addDetailLine(det, "🔒 " + blockReason);
     }
     if (learnBtn) {
       learnBtn.disabled = Boolean(blockReason);
@@ -1225,14 +1520,6 @@
     const skillId = uiState.selectedSkillId;
     if (!ch || !skillId || !data.skills[skillId]) return;
 
-    const branch = getBranchesForChar(data, ch.id).find((b) => b.nodes.indexOf(skillId) !== -1);
-    const branchLock = getBranchLockReason(branch, ch);
-    if (branchLock) {
-      toast(branchLock, "warn");
-      renderSkillsPanel();
-      return;
-    }
-
     const res = sis.learnOrUpgradeSkill(ch.id, skillId);
     if (res && res.ok) {
       toast(data.skills[skillId].name + " kini Lv " + res.level + ".", "success");
@@ -1243,9 +1530,16 @@
     renderSkillsPanel();
   }
 
-  // --- 6. Panel Gear & Pouch ---
+  // --- 6. Panel Tas (equipment, pouch, isi tas, material) ---
+  // Angka & batas dari Sistem.getBagStatus / getPouchStatus; pindah barang hanya di zona aman (Sistem.isSafeZone).
+  function afterBagAction() {
+    updateHUD();
+    if (currentPanel === "gear") renderGearPanel();
+  }
+
   function renderGearPanel() {
     const st = global.Sistem.state;
+    if (!st || !st.roster) return;
     const ch = st.roster[uiState.partyCharId] || st.roster.sora;
     const slotsEl = $("equip-slots");
     const slotDefs = [
@@ -1260,64 +1554,123 @@
       slotDefs.forEach((sd) => {
         const val = ch.equip && ch.equip[sd.key];
         const label = typeof val === "object" && val ? val.name : (val || "Kosong");
-        const li = document.createElement("li");
-        li.innerHTML = "<div><b>" + sd.label + "</b><br><small class='muted'>" + label + "</small></div>";
-        if (val) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "btn ghost";
-          btn.textContent = "Lepas";
-          btn.addEventListener("click", function () {
-            playClick();
-            const res = typeof global.Sistem.unequipGear === "function" ? global.Sistem.unequipGear(ch.id, sd.key) : null;
-            if (!res || !res.ok) toast((res && res.message) || "Gear tidak bisa dilepas.", "warn");
-            updateHUD();
-            renderGearPanel();
-          });
-          li.appendChild(btn);
-        }
-        slotsEl.appendChild(li);
+        slotsEl.appendChild(listRow(sd.label + " · " + ch.name, label, [val ? {
+          label: "Lepas",
+          cls: "ghost",
+          onClick: function () {
+            showResult(sisCall("unequipGear", ch.id, sd.key), null);
+            afterBagAction();
+          }
+        } : null]));
       });
     }
 
+    const bag = sisCall("getBagStatus");
+    const pouchSt = sisCall("getPouchStatus");
+    const safe = Boolean(sisCall("isSafeZone"));
+    const inv = st.inventory;
+
     const pouchEl = $("pouch-list");
     if (pouchEl) {
-      const d = global.Sistem.getDerivedStats("sora");
-      const p = st.inventory.pouch || {};
-      const s = st.inventory.bag || {};
-      pouchEl.innerHTML = "<p class='muted'>Batas Pouch: " + d.pouchPotMax + " Potion / " + d.pouchMedMax + " Med</p>"
-        + CONSUMABLE_CATALOG.map((c) =>
-          "<div><b>" + c.name + "</b>: Pouch " + (p[c.id] || 0) + " · Tas " + (s[c.id] || 0) + "</div>"
-        ).join("");
+      pouchEl.innerHTML = "";
+      if (!bag || !pouchSt) {
+        addNote(pouchEl, "Isi tas membutuhkan sistem permainan (js/sistem.js).");
+      } else {
+        // #pouch-list = grid 2 kolom (style.css): dua kotak isi pouch, lalu blok selebar penuh.
+        addNote(pouchEl, "Pouch Potion " + pouchSt.potUsed + "/" + pouchSt.potMax, "div");
+        addNote(pouchEl, "Pouch Obat " + pouchSt.medUsed + "/" + pouchSt.medMax, "div");
+        const wide = function () {
+          const d = document.createElement("div");
+          d.style.gridColumn = "1 / -1";
+          pouchEl.appendChild(d);
+          return d;
+        };
+        const consWrap = wide();
+        addNote(consWrap, safe
+          ? "Zona aman: barang bisa dipindah antara tas dan pouch."
+          : "Memindah tas/pouch hanya bisa di zona aman (kota, desa, Safe Spot).");
+        const ul = newList(consWrap);
+        Object.keys(bag.consumables).forEach((id) => {
+          const c = bag.consumables[id];
+          const inPouch = Number(inv.pouch[id]) || 0;
+          ul.appendChild(listRow(c.name, "Tas " + c.qty + "/" + c.limit + (c.over ? " (melebihi batas)" : "") + " · Pouch " + inPouch, [
+            {
+              label: "Ke pouch", cls: "ghost", disabled: !safe || c.qty <= 0,
+              onClick: function () {
+                showResult(sisCall("transferConsumable", id, 1, "TO_POUCH"), null);
+                afterBagAction();
+              }
+            },
+            {
+              label: "Ke tas", cls: "ghost", disabled: !safe || inPouch <= 0,
+              onClick: function () {
+                showResult(sisCall("transferConsumable", id, 1, "TO_BAG"), null);
+                afterBagAction();
+              }
+            },
+            {
+              label: "Buang", cls: "danger", disabled: c.qty <= 0,
+              onClick: function () {
+                if (!global.confirm("Buang 1 " + c.name + " dari tas?")) return;
+                const res = sisCall("discardItem", { kind: "consumable", id: id, qty: 1 });
+                showResult(res, res && res.ok ? c.name + " dibuang." : null);
+                afterBagAction();
+              }
+            }
+          ]));
+        });
+
+        const matWrap = wide();
+        addNote(matWrap, "Kantong material (tanpa batas). Material tidak bisa dibuang; jual di Pasar.");
+        const ulM = newList(matWrap);
+        const mats = Object.keys(bag.materials).filter((k) => (bag.materials[k] || 0) > 0);
+        if (!mats.length) addNote(ulM, "Kosong.", "li");
+        mats.forEach((k) => ulM.appendChild(listRow(materialLabel(k), "Punya " + bag.materials[k], [])));
+      }
     }
+
+    const refillBtn = $("btn-auto-refill");
+    if (refillBtn) refillBtn.disabled = !safe;
 
     const bagEl = $("gear-bag");
     if (bagEl) {
       bagEl.innerHTML = "";
-      const bag = st.inventory.gearBag || [];
-      if (!bag.length) {
-        bagEl.innerHTML = "<li class='muted'>Tas gear kosong.</li>";
-      } else {
-        bag.forEach((g, idx) => {
-          const li = document.createElement("li");
-          li.innerHTML = "<div><b>" + g.name + (g.reinforce ? " +" + g.reinforce : "") + "</b><br>"
-            + "<small class='muted'>" + (g.grade || "Common") + " · " + g.slot + "</small></div>";
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "btn primary";
-          btn.textContent = "Pasang";
-          btn.addEventListener("click", function () {
-            playClick();
-            const res = typeof global.Sistem.equipGear === "function" ? global.Sistem.equipGear(ch.id, g.uid) : null;
-            if (res && res.ok) toast(g.name + " dipasang ke " + ch.name + ".", "success");
-            else toast((res && res.message) || "Gear tidak bisa dipasang.", "warn");
-            updateHUD();
-            renderGearPanel();
-          });
-          li.appendChild(btn);
-          bagEl.appendChild(li);
-        });
-      }
+      if (bag) addNote(bagEl, "Slot gear terpakai: " + bag.gear.used + "/" + bag.gear.limit + (bag.gear.over ? " (melebihi batas)" : ""), "li");
+      const gearBag = inv.gearBag || [];
+      const unapp = inv.unappraised || [];
+      if (!gearBag.length && !unapp.length) addNote(bagEl, "Tas gear kosong.", "li");
+      gearBag.forEach((g) => {
+        bagEl.appendChild(listRow(g.name + (g.reinforce ? " +" + g.reinforce : ""), (g.grade || "-") + " · " + g.slot, [
+          {
+            label: "Pasang",
+            onClick: function () {
+              const res = sisCall("equipGear", ch.id, g.uid);
+              showResult(res, res && res.ok ? g.name + " dipasang ke " + ch.name + "." : null);
+              afterBagAction();
+            }
+          },
+          {
+            label: "Buang", cls: "danger",
+            onClick: function () {
+              if (!global.confirm("Buang " + g.name + "? Gear akan hilang.")) return;
+              const res = sisCall("discardItem", { kind: "gear", uid: g.uid });
+              showResult(res, res && res.ok ? g.name + " dibuang." : null);
+              afterBagAction();
+            }
+          }
+        ]));
+      });
+      unapp.forEach((u) => {
+        bagEl.appendChild(listRow(u.name, "Belum dinilai · Minimal " + (u.minGrade || "-"), [{
+          label: "Buang", cls: "danger",
+          onClick: function () {
+            if (!global.confirm("Buang " + u.name + "?")) return;
+            const res = sisCall("discardItem", { kind: "unappraised", uid: u.uid });
+            showResult(res, res && res.ok ? u.name + " dibuang." : null);
+            afterBagAction();
+          }
+        }]));
+      });
     }
   }
 
@@ -1498,7 +1851,7 @@
       $("btn-roam-exit").addEventListener("click", function () {
         if (global.Roaming && typeof global.Roaming.start === "function") return;
         playClick();
-        if (global.Sistem.autoRefillPouch) global.Sistem.autoRefillPouch();
+        if (typeof global.Sistem.setLocation === "function") global.Sistem.setLocation({ locationType: "TOWN" });
         switchScreen("TOWN");
       });
     }
@@ -1535,8 +1888,10 @@
     if ($("btn-auto-refill")) {
       $("btn-auto-refill").addEventListener("click", function () {
         playClick();
-        global.Sistem.autoRefillPouch();
-        toast("Pouch diisi ulang dari Tas.", "success");
+        const res = global.Sistem.autoRefillPouch();
+        // Bila ada yang terisi, Sistem sudah memberi toast; selain itu tampilkan pesan hasilnya.
+        if (!res || !res.ok) toast((res && res.message) || "Pouch tidak bisa diisi ulang.", "warn");
+        else if (!res.totalMoved) toast(res.message, "info");
         renderGearPanel();
       });
     }
@@ -1615,6 +1970,7 @@
 
   function init() {
     ensureSistemFallback();
+    applyBagLabels();
     bindGlobalEvents();
     // Boot: state masih null; tombol Lanjutkan hanya mengikuti keberadaan save (K1).
     refreshContinueButton();
