@@ -2054,7 +2054,8 @@
           toast("Kode cadangan berhasil diimpor!", "success");
           updateHUD();
         } else {
-          toast("Kode cadangan tidak valid.", "danger");
+          // Pesan penolakan dari Sistem (alasan + jaminan save lama tidak diubah).
+          toast((res && res.message) || "Kode cadangan tidak valid. Save lama tidak diubah.", "danger");
         }
       });
     }
@@ -2080,10 +2081,82 @@
     registerServiceWorker();
   }
 
-  // Daftarkan Service Worker (offline). Versi baru aktif setelah aplikasi ditutup & dibuka lagi.
+  // --- Service Worker & build (TU-3) ---
+  // Build tiap file yang dimuat halaman ini, dibaca dari header Server-Timing "build" yang ditempel sw.js.
+  // Mengembalikan daftar build unik (kosong bila peramban tidak mendukung atau halaman tanpa SW).
+  function loadedBuilds() {
+    const found = {};
+    try {
+      if (!global.performance || typeof performance.getEntriesByType !== "function") return [];
+      const entries = performance.getEntriesByType("navigation").concat(
+        performance.getEntriesByType("resource").filter(function (e) {
+          return e.initiatorType === "script" || e.initiatorType === "link";
+        })
+      );
+      entries.forEach(function (e) {
+        (e.serverTiming || []).forEach(function (t) {
+          if (t.name === "build" && t.description) found[t.description] = true;
+        });
+      });
+    } catch (_) { /* tanpa pemeriksaan */ }
+    return Object.keys(found);
+  }
+
+  // Satu halaman tidak boleh menjalankan file dari dua build. Bila tercampur (SW berganti tepat saat
+  // halaman sedang memuat skrip), muat ulang sekali, sebelum game dimulai dan sebelum save disentuh.
+  function ensureSingleBuild() {
+    const RELOAD_KEY = "aeterna_build_mix_reload";
+    const builds = loadedBuilds();
+    if (builds.length > 1) {
+      let tried = false;
+      try { tried = sessionStorage.getItem(RELOAD_KEY) === "1"; sessionStorage.setItem(RELOAD_KEY, "1"); } catch (_) { tried = true; }
+      if (!tried) { global.location.reload(); return true; }
+      toast("File game tercampur antar versi. Tutup app lalu buka lagi.", "danger");
+      return false;
+    }
+    try { sessionStorage.removeItem(RELOAD_KEY); } catch (_) { /* ignore */ }
+    if (builds.length === 1 && $("title-ver")) {
+      $("title-ver").textContent = "build " + builds[0];
+    } else if (builds.length === 0 && navigator.serviceWorker.controller && typeof MessageChannel === "function") {
+      // Peramban tanpa Server-Timing: tampilkan build service worker yang melayani halaman ini.
+      const ch = new MessageChannel();
+      ch.port1.onmessage = function (ev) {
+        if (ev.data && ev.data.build && $("title-ver")) $("title-ver").textContent = "build " + ev.data.build;
+      };
+      navigator.serviceWorker.controller.postMessage({ type: "GET_BUILD" }, [ch.port2]);
+    }
+    return false;
+  }
+
+  // Daftarkan Service Worker (offline). Build baru diunduh di latar belakang dan langsung aktif;
+  // pembukaan app berikutnya memakai file baru. Halaman yang sedang dimainkan tidak dimuat ulang paksa.
   function registerServiceWorker() {
     if (!("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("sw.js").catch(function () { /* tanpa offline bila gagal */ });
+    const sw = navigator.serviceWorker;
+    const hadController = Boolean(sw.controller);
+    if (hadController && ensureSingleBuild()) return;
+
+    sw.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
+      // App yang dibuka lagi dari latar belakang (tanpa dimuat ulang) tetap memeriksa build baru.
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") reg.update().catch(function () { /* offline */ });
+      });
+    }).catch(function () { /* tanpa offline bila gagal */ });
+
+    let switched = false;
+    sw.addEventListener("controllerchange", function () {
+      // Pemasangan pertama (belum ada SW sebelumnya) tidak perlu dimuat ulang.
+      if (!hadController || switched) return;
+      switched = true;
+      const modal = $("modal-root");
+      const idle = currentScreen === "TITLE" && !global.Sistem.state && (!modal || modal.hidden);
+      if (idle) {
+        // Belum ada permainan berjalan: aman memuat ulang ke build baru sekarang.
+        global.location.reload();
+      } else {
+        toast("Versi baru sudah terpasang. Simpan, lalu tutup dan buka lagi app untuk memakainya.", "info");
+      }
+    });
   }
 
   // --- Ekspor API Global: window.UI (P0 Bab 3.1) ---
