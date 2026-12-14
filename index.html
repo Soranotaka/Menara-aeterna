@@ -202,6 +202,14 @@
             <span>Auto-timing QTE</span>
             <small>Ketukan ritme jurus aktif berjalan otomatis (aksesibilitas).</small>
           </label>
+          <div class="switch" id="opt-visualfx-row" style="grid-template-columns:1fr;row-gap:8px">
+            <span>Efek visual</span>
+            <div id="opt-visualfx" class="seg" role="group" aria-label="Efek visual">
+              <button type="button" data-fx="FULL">Penuh</button>
+              <button type="button" data-fx="LITE">Ringan</button>
+            </div>
+            <small>Ringan mematikan tilt-shift dan cahaya tambahan di peta (untuk HP lemah).</small>
+          </div>
           <div class="stack">
             <button id="btn-save" class="btn">Simpan sekarang</button>
             <button id="btn-export" class="btn">Ekspor kode cadangan</button>
@@ -228,6 +236,7 @@
 </div>
 
 <script defer src="js/data_master.js"></script>
+<script defer src="js/peta_z1.js"></script>
 <script defer src="js/audio.js"></script>
 <script defer src="js/sistem.js"></script>
 <script defer src="js/cerita_arc1.js"></script>
