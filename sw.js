@@ -1,15 +1,41 @@
 /* ============================================================================
- * sw.js — Service Worker Cache-First (Menara Aeterna PWA v3.0)
- * Patuh P0_Kontrak_Teknis_PWA.md — Vanilla JS tanpa bundler/npm
+ * sw.js — Service Worker Menara Aeterna PWA (TU-3: keamanan save dan cache)
+ * Patuh P0 Kontrak Teknis v3.6 (Bab 1.3, N31) — Vanilla JS tanpa bundler/npm.
+ *
+ * Dua cache:
+ *  1. SHELL_CACHE  "aeterna-shell-<BUILD>": semua file kode (Bab 1.1 kecuali assets/).
+ *     Satu cache per build, diisi utuh sekaligus. Dihapus saat build naik.
+ *  2. ASSET_CACHE  "aeterna-assets-v<n>": isi assets/ (gambar, audio). TIDAK ikut build (N31).
+ *     Naikkan ASSET_VERSION hanya bila isi file di assets/ berubah dengan nama yang sama.
+ *
+ * Satu versi saja per halaman:
+ *  - File kode hanya disajikan dari SHELL_CACHE build ini. Tidak pernah dari jaringan langsung
+ *    dan tidak pernah dari cache build lain, jadi sistem.js baru tidak bisa bertemu ui.js lama.
+ *  - Precache mengunduh semua file dulu (dengan ?b=<BUILD> agar CDN tidak memberi salinan lama),
+ *    baru menyimpannya. Bila satu gagal, instalasi batal dan build lama tetap dipakai utuh.
+ *  - Setiap respons kode diberi header Server-Timing "build". ui.js memeriksa semua skrip halaman
+ *    berasal dari build yang sama; bila tidak, halaman dimuat ulang sekali sebelum game dimulai.
+ *
+ * Pembaruan: skipWaiting + clients.claim. Build baru aktif begitu selesai diunduh, jadi pembukaan
+ * app berikutnya sudah memakai file baru. Halaman yang sedang terbuka tidak dimuat ulang paksa
+ * (ui.js hanya memuat ulang bila masih di layar judul tanpa permainan aktif).
+ * Save di localStorage tidak disentuh service worker.
  * ============================================================================ */
 
-const CACHE_NAME = "aeterna-pwa-v3.6-17";
+const BUILD = "v3.6-18";
+const SHELL_PREFIX = "aeterna-shell-";
+const SHELL_CACHE = SHELL_PREFIX + BUILD;
+const ASSET_VERSION = 1;
+const ASSET_CACHE = "aeterna-assets-v" + ASSET_VERSION;
+// Cache skema lama (sampai v3.6-17): satu cache campur kode + aset. Asetnya dipindah, lalu dihapus.
+const LEGACY_PREFIX = "aeterna-pwa-";
 
-const CORE_SHELL_ASSETS = [
-  "./",
+// Semua file P0 Bab 1.1 kecuali isi assets/. Urutan tidak berpengaruh.
+const SHELL_FILES = [
   "./index.html",
   "./style.css",
   "./manifest.json",
+  "./sw.js",
   "./js/data_master.js",
   "./js/audio.js",
   "./js/sistem.js",
@@ -20,29 +46,68 @@ const CORE_SHELL_ASSETS = [
   "./js/ui.js"
 ];
 
+const SCOPE_URL = new URL("./", self.location).href;
+const ASSET_PATH = new URL("./assets/", self.location).pathname;
+const INDEX_URL = new URL("./index.html", self.location).href;
+const SHELL_URLS = new Set(SHELL_FILES.map((f) => new URL(f, self.location).href));
+
+/** Salin respons dan tambahkan header build (dibaca ui.js lewat PerformanceResourceTiming.serverTiming). */
+async function stampBuild(res) {
+  const headers = new Headers(res.headers);
+  headers.set("Server-Timing", 'build;desc="' + BUILD + '"');
+  headers.set("X-Aeterna-Build", BUILD);
+  const body = await res.blob();
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
+}
+
 /**
- * Install: precache semua file inti ke cache versi baru. Tanpa skipWaiting:
- * SW baru menunggu sampai semua jendela aplikasi ditutup, lalu aktif saat dibuka lagi.
- * addAll bersifat atomik: bila ada yang gagal, instalasi batal dan versi lama tetap jalan.
+ * Install: unduh semua file kode dulu, periksa semuanya 200, baru simpan.
+ * ?b=<BUILD> membuat CDN GitHub Pages memberi salinan segar; disimpan dengan URL bersih.
  */
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(CORE_SHELL_ASSETS.map((u) => new Request(u, { cache: "reload" })))
-    )
-  );
+  event.waitUntil((async () => {
+    const responses = await Promise.all(SHELL_FILES.map(async (f) => {
+      const url = new URL(f, self.location);
+      const fetchUrl = new URL(url.href);
+      fetchUrl.searchParams.set("b", BUILD);
+      const res = await fetch(fetchUrl.href, { cache: "reload", credentials: "same-origin" });
+      if (!res.ok) throw new Error("Precache gagal: " + f + " (" + res.status + ")");
+      return [url.href, await stampBuild(res)];
+    }));
+    // Cache build ini dibuat ulang dari nol agar tidak ada sisa instalasi yang gagal sebelumnya.
+    await caches.delete(SHELL_CACHE);
+    const cache = await caches.open(SHELL_CACHE);
+    try {
+      await Promise.all(responses.map(([href, res]) => cache.put(href, res)));
+    } catch (err) {
+      await caches.delete(SHELL_CACHE);
+      throw err;
+    }
+    await self.skipWaiting();
+  })());
 });
 
 /**
- * Activate: hapus semua cache selain versi ini. Tanpa clients.claim:
- * halaman yang sudah terbuka tetap memakai versi lamanya sampai ditutup.
+ * Activate: pindahkan aset dari cache skema lama ke ASSET_CACHE (agar gambar tidak diunduh ulang),
+ * lalu hapus semua cache kode build lain dan cache aset versi lain. ASSET_CACHE tidak disentuh.
  */
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    const assets = await caches.open(ASSET_CACHE);
+    for (const key of keys) {
+      if (!key.startsWith(LEGACY_PREFIX)) continue;
+      const old = await caches.open(key);
+      for (const req of await old.keys()) {
+        if (new URL(req.url).pathname.startsWith(ASSET_PATH) && !(await assets.match(req))) {
+          const res = await old.match(req);
+          if (res && res.status === 200) await assets.put(req, res).catch(() => {});
+        }
+      }
+    }
+    await Promise.all(keys.filter((k) => k !== SHELL_CACHE && k !== ASSET_CACHE).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 /** Layani permintaan Range (audio/video, Safari/iOS) dari respons penuh di cache. */
@@ -68,51 +133,68 @@ async function serveRange(req, full) {
   });
 }
 
-/**
- * Fetch: Strategi Cache-First untuk seluruh permintaan GET same-origin.
- * Aset dinamis (portraits, sprites, bgm, sfx, cerita_arc2..20) otomatis
- * disimpan ke cache saat pertama kali berhasil dimuat.
- */
+/** Aset (assets/): cache-first dari ASSET_CACHE; bila belum ada, unduh sekali lalu simpan permanen. */
+async function handleAsset(req, url) {
+  const isRange = req.headers.has("range");
+  const cache = await caches.open(ASSET_CACHE);
+  const cached = await cache.match(url.href);
+  if (cached) return isRange ? serveRange(req, cached) : cached;
+  try {
+    // Permintaan Range diganti permintaan penuh agar bisa disimpan utuh
+    const res = await fetch(isRange ? url.href : req);
+    if (res && res.status === 200 && res.type === "basic") {
+      await cache.put(url.href, res.clone()).catch(() => {});
+      return isRange ? serveRange(req, res) : res;
+    }
+    return res;
+  } catch (_) {
+    // 404 bersih agar fallback prosedural audio/canvas langsung berjalan
+    return new Response("", { status: 404, statusText: "Offline Asset Missing" });
+  }
+}
+
+/** File kode: hanya dari SHELL_CACHE build ini (satu versi utuh). Jaringan hanya bila cache hilang. */
+async function handleShell(req, href) {
+  const cache = await caches.open(SHELL_CACHE);
+  const cached = await cache.match(href);
+  if (cached) return cached;
+  // Cache build ini hilang (mis. dihapus peramban): ambil dari jaringan tanpa menyimpan,
+  // agar SHELL_CACHE tidak pernah berisi campuran. Build ini dipasang ulang saat pembaruan berikutnya.
+  try {
+    return await fetch(req);
+  } catch (_) {
+    return new Response("", { status: 503, statusText: "Offline" });
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
-
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  const isRange = req.headers.has("range");
-
-  event.respondWith((async () => {
-    // Hanya cache versi ini (bukan cache lain yang mungkin sudah terisi saat SW baru menunggu)
-    const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(req, { ignoreSearch: false });
-    if (cached) return isRange ? serveRange(req, cached) : cached;
-
-    try {
-      // Permintaan Range diganti permintaan penuh agar bisa disimpan utuh
-      const networkResponse = await fetch(isRange ? url.href : req);
-      if (networkResponse && networkResponse.status === 200 && networkResponse.type === "basic") {
-        await cache.put(url.href, networkResponse.clone()).catch(() => {});
-        return isRange ? serveRange(req, networkResponse) : networkResponse;
-      }
-      return networkResponse;
-    } catch (_) {
-      // Jika navigasi halaman offline, kembalikan kerangka index.html
-      if (req.mode === "navigate") {
-        const shell = await cache.match("./index.html");
-        if (shell) return shell;
-      }
-      // 404 bersih agar fallback prosedural audio/canvas langsung berjalan
-      return new Response("", { status: 404, statusText: "Offline Asset Missing" });
-    }
-  })());
+  if (url.pathname.startsWith(ASSET_PATH)) {
+    event.respondWith(handleAsset(req, url));
+    return;
+  }
+  const clean = url.origin + url.pathname;
+  // Membuka app (./ atau ./index.html, dengan query apa pun) selalu memakai index.html build ini.
+  if (req.mode === "navigate" && (clean === SCOPE_URL || clean === INDEX_URL)) {
+    event.respondWith(handleShell(req, INDEX_URL));
+    return;
+  }
+  if (SHELL_URLS.has(clean)) {
+    event.respondWith(handleShell(req, clean));
+  }
+  // Permintaan lain: dibiarkan ke jaringan seperti biasa (tidak di-cache).
 });
 
-/**
- * Pesan kendali dari aplikasi (opsional: paksa pembaruan versi SW).
- */
+/** Pesan dari aplikasi: tanya build service worker yang aktif. */
 self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "SKIP_WAITING") {
+  const data = event.data || {};
+  if (data.type === "GET_BUILD" && event.ports && event.ports[0]) {
+    event.ports[0].postMessage({ build: BUILD });
+  } else if (data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }
 });

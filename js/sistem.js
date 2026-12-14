@@ -680,29 +680,136 @@
     return EXPORT_PREFIX + encodeBase64Utf8(json);
   }
 
-  function importCode(base64Str) {
-    try {
-      if (!base64Str || typeof base64Str !== "string") {
-        return { ok: false, message: "Kode cadangan kosong." };
-      }
-      const trimmed = base64Str.trim();
-      const payload = trimmed.startsWith(EXPORT_PREFIX) ? trimmed.slice(EXPORT_PREFIX.length) : trimmed;
-      const json = decodeBase64Utf8(payload);
-      const parsed = JSON.parse(json);
-      const migrated = validateAndMigrateState(parsed);
-      if (!migrated) {
-        return { ok: false, message: "Struktur data cadangan tidak sah." };
-      }
-      currentState = migrated;
-      scenePartyBackup = null;
-      Object.keys(currentState.roster).forEach((cid) => syncCharacterVitals(cid, false));
-      save();
-      refreshHUD();
-      notifyUI("Data cadangan berhasil dimuat!", "success");
-      return { ok: true, message: "Impor berhasil.", state: currentState };
-    } catch (err) {
-      return { ok: false, message: "Kode Base64 rusak atau tidak dikenali." };
+  // Pemeriksaan ketat khusus impor (TU-3, S2). Mengembalikan teks alasan penolakan, atau null bila sah.
+  // Tidak mengubah skema: hanya menolak kode yang bagian wajibnya hilang, versinya tidak dikenal,
+  // atau isinya bertipe salah, sebelum migrasi biasa (validateAndMigrateState) dijalankan.
+  function checkImportShape(raw) {
+    const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+    const badNum = (obj, keys, where) => {
+      const k = keys.find((key) => obj[key] !== undefined && !isNum(obj[key]));
+      return k ? where + "." + k + " bukan angka" : null;
+    };
+    const badNumMap = (obj, where) => {
+      if (obj === undefined) return null;
+      if (!isPlainObject(obj)) return where + " bukan objek";
+      const k = Object.keys(obj).find((key) => !isNum(obj[key]));
+      return k ? where + "." + k + " bukan angka" : null;
+    };
+    const badArr = (obj, keys, where) => {
+      const k = keys.find((key) => obj[key] !== undefined && obj[key] !== null && !Array.isArray(obj[key]));
+      return k ? where + "." + k + " bukan daftar" : null;
+    };
+    const missing = (what) => "Kode cadangan tidak lengkap: bagian " + what + " hilang.";
+    const wrongType = (what) => "Kode cadangan rusak: " + what + ".";
+
+    if (!isPlainObject(raw)) return "Kode cadangan rusak: isinya bukan data save.";
+    if (raw.meta === undefined) return missing("meta");
+    if (!isPlainObject(raw.meta)) return wrongType("meta bukan objek");
+    const v = raw.meta.version;
+    if (v === undefined || v === null || v === "") return missing("meta.version");
+    const vNum = typeof v === "number" ? v : (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim()) ? parseFloat(v) : NaN);
+    if (!Number.isFinite(vNum) || vNum < 3 || vNum > parseSaveVersion(SAVE_VERSION)) {
+      return "Versi kode cadangan \"" + String(v).slice(0, 12) + "\" tidak dikenali (game ini memakai save " + SAVE_VERSION + ").";
     }
+    if (raw.meta.mode !== undefined && typeof raw.meta.mode !== "string") return wrongType("meta.mode bukan teks");
+
+    if (raw.world === undefined) return missing("world");
+    if (!isPlainObject(raw.world)) return wrongType("world bukan objek");
+    const w = raw.world;
+    const wErr = badNum(w, ["day", "zone", "floor", "highestFloor", "coins", "population", "stress"], "world") ||
+      badArr(w, ["warps", "activeParty", "unlockedMiniDungeons", "clearedDungeons"], "world");
+    if (wErr) return wrongType(wErr);
+
+    if (raw.roster === undefined) return missing("roster");
+    if (!isPlainObject(raw.roster)) return wrongType("roster bukan objek");
+    if (raw.roster.sora === undefined) return missing("roster.sora");
+    for (const cid of Object.keys(raw.roster)) {
+      const c = raw.roster[cid];
+      const at = "roster." + cid;
+      if (!isPlainObject(c)) return wrongType(at + " bukan objek");
+      const cErr = badNum(c, ["lv", "exp", "statPoints", "sp"], at) ||
+        badNumMap(c.stats, at + ".stats") || badNumMap(c.skills, at + ".skills") ||
+        (c.equip !== undefined && !isPlainObject(c.equip) ? at + ".equip bukan objek" : null);
+      if (cErr) return wrongType(cErr);
+    }
+
+    if (raw.inventory !== undefined) {
+      if (!isPlainObject(raw.inventory)) return wrongType("inventory bukan objek");
+      const inv = raw.inventory;
+      const iErr = badNumMap(inv.pouch, "inventory.pouch") || badNumMap(inv.bag, "inventory.bag") ||
+        badNumMap(inv.materials, "inventory.materials") || badNumMap(inv.storage, "inventory.storage") ||
+        badArr(inv, ["gearBag", "unappraised"], "inventory");
+      if (iErr) return wrongType(iErr);
+    }
+    if (raw.quests !== undefined) {
+      if (!isPlainObject(raw.quests)) return wrongType("quests bukan objek");
+      const qErr = badArr(raw.quests, ["active", "completed"], "quests");
+      if (qErr) return wrongType(qErr);
+    }
+    if (raw.flags !== undefined && !isPlainObject(raw.flags)) return wrongType("flags bukan objek");
+    return null;
+  }
+
+  // Impor kode cadangan. Kode ditolak (pesan jelas) tanpa mengubah state yang berjalan maupun save
+  // di localStorage. Save hanya ditulis setelah seluruh pemeriksaan lolos.
+  function importCode(base64Str) {
+    const KEPT = " Save lama tidak diubah.";
+    const reject = (msg) => ({ ok: false, message: msg + KEPT });
+    if (typeof base64Str !== "string" || !base64Str.trim()) {
+      return reject("Kode cadangan kosong.");
+    }
+    const trimmed = base64Str.trim();
+    const payload = (trimmed.startsWith(EXPORT_PREFIX) ? trimmed.slice(EXPORT_PREFIX.length) : trimmed).replace(/\s+/g, "");
+    let json;
+    try {
+      json = decodeBase64Utf8(payload);
+    } catch (_) {
+      return reject("Kode cadangan rusak: bukan kode dari game ini (Base64 tidak terbaca).");
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(json);
+    } catch (_) {
+      return reject("Kode cadangan rusak: isi data terpotong atau tidak terbaca (JSON rusak).");
+    }
+    const shapeError = checkImportShape(parsed);
+    if (shapeError) return reject(shapeError);
+
+    let migrated = null;
+    try {
+      migrated = validateAndMigrateState(parsed);
+    } catch (_) {
+      migrated = null;
+    }
+    if (!migrated) return reject("Struktur data cadangan tidak sah.");
+
+    // Uji coba di atas state calon. Bila gagal atau stat turunan tidak masuk akal, kembalikan state lama.
+    const prevState = currentState;
+    const prevBackup = scenePartyBackup;
+    const restore = () => { currentState = prevState; scenePartyBackup = prevBackup; };
+    currentState = migrated;
+    scenePartyBackup = null;
+    try {
+      Object.keys(currentState.roster).forEach((cid) => {
+        syncCharacterVitals(cid, false);
+        const d = getDerivedStats(cid);
+        const c = currentState.roster[cid];
+        const nums = [d.maxHp, d.maxFp, d.atk, d.def, d.spd, c.hp, c.fp];
+        if (!nums.every((n) => typeof n === "number" && Number.isFinite(n)) || !(d.maxHp > 0)) {
+          throw new Error("stat " + cid);
+        }
+      });
+    } catch (_) {
+      restore();
+      return reject("Kode cadangan rusak: stat karakter tidak bisa dihitung.");
+    }
+    if (!save()) {
+      restore();
+      return reject("Gagal menyimpan ke perangkat.");
+    }
+    refreshHUD();
+    notifyUI("Data cadangan berhasil dimuat!", "success");
+    return { ok: true, message: "Impor berhasil.", state: currentState };
   }
 
   /* --------------------------------------------------------------------------
