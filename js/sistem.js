@@ -954,6 +954,8 @@
 
       // Metrik taktis tambahan untuk tempur.js & roaming.js
       insight: effIns,
+      // Insight efektif (nama kontrak PE-3a; sama dengan insight).
+      ins: effIns,
       stanceTier,
       soloTempoActive,
       soloTempoSpd: soloTempoActive ? Math.round(finalSpd * 1.15) : finalSpd,
@@ -1087,41 +1089,86 @@
     return { ok: true, stats: deepClone(c.stats), statPoints: c.statPoints };
   }
 
+  // Urutan cek wajib (PE-3a D1, Bab 3.2): (1) karakter direkrut & hidup; (2) kunci cabang SKILL_BRANCHES
+  // (reqFlag, reqLv); (3) syarat node (req.lv, req.zone, req.flag, req.node) lalu level maksimal; (4) SP.
+  // Alasan penolakan = syarat pertama yang gagal. Hanya membaca.
   function canLearnSkill(charId, skillId) {
     const st = ensureState();
+    if (!st) return { ok: false, code: "NO_RUN", reason: "Tidak ada permainan aktif." };
     const D = getData();
     const c = st.roster[charId];
     const sk = D.SKILLS[skillId];
 
-    if (!c || !c.recruited) return { ok: false, reason: "Karakter belum direkrut." };
-    if (!c.alive) return { ok: false, reason: "Karakter tidak hidup." };
-    if (!sk || sk.owner !== charId) return { ok: false, reason: "Skill tidak milik karakter ini." };
+    // (1) Karakter
+    if (!c || !c.recruited) return { ok: false, code: "NOT_RECRUITED", reason: "Karakter belum direkrut." };
+    if (c.alive === false) return { ok: false, code: "NOT_ALIVE", reason: "Karakter tidak hidup." };
+    if (!sk || sk.owner !== charId) return { ok: false, code: "INVALID_SKILL", reason: "Skill tidak milik karakter ini." };
 
-    const curLv = getSkillLv(c, skillId);
-    if (curLv >= sk.maxLv) return { ok: false, reason: "Level skill sudah maksimal." };
+    // (2) Kunci cabang
+    const branches = (D.SKILL_BRANCHES && D.SKILL_BRANCHES[charId]) || {};
+    const br = sk.branch ? branches[sk.branch] : null;
+    if (br) {
+      if (br.reqFlag && !st.flags[br.reqFlag]) {
+        return { ok: false, code: "BRANCH_LOCKED", reason: "Cabang " + br.name + " terkunci hingga syarat cerita (" + br.reqFlag + ") aktif." };
+      }
+      if (br.reqLv && c.lv < br.reqLv) {
+        return { ok: false, code: "BRANCH_LOCKED", reason: "Cabang " + br.name + " terbuka mulai Level " + br.reqLv + "." };
+      }
+    }
 
-    const cost = sk.spCost || 1;
-    if (c.sp < cost) return { ok: false, reason: "SP tidak mencukupi (butuh " + cost + " SP)." };
-
+    // (3) Syarat node & level maksimal
     const req = sk.req || {};
     if (req.lv && c.lv < req.lv) {
-      return { ok: false, reason: "Minimal Level " + req.lv + "." };
+      return { ok: false, code: "NODE_REQ", reason: "Minimal Level " + req.lv + "." };
     }
     if (req.zone && st.world.zone < req.zone) {
-      return { ok: false, reason: "Terbuka di Zona " + req.zone + "+." };
+      return { ok: false, code: "NODE_REQ", reason: "Terbuka di Zona " + req.zone + "+." };
     }
     if (req.flag && !st.flags[req.flag]) {
-      return { ok: false, reason: "Terkunci hingga syarat cerita (" + req.flag + ") aktif." };
+      return { ok: false, code: "NODE_REQ", reason: "Terkunci hingga syarat cerita (" + req.flag + ") aktif." };
     }
     if (req.node) {
       const preLv = getSkillLv(c, req.node.id);
       if (preLv < (req.node.lv || 1)) {
         const preSkill = D.SKILLS[req.node.id];
-        return { ok: false, reason: "Butuh " + (preSkill ? preSkill.name : req.node.id) + " Lv " + (req.node.lv || 1) + "." };
+        return { ok: false, code: "NODE_REQ", reason: "Butuh " + (preSkill ? preSkill.name : req.node.id) + " Lv " + (req.node.lv || 1) + "." };
       }
     }
+    const curLv = getSkillLv(c, skillId);
+    if (curLv >= sk.maxLv) return { ok: false, code: "MAX_LV", reason: "Level skill sudah maksimal." };
+
+    // (4) SP
+    const cost = sk.spCost || 1;
+    if (c.sp < cost) return { ok: false, code: "SP", reason: "SP tidak mencukupi (butuh " + cost + " SP)." };
 
     return { ok: true, cost, nextLv: curLv + 1 };
+  }
+
+  // Satu-satunya penghitung power skill (PE-3a D3, N24). Efek utama = efek DMG/COUNTER pertama.
+  // Lv 1–4: power dasar x (1 + (lv-1) x powerPerLv). Lv 5 dengan milestoneLv5.overridePower: power AKHIR,
+  // bonus level TIDAK dikalikan lagi (Tebasan Pembelah Lv5 = 1.75, bukan 2.45).
+  // ignoreDefPct: overrideIgnoreDefPct di Lv 5 bila ada, selain itu nilai efek utama.
+  // Hasil: { power, ignoreDefPct } ({0, 0} untuk skill tanpa efek damage); null bila skill tidak dikenal.
+  function getSkillPower(skillId, lv) {
+    let D;
+    try { D = getData(); } catch (_) { return null; }
+    const sk = D.SKILLS && D.SKILLS[skillId];
+    if (!sk) return null;
+    const maxLv = Math.max(1, Math.floor(Number(sk.maxLv) || 1));
+    const L = clamp(Math.floor(Number(lv) || 1), 1, maxLv);
+    const main = (sk.effects || []).find((e) => e && (e.tag === "DMG" || e.tag === "COUNTER"));
+    if (!main) return { power: 0, ignoreDefPct: 0 };
+    const m = sk.milestoneLv5 || null;
+    const perLv = typeof sk.powerPerLv === "number" ? sk.powerPerLv : 0.10;
+    let power;
+    if (L >= 5 && m && typeof m.overridePower === "number") {
+      power = m.overridePower;
+    } else {
+      power = (typeof main.power === "number" ? main.power : 1.0) * (1 + (L - 1) * perLv);
+    }
+    let ignoreDefPct = Number(main.ignoreDefPct) || 0;
+    if (L >= 5 && m && typeof m.overrideIgnoreDefPct === "number") ignoreDefPct = m.overrideIgnoreDefPct;
+    return { power: Math.round(power * 10000) / 10000, ignoreDefPct };
   }
 
   function learnOrUpgradeSkill(charId, skillId) {
@@ -1205,10 +1252,13 @@
   }
 
   /* --------------------------------------------------------------------------
-   * Pouch vs Storage & Auto-Refill 1 Klik (P0 Bab 3.2 + P3 Bab 4.3)
+   * Tas, Pouch & Zona Aman (P0 v3.6 Bab 11, PE-3a A). Gudang dihapus (D34).
    * -------------------------------------------------------------------------- */
+  const SAFE_LOCATION_TYPES = ["TOWN", "VILLAGE"];
+
   function getPouchStatus() {
     const st = ensureState();
+    if (!st) return { potUsed: 0, potMax: 0, medUsed: 0, medMax: 0 };
     const d = getDerivedStats("sora");
     const p = st.inventory.pouch;
     const potUsed = (p.potion || 0) + (p.high_potion || 0);
@@ -1221,9 +1271,94 @@
     };
   }
 
+  function pouchSpaceFor(status, item) {
+    return item.pouchGroup === "potion"
+      ? Math.max(0, status.potMax - status.potUsed)
+      : Math.max(0, status.medMax - status.medUsed);
+  }
+
+  // Sementara, hilang di PE-9: Roaming lama memanggil autoRefillPouch() tanpa konteks dari Desa Singgah
+  // (petak aman di peta FLOOR) dan Safe Alcove. Panggilan saat peta Roaming sedang berjalan (tidak dijeda
+  // menu/adegan/tempur) dianggap berasal dari salah satunya. Hanya membaca Roaming.getState().
+  function isLegacyRoamingSafeCall() {
+    try {
+      const R = global.Roaming;
+      if (!R || typeof R.getState !== "function") return false;
+      const rs = R.getState();
+      return Boolean(rs && rs.active && !rs.paused);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Zona aman (Bab 11): locationType TOWN/VILLAGE, atau Safe Spot yang checkpoint-nya aktif di peta tempat
+  // pemain berada (checkpoint.mapId === position.mapId). Ditambah jalur sementara Roaming lama (lihat atas).
+  function isSafeZone() {
+    const st = ensureState();
+    if (!st) return false;
+    const w = st.world;
+    if (SAFE_LOCATION_TYPES.includes(w.locationType)) return true;
+    if (w.checkpoint && w.position && w.checkpoint.mapId && w.checkpoint.mapId === w.position.mapId) return true;
+    return isLegacyRoamingSafeCall();
+  }
+
+  function rejectOutsideSafeZone(what) {
+    return { ok: false, notSafeZone: true, message: what + " hanya bisa di zona aman (kota, desa, atau Safe Spot)." };
+  }
+
+  // Isi tas (hanya membaca): konsumabel per jenis dengan batasnya, slot gear (gearBag + unappraised; gear
+  // yang sedang dipakai tidak dihitung) dengan batasnya, dan kantong material (tanpa batas).
+  function getBagStatus() {
+    const st = ensureState();
+    if (!st) return null;
+    const D = getData();
+    const limits = getBagLimits();
+    const bag = st.inventory.bag || {};
+    const consumables = {};
+    let anyOver = false;
+    const ids = Object.keys(D.CONSUMABLES).concat(Object.keys(bag).filter((k) => !D.CONSUMABLES[k]));
+    ids.forEach((id) => {
+      const qty = Math.max(0, Math.floor(Number(bag[id]) || 0));
+      const over = qty > limits.perConsumable;
+      if (over) anyOver = true;
+      consumables[id] = {
+        id,
+        name: itemLabel(id),
+        qty,
+        limit: limits.perConsumable,
+        full: qty >= limits.perConsumable,
+        over
+      };
+    });
+    const gearUsed = getGearSlotsUsed(st);
+    const gearOver = gearUsed > limits.gearSlots;
+    return {
+      consumables,
+      gear: {
+        used: gearUsed,
+        limit: limits.gearSlots,
+        gearBag: (st.inventory.gearBag || []).length,
+        unappraised: (st.inventory.unappraised || []).length,
+        full: gearUsed >= limits.gearSlots,
+        over: gearOver
+      },
+      materials: Object.assign({}, st.inventory.materials || {}),
+      overLimit: anyOver || gearOver
+    };
+  }
+
+  // Tas -> pouch sampai batas pouch (pouchPotMax / pouchMedMax). Tidak gratis: tas kosong = pouch tetap
+  // kurang. Hanya di zona aman. Dipanggil otomatis saat masuk zona aman (setLocation TOWN/VILLAGE),
+  // sesudah membeli konsumabel, saat istirahat di penginapan, dan saat menyentuh Safe Spot.
   function autoRefillPouch() {
     const st = ensureState();
     if (!st) return noActiveRun();
+    if (!isSafeZone()) return rejectOutsideSafeZone("Isi ulang pouch");
+    return refillPouchFromBag(st);
+  }
+
+  // Inti isi ulang (tanpa cek zona aman). Hanya dipanggil autoRefillPouch dan touchSafeSpot.
+  function refillPouchFromBag(st) {
     const p = st.inventory.pouch;
     const s = st.inventory.bag;
     const status = getPouchStatus();
@@ -1238,7 +1373,7 @@
       const avail = Math.max(0, Math.floor(Number(s[key]) || 0));
       const take = Math.min(avail, potSpace);
       if (take > 0) {
-        s[key] -= take;
+        s[key] = avail - take;
         p[key] = (p[key] || 0) + take;
         refilled[key] += take;
         potSpace -= take;
@@ -1256,7 +1391,7 @@
         const key = medKeys[i];
         const avail = Math.max(0, Math.floor(Number(s[key]) || 0));
         if (avail > 0) {
-          s[key] -= 1;
+          s[key] = avail - 1;
           p[key] = (p[key] || 0) + 1;
           refilled[key] += 1;
           medSpace -= 1;
@@ -1272,43 +1407,76 @@
     }
     save();
     refreshHUD();
-    return { ok: true, refilled, totalMoved };
+    const short = potSpace > 0 || medSpace > 0;
+    return {
+      ok: true,
+      refilled,
+      totalMoved,
+      short,
+      message: totalMoved > 0
+        ? "Pouch diisi ulang (+" + totalMoved + " dari Tas)."
+        : (short ? "Tas kosong: pouch belum penuh." : "Pouch sudah penuh.")
+    };
   }
 
+  // Pindah konsumabel antara tas dan pouch. direction: "TO_POUCH" | "TO_BAG". Hanya di zona aman.
+  // Semua-atau-tidak-sama-sekali: ditolak bila jumlah tidak cukup atau tidak muat (batas pouch / batas tas).
   function transferConsumable(itemId, qty, direction) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const D = getData();
     const item = D.CONSUMABLES[itemId];
     const count = Math.max(1, Math.floor(Number(qty) || 1));
+    const dir = String(direction || "").toUpperCase();
     if (!item) return { ok: false, message: "Item tidak valid." };
+    // Gudang dihapus (D34): arah lama TO_STORAGE tidak dipakai lagi.
+    if (dir === "TO_STORAGE") return { ok: false, message: "Layanan belum tersedia." };
+    if (dir !== "TO_POUCH" && dir !== "TO_BAG") return { ok: false, message: "Arah pemindahan tidak dikenal." };
+    if (!isSafeZone()) return rejectOutsideSafeZone("Memindah barang tas/pouch");
 
     const p = st.inventory.pouch;
     const s = st.inventory.bag;
 
-    if (direction === "TO_STORAGE") {
-      const have = p[itemId] || 0;
-      const move = Math.min(have, count);
-      if (move <= 0) return { ok: false, message: "Tidak ada item di Pouch." };
-      p[itemId] -= move;
-      s[itemId] = (s[itemId] || 0) + move;
+    if (dir === "TO_BAG") {
+      const have = Math.max(0, Math.floor(Number(p[itemId]) || 0));
+      if (have < count) return { ok: false, message: "Di pouch hanya ada " + have + " " + item.name + "." };
+      const limits = getBagLimits();
+      const inBag = Math.max(0, Math.floor(Number(s[itemId]) || 0));
+      if (inBag + count > limits.perConsumable) {
+        return { ok: false, message: "Tas penuh: " + item.name + " " + inBag + "/" + limits.perConsumable + "." };
+      }
+      p[itemId] = have - count;
+      s[itemId] = inBag + count;
       save();
-      return { ok: true, moved: move };
+      refreshHUD();
+      return { ok: true, moved: count, direction: dir };
     }
 
     // TO_POUCH
-    const have = s[itemId] || 0;
-    const status = getPouchStatus();
-    const space = item.pouchGroup === "potion"
-      ? Math.max(0, status.potMax - status.potUsed)
-      : Math.max(0, status.medMax - status.medUsed);
-    const move = Math.min(have, count, space);
-    if (move <= 0) return { ok: false, message: space <= 0 ? "Kapasitas Pouch penuh." : "Tas kosong." };
-
-    s[itemId] -= move;
-    p[itemId] = (p[itemId] || 0) + move;
+    const have = Math.max(0, Math.floor(Number(s[itemId]) || 0));
+    if (have < count) return { ok: false, message: "Di tas hanya ada " + have + " " + item.name + "." };
+    const space = pouchSpaceFor(getPouchStatus(), item);
+    if (count > space) {
+      return { ok: false, message: "Pouch tidak muat (sisa ruang " + space + ")." };
+    }
+    s[itemId] = have - count;
+    p[itemId] = (p[itemId] || 0) + count;
     save();
-    return { ok: true, moved: move };
+    refreshHUD();
+    return { ok: true, moved: count, direction: dir };
+  }
+
+  // Menyentuh Safe Spot: checkpoint peta ini aktif (mapId, spawn), lalu pouch diisi ulang dari tas.
+  // Belum ada pemanggil (Safe Spot di Roaming datang di PE-9). mapId bawaan = posisi pemain saat ini.
+  function touchSafeSpot(mapId, spawn) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const id = mapId || (st.world.position && st.world.position.mapId);
+    const cp = normalizeCheckpoint({ mapId: id, spawn: spawn });
+    if (!cp) return { ok: false, message: "Safe Spot tidak sah." };
+    st.world.checkpoint = cp;
+    const refill = refillPouchFromBag(st); // ikut menyimpan
+    return { ok: true, checkpoint: Object.assign({}, cp), refill };
   }
 
   /* --------------------------------------------------------------------------
@@ -1425,12 +1593,74 @@
   }
 
   /* --------------------------------------------------------------------------
-   * Pasar (Beli/Jual Konsumabel, Gear, Material) — P3 Bab 4.2 & 4.3
+   * Layanan Kota (P0 v3.6 Bab 9.2, PE-3a C). Data: AeternaData.TOWN_SERVICES.
+   * -------------------------------------------------------------------------- */
+  function getTownService(serviceId) {
+    const T = getData().TOWN_SERVICES || {};
+    return Object.prototype.hasOwnProperty.call(T, serviceId) ? T[serviceId] : null;
+  }
+
+  // true hanya jika layanan ada dan (tanpa reqFlag atau flag itu menyala). Hanya membaca.
+  function isServiceAvailable(serviceId) {
+    const svc = getTownService(serviceId);
+    if (!svc) return false;
+    if (!svc.reqFlag) return true;
+    const st = ensureState();
+    return Boolean(st && st.flags && st.flags[svc.reqFlag]);
+  }
+
+  function serviceUnavailable() {
+    return { ok: false, message: "Layanan belum tersedia." };
+  }
+
+  function gradeRank(grade) {
+    const g = getData().GEAR_GRADES[String(grade || "").toUpperCase()];
+    return g ? g.rank : 0;
+  }
+
+  // Grade tertinggi yang dijual Pasar (TOWN_SERVICES.market.shopMaxGrade; Zona 1 = UNCOMMON).
+  function getShopMaxRank() {
+    const m = getTownService("market");
+    return gradeRank((m && m.shopMaxGrade) || "UNCOMMON") || gradeRank("UNCOMMON");
+  }
+
+  // Grade gear dari ID dasar (STARTER_GEAR atau pola "<slot3>_z<zona>_<grade>_<subtipe>"). Tak dikenal = null.
+  function gradeOfBaseId(baseId) {
+    const D = getData();
+    if (D.STARTER_GEAR && D.STARTER_GEAR[baseId]) return String(D.STARTER_GEAR[baseId].grade || "COMMON").toUpperCase();
+    const m = /^([a-z]{3})_z(\d+)_([a-z])_([a-z_]+)$/i.exec(String(baseId || ""));
+    return m ? (GRADE_LETTERS[m[3].toLowerCase()] || "COMMON") : null;
+  }
+
+  // Semua harga jual dibulatkan KE BAWAH ke koin utuh (PE-3a B6).
+  function getConsumableSellPrice(itemId, zone) {
+    const D = getData();
+    const item = D.CONSUMABLES[itemId];
+    if (!item) return 0;
+    const z = D.helpers.clampZone(zone || (ensureState() ? ensureState().world.zone : 1));
+    return Math.floor(item.pricePerZone * z * 0.5);
+  }
+
+  function getGearSellPrice(gearRef) {
+    return Math.max(1, Math.floor(getGearBasePrice(gearRef) * 0.5));
+  }
+
+  function gearSlotsFullResult(st) {
+    const limits = getBagLimits();
+    return { ok: false, bagFull: true, message: "Tas penuh: slot gear " + getGearSlotsUsed(st) + "/" + limits.gearSlots + "." };
+  }
+
+  function isGearSlotsFull(st) {
+    return getGearSlotsUsed(st) >= getBagLimits().gearSlots;
+  }
+
+  /* --------------------------------------------------------------------------
+   * Pasar (Beli/Jual Konsumabel, Gear, Material) — Bab 9.2 & 11.3
    * -------------------------------------------------------------------------- */
   function getShopCatalog(zoneOverride) {
     const st = ensureState();
     const D = getData();
-    const z = D.helpers.clampZone(zoneOverride || st.world.zone);
+    const z = D.helpers.clampZone(zoneOverride || (st ? st.world.zone : 1));
 
     const consumables = Object.values(D.CONSUMABLES)
       .filter((c) => z >= c.minZone)
@@ -1439,12 +1669,16 @@
         name: c.name,
         pouchGroup: c.pouchGroup,
         price: c.pricePerZone * z,
+        sellPrice: getConsumableSellPrice(c.id, z),
         desc: c.desc
       }));
 
+    // Hanya grade sampai shopMaxGrade (Zona 1: UNCOMMON). Rare ke atas tidak dijual.
+    const maxRank = getShopMaxRank();
     const gearOffers = [];
-    ["COMMON", "UNCOMMON", "RARE"].forEach((grade) => {
+    D.GEAR_GRADE_ORDER.forEach((grade) => {
       const gInfo = D.GEAR_GRADES[grade];
+      if (!gInfo || !gInfo.shopPriceMult || gInfo.rank > maxRank || z < (gInfo.minZone || 1)) return;
       const price = gInfo.shopPriceMult * z;
       [
         { slot: "weapon", subtype: "sword" },
@@ -1463,9 +1697,12 @@
       });
     });
 
-    return { zone: z, consumables, gearOffers };
+    return { zone: z, consumables, gearOffers, shopMaxGrade: D.GEAR_GRADE_ORDER.find((g) => gradeRank(g) === maxRank) || null };
   }
 
+  // Beli konsumabel: masuk TAS (bukan pouch), lalu pouch diisi ulang dari tas (bila di zona aman).
+  // Ditolak "Tas penuh" bila jumlah di tas akan melebihi BAG_LIMITS.perConsumable (termasuk bila tas sedang
+  // melebihi batas karena hadiah bos/quest/naskah: jenis itu ditolak sampai jumlahnya turun).
   function buyConsumable(itemId, qty) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -1477,6 +1714,13 @@
     if (!item) return { ok: false, message: "Item tidak ditemukan." };
     if (z < item.minZone) return { ok: false, message: item.name + " tersedia mulai Zona " + item.minZone + "." };
 
+    const limits = getBagLimits();
+    const inBag = Math.max(0, Math.floor(Number(st.inventory.bag[itemId]) || 0));
+    if (inBag + count > limits.perConsumable) {
+      playSfx("fail");
+      return { ok: false, bagFull: true, message: "Tas penuh (" + item.name + " " + inBag + "/" + limits.perConsumable + ")." };
+    }
+
     const totalCost = item.pricePerZone * z * count;
     if (st.world.coins < totalCost) {
       playSfx("fail");
@@ -1484,45 +1728,42 @@
     }
 
     st.world.coins -= totalCost;
-
-    // Masukkan ke Pouch jika masih ada ruang, sisanya masuk ke Storage kota
-    const status = getPouchStatus();
-    const space = item.pouchGroup === "potion"
-      ? Math.max(0, status.potMax - status.potUsed)
-      : Math.max(0, status.medMax - status.medUsed);
-    const toPouch = Math.min(count, space);
-    const toStorage = count - toPouch;
-
-    if (toPouch > 0) st.inventory.pouch[itemId] = (st.inventory.pouch[itemId] || 0) + toPouch;
-    if (toStorage > 0) st.inventory.bag[itemId] = (st.inventory.bag[itemId] || 0) + toStorage;
-
+    st.inventory.bag[itemId] = inBag + count;
     playSfx("coin");
     save();
+
+    const refill = autoRefillPouch(); // ditolak di luar zona aman: barang tetap di tas
     refreshHUD();
-    return { ok: true, spent: totalCost, toPouch, toStorage };
+    const toPouch = refill.ok ? (refill.refilled[itemId] || 0) : 0;
+    return { ok: true, spent: totalCost, toBag: count, toPouch, refill };
   }
 
-  function sellConsumable(itemId, qty, source) {
+  // Jual konsumabel: diambil dari TAS lebih dulu, lalu dari pouch. Harga jual dibulatkan ke bawah.
+  // Argumen source (lama) diabaikan.
+  function sellConsumable(itemId, qty) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const D = getData();
     const item = D.CONSUMABLES[itemId];
     const count = Math.max(1, Math.floor(Number(qty) || 1));
-    const bucket = source === "pouch" ? st.inventory.pouch : st.inventory.bag;
 
     if (!item) return { ok: false, message: "Item tidak valid." };
-    const have = bucket[itemId] || 0;
-    if (have < count) return { ok: false, message: "Jumlah item tidak mencukupi." };
+    const inBag = Math.max(0, Math.floor(Number(st.inventory.bag[itemId]) || 0));
+    const inPouch = Math.max(0, Math.floor(Number(st.inventory.pouch[itemId]) || 0));
+    if (inBag + inPouch < count) return { ok: false, message: "Jumlah item tidak mencukupi." };
 
-    const unitSell = Math.floor((item.pricePerZone * st.world.zone) * 0.5);
-    const earned = Math.max(1, unitSell * count);
+    const unitSell = getConsumableSellPrice(itemId, st.world.zone);
+    const earned = unitSell * count;
+    const fromBag = Math.min(inBag, count);
+    const fromPouch = count - fromBag;
 
-    bucket[itemId] -= count;
+    st.inventory.bag[itemId] = inBag - fromBag;
+    st.inventory.pouch[itemId] = inPouch - fromPouch;
     st.world.coins += earned;
     playSfx("coin");
     save();
     refreshHUD();
-    return { ok: true, earned };
+    return { ok: true, earned, unitPrice: unitSell, fromBag, fromPouch };
   }
 
   function buyShopGear(slot, subtype, grade, zoneOverride) {
@@ -1533,8 +1774,15 @@
     const gKey = String(grade || "COMMON").toUpperCase();
     const gInfo = D.GEAR_GRADES[gKey];
 
-    if (!gInfo || !gInfo.shopPriceMult) {
-      return { ok: false, message: "Grade ini hanya bisa diperoleh lewat Tempa atau Drop." };
+    if (!gInfo || !gInfo.shopPriceMult || gInfo.rank > getShopMaxRank()) {
+      return { ok: false, message: "Gear grade ini tidak dijual di Pasar (hanya lewat Tempa, hadiah bos, atau hadiah quest)." };
+    }
+    if (z < (gInfo.minZone || 1)) {
+      return { ok: false, message: "Grade " + gKey + " baru tersedia mulai Zona " + gInfo.minZone + "." };
+    }
+    if (isGearSlotsFull(st)) {
+      playSfx("fail");
+      return gearSlotsFullResult(st);
     }
 
     const price = gInfo.shopPriceMult * z;
@@ -1544,7 +1792,6 @@
     }
 
     st.world.coins -= price;
-    // Gear Rare dari toko tidak langsung dapat efek unik (P3: 1 Slot Efek Unik untuk Tempa/Drop)
     const item = createGearItem({ slot, subtype, zone: z, grade: gKey, rollUnique: false });
     st.inventory.gearBag.push(item);
 
@@ -1561,7 +1808,7 @@
     if (idx === -1) return { ok: false, message: "Gear tidak ditemukan di tas." };
 
     const gear = st.inventory.gearBag[idx];
-    const earned = Math.max(1, Math.floor(getGearBasePrice(gear) * 0.5));
+    const earned = getGearSellPrice(gear);
     st.inventory.gearBag.splice(idx, 1);
     st.world.coins += earned;
 
@@ -1584,7 +1831,7 @@
 
     const z = D.helpers.clampZone(Number(match[1]));
     const tier = match[2].toUpperCase();
-    const unitPrice = (D.MATERIAL_SELL_MULT[tier] || 15) * z;
+    const unitPrice = Math.floor((D.MATERIAL_SELL_MULT[tier] || 15) * z);
     const earned = unitPrice * count;
 
     st.inventory.materials[matKey] -= count;
@@ -1615,6 +1862,9 @@
     return entry;
   }
 
+  // Penilaian (Bab 9.2): grade minimal EPIC ke atas hanya lewat layanan "appraiser" (reqFlag JINPEI_ACTIVE);
+  // selain itu lewat "market". Hasil tidak melebihi appraiseMaxGrade layanannya (market: RARE).
+  // Layanan tidak tersedia = "Layanan belum tersedia." tanpa perubahan state.
   function appraiseItem(uid) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -1625,14 +1875,21 @@
     const unapp = st.inventory.unappraised[idx];
     const z = D.helpers.clampZone(unapp.zone);
     const minGradeInfo = D.helpers.getGradeInfo(unapp.minGrade);
-    const needsJinpei = minGradeInfo.rank >= D.GEAR_GRADES.EPIC.rank;
+    const needsAppraiser = minGradeInfo.rank >= D.GEAR_GRADES.EPIC.rank;
+    const serviceId = needsAppraiser ? "appraiser" : "market";
 
-    if (needsJinpei && !st.flags.JINPEI_ACTIVE) {
+    if (!isServiceAvailable(serviceId)) {
       playSfx("fail");
-      return { ok: false, message: "Item Epic–Myth memerlukan Jinpei (Appraiser — aktif di Zona 2 L16+)." };
+      return serviceUnavailable();
+    }
+    const svc = getTownService(serviceId);
+    const maxRank = gradeRank(svc.appraiseMaxGrade) || gradeRank("RARE");
+    if (minGradeInfo.rank > maxRank) {
+      playSfx("fail");
+      return { ok: false, message: svc.name + " hanya bisa menilai sampai grade " + svc.appraiseMaxGrade + "." };
     }
 
-    const cost = (needsJinpei ? 150 : 60) * z;
+    const cost = (needsAppraiser ? 150 : 60) * z;
     if (st.world.coins < cost) {
       playSfx("fail");
       return { ok: false, message: "Koin tidak cukup untuk Appraisal (butuh " + cost + ")." };
@@ -1641,13 +1898,13 @@
     st.world.coins -= cost;
     st.inventory.unappraised.splice(idx, 1);
 
-    // Peluang 20% naik 1 tingkat di atas minGrade jika zona mendukung
+    // Peluang 20% naik 1 tingkat di atas minGrade jika zona mendukung dan masih dalam batas layanan.
     let finalGrade = minGradeInfo.id;
     const curRankIdx = D.GEAR_GRADE_ORDER.indexOf(finalGrade);
     if (curRankIdx >= 0 && curRankIdx < D.GEAR_GRADE_ORDER.length - 1) {
       const nextGradeKey = D.GEAR_GRADE_ORDER[curRankIdx + 1];
       const nextInfo = D.GEAR_GRADES[nextGradeKey];
-      if (z >= nextInfo.minZone && Math.random() < 0.20) {
+      if (nextInfo && nextInfo.rank <= maxRank && z >= nextInfo.minZone && Math.random() < 0.20) {
         finalGrade = nextGradeKey;
       }
     }
@@ -1671,7 +1928,7 @@
     save();
     refreshHUD();
     notifyUI("Appraisal selesai: " + gear.name + " (" + gear.grade + ")!", "success");
-    return { ok: true, item: gear, spent: cost };
+    return { ok: true, item: gear, spent: cost, service: serviceId };
   }
 
   /* --------------------------------------------------------------------------
@@ -1691,6 +1948,7 @@
 
   function canForgeGear(grade, zone, useAkane) {
     const st = ensureState();
+    if (!st) return { ok: false, reason: "Tidak ada permainan aktif." };
     const D = getData();
     const z = D.helpers.clampZone(zone || st.world.zone);
     const gInfo = D.GEAR_GRADES[String(grade || "").toUpperCase()];
@@ -1708,6 +1966,9 @@
     }
     if (gInfo.crafter === "AKANE_EARLY" && !akaneReady && z < gInfo.npcMinZone) {
       return { ok: false, reason: "Penempa NPC baru bisa menempa " + gInfo.id + " di Zona " + gInfo.npcMinZone + "+ (atau gunakan Bengkel Akane)." };
+    }
+    if (isGearSlotsFull(st)) {
+      return { ok: false, bagFull: true, reason: gearSlotsFullResult(st).message };
     }
 
     const fee = gInfo.forgeFeeMult * z;
@@ -1735,7 +1996,7 @@
     const check = canForgeGear(o.grade, o.zone || st.world.zone, o.useAkane !== false);
     if (!check.ok) {
       playSfx("fail");
-      return { ok: false, message: check.reason };
+      return { ok: false, bagFull: Boolean(check.bagFull), message: check.reason };
     }
 
     st.world.coins -= check.fee;
@@ -1874,6 +2135,7 @@
   function buyMiniDungeonCoords(mdId) {
     const st = ensureState();
     if (!st) return noActiveRun();
+    if (!isServiceAvailable("glass_ledger")) return serviceUnavailable();
     const D = getData();
     const md = D.MINI_DUNGEONS[mdId];
     if (!md) return { ok: false, message: "Koordinat Mini Dungeon tidak valid." };
@@ -1899,6 +2161,7 @@
   function buyBossDossier(bossId, effect) {
     const st = ensureState();
     if (!st) return noActiveRun();
+    if (!isServiceAvailable("glass_ledger")) return serviceUnavailable();
     const D = getData();
     const boss = D.LABYRINTH_BOSSES[bossId];
     const eff = String(effect || "").toUpperCase();
@@ -1930,6 +2193,7 @@
   function hireFieldService(serviceType) {
     const st = ensureState();
     if (!st) return noActiveRun();
+    if (!isServiceAvailable("silver_compass")) return serviceUnavailable();
     const key = String(serviceType || "").toUpperCase();
     if (!["PATHFINDER", "TRAPBREAKER"].includes(key)) {
       return { ok: false, message: "Layanan lapangan tidak dikenal." };
@@ -1946,6 +2210,17 @@
     save();
     refreshHUD();
     return { ok: true, service: key, spent: cost };
+  }
+
+  // Mini dungeon terlihat bila Insight efektif Sora >= insightReq, atau koordinatnya sudah dibuka. Hanya membaca.
+  function isMiniDungeonVisible(mdId) {
+    const st = ensureState();
+    if (!st) return false;
+    const md = getData().MINI_DUNGEONS[mdId];
+    if (!md) return false;
+    if ((st.world.unlockedMiniDungeons || []).includes(mdId)) return true;
+    const ins = Number(getDerivedStats("sora").ins) || 0;
+    return ins >= (Number(md.insightReq) || 0);
   }
 
   /* --------------------------------------------------------------------------
@@ -2356,10 +2631,18 @@
   }
 
   // Istirahat di kota: HP/FP penuh roster hidup, ailment hilang, companion KO pulih (Standar saja).
-  // TIDAK mengubah hari dan TIDAK mengubah Stress. Biaya diurus kartu lain.
+  // TIDAK mengubah hari dan TIDAK mengubah Stress. Biaya = TOWN_SERVICES.inn.cost (Zona 1: 35); koin kurang = ditolak.
   function restAtTown() {
     const st = ensureState();
     if (!st) return noActiveRun();
+    if (!isServiceAvailable("inn")) return serviceUnavailable();
+    const inn = getTownService("inn");
+    const cost = Math.max(0, Math.floor(Number(inn.cost) || 0));
+    if ((Number(st.world.coins) || 0) < cost) {
+      playSfx("fail");
+      return { ok: false, message: "Koin tidak cukup untuk menginap (butuh " + cost + ")." };
+    }
+    st.world.coins -= cost;
     st.world.locationType = "TOWN";
 
     restoreRecruitedVitals(st);
@@ -2368,7 +2651,7 @@
     playSfx("heal");
     save();
     refreshHUD();
-    return { ok: true, day: st.world.day, dateStr: getDateString(st.world.day) };
+    return { ok: true, spent: cost, day: st.world.day, dateStr: getDateString(st.world.day) };
   }
 
   // Pemulihan bersama restAtTown & restStory. Mode Standar: companion KO dihidupkan lagi (perilaku lama).
@@ -2729,6 +3012,16 @@
     const src = String(source || "").toUpperCase();
     const n = normalizeLoot(loot);
 
+    // Peti tidak berisi gear di atas grade Pasar (Zona 1: tidak ada Rare dari peti, PE-3a B1).
+    if (src === "CHEST" && n.gear.length) {
+      const maxRank = getShopMaxRank();
+      n.gear = n.gear.filter((baseId) => {
+        const g = gradeOfBaseId(baseId);
+        if (g && gradeRank(g) > maxRank) { n.skipped.push(baseId); return false; }
+        return true;
+      });
+    }
+
     // CHEST: tidak muat = peti tetap tertutup, tidak ada yang diambil atau hilang.
     if (src === "CHEST" && !canCarryNormalized(st, n)) {
       return { ok: false, bagFull: true, source: src, message: "Tas penuh" };
@@ -2918,6 +3211,8 @@
       // Kembali ke kota (layar kota): titik lanjut = titik awal kota. Roaming yang membuka peta
       // TOWN menulis posisinya sendiri sesudah ini (Roaming.start -> setPlayerPosition).
       if (l.locationType === "TOWN") setPlayerPosition(null);
+      // Masuk zona aman (TOWN/VILLAGE): pouch otomatis diisi ulang dari tas (PE-3a A2).
+      if (SAFE_LOCATION_TYPES.includes(l.locationType)) refillPouchFromBag(st);
     }
     save();
     refreshHUD();
@@ -3066,11 +3361,15 @@
     allocateStat,
     canLearnSkill,
     learnOrUpgradeSkill,
+    getSkillPower,
     getRespecCost,
     respecCharacter,
 
-    // Pouch, Storage & Equipment
+    // Tas, Pouch & Equipment (Gudang dihapus, D34)
     getPouchStatus,
+    getBagStatus,
+    isSafeZone,
+    touchSafeSpot,
     transferConsumable,
     createGearItem,
     getGearStats,
@@ -3097,6 +3396,10 @@
     buyMiniDungeonCoords,
     buyBossDossier,
     hireFieldService,
+
+    // PE-3a: layanan kota & mini dungeon
+    isServiceAvailable,
+    isMiniDungeonVisible,
 
     // Quest 3-Jalur
     startQuest,

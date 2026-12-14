@@ -494,19 +494,20 @@
     return def.fpCost || 0;
   }
 
-  // Efek skill sesuai level: Lv5 memakai milestoneLv5 (overridePower,
-  // overrideIgnoreDefPct, extraEffects). Salinan baru; data asli tidak diubah.
+  // Efek skill sesuai level. Power & ignoreDef efek utama (DMG/COUNTER pertama) dihitung HANYA oleh
+  // Sistem.getSkillPower (PE-3a, N24: overridePower Lv5 = power akhir). Lv5 menambah extraEffects.
+  // Salinan baru; data asli tidak diubah.
   function buildSkillEffects(def, skillLv) {
     const effs = (def.effects || []).map(function (e) { return Object.assign({}, e); });
+    const main = effs.find(function (e) { return e.tag === "DMG" || e.tag === "COUNTER"; });
+    const sis = global.Sistem;
+    const sp = (main && sis && typeof sis.getSkillPower === "function") ? sis.getSkillPower(def.id, skillLv) : null;
+    if (main && sp) {
+      main.power = sp.power;
+      main.ignoreDefPct = sp.ignoreDefPct;
+    }
     const m = def.milestoneLv5;
     if (skillLv >= 5 && m) {
-      if (typeof m.overridePower === "number") {
-        const main = effs.find(function (e) { return e.tag === "DMG" || e.tag === "COUNTER"; });
-        if (main) main.power = m.overridePower;
-      }
-      if (typeof m.overrideIgnoreDefPct === "number") {
-        effs.forEach(function (e) { if (e.tag === "DMG") e.ignoreDefPct = m.overrideIgnoreDefPct; });
-      }
       (m.extraEffects || []).forEach(function (e) { effs.push(Object.assign({}, e)); });
     }
     return effs;
@@ -1460,9 +1461,6 @@
   function executeModularEffects(actor, effects, primaryTarget, ctx) {
     ctx = ctx || {};
     const qteMult = ctx.qteMult || 1.0;
-    const skillLv = ctx.skillLv || 1;
-    const perLv = typeof ctx.powerPerLv === "number" ? ctx.powerPerLv : 0.10;
-    const lvScale = 1 + (skillLv - 1) * perLv; // +powerPerLv Power per level (P2 Bab 1.4)
 
     for (let i = 0; i < effects.length; i++) {
       const ef = effects[i];
@@ -1483,7 +1481,7 @@
             for (let h = 0; h < hits; h++) {
               if (!tgt.alive) break;
               const res = computeDamage(actor, tgt, {
-                power: (ef.power || 1.0) * lvScale * extraMult,
+                power: (ef.power || 1.0) * extraMult, // power level sudah dari Sistem.getSkillPower
                 scale: ef.scale,
                 dmgType: ef.dmgType || actor.dmgType,
                 ignoreDefPct: ef.ignoreDefPct || 0,
@@ -2438,7 +2436,7 @@
       for (let i = 0; i < pb.length; i++) effs.push(pb[i]);
     }
 
-    executeModularEffects(actor, effs, target, { qteMult: qteMult, skillLv: skillLv, powerPerLv: skillDef.powerPerLv });
+    executeModularEffects(actor, effs, target, { qteMult: qteMult, skillLv: skillLv });
     // reqChain + consumeChain: Chain dipakai habis setelah efek (bonus Chain tetap berlaku untuk serangan ini)
     if (skillDef.consumeChain && skillDef.reqChain) {
       actor.chain = clamp(actor.chain - skillDef.reqChain, 0, 3);

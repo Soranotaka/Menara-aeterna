@@ -4245,100 +4245,36 @@
   },
   "TOWN_SERVICES": {
     "market": {
-      "id": "market",
-      "npc": "Pasar Umum",
-      "reqFlag": null,
-      "shopMaxGrade": "UNCOMMON"
+      "name": "Pasar Umum",
+      "shopMaxGrade": "UNCOMMON",
+      "appraiseMaxGrade": "RARE"
     },
     "forge": {
-      "id": "forge",
-      "npc": "Tempa",
-      "reqFlag": null
+      "name": "Tempa"
     },
     "quest_board": {
-      "id": "quest_board",
-      "npc": "Papan Quest",
-      "reqFlag": null
+      "name": "Papan Quest"
     },
     "inn": {
-      "id": "inn",
-      "npc": "Penginapan",
-      "reqFlag": null,
-      "cost": 0
+      "name": "Penginapan",
+      "cost": 35
     },
     "glass_ledger": {
-      "id": "glass_ledger",
-      "npc": "Glass Ledger",
+      "name": "Glass Ledger",
       "reqFlag": "GUILD_ACCESS"
     },
     "silver_compass": {
-      "id": "silver_compass",
-      "npc": "Silver Compass",
+      "name": "Silver Compass",
       "reqFlag": "GUILD_ACCESS"
     },
     "bell_chronicle": {
-      "id": "bell_chronicle",
-      "npc": "Bell Chronicle",
+      "name": "Bell Chronicle",
       "reqFlag": "GUILD_ACCESS"
     },
     "appraiser": {
-      "id": "appraiser",
-      "npc": "Jinpei",
-      "reqFlag": "JINPEI_ACTIVE"
-    },
-    // lama, dihapus di PE-3
-    "jinpei_appraisal": {
-      "id": "jinpei_appraisal",
-      "npc": "Jinpei",
+      "name": "Jinpei",
       "reqFlag": "JINPEI_ACTIVE",
-      "costPerZone": 150,
-      "grades": [
-        "EPIC",
-        "UNIQUE",
-        "MASTER",
-        "LEGEND",
-        "MYTH"
-      ]
-    },
-    // lama, dihapus di PE-3
-    "market_appraisal": {
-      "id": "market_appraisal",
-      "npc": "Pasar Umum",
-      "reqFlag": null,
-      "costPerZone": 60,
-      "grades": [
-        "RARE"
-      ]
-    },
-    // lama, dihapus di PE-3
-    "kariya_minidungeon": {
-      "id": "kariya_minidungeon",
-      "npc": "Kariya (Glass Ledger)",
-      "costPerZone": 150
-    },
-    // lama, dihapus di PE-3
-    "kariya_dossier": {
-      "id": "kariya_dossier",
-      "npc": "Kariya (Glass Ledger)",
-      "costPerZone": 400,
-      "effects": [
-        "DEF_DOWN",
-        "BREAK_DOWN"
-      ]
-    },
-    // lama, dihapus di PE-3
-    "pathfinder": {
-      "id": "pathfinder",
-      "npc": "Shinji / Haruka",
-      "guild": "Silver Compass",
-      "costPerZone": 120
-    },
-    // lama, dihapus di PE-3
-    "trapbreaker": {
-      "id": "trapbreaker",
-      "npc": "Niko / Fumi",
-      "guild": "Silver Compass",
-      "costPerZone": 120
+      "appraiseMaxGrade": "MYTH"
     }
   },
   "BAG_LIMITS": {"perConsumable":10,"gearSlots":12},
