@@ -4244,6 +4244,49 @@
     }
   },
   "TOWN_SERVICES": {
+    "market": {
+      "id": "market",
+      "npc": "Pasar Umum",
+      "reqFlag": null,
+      "shopMaxGrade": "UNCOMMON"
+    },
+    "forge": {
+      "id": "forge",
+      "npc": "Tempa",
+      "reqFlag": null
+    },
+    "quest_board": {
+      "id": "quest_board",
+      "npc": "Papan Quest",
+      "reqFlag": null
+    },
+    "inn": {
+      "id": "inn",
+      "npc": "Penginapan",
+      "reqFlag": null,
+      "cost": 0
+    },
+    "glass_ledger": {
+      "id": "glass_ledger",
+      "npc": "Glass Ledger",
+      "reqFlag": "GUILD_ACCESS"
+    },
+    "silver_compass": {
+      "id": "silver_compass",
+      "npc": "Silver Compass",
+      "reqFlag": "GUILD_ACCESS"
+    },
+    "bell_chronicle": {
+      "id": "bell_chronicle",
+      "npc": "Bell Chronicle",
+      "reqFlag": "GUILD_ACCESS"
+    },
+    "appraiser": {
+      "id": "appraiser",
+      "npc": "Jinpei",
+      "reqFlag": "JINPEI_ACTIVE"
+    },
+    // lama, dihapus di PE-3
     "jinpei_appraisal": {
       "id": "jinpei_appraisal",
       "npc": "Jinpei",
@@ -4257,6 +4300,7 @@
         "MYTH"
       ]
     },
+    // lama, dihapus di PE-3
     "market_appraisal": {
       "id": "market_appraisal",
       "npc": "Pasar Umum",
@@ -4266,11 +4310,13 @@
         "RARE"
       ]
     },
+    // lama, dihapus di PE-3
     "kariya_minidungeon": {
       "id": "kariya_minidungeon",
       "npc": "Kariya (Glass Ledger)",
       "costPerZone": 150
     },
+    // lama, dihapus di PE-3
     "kariya_dossier": {
       "id": "kariya_dossier",
       "npc": "Kariya (Glass Ledger)",
@@ -4280,12 +4326,14 @@
         "BREAK_DOWN"
       ]
     },
+    // lama, dihapus di PE-3
     "pathfinder": {
       "id": "pathfinder",
       "npc": "Shinji / Haruka",
       "guild": "Silver Compass",
       "costPerZone": 120
     },
+    // lama, dihapus di PE-3
     "trapbreaker": {
       "id": "trapbreaker",
       "npc": "Niko / Fumi",
@@ -6910,14 +6958,13 @@
       "zone": 1,
       "title": "Langkah Pertama di Firstbell",
       "desc": "Keluar dari gerbang Firstbell dan kalahkan monster pengintai di Lantai 1.",
-      "target": 3,
-      "rewards": {
-        "coins": 120,
-        "exp": 120,
-        "items": {
-          "potion": 2
-        }
-      }
+      "target": 1,
+      "objective": {
+        "kind": "KILL",
+        "zone": 1
+      },
+      "rewards": {},
+      "autoComplete": true
     },
     "mq_z1_boss": {
       "id": "mq_z1_boss",
