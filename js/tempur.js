@@ -1274,6 +1274,24 @@
     return B.ironman && unit && unit.side === "ALLY" && unit.id === "sora" && !unit.alive;
   }
 
+  // N34: companion gugur dilaporkan ke Sistem; Sistem yang memutuskan permanen atau KO biasa
+  // (Mode Aeterna + flag PERMADEATH_ANNOUNCED) dan yang menulis status. Tempur tidak menulis alive di roster.
+  function reportCompanionFallen(unit) {
+    if (isDevTest() || !unit || unit.side !== "ALLY" || unit.id === "sora") return;
+    const sis = global.Sistem;
+    if (!sis || !sis.state || typeof sis.markCompanionFallen !== "function") return;
+    try {
+      const res = sis.markCompanionFallen(unit.id);
+      if (res && res.permanent) {
+        unit.permaFallen = true;
+        spawnFloat(unit, "GUGUR SELAMANYA", "#ff4d4d", 14);
+        setLog(unit.name + " gugur dan tidak akan kembali.");
+      }
+    } catch (err) {
+      if (global.console) console.error("[Tempur] markCompanionFallen gagal:", err);
+    }
+  }
+
   function dealDamageToUnit(target, dmg, opts) {
     if (!target || !target.alive) return 0;
     // Sora sudah gugur di Mode Aeterna: sisa aksi di tumpukan yang sama tidak boleh memberi damage lagi
@@ -1351,6 +1369,7 @@
         spawnFloat(target, "KALAH!", "#ffd166", 16);
       } else {
         spawnFloat(target, "GUGUR!", "#ff4d4d", 16);
+        reportCompanionFallen(target);
       }
       renderTimeline();
 
