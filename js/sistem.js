@@ -1681,24 +1681,91 @@
   // PE-3b: pembaca harga untuk UI (hanya membaca; angka sama dengan yang ditagih/dibayar fungsi tulisnya).
   // kind: SELL_CONSUMABLE (id), SELL_GEAR (uid gearBag), SELL_MATERIAL (mat key), APPRAISE (uid relik),
   //       DOSSIER (bossId), MD_COORDS (mdId). Hasil { ok, price, ... } atau { ok:false, message }.
-  function getPriceQuote(kind, ref) {
+  // PE-3c: argumen ketiga qty (opsional) dan jenis beli BUY_CONSUMABLE (id) & BUY_GEAR ({ slot, subtype, grade }).
+  //   Jenis beli selalu, dan jenis SELL_* bila qty diisi, menambah rincian transaksi (lihat quoteDeal):
+  //   { qty, total, coinsBefore, coinsAfter, maxQty, owned/space, limitedBy, valid }.
+  //   Tanpa qty, hasil SELL_* sama persis dengan PE-3b. qty dinormalkan sama seperti fungsi tulis (min 1, bulat ke bawah).
+  function quoteQty(qty) {
+    return Math.max(1, Math.floor(Number(qty) || 1));
+  }
+
+  // Rincian transaksi: total = harga satuan x jumlah (sama dengan fungsi tulis). maxQty >= 0.
+  function quoteDeal(base, unit, qty, coins, maxQty, isBuy, extra) {
+    const count = quoteQty(qty);
+    const total = unit * count;
+    const max = Math.max(0, Math.floor(maxQty));
+    return Object.assign(base, {
+      qty: count,
+      total,
+      coinsBefore: coins,
+      coinsAfter: isBuy ? coins - total : coins + total,
+      maxQty: max,
+      valid: count <= max
+    }, extra || {});
+  }
+
+  function getPriceQuote(kind, ref, qty) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const D = getData();
     const k = String(kind || "").toUpperCase();
+    const coins = Number(st.world.coins) || 0;
+    const hasQty = qty !== undefined && qty !== null;
+    if (k === "BUY_CONSUMABLE") {
+      // Sama dengan buyConsumable: harga = pricePerZone x zona; muat bila tas + jumlah <= batas per jenis.
+      const item = D.CONSUMABLES[ref];
+      if (!item) return { ok: false, message: "Item tidak ditemukan." };
+      const z = st.world.zone;
+      if (z < item.minZone) return { ok: false, message: item.name + " tersedia mulai Zona " + item.minZone + "." };
+      const unit = item.pricePerZone * z;
+      const limits = getBagLimits();
+      const inBag = Math.max(0, Math.floor(Number(st.inventory.bag[ref]) || 0));
+      const space = Math.max(0, limits.perConsumable - inBag);
+      const byCoins = unit > 0 ? Math.floor(coins / unit) : space;
+      return quoteDeal({ ok: true, price: unit }, unit, qty, coins, Math.min(byCoins, space), true, {
+        space,
+        limitedBy: space <= byCoins ? "bag" : "coins"
+      });
+    }
+    if (k === "BUY_GEAR") {
+      // Sama dengan buyShopGear: harga = shopPriceMult x zona; satu gear = satu slot tas.
+      const r = ref || {};
+      const gKey = String(r.grade || "COMMON").toUpperCase();
+      const gInfo = D.GEAR_GRADES[gKey];
+      const z = D.helpers.clampZone(st.world.zone);
+      if (!gInfo || !gInfo.shopPriceMult || gInfo.rank > getShopMaxRank()) {
+        return { ok: false, message: "Gear grade ini tidak dijual di Pasar (hanya lewat Tempa, hadiah bos, atau hadiah quest)." };
+      }
+      if (z < (gInfo.minZone || 1)) return { ok: false, message: "Grade " + gKey + " baru tersedia mulai Zona " + gInfo.minZone + "." };
+      const unit = gInfo.shopPriceMult * z;
+      const space = Math.max(0, getBagLimits().gearSlots - getGearSlotsUsed(st));
+      const byCoins = unit > 0 ? Math.floor(coins / unit) : space;
+      return quoteDeal({ ok: true, price: unit }, unit, qty, coins, Math.min(byCoins, space), true, {
+        space,
+        limitedBy: space <= byCoins ? "bag" : "coins"
+      });
+    }
     if (k === "SELL_CONSUMABLE") {
       if (!D.CONSUMABLES[ref]) return { ok: false, message: "Item tidak valid." };
-      return { ok: true, price: getConsumableSellPrice(ref, st.world.zone) };
+      const unit = getConsumableSellPrice(ref, st.world.zone);
+      if (!hasQty) return { ok: true, price: unit };
+      const owned = Math.max(0, Math.floor(Number(st.inventory.bag[ref]) || 0)) +
+        Math.max(0, Math.floor(Number(st.inventory.pouch[ref]) || 0));
+      return quoteDeal({ ok: true, price: unit }, unit, qty, coins, owned, false, { owned });
     }
     if (k === "SELL_GEAR") {
       const g = (st.inventory.gearBag || []).find((x) => x.uid === ref);
       if (!g) return { ok: false, message: "Gear tidak ditemukan di tas." };
-      return { ok: true, price: getGearSellPrice(g) };
+      const unit = getGearSellPrice(g);
+      if (!hasQty) return { ok: true, price: unit };
+      return quoteDeal({ ok: true, price: unit }, unit, qty, coins, 1, false, { owned: 1 });
     }
     if (k === "SELL_MATERIAL") {
       const unit = getMaterialSellPrice(ref);
       if (unit === null) return { ok: false, message: "Format kunci material tidak valid." };
-      return { ok: true, price: unit };
+      if (!hasQty) return { ok: true, price: unit };
+      const owned = Math.max(0, Math.floor(Number(st.inventory.materials[ref]) || 0));
+      return quoteDeal({ ok: true, price: unit }, unit, qty, coins, owned, false, { owned });
     }
     if (k === "APPRAISE") {
       const u = (st.inventory.unappraised || []).find((x) => x.uid === ref);

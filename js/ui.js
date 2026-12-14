@@ -830,6 +830,91 @@
     return ul;
   }
 
+  // PE-3c: baris Pasar dengan pilihan jumlah. Semua angka (harga, total, sisa uang, jumlah maksimal) dari
+  // Sistem.getPriceQuote(kind, ref, qty); UI hanya menjaga jumlah di antara 1 dan maxQty dari quote.
+  // o: { title, sub, kind, ref, isBuy, maxLabel, actionLabel, emptyText, onConfirm(qty) }
+  function qtyRow(o) {
+    const li = document.createElement("li");
+    li.className = "qty-item";
+    const info = document.createElement("div");
+    const b = document.createElement("b");
+    b.textContent = o.title;
+    info.appendChild(b);
+    (Array.isArray(o.sub) ? o.sub : [o.sub]).forEach((line) => {
+      if (!line) return;
+      const sm = document.createElement("small");
+      sm.className = "muted";
+      sm.textContent = line;
+      info.appendChild(sm);
+    });
+    const totalLine = document.createElement("small");
+    totalLine.className = "qty-total";
+    info.appendChild(totalLine);
+    li.appendChild(info);
+
+    const ctrl = document.createElement("div");
+    ctrl.className = "qty-ctrl";
+    const mk = function (label, cls) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn " + cls;
+      btn.textContent = label;
+      ctrl.appendChild(btn);
+      return btn;
+    };
+    const minus = mk("−", "ghost qty-step");
+    minus.setAttribute("aria-label", "Kurangi jumlah");
+    const val = document.createElement("output");
+    val.className = "qty-val";
+    ctrl.appendChild(val);
+    const plus = mk("+", "ghost qty-step");
+    plus.setAttribute("aria-label", "Tambah jumlah");
+    const maxBtn = mk(o.maxLabel, "ghost qty-max");
+    const go = mk(o.actionLabel, "primary qty-go");
+    li.appendChild(ctrl);
+
+    let qty = 1;
+    let quote = null;
+    const refresh = function () {
+      quote = sisCall("getPriceQuote", o.kind, o.ref, qty);
+      if (!quote || !quote.ok) {
+        totalLine.textContent = (quote && quote.message) || "Harga tidak tersedia.";
+        [minus, plus, maxBtn, go].forEach((x) => { x.disabled = true; });
+        val.textContent = "-";
+        return;
+      }
+      const max = quote.maxQty;
+      if (max >= 1 && qty > max) {
+        qty = max;
+        quote = sisCall("getPriceQuote", o.kind, o.ref, qty);
+      }
+      val.textContent = String(quote.qty);
+      minus.disabled = quote.qty <= 1;
+      plus.disabled = quote.qty >= max;
+      maxBtn.disabled = max < 1 || quote.qty === max;
+      go.disabled = max < 1 || !quote.valid;
+      go.textContent = o.actionLabel + " " + quote.qty + " (" + quote.total + " K)";
+      if (max < 1) {
+        totalLine.textContent = o.isBuy
+          ? (quote.limitedBy === "bag" ? "Tas penuh untuk barang ini." : "Koin tidak cukup (harga " + quote.price + " K).")
+          : (o.emptyText || "Tidak ada yang bisa dijual.");
+      } else {
+        totalLine.textContent = "Satuan " + quote.price + " K · Total " + (o.isBuy ? "-" : "+") + quote.total +
+          " K · Sisa uang " + quote.coinsAfter + " K";
+      }
+    };
+    minus.addEventListener("click", function () { playClick(); if (qty > 1) { qty -= 1; refresh(); } });
+    plus.addEventListener("click", function () { playClick(); if (quote && qty < quote.maxQty) { qty += 1; refresh(); } });
+    maxBtn.addEventListener("click", function () { playClick(); if (quote && quote.maxQty >= 1) { qty = quote.maxQty; refresh(); } });
+    go.addEventListener("click", function () {
+      playClick();
+      if (!quote || !quote.ok || !quote.valid || quote.qty < 1) return;
+      o.onConfirm(quote.qty);
+    });
+    refresh();
+    return li;
+  }
+
   // Tampilkan hasil Sistem: gagal → result.message; berhasil → teks sukses (opsional, Sistem bisa sudah memberi toast).
   function showResult(res, successText) {
     if (!res) {
@@ -891,7 +976,7 @@
     else if (tab === "LEDGER") renderMarketLedger(body, st);
   }
 
-  // B1. Beli: daftar & harga dari Sistem.getShopCatalog; barang masuk tas lalu pouch diisi Sistem.
+  // B1. Beli: daftar dari Sistem.getShopCatalog, harga/total/maks dari Sistem.getPriceQuote; barang masuk tas lalu pouch diisi Sistem.
   function renderMarketBuy(body, st) {
     const cat = global.Sistem.getShopCatalog();
     const bag = sisCall("getBagStatus");
@@ -905,14 +990,20 @@
         item.desc,
         "Tas " + (inBag ? inBag.qty + "/" + inBag.limit : "-") + " · Pouch " + (pouch[item.id] || 0)
       ];
-      ul.appendChild(listRow(item.name, sub, [{
-        label: item.price + " K",
-        onClick: function () {
-          const res = global.Sistem.buyConsumable(item.id, 1);
-          showResult(res, res && res.ok ? "Membeli " + item.name + " (-" + res.spent + " K)." : null);
+      ul.appendChild(qtyRow({
+        title: item.name,
+        sub,
+        kind: "BUY_CONSUMABLE",
+        ref: item.id,
+        isBuy: true,
+        maxLabel: "Maks",
+        actionLabel: "Beli",
+        onConfirm: function (qty) {
+          const res = global.Sistem.buyConsumable(item.id, qty);
+          showResult(res, res && res.ok ? "Membeli " + qty + " " + item.name + " (-" + res.spent + " K)." : null);
           afterMarketAction();
         }
-      }]));
+      }));
     });
 
     addHeading(body, "Gear" + (cat.shopMaxGrade ? " (sampai " + cat.shopMaxGrade + ")" : ""));
@@ -920,8 +1011,9 @@
     const ulG = newList(body);
     if (!cat.gearOffers.length) addNote(ulG, "Tidak ada gear yang dijual di zona ini.", "li");
     cat.gearOffers.forEach((g) => {
+      const q = sisCall("getPriceQuote", "BUY_GEAR", { slot: g.slot, subtype: g.subtype, grade: g.grade });
       ulG.appendChild(listRow(g.previewName, g.grade + " · " + g.slot, [{
-        label: g.price + " K",
+        label: (q && q.ok ? q.price : g.price) + " K",
         onClick: function () {
           const res = global.Sistem.buyShopGear(g.slot, g.subtype, g.grade);
           showResult(res, res && res.ok ? "Membeli " + res.item.name + " (-" + res.spent + " K)." : null);
@@ -931,7 +1023,7 @@
     });
   }
 
-  // B2. Jual: harga satuan dari Sistem.getPriceQuote; konsumabel diambil Sistem dari tas lebih dulu, lalu pouch.
+  // B2. Jual: harga, total & jumlah maksimal dari Sistem.getPriceQuote; konsumabel diambil Sistem dari tas lebih dulu, lalu pouch.
   function renderMarketSell(body, st) {
     const inv = st.inventory;
     const quote = function (kind, ref) {
@@ -945,15 +1037,20 @@
       .filter((id) => ((inv.bag[id] || 0) + (inv.pouch[id] || 0)) > 0);
     if (!ids.length) addNote(ulC, "Tidak ada konsumabel.", "li");
     ids.forEach((id) => {
-      const price = quote("SELL_CONSUMABLE", id);
-      ulC.appendChild(listRow(consumableName(id), "Tas " + (inv.bag[id] || 0) + " · Pouch " + (inv.pouch[id] || 0), [{
-        label: "Jual 1" + (price !== null ? " (" + price + " K)" : ""),
-        onClick: function () {
-          const res = global.Sistem.sellConsumable(id, 1);
-          showResult(res, res && res.ok ? "Terjual " + consumableName(id) + " (+" + res.earned + " K)." : null);
+      ulC.appendChild(qtyRow({
+        title: consumableName(id),
+        sub: "Tas " + (inv.bag[id] || 0) + " · Pouch " + (inv.pouch[id] || 0),
+        kind: "SELL_CONSUMABLE",
+        ref: id,
+        isBuy: false,
+        maxLabel: "Semua",
+        actionLabel: "Jual",
+        onConfirm: function (qty) {
+          const res = global.Sistem.sellConsumable(id, qty);
+          showResult(res, res && res.ok ? "Terjual " + qty + " " + consumableName(id) + " (+" + res.earned + " K)." : null);
           afterMarketAction();
         }
-      }]));
+      }));
     });
 
     addHeading(body, "Gear cadangan");
@@ -981,15 +1078,20 @@
     const mats = Object.keys(inv.materials || {}).filter((k) => (inv.materials[k] || 0) > 0);
     if (!mats.length) addNote(ulM, "Kantong material kosong.", "li");
     mats.forEach((k) => {
-      const price = quote("SELL_MATERIAL", k);
-      ulM.appendChild(listRow(materialLabel(k), "Punya " + inv.materials[k], [{
-        label: "Jual 1" + (price !== null ? " (" + price + " K)" : ""),
-        onClick: function () {
-          const res = global.Sistem.sellMaterial(k, 1);
-          showResult(res, res && res.ok ? "Terjual " + materialLabel(k) + " (+" + res.earned + " K)." : null);
+      ulM.appendChild(qtyRow({
+        title: materialLabel(k),
+        sub: "Punya " + inv.materials[k],
+        kind: "SELL_MATERIAL",
+        ref: k,
+        isBuy: false,
+        maxLabel: "Semua",
+        actionLabel: "Jual",
+        onConfirm: function (qty) {
+          const res = global.Sistem.sellMaterial(k, qty);
+          showResult(res, res && res.ok ? "Terjual " + qty + " " + materialLabel(k) + " (+" + res.earned + " K)." : null);
           afterMarketAction();
         }
-      }]));
+      }));
     });
   }
 

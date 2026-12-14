@@ -157,6 +157,14 @@ h3{color:var(--gold);font-size:16px;margin:18px 0 8px}
   padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg2)}
 .list li small{display:block;color:var(--muted)}
 .list li button{min-width:44px;min-height:44px;border:1px solid var(--gold-dim);border-radius:6px;background:var(--panel);color:var(--gold-hi);cursor:pointer}
+.list li.qty-item{flex-direction:column;align-items:stretch}
+.qty-total{display:block;margin-top:2px;color:var(--gold-hi)}
+.qty-ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.list li .qty-ctrl .btn{min-height:48px;padding:6px 10px}
+.list li .qty-ctrl .qty-step{min-width:48px;font-size:22px;line-height:1}
+.qty-ctrl .qty-val{min-width:36px;text-align:center;font:700 20px var(--serif);color:var(--gold-hi)}
+.list li .qty-ctrl .qty-max{flex:1}
+.list li .qty-ctrl .qty-go{flex:1 1 100%;white-space:nowrap}
 .stepper{display:flex;align-items:center;justify-content:center;gap:24px}
 .stepper output{min-width:90px;text-align:center;font:700 44px var(--serif);color:var(--gold-hi)}
 #pouch-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
