@@ -23,6 +23,8 @@
   const WARP_FLOORS_Z1 = [1, 6];
   // ID quest lama (v3.4) yang sudah diganti katalog quest Arc 1.
   const OBSOLETE_QUEST_PREFIXES = ["bq_z1_", "bond_"];
+  // ID quest persis yang sudah dihapus dari katalog (PE-4a). Dibuang dari save versi apa pun saat dimuat.
+  const REMOVED_QUEST_IDS = ["mq_z1_boss"];
   // Jenis peta yang dikenal posisi pemain (Bab 2.4).
   const MAP_TYPES = ["TOWN", "VILLAGE", "FLOOR", "LABYRINTH", "MINI_DUNGEON", "DUNGEON_L5"];
   // Peta dungeon yang memakai party dungeon (Bab 9.1). Mini dungeon: Sora solo.
@@ -554,6 +556,10 @@
         base.inventory.bag[k] = (base.inventory.bag[k] || 0) + q;
       });
     }
+
+    // PE-4a: quest yang dihapus dari katalog dibuang untuk semua versi save (skema tidak berubah).
+    base.quests.active = base.quests.active.filter((q) => REMOVED_QUEST_IDS.indexOf(q.id) === -1);
+    base.quests.completed = base.quests.completed.filter((id) => REMOVED_QUEST_IDS.indexOf(id) === -1);
 
     if (isLegacy) {
       // v3.4: quest ber-ID lama dibuang dari daftar aktif dan selesai.
@@ -2497,10 +2503,21 @@
       progress: 0,
       target: Math.max(1, Number(def.target) || 1)
     };
+    // Quest FLAG: flag sudah menyala saat quest dimulai = progres langsung penuh (siap dilapor).
+    // Quest REACH_FLOOR: lantai itu sudah pernah dicapai = progres langsung penuh.
+    const obj = def.objective || {};
+    const kind = String(obj.kind || "").toUpperCase();
+    if ((kind === "FLAG" && obj.flag && isFlagOn(st.flags[obj.flag])) ||
+        (kind === "REACH_FLOOR" && (Number(st.world.highestFloor) || 1) >= (Number(obj.floor) || 1))) {
+      entry.progress = entry.target;
+    }
     st.quests.active.push(entry);
     playSfx("ui_click");
     save();
     notifyUI("Quest baru: " + entry.title, "info");
+    if (entry.progress >= entry.target && def.autoComplete === true) {
+      completeQuest(entry.id, { source: "AUTO" });
+    }
     return { ok: true, quest: entry };
   }
 
@@ -2511,33 +2528,156 @@
     if (!q) return { ok: false, message: "Quest tidak aktif." };
 
     const val = Number(deltaOrVal);
+    const before = Number(q.progress) || 0;
     if (isAbsolute) {
       q.progress = clamp(Math.floor(val || 0), 0, q.target);
     } else {
-      q.progress = clamp(q.progress + Math.floor(Number.isNaN(val) ? 1 : val), 0, q.target);
+      q.progress = clamp(before + Math.floor(Number.isNaN(val) ? 1 : val), 0, q.target);
     }
     save();
-    return { ok: true, quest: q, readyToComplete: q.progress >= q.target };
+    const ready = q.progress >= q.target;
+    // autoComplete (spesifikasi D): progres bertambah + autoComplete + progres >= target = langsung selesai.
+    if (q.progress > before && ready && isAutoCompleteQuest(questId)) {
+      const done = completeQuest(questId, { source: "AUTO" });
+      return { ok: true, quest: q, readyToComplete: true, autoCompleted: Boolean(done && done.ok) };
+    }
+    return { ok: true, quest: q, readyToComplete: ready };
   }
 
-  // completeQuest(questId, opts): opts.source "SCRIPT" = dipanggil naskah cerita (target tidak diperiksa,
-  // quest boleh belum aktif). Quest yang sudah selesai ditolak tanpa error (ok:false, alreadyCompleted).
+  function isAutoCompleteQuest(questId) {
+    const def = getData().QUEST_CATALOG[questId];
+    return Boolean(def && def.autoComplete === true);
+  }
+
+  // Flag dianggap menyala bila nilainya bukan false/0/kosong.
+  function isFlagOn(v) {
+    return Boolean(v);
+  }
+
+  /* --------------------------------------------------------------------------
+   * PE-4a: Pencatat event quest. Sistem.recordEvent(evt), evt = { type, ...isian }.
+   * Event (P0 v3.6): ENEMY_DEFEATED {speciesId?, archetypeId, zone} · MATERIAL_GATHERED {id, qty}
+   *                  FLOOR_REACHED {floor} · BOSS_CLEARED {bossId, mdId?} · FLAG_SET {flag}
+   * Mencocokkan event dengan objective quest aktif dari QUEST_CATALOG, menaikkan progres, lalu
+   * autoComplete bila perlu. Sistem TIDAK memanggil modul Cerita dari sini.
+   * -------------------------------------------------------------------------- */
+  const QUEST_EVENT_TYPES = ["ENEMY_DEFEATED", "MATERIAL_GATHERED", "FLOOR_REACHED", "BOSS_CLEARED", "FLAG_SET"];
+
+  // Berapa progres yang ditambahkan event ini pada objective. 0 = tidak cocok. "FULL" = langsung penuh.
+  function matchObjective(obj, evt) {
+    const kind = String((obj && obj.kind) || "").toUpperCase();
+    switch (evt.type) {
+      case "ENEMY_DEFEATED":
+        if (kind !== "KILL") return 0;
+        if (obj.speciesId && evt.speciesId !== obj.speciesId) return 0;
+        if (obj.archetypeId && evt.archetypeId !== obj.archetypeId) return 0;
+        if (obj.zone !== undefined && obj.zone !== null && Number(evt.zone) !== Number(obj.zone)) return 0;
+        return 1;
+      case "MATERIAL_GATHERED":
+        if (kind !== "COLLECT" || !obj.materialId || evt.id !== obj.materialId) return 0;
+        return Math.max(1, Math.floor(Number(evt.qty) || 1));
+      case "FLOOR_REACHED":
+        if (kind !== "REACH_FLOOR") return 0;
+        return (Number(evt.floor) || 0) >= (Number(obj.floor) || 1) ? "FULL" : 0;
+      case "BOSS_CLEARED":
+        if (kind !== "CLEAR") return 0;
+        if (obj.bossId && evt.bossId === obj.bossId) return "FULL";
+        if (obj.mdId && evt.mdId === obj.mdId) return "FULL";
+        return 0;
+      case "FLAG_SET":
+        if (kind !== "FLAG" || !obj.flag || evt.flag !== obj.flag) return 0;
+        return isFlagOn(evt.value === undefined ? true : evt.value) ? "FULL" : 0;
+      default:
+        return 0;
+    }
+  }
+
+  function recordEvent(evt, payloadArg) {
+    // Bentuk lama recordEvent(type, payload) tetap diterima.
+    const e = typeof evt === "string" ? Object.assign({}, payloadArg || {}, { type: evt }) : Object.assign({}, evt || {});
+    e.type = String(e.type || "").toUpperCase();
+    if (QUEST_EVENT_TYPES.indexOf(e.type) === -1) {
+      return { ok: false, message: "Event tidak dikenal: " + e.type };
+    }
+    const st = ensureState();
+    if (!st || !st.quests) return { ok: false, message: "Belum ada permainan." };
+    const D = getData();
+    const updated = [];
+    const completed = [];
+    let changed = false;
+
+    // Salinan daftar: completeQuest (autoComplete) mengubah quests.active selama perulangan.
+    st.quests.active.slice().forEach((snap) => {
+      const q = st.quests.active.find((x) => x.id === snap.id);
+      if (!q) return; // sudah ditutup oleh event bersarang (mis. FLAG_SET dari hadiah quest lain)
+      const def = D.QUEST_CATALOG[q.id];
+      if (!def || !def.objective) return;
+      const add = matchObjective(def.objective, e);
+      if (!add) return;
+      const target = Math.max(1, Number(q.target) || 1);
+      const before = Math.max(0, Number(q.progress) || 0);
+      const after = add === "FULL" ? target : clamp(before + add, 0, target);
+      if (after <= before) return;
+      q.progress = after;
+      changed = true;
+      updated.push(q.id);
+      if (after >= target && def.autoComplete === true) {
+        const res = completeQuest(q.id, { source: "AUTO" });
+        if (res && res.ok) completed.push(q.id);
+      }
+    });
+
+    if (changed) save();
+    return { ok: true, type: e.type, updated, completed };
+  }
+
+  // Gerbang Dungeon L5/L15/... (spesifikasi H). Hanya membaca.
+  // SEALED = bos sudah dikalahkan; OPEN = quest dungeon sedang aktif; selain itu LOCKED.
+  function getDungeonGateState(floor) {
+    const st = ensureState();
+    const D = getData();
+    const f = Math.floor(Number(floor) || 0);
+    const bossId = "eboss_l" + f;
+    const boss = (D.EXTRA_BOSSES || {})[bossId];
+    const questId = boss && boss.questId ? boss.questId : null;
+    if (!st || !st.world || !st.quests) return "LOCKED";
+    if ((st.world.clearedDungeons || []).indexOf(bossId) !== -1) return "SEALED";
+    if (questId && (st.quests.active || []).some((q) => q.id === questId)) return "OPEN";
+    return "LOCKED";
+  }
+
+  // completeQuest(questId, opts). opts.source:
+  //   "SCRIPT" = naskah cerita (perintah quest COMPLETE): target tidak diperiksa, quest boleh belum aktif.
+  //   "AUTO"   = autoComplete dari Sistem (target sudah dicek pemanggil): perlakuan target sama dengan SCRIPT.
+  //   tanpa opsi = panel Quest / Papan Quest / NPC: quest harus aktif dan progress >= target;
+  //               quest MAIN ditolak (diselesaikan lewat cerita), hanya BOARD/BOND yang boleh.
+  // Quest yang sudah selesai ditolak tanpa error (ok:false, alreadyCompleted).
   // Hadiah barang/koin/EXP lewat grantLoot sumber QUEST (selalu masuk walau tas penuh).
   function completeQuest(questId, opts) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const D = getData();
     const o = opts || {};
-    const fromScript = String(o.source || "").toUpperCase() === "SCRIPT";
+    const src = String(o.source || "").toUpperCase();
+    const skipTarget = src === "SCRIPT" || src === "AUTO";
 
     if (st.quests.completed.includes(questId)) {
       return { ok: false, alreadyCompleted: true, questId, message: "Quest sudah selesai." };
     }
     const idx = st.quests.active.findIndex((q) => q.id === questId);
-    if (!fromScript) {
+    if (!skipTarget) {
       if (idx === -1) return { ok: false, message: "Quest tidak aktif." };
       const q = st.quests.active[idx];
-      if ((Number(q.progress) || 0) < (Number(q.target) || 1)) {
+      const cdef = D.QUEST_CATALOG[questId];
+      const qType = String((cdef && cdef.type) || q.type || "MAIN").toUpperCase();
+      const full = (Number(q.progress) || 0) >= (Number(q.target) || 1);
+      if (qType === "MAIN") {
+        return {
+          ok: false, storyOnly: true, questId,
+          message: full ? "Siap dilapor. Selesaikan lewat cerita." : "Selesaikan lewat cerita."
+        };
+      }
+      if (!full) {
         return { ok: false, message: "Target quest belum tercapai." };
       }
     }
@@ -2636,10 +2776,9 @@
       notifyUI("Respec Total gratis 1x terbuka di Kota Aman!", "success");
     }
 
-    // Pencatat event (PE-4): dipanggil hanya bila Sistem.recordEvent sudah ada.
-    emitEvent("FLAG_SET", { flag: key, value: val });
-
     save();
+    // Event quest (PE-4a): sesudah flag tersimpan, agar quest FLAG yang selesai otomatis melihat nilai baru.
+    emitEvent("FLAG_SET", { flag: key, value: val });
     return st.flags[key];
   }
 
@@ -2703,6 +2842,8 @@
     st.world.highestFloor = f;
     save();
     refreshHUD();
+    // Event quest (PE-4a): hanya saat lantai baru pertama kali dicapai (tidak ganda untuk lantai yang sama).
+    emitEvent("FLOOR_REACHED", { floor: f });
     return { ok: true, raised: true, highestFloor: f };
   }
 
@@ -2985,6 +3126,46 @@
     return { ok: true, message: "IRONMAN FALLEN — Perjalanan berakhir permanen.", gameOver: true, mode: "IRONMAN" };
   }
 
+  // ENEMY_DEFEATED untuk tiap musuh yang dikalahkan (hanya saat WIN).
+  // result.defeatedSpecies (disediakan PE-7) dipakai apa adanya. Bila tidak ada, speciesId DITEBAK dari
+  // archetype + zona: SEMENTARA sampai PE-7 — hanya bila tepat satu spesies MOB zona itu memakai archetype
+  // tersebut, dan tidak pernah di pertempuran bos (bos tidak ditebak).
+  function emitDefeatEvents(st, D, res) {
+    const zone = Number(res.zone) || Number(st.world.zone) || 1;
+    if (Array.isArray(res.defeatedSpecies)) {
+      res.defeatedSpecies.forEach((sp) => {
+        const speciesId = typeof sp === "string" ? sp : (sp && sp.speciesId);
+        const spDef = speciesId && D.MONSTER_SPECIES ? D.MONSTER_SPECIES[speciesId] : null;
+        const archetypeId = (sp && typeof sp === "object" && sp.archetypeId) || (spDef && spDef.archetypeId) || null;
+        const evt = { archetypeId: archetypeId, zone: zone };
+        if (speciesId) evt.speciesId = speciesId;
+        emitEvent("ENEMY_DEFEATED", evt);
+      });
+      return;
+    }
+    const archs = Array.isArray(res.defeatedArchetypes) ? res.defeatedArchetypes : [];
+    const isBossBattle = Boolean(res.bossClearedId);
+    archs.forEach((archetypeId) => {
+      const evt = { archetypeId: archetypeId || null, zone: zone };
+      if (!isBossBattle && archetypeId) {
+        const guess = guessSpeciesId(D, archetypeId, zone);
+        if (guess) evt.speciesId = guess;
+      }
+      emitEvent("ENEMY_DEFEATED", evt);
+    });
+  }
+
+  // Tebakan sementara (sampai PE-7): satu-satunya spesies MOB di zona itu dengan archetype yang sama.
+  function guessSpeciesId(D, archetypeId, zone) {
+    const table = D.MONSTER_SPECIES || {};
+    const hits = Object.keys(table).filter((k) => {
+      const s = table[k];
+      return s && s.archetypeId === archetypeId && Number(s.zone) === Number(zone) &&
+        String(s.role || "MOB").toUpperCase() === "MOB";
+    });
+    return hits.length === 1 ? hits[0] : null;
+  }
+
   function applyBattleResult(result) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -3037,6 +3218,7 @@
       const isParty = typeof res.isPartyBattle === "boolean" ? res.isPartyBattle : st.world.activeParty.length > 1;
       const expResult = addExp(Number(res.expTotal) || 0, isParty, res.enemyLevel || st.world.floor);
       let materialCount = 0;
+      let bossJustCleared = null;
       const leftBehind = [];
 
       // Proses Drops: yang muat di tas masuk, sisanya tertinggal (material selalu muat).
@@ -3048,7 +3230,7 @@
             const q = Math.max(1, Math.floor(Number(drop.qty) || 1));
             st.inventory.materials[drop.id] = (Number(st.inventory.materials[drop.id]) || 0) + q;
             materialCount += q;
-            emitEvent("MATERIAL_GAINED", { id: drop.id, qty: q, source: "BATTLE" });
+            emitEvent("MATERIAL_GATHERED", { id: drop.id, qty: q });
           } else if (drop.type === "unappraised") {
             if (getGearSlotsUsed(st) < limits.gearSlots) {
               addUnappraised(drop.zone || st.world.zone, drop.minGrade || "RARE", drop.name);
@@ -3059,7 +3241,6 @@
             const g = drop.item || createGearItem(drop);
             if (getGearSlotsUsed(st) < limits.gearSlots) {
               st.inventory.gearBag.push(g);
-              emitEvent("ITEM_GAINED", { kind: "gear", id: g.baseId, uid: g.uid, qty: 1, source: "BATTLE" });
             } else {
               leftBehind.push(g.name || g.baseId || "Gear");
             }
@@ -3069,7 +3250,6 @@
             const fit = Math.max(0, Math.min(q, limits.perConsumable - have));
             if (fit > 0) {
               st.inventory.bag[drop.id] = have + fit;
-              emitEvent("ITEM_GAINED", { kind: "consumable", id: drop.id, qty: fit, source: "BATTLE" });
             }
             if (fit < q) leftBehind.push(itemLabel(drop.id) + " x" + (q - fit));
           }
@@ -3081,6 +3261,7 @@
         const bid = res.bossClearedId;
         if (!st.world.clearedDungeons.includes(bid)) {
           st.world.clearedDungeons.push(bid);
+          bossJustCleared = bid;
           // Bonus +1 SP (Skill Book) untuk Boss Labirin & Extra Boss pertama kali (P2 Bab 1.4 & P3 Bab 3.2)
           if (D.LABYRINTH_BOSSES[bid] || D.EXTRA_BOSSES[bid]) {
             st.roster.sora.sp += 1;
@@ -3098,6 +3279,10 @@
           st.world.activeDossier = null;
         }
       }
+
+      // Event quest (PE-4a): satu ENEMY_DEFEATED per musuh yang kalah, lalu BOSS_CLEARED (hanya clear pertama).
+      emitDefeatEvents(st, D, res);
+      if (bossJustCleared) emitEvent("BOSS_CLEARED", { bossId: bossJustCleared });
 
       save();
       refreshHUD();
@@ -3121,11 +3306,12 @@
    * -------------------------------------------------------------------------- */
   const LOOT_SOURCES = ["CHEST", "MATERIAL", "SCRIPT", "QUEST", "BOSS"];
 
-  // Pencatat event (PE-4). Dipanggil hanya bila Sistem.recordEvent sudah ada; tanpa itu tidak berbuat apa-apa.
+  // Pengirim event quest (PE-4a): diteruskan ke recordEvent. Galat di pencatat tidak boleh memutus alur.
   function emitEvent(type, payload) {
-    const api = global.Sistem;
-    if (api && typeof api.recordEvent === "function") {
-      try { api.recordEvent(type, payload || {}); } catch (_) { /* pencatat tidak boleh memutus alur */ }
+    try {
+      recordEvent(Object.assign({}, payload || {}, { type: type }));
+    } catch (err) {
+      if (global.console) console.warn("[Sistem.recordEvent] gagal:", type, err);
     }
   }
 
@@ -3280,19 +3466,18 @@
     n.items.forEach((it) => {
       st.inventory.bag[it.id] = Math.max(0, Math.floor(Number(st.inventory.bag[it.id]) || 0)) + it.qty;
       granted.items.push({ id: it.id, qty: it.qty });
-      emitEvent("ITEM_GAINED", { kind: "consumable", id: it.id, qty: it.qty, source: src });
     });
     n.materials.forEach((m) => {
       st.inventory.materials[m.id] = Math.max(0, Math.floor(Number(st.inventory.materials[m.id]) || 0)) + m.qty;
       granted.materials.push({ id: m.id, qty: m.qty });
-      emitEvent("MATERIAL_GAINED", { id: m.id, qty: m.qty, source: src });
+      // MATERIAL_GATHERED hanya untuk titik material dan peti; hadiah QUEST/SCRIPT/BOSS tidak dihitung.
+      if (src === "MATERIAL" || src === "CHEST") emitEvent("MATERIAL_GATHERED", { id: m.id, qty: m.qty });
     });
     n.gear.forEach((baseId) => {
       const g = createGearFromBaseId(baseId);
       if (!g) { n.skipped.push(baseId); return; }
       st.inventory.gearBag.push(g);
       granted.gear.push(g.uid);
-      emitEvent("ITEM_GAINED", { kind: "gear", id: g.baseId, uid: g.uid, qty: 1, source: src });
     });
     if (n.skipped.length && global.console) {
       console.warn("[Sistem.grantLoot] Isian loot tidak dikenal, dilewati:", n.skipped);
@@ -3436,6 +3621,11 @@
     if (st.world.clearedDungeons.includes(dungeonId)) return { ok: true, already: true };
     st.world.clearedDungeons.push(dungeonId);
     save();
+    // Event quest (PE-4a): mini dungeon membawa mdId; objective CLEAR cocok dengan bossId atau mdId.
+    const D = getData();
+    const evt = { bossId: dungeonId };
+    if (D.MINI_DUNGEONS && D.MINI_DUNGEONS[dungeonId]) evt.mdId = dungeonId;
+    emitEvent("BOSS_CLEARED", evt);
     return { ok: true };
   }
 
@@ -3650,6 +3840,8 @@
     updateQuestProgress,
     completeQuest,
     getAvailableBoardQuests,
+    recordEvent,
+    getDungeonGateState,
 
     // Party, Kota & Hasil Tempur
     recruitCompanion,
