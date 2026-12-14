@@ -6909,6 +6909,10 @@
       "title": "Pembersihan Padang Lonceng",
       "desc": "Kalahkan 5 monster di Zona 1 untuk menjaga jalur logistik Firstbell.",
       "target": 5,
+      "objective": {
+        "kind": "KILL",
+        "zone": 1
+      },
       "rewards": {
         "coins": 160,
         "exp": 180,
@@ -6924,6 +6928,10 @@
       "title": "Pasokan Material Awal",
       "desc": "Kumpulkan 3 Material Umum Zona 1 (mat_z1_u) dari eksplorasi.",
       "target": 3,
+      "objective": {
+        "kind": "COLLECT",
+        "materialId": "mat_z1_u"
+      },
       "rewards": {
         "coins": 140,
         "exp": 140,

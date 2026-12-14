@@ -630,12 +630,16 @@
     }
   }
 
-  // Panel warp dikenal UI? (panel itu baru ada di PE-5b).
-  function isWarpPanelAvailable() {
+  // Panel UI dikenal (PE-5b: "warp" dan "inn")? Tanpa ui.js (uji mandiri) = false.
+  function isUiPanelAvailable(name) {
     const UI = global.UI;
     if (!UI || typeof UI.openPanel !== 'function') return false;
-    if (typeof UI.hasPanel === 'function') return Boolean(UI.hasPanel('warp'));
-    return Boolean(document.getElementById('panel-warp'));
+    if (typeof UI.hasPanel === 'function') return Boolean(UI.hasPanel(name));
+    return Boolean(document.getElementById('panel-' + name));
+  }
+
+  function isWarpPanelAvailable() {
+    return isUiPanelAvailable('warp');
   }
 
   // Titik warp (hanya di kota/desa): sentuhan pertama mendaftarkan warp lewat Sistem.unlockWarp
@@ -656,9 +660,14 @@
     openUiPanel('warp', null, 'Warp');
   }
 
-  // Penginapan (P0 Bab 9.2): sementara langsung Sistem.restAtTown() lalu toast pesannya.
-  // Konfirmasi biaya ditambahkan di PE-5b. Harga & syarat sepenuhnya milik Sistem.
+  // Penginapan (P0 Bab 9.2, PE-5b): buka kotak konfirmasi UI (panel "inn": biaya dari Sistem, tombol
+  // Menginap/Batal; Menginap = Sistem.restAtTown). Tanpa panel itu (uji mandiri): langsung restAtTown.
+  // Harga & syarat sepenuhnya milik Sistem.
   function useInn(obj) {
+    if (isUiPanelAvailable('inn')) {
+      openUiPanel('inn', null, 'Penginapan');
+      return;
+    }
     const res = callSistem('restAtTown');
     if (!res) {
       uiToast('Penginapan (mode standalone)', 'info');
