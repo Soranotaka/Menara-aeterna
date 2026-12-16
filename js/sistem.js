@@ -1663,6 +1663,43 @@
     return { ok: true, checkpoint: Object.assign({}, cp), refill };
   }
 
+  // PE-6b (Roaming, Safe Spot Labirin): tulis checkpoint saja { mapId, spawn }. Pouch diisi lewat
+  // autoRefillPouch dan posisi lewat setPlayerPosition (urutan diatur pemanggil). Lalu simpan.
+  function setCheckpoint(mapId, spawn) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const cp = normalizeCheckpoint({ mapId: mapId, spawn: spawn });
+    if (!cp) return { ok: false, message: "Checkpoint tidak sah." };
+    st.world.checkpoint = cp;
+    save();
+    return { ok: true, checkpoint: Object.assign({}, cp) };
+  }
+
+  // PE-6b: keluar dari labirin (portal, tangga, kalah) atau peta uji: checkpoint dihapus, lalu simpan.
+  function clearCheckpoint() {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    st.world.checkpoint = null;
+    save();
+    return { ok: true };
+  }
+
+  // PE-6b: peta uji test_* tidak meninggalkan catatan objek terpakai di save. Hanya menerima ID test_*.
+  function forgetTestMapObjects(mapId) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const id = String(mapId || "");
+    if (!/^test_[a-z0-9_]+$/.test(id)) return { ok: false, message: "Hanya peta uji test_*." };
+    const list = Array.isArray(st.world.usedObjects) ? st.world.usedObjects : [];
+    const kept = list.filter((k) => String(k).indexOf(id + ":") !== 0);
+    const removed = list.length - kept.length;
+    if (removed > 0) {
+      st.world.usedObjects = kept;
+      save();
+    }
+    return { ok: true, removed };
+  }
+
   /* --------------------------------------------------------------------------
    * Equipment, Stance & Left-Hand Style Management
    * -------------------------------------------------------------------------- */
@@ -4001,6 +4038,9 @@
     getBagStatus,
     isSafeZone,
     touchSafeSpot,
+    setCheckpoint,
+    clearCheckpoint,
+    forgetTestMapObjects,
     transferConsumable,
     createGearItem,
     getGearStats,
