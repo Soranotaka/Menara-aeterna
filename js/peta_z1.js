@@ -13,7 +13,8 @@
  *   props   : [{ prop, col, row, solid?, foot?: { w, h } }]; (col,row) = sel kiri-atas tapak,
  *             tapak w x h sel (bawaan 1x1), solid bawaan true
  *   npcs    : [{ id, col, row, charId, dir, name, fallbackText }]
- *   objects : [{ id, type, col, row, ... }] (PE-6a: CHEST)
+ *   objects : [{ id, type, col, row, ... }] (PE-6a: CHEST; PE-6b: DOOR, SWITCH, SAFE_SPOT, BLOCKER,
+ *             BOSS, TRAP, STAIRS_NEXT, PORTAL_EXIT, DUNGEON_GATE; showFlag/hideFlag/reqFlag)
  *   spawns  : { default: { col, row, dir }, nama: {...} }
  *   arenaId, bgm, backdrop { sky?, far?, fg?: [nama] }, light "DAY" | "DUSK" | "DUNGEON"
  * Ukuran logis: ubin 64 px, satu tingkat 64 px. Peta uji besar test_big dibuat generator di roaming.js.
@@ -37,7 +38,8 @@
   };
 
   // Peta uji Lantai 1 Zona 1: dua tingkat dataran tinggi, tiga tangga, rumah, obor, peti, NPC,
-  // langit di tepi utara (baris 0 kosong) dan celah langit 2x2 di tanah timur.
+  // langit di tepi utara (baris 0 kosong) dan ceruk langit 2x2 di tepi utara timur (PE-6b A2:
+  // dipindah dari tengah tanah agar tampil sebagai langit, bukan "kotak air").
   AeternaMaps.test_f1 = {
     id: 'test_f1',
     mapType: 'FLOOR',
@@ -50,8 +52,8 @@
     legend: 'z1',
     tiles: [
       "........................",
-      "gggggggggggggggggggggggg",
-      "gggggdgggggggggggggggggg",
+      "ggggggggggggggggg..ggggg",
+      "gggggdggggggggggg..ggggg",
       "gggggdgggggggggggggggggg",
       "gggggdgggggggggggggggggg",
       "gggggdggggggggggggppppgg",
@@ -64,8 +66,8 @@
       "ggggggpggggpggggggpggggg",
       "ggggggpppppppppppppggggg",
       "ggggggggggggpggggggggggg",
-      "ggggggggggggpgggggg..ggg",
-      "ggggggggggggpgggggg..ggg",
+      "ggggggggggggpggggggggggg",
+      "ggggggggggggpggggggggggg",
       "ggggggggggggpggggggggggg",
       "ggggggggggggpggggggggggg",
       "ggggggggggggpggggggggggg",
@@ -163,6 +165,140 @@
     bgm: 'explore',
     backdrop: { sky: 'z1_sky', far: 'z1_far', fg: ['z1_fg_branch_l'] },
     light: 'DAY'
+  };
+
+  // PE-6b: peta uji objek (Labirin uji, Lantai 10). Dibuka dari tombol TES "Buka peta uji objek".
+  // Selatan: tuas -> pintu (TEST_DOOR), Safe Spot, peti, dua NPC ber-flag, jebakan HP tersembunyi,
+  // portal keluar, gerbang Dungeon L5. Utara (lewat pintu atau penghadang): Trap Zone dua gelombang,
+  // mini bos, ELITE, tangga naik bersyarat TEST_STAIRS. Danger Gauge aktif sampai checkpoint Safe Spot.
+  AeternaMaps.test_obj = {
+    id: 'test_obj',
+    mapType: 'LABYRINTH',
+    zone: 1,
+    floor: 10,
+    name: 'Peta Uji Objek',
+    w: 24,
+    h: 32,
+    danger: true,
+    legend: 'z1',
+    tiles: [
+      "........................",
+      "gggggggggggggggggggggggg",
+      "gggggggggggggggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "gggggggggggpgggggggggggg",
+      "xxxxxxxxxxxgxxxxgxxxxxxx",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggcgggggggggggg",
+      "gggggggggggggggggggggggg"
+    ],
+    heights: [
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "111111111110111101111111",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000"
+    ],
+    stairs: [],
+    props: [
+      { prop: 'torch', col: 10, row: 15 },
+      { prop: 'torch', col: 12, row: 15 },
+      { prop: 'z1_rock_s', col: 2, row: 18 },
+      { prop: 'z1_bush', col: 21, row: 18 },
+      { prop: 'z1_tree_a', col: 21, row: 9 },
+      { prop: 'z1_tree_a', col: 2, row: 11 }
+    ],
+    npcs: [
+      {
+        id: 'npc_test_obj_on', col: 14, row: 24, charId: 'npc_villager', dir: 'DOWN', reqFlag: 'TEST_NPC_ON',
+        name: 'Penjaga Muncul', fallbackText: 'Aku hanya muncul bila TEST_NPC_ON menyala.'
+      },
+      {
+        id: 'npc_test_obj_off', col: 16, row: 24, charId: 'npc_villager', dir: 'DOWN', hideFlag: 'TEST_NPC_OFF',
+        name: 'Penjaga Pergi', fallbackText: 'Aku pergi bila TEST_NPC_OFF menyala.'
+      }
+    ],
+    objects: [
+      { id: 'door_test_obj', type: 'DOOR', col: 11, row: 14, openFlag: 'TEST_DOOR',
+        lockedText: 'Pintu terkunci. Tarik tuas di barat daya.' },
+      { id: 'blocker_test_obj', type: 'BLOCKER', col: 16, row: 14, speciesId: 'mon_z1_wolf', tier: 'MINI_BOSS',
+        hideFlag: 'TEST_BLOCK_CLEARED', lockedText: 'Serigala menghadang celah ini.' },
+      { id: 'switch_test_obj', type: 'SWITCH', col: 8, row: 20, setFlag: 'TEST_DOOR' },
+      { id: 'safe_test_obj', type: 'SAFE_SPOT', col: 4, row: 24 },
+      { id: 'chest_test_obj_a', type: 'CHEST', col: 19, row: 22, rarity: 'COMMON' },
+      { id: 'trap_test_obj_hp', type: 'TRAP', col: 7, row: 27, mode: 'HP', damage: 10 },
+      { id: 'portal_test_obj', type: 'PORTAL_EXIT', col: 2, row: 30, target: { mapId: 'town_z1', spawn: 'default' } },
+      { id: 'gate_test_obj_l5', type: 'DUNGEON_GATE', col: 20, row: 30, floor: 5 },
+      { id: 'trap_test_obj_wave', type: 'TRAP', col: 5, row: 8, mode: 'WAVE', visible: true,
+        waves: [
+          [{ speciesId: 'mon_z1_wolf', level: 1 }],
+          [{ speciesId: 'mon_z1_wolf', level: 1 }, { speciesId: 'mon_z1_wolf', level: 1 }]
+        ],
+        setFlag: 'TEST_TRAP_CLEARED' },
+      { id: 'boss_test_obj_mini', type: 'BOSS', col: 7, row: 4, speciesId: 'mon_z1_raider_chief', tier: 'MINI_BOSS' },
+      { id: 'boss_test_obj_elite', type: 'BOSS', col: 16, row: 4, speciesId: 'mon_z1_sentinel', tier: 'ELITE' },
+      { id: 'stairs_test_obj', type: 'STAIRS_NEXT', col: 11, row: 2, reqFlag: 'TEST_STAIRS',
+        lockedText: 'Tangga tersegel. (Flag uji TEST_STAIRS belum menyala)' }
+    ],
+    spawns: {
+      default: { col: 11, row: 29, dir: 'UP' },
+      safe_spot: { col: 5, row: 24, dir: 'DOWN' },
+      north: { col: 11, row: 12, dir: 'UP' }
+    },
+    arenaId: 'arena_z1_field',
+    bgm: 'explore',
+    backdrop: { sky: 'z1_sky', far: 'z1_far' },
+    light: 'DUSK'
   };
 
   global.AeternaMaps = AeternaMaps;
