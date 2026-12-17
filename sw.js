@@ -25,7 +25,7 @@
 const BUILD = "v3.6-24";
 const SHELL_PREFIX = "aeterna-shell-";
 const SHELL_CACHE = SHELL_PREFIX + BUILD;
-const ASSET_VERSION = 3;
+const ASSET_VERSION = 4;
 const ASSET_CACHE = "aeterna-assets-v" + ASSET_VERSION;
 // Cache skema lama (sampai v3.6-17): satu cache campur kode + aset. Asetnya dipindah, lalu dihapus.
 const LEGACY_PREFIX = "aeterna-pwa-";
