@@ -4237,17 +4237,17 @@
       "swing": 260
     },
     "NORMAL": {
-      "windup": 300,
+      "windup": 360,
       "hold": 150,
       "swing": 200
     },
     "CEPAT": {
-      "windup": 220,
-      "hold": 70,
+      "windup": 300,
+      "hold": 90,
       "swing": 170
     }
   },
-  "PARRY_CONFIG": {"windowBeforeMs":110,"windowAfterMs":50,"fpPerBeat":1,"riposteBasePower":1.2,"breakOnFull":1},
+  "PARRY_CONFIG": {"windowBeforeMs":140,"windowAfterMs":70,"fpPerBeat":1,"riposteBasePower":1.2,"breakOnFull":1,"approachMs":400,"approachPct":45},
   "MONSTER_SPECIES": {
     "mon_z1_wolf": {
       "id": "mon_z1_wolf",

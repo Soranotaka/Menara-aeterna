@@ -1,4 +1,4 @@
-/* Uji otomatis PE-7 (parry ketukan, arena 4 lapis, sprite per sel, defeatedSpecies).
+/* Uji otomatis PE-7 + PE-7b (parry ketukan, fase maju, arena 4 lapis, sprite per sel, defeatedSpecies).
  * Jalankan dari akar repo:  node tests/pe7_tempur_uji.js
  * Butuh Playwright + Chromium. Server statis kecil dijalankan sendiri (tanpa dependensi lain).
  * Alur memakai Permainan baru (Mode Standar) dari layar judul; tempur uji memakai encounter.devTest
@@ -84,9 +84,9 @@ function check(name, cond, info) {
     const fR = []; for (let i = 0; i < 50; i++) fR.push(T.buildBeatSchedule(AeternaData.MONSTER_MOVES.mv_z1_wolf_pounce.beats)[0].hold);
     return { claw, def, over, fLo: fLo[0].hold, fHi: fHi[0].hold, fMin: Math.min.apply(null, fR), fMax: Math.max.apply(null, fR) };
   });
-  check("Cakar Ganda: ketukan 1 CEPAT 220/70/170, detik kena 460", sched.claw[0].windup === 220 && sched.claw[0].hold === 70 && sched.claw[0].swing === 170 && sched.claw[0].strikeAt === 460, sched.claw[0]);
-  check("Cakar Ganda: ketukan 2 mulai 460+gap 220=680, kena 1140", sched.claw[1].start === 680 && sched.claw[1].strikeAt === 1140, sched.claw[1]);
-  check("Tempo bawaan NORMAL 300/150/200, gap 260", sched.def[0].windup === 300 && sched.def[0].hold === 150 && sched.def[0].swing === 200 && sched.def[0].gap === 260 && sched.def[0].strikeAt === 650, sched.def[0]);
+  check("Cakar Ganda: ketukan 1 CEPAT 300/90/170, detik kena 560", sched.claw[0].windup === 300 && sched.claw[0].hold === 90 && sched.claw[0].swing === 170 && sched.claw[0].strikeAt === 560, sched.claw[0]);
+  check("Cakar Ganda: ketukan 2 mulai 560+gap 220=780, kena 1340", sched.claw[1].start === 780 && sched.claw[1].strikeAt === 1340, sched.claw[1]);
+  check("Tempo bawaan NORMAL 360/150/200 (710), gap 260", sched.def[0].windup === 360 && sched.def[0].hold === 150 && sched.def[0].swing === 200 && sched.def[0].gap === 260 && sched.def[0].strikeAt === 710, sched.def[0]);
   check("windup diisi menimpa tempo LAMBAT", sched.over[0].windup === 100 && sched.over[0].hold === 220 && sched.over[0].swing === 260, sched.over[0]);
   check("Tipuan: tahan diacak antara hold 200 dan holdMax 550", sched.fLo === 200 && sched.fHi === 550 && sched.fMin >= 200 && sched.fMax <= 550, sched);
 
@@ -95,21 +95,35 @@ function check(name, cond, info) {
     const T = Tempur._test;
     const P = T.attack(0, "mv_z1_wolf_claw", "sora");
     const atk = P.attacker;
+    const A = P.approachMs;
     const snap = (t) => { T.stepParryTo(t); return { t, col: atk.pose.col, row: atk.pose.row, dx: Math.round(atk.animOffsetX), crouch: +(atk.crouch || 0).toFixed(2) }; };
-    const out = [snap(100), snap(220), snap(250), snap(380), snap(459), snap(470), snap(600), snap(905), snap(1145)];
+    // Fase maju 0-400, ketukan 1: ancang 400-700, tahan 700-790, ayun 790-960, kena 960 (+150),
+    // jeda 220 -> ketukan 2 mulai 1180: ancang 1180-1480, tahan 1480-1570, ayun 1570-1740.
+    const out = [snap(1), snap(200), snap(A - 1), snap(A + 100), snap(A + 300), snap(A + 330), snap(A + 480), snap(A + 559), snap(A + 570), snap(A + 700), snap(A + 1100)];
     const sora = B.allies[0];
+    const dist = Math.abs(sora.homeX - atk.homeX);
     const tx = (sora.homeX - atk.homeX) * 0.7;
+    const ax = P.approach ? P.approach.toX : null;
+    // Ketukan 2 tidak mengulang fase maju: tidak ada frame diam (baris 1) dari mulai ketukan 1 sampai kena terakhir.
+    let idleDuring = 0;
+    for (let t = A + 1110; t < P.beats[1].strikeAt; t += 10) { T.stepParryTo(t); if (atk.pose.row === 0) idleDuring++; }
     const finishAt = P.finishAt;
+    const beats = P.beats.map((b) => ({ start: b.start, strikeAt: b.strikeAt, gap: b.gap }));
     const last = T.finishParry();
-    return { out, tx: Math.round(tx), finishAt, homeBack: atk.animOffsetX === 0 && !atk.scripted, phase: B.phase, glintSeen: last.beats.every((b) => b.glinted), pending: B.manualPendingTurn };
+    return { out, A, dist, tx: Math.round(tx), ax: ax === null ? null : Math.round(ax), apx: P.approach, beats, idleDuring, finishAt, homeBack: atk.animOffsetX === 0 && !atk.scripted, phase: B.phase, glintSeen: last.beats.every((b) => b.glinted), pending: B.manualPendingTurn };
   });
   const s = seq.out;
-  check("Ancang-ancang = frame 1, mundur ~12 px (menjauhi target)", s[0].col === 0 && s[0].row === 1 && s[1].dx === 12, s.slice(0, 2));
-  check("Tahan = frame 2 di posisi mundur", s[2].col === 1 && s[2].dx === 12, s[2]);
-  check("Ayun = frame 3, tiba di 70% jarak tepat di detik kena", s[3].col === 2 && Math.abs(s[4].dx - seq.tx) <= 3, { s3: s[3], s4: s[4], tx: seq.tx });
-  check("Kena = frame 4 ditahan di posisi maju", s[5].col === 3 && s[5].dx === seq.tx && s[6].col === 3, [s[5], s[6]]);
-  check("Ketukan 2 mulai dari posisi maju (mundur 12 px dari situ)", s[7].col === 1 && s[7].dx === seq.tx + 12, s[7]);
-  check("Selesai = kena terakhir + 150 + 250 ms, lalu kembali ke tempat", seq.finishAt === 1140 + 150 + 250 && seq.homeBack && seq.phase === "ANIMATING", seq);
+  check("Fase maju: approachMs 400 & approachPct 45 dari PARRY_CONFIG", seq.A === 400 && seq.apx && seq.apx.ms === 400 && seq.apx.pct === 45, seq.apx);
+  check("Fase maju = baris 1 (diam) sebelum ancang-ancang, bergerak halus ke target", s[0].row === 0 && s[1].row === 0 && s[2].row === 0 && s[0].dx <= 0 && s[1].dx < 0 && s[1].dx > seq.ax, s.slice(0, 3));
+  check("Fase maju sampai 45% jarak (" + Math.round(seq.dist * 0.45) + " px di 720x1280) tepat sebelum ancang-ancang", Math.abs(seq.ax + seq.dist * 0.45) <= 1 && Math.abs(s[2].dx - seq.ax) <= 1, { ax: seq.ax, s2: s[2], dist: seq.dist });
+  check("Urutan: fase maju lalu ancang-ancang (ketukan 1 mulai di t = approachMs)", seq.beats[0].start === 400 && seq.beats[0].strikeAt === 960 && s[3].row === 1 && s[3].col === 0, { b: seq.beats[0], s3: s[3] });
+  check("Ancang-ancang = frame 1, mundur ~12 px dari posisi maju", s[4].dx === seq.ax + 12, s[4]);
+  check("Tahan = frame 2 di posisi mundur", s[5].col === 1 && s[5].dx === seq.ax + 12, s[5]);
+  check("Ayun = frame 3, tiba di 70% jarak total tepat di detik kena", s[6].col === 2 && Math.abs(s[7].dx - seq.tx) <= 3, { s6: s[6], s7: s[7], tx: seq.tx });
+  check("Kena = frame 4 ditahan di titik 70%", s[8].col === 3 && s[8].dx === seq.tx && s[9].col === 3, [s[8], s[9]]);
+  check("Ketukan 2 tanpa fase maju ulang: mulai 960+220=1180, ancang-ancang ke posisi maju - 12 px", seq.beats[1].start === 1180 && seq.beats[1].strikeAt === 1740 && s[10].col === 1 && s[10].dx === seq.ax + 12 && seq.idleDuring === 0, { b: seq.beats[1], s10: s[10], idle: seq.idleDuring });
+  check("Posisi maju & ayun tidak melewati target", seq.ax < 0 && seq.tx > -seq.dist && Math.abs(seq.tx) < seq.dist, seq);
+  check("Selesai = kena terakhir + 150 + 250 ms, lalu kembali ke tempat", seq.finishAt === 1740 + 150 + 250 && seq.homeBack && seq.phase === "ANIMATING", seq);
   check("Kilau di setiap detik kena", seq.glintSeen);
 
   // ---------------------------------------------------------------- 2. Jendela sukses / gagal
@@ -117,36 +131,50 @@ function check(name, cond, info) {
   const win = await page.evaluate(() => {
     const T = Tempur._test;
     const cfg = AeternaData.PARRY_CONFIG;
-    function one(times, prep) {
+    const A = cfg.approachMs, S = A + 710; // detik kena ketukan NORMAL = fase maju + 360 + 150 + 200
+    function one(times, prep, move) {
       const B = __pe7.start([{ speciesId: "mon_z1_slime", level: 1 }]);
       const sora = B.allies[0];
       if (prep) prep(sora);
       const fp0 = sora.fp, hp0 = sora.hp;
-      const P = T.attack(0, { name: "Uji", target: "SINGLE", power: 1, dmgType: "BLUNT", beats: [{ tempo: "NORMAL" }] }, "sora");
+      const P = T.attack(0, move || { name: "Uji", target: "SINGLE", power: 1, dmgType: "BLUNT", beats: [{ tempo: "NORMAL" }] }, "sora");
       times.forEach((t) => { T.stepParryTo(t); T.input(); });
       const done = T.finishParry();
-      return { ok: done.beats[0].success, input: done.beats[0].input, fp: sora.fp - fp0, dmg: hp0 - sora.hp, winStart: done.beats[0].winStart, winEnd: done.beats[0].winEnd };
+      const b = done.beats[0];
+      return { ok: b.success, input: b.input, fp: sora.fp - fp0, dmg: hp0 - sora.hp, start: b.start, strikeAt: b.strikeAt, winStart: b.winStart, winEnd: b.winEnd, approach: done.approach, approachMs: done.approachMs, unparryable: done.unparryable };
     }
+    // Pembanding: fase maju dimatikan sementara (approachMs 0) -> jendela relatif detik kena harus sama.
+    const keep = cfg.approachMs;
+    cfg.approachMs = 0;
+    const noAp = one([710 - 140]);
+    cfg.approachMs = keep;
     return {
-      cfg,
-      early: one([650 - 110]), tooEarly: one([650 - 111]), late: one([650 + 50]), tooLate: one([650 + 51]), none: one([]),
-      twiceOk: one([600, 640]), failThenOk: one([300, 600]),
-      bonus: one([650 - 170], (u) => { u.tempParryMod = { windowMs: 60, turns: 1 }; }),
-      bonusMiss: one([650 - 171], (u) => { u.tempParryMod = { windowMs: 60, turns: 1 }; }),
-      gear: one([650 - 135], (u) => { u.gearParryWindow = 25; }),
-      mitig: one([], (u) => { u.tempParryMod = { windowMs: 0, failMitigatePct: 100, turns: 1 }; })
+      cfg, S, A, noAp,
+      early: one([S - 140]), tooEarly: one([S - 141]), late: one([S + 70]), tooLate: one([S + 71]), none: one([]),
+      twiceOk: one([S - 50, S - 10]), failThenOk: one([A + 300, S - 50]),
+      duringApproach: one([200, S - 20]),
+      bonus: one([S - 200], (u) => { u.tempParryMod = { windowMs: 60, turns: 1 }; }),
+      bonusMiss: one([S - 201], (u) => { u.tempParryMod = { windowMs: 60, turns: 1 }; }),
+      gear: one([S - 165], (u) => { u.gearParryWindow = 25; }),
+      mitig: one([], (u) => { u.tempParryMod = { windowMs: 0, failMitigatePct: 100, turns: 1 }; }),
+      noBeats: one([], null, { name: "Tanpa Ketukan", target: "SINGLE", power: 1, dmgType: "BLUNT", beats: [] })
     };
   });
-  check("PARRY_CONFIG dibaca dari data (110/50/1/1.2/1)", win.cfg.windowBeforeMs === 110 && win.cfg.windowAfterMs === 50 && win.cfg.fpPerBeat === 1 && win.cfg.riposteBasePower === 1.2 && win.cfg.breakOnFull === 1, win.cfg);
-  check("Masukan 110 ms sebelum kena = SUKSES (0 damage, +1 FP)", win.early.ok && win.early.dmg === 0 && win.early.fp === 1, win.early);
-  check("Masukan 111 ms sebelum kena = GAGAL (damage penuh)", !win.tooEarly.ok && win.tooEarly.dmg > 0 && win.tooEarly.fp === 0, win.tooEarly);
-  check("Masukan 50 ms sesudah kena = SUKSES", win.late.ok && win.late.dmg === 0, win.late);
-  check("Masukan 51 ms sesudah kena = GAGAL", !win.tooLate.ok && win.tooLate.dmg > 0, win.tooLate);
+  check("PARRY_CONFIG dibaca dari data (140/70/1/1.2/1, approach 400 ms / 45%)", win.cfg.windowBeforeMs === 140 && win.cfg.windowAfterMs === 70 && win.cfg.fpPerBeat === 1 && win.cfg.riposteBasePower === 1.2 && win.cfg.breakOnFull === 1 && win.cfg.approachMs === 400 && win.cfg.approachPct === 45, win.cfg);
+  check("Masukan 140 ms sebelum kena = SUKSES (0 damage, +1 FP)", win.early.ok && win.early.dmg === 0 && win.early.fp === 1, win.early);
+  check("Masukan 141 ms sebelum kena = GAGAL (damage penuh)", !win.tooEarly.ok && win.tooEarly.dmg > 0 && win.tooEarly.fp === 0, win.tooEarly);
+  check("Masukan 70 ms sesudah kena = SUKSES", win.late.ok && win.late.dmg === 0, win.late);
+  check("Masukan 71 ms sesudah kena = GAGAL", !win.tooLate.ok && win.tooLate.dmg > 0, win.tooLate);
   check("Tanpa masukan = GAGAL", !win.none.ok && win.none.dmg > 0, win.none);
-  check("Masukan kedua pada ketukan sama diabaikan (sukses tetap)", win.twiceOk.ok && win.twiceOk.input.t === 600, win.twiceOk);
-  check("Masukan pertama di luar jendela mengunci GAGAL", !win.failThenOk.ok && win.failThenOk.input.t === 300, win.failThenOk);
-  check("PARRY_MOD.windowMs ditambahkan ke sisi sebelum (+60)", win.bonus.ok && !win.bonusMiss.ok && win.bonus.winEnd === 700, { b: win.bonus, m: win.bonusMiss });
-  check("Efek gear Parry Window ditambahkan ke sisi sebelum (+25)", win.gear.ok && win.gear.winStart === 650 - 135, win.gear);
+  check("Masukan kedua pada ketukan sama diabaikan (sukses tetap)", win.twiceOk.ok && win.twiceOk.input.t === win.S - 50, win.twiceOk);
+  check("Masukan pertama di luar jendela mengunci GAGAL", !win.failThenOk.ok && win.failThenOk.input.t === win.A + 300, win.failThenOk);
+  check("Fase maju tidak dihitung ke jendela: ketukan mulai di approachMs, jendela = kena-140..kena+70",
+    win.early.start === win.A && win.early.strikeAt === win.S && win.early.winStart === win.S - 140 && win.early.winEnd === win.S + 70 &&
+    win.noAp.start === 0 && win.noAp.strikeAt === 710 && (win.early.strikeAt - win.early.winStart) === (win.noAp.strikeAt - win.noAp.winStart) && win.noAp.ok, { ap: win.early, noAp: win.noAp });
+  check("Masukan selama fase maju diabaikan (tidak mengunci gagal)", win.duringApproach.ok && win.duringApproach.input.t === win.S - 20, win.duringApproach);
+  check("Jurus tanpa beats (beats: []) tanpa fase maju", win.noBeats.unparryable && win.noBeats.approach === null && win.noBeats.approachMs === 0 && win.noBeats.start === 0 && win.noBeats.dmg > 0, win.noBeats);
+  check("PARRY_MOD.windowMs ditambahkan ke sisi sebelum (+60)", win.bonus.ok && !win.bonusMiss.ok && win.bonus.winEnd === win.S + 70, { b: win.bonus, m: win.bonusMiss });
+  check("Efek gear Parry Window ditambahkan ke sisi sebelum (+25)", win.gear.ok && win.gear.winStart === win.S - 165, win.gear);
   check("PARRY_MOD.failMitigatePct mengurangi damage gagal", !win.mitig.ok && win.mitig.dmg === 1, win.mitig);
 
   // ---------------------------------------------------------------- 3. Tiga jenis target
@@ -221,16 +249,19 @@ function check(name, cond, info) {
     const a = T.buildBeatSchedule([{ swing: 100, gap: 50 }, {}], { tempoMult: 0.5 });
     const b = T.buildBeatSchedule([{}, {}, {}, {}, {}, {}, {}]);
     const c = T.buildBeatSchedule([{ tempo: "CEPAT" }], { tempoMult: 0.85 });
+    // Elite (0,9) x shift (0,85) + fase maju: batas tetap berlaku, fase maju tidak dikali tempo.
+    const d = T.buildBeatSchedule(AeternaData.MONSTER_MOVES.mv_z1_wolf_claw.beats.concat([{}, {}, {}, {}]), { tempoMult: 0.9 * 0.85, startAt: AeternaData.PARRY_CONFIG.approachMs });
     const B = __pe7.start([{ speciesId: "mon_z1_raider", level: 1, isElite: true }]);
     const P = T.attack(0, "mv_z1_raider_stab", "sora");
     const el = { mult: B.enemies[0].tempoMult, beat: P.beats[0] };
     T.finishParry();
-    return { a, b: b.length, c: c[0], el };
+    return { a, b: b.length, c: c[0], d, el };
   });
   check("swing minimal 160 ms setelah pengali", fair.a[0].swing === 160 && fair.c.swing === 160, { a: fair.a[0], c: fair.c });
   check("gap minimal 200 ms", fair.a[0].gap === 200, fair.a[0]);
   check("maksimal 5 ketukan per jurus", fair.b === 5, fair.b);
-  check("Pengali elite (tempoMult 0,9) dipakai: 270/135/180", fair.el.mult === 0.9 && fair.el.beat.windup === 270 && fair.el.beat.hold === 135 && fair.el.beat.swing === 180, fair.el);
+  check("Pengali elite x shift (0,765) + fase maju: swing >= 160, gap >= 200, maks 5, mulai 400", fair.d.length === 5 && fair.d[0].start === 400 && fair.d.every((x) => x.swing >= 160) && fair.d.every((x) => x.gap >= 200) && fair.d[0].swing === 160 && fair.d[0].gap === 200, fair.d.map((x) => [x.start, x.swing, x.gap]));
+  check("Pengali elite (tempoMult 0,9) dipakai: 324/135/180, mulai setelah fase maju", fair.el.mult === 0.9 && fair.el.beat.windup === 324 && fair.el.beat.hold === 135 && fair.el.beat.swing === 180 && fair.el.beat.start === 400, fair.el);
 
   // ---------------------------------------------------------------- 6. Solo Tempo
   console.log("6. Solo Tempo");
@@ -346,7 +377,7 @@ function check(name, cond, info) {
   });
   check("Data: PARRY_PATTERNS/parryPattern(s)/extraFpOnPerfectParry dihapus", dataChk.noPatterns);
   check("Data: helpers.getZoneSpecies & resolveSpecies", dataChk.helpers);
-  check("BEAT_TEMPOS 380/220/260, 300/150/200, 220/70/170", dataChk.tempos === '{"LAMBAT":{"windup":380,"hold":220,"swing":260},"NORMAL":{"windup":300,"hold":150,"swing":200},"CEPAT":{"windup":220,"hold":70,"swing":170}}', dataChk.tempos);
+  check("BEAT_TEMPOS 380/220/260, 360/150/200, 300/90/170", dataChk.tempos === '{"LAMBAT":{"windup":380,"hold":220,"swing":260},"NORMAL":{"windup":360,"hold":150,"swing":200},"CEPAT":{"windup":300,"hold":90,"swing":170}}', dataChk.tempos);
   console.log("  Jurus MONSTER_MOVES tanpa beats:", dataChk.noBeats.length ? dataChk.noBeats.join(", ") : "(tidak ada)");
 
   // Satu tempur berjalan normal (jam nyata) beberapa detik: tidak boleh ada galat.
