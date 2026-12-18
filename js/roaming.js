@@ -2349,10 +2349,13 @@
       const dy = target.y - comp.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 1.3) {
-        comp.x += dx * 0.24;
-        comp.y += dy * 0.24;
+        const stepX = dx * 0.24;
+        const stepY = dy * 0.24;
+        comp.x += stepX;
+        comp.y += stepY;
         comp.isMoving = true;
-        comp.walkPhase += dist * 0.14;
+        // Fase langkah mengikuti jarak yang benar-benar ditempuh (faktor sama dengan Sora)
+        comp.walkPhase += Math.hypot(stepX, stepY) * 0.06;
         if (Math.abs(dx) > Math.abs(dy)) comp.dir = dx > 0 ? 'RIGHT' : 'LEFT';
         else comp.dir = dy > 0 ? 'DOWN' : 'UP';
       } else {
