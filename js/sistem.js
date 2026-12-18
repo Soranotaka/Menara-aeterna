@@ -18,7 +18,11 @@
   const validStats = ["might", "agi", "end", "ins", "res"];
 
   // Skema save P0 v3.6 (Bab 2.1). Kunci localStorage tetap SAVE_KEY.
-  const SAVE_VERSION = "3.6";
+  const SAVE_VERSION = "3.8";
+  // Migrasi v3.4/v3.5 (quest ber-ID lama, PERMADEATH_ANNOUNCED pemain lama) hanya untuk save di bawah 3.6.
+  const LEGACY_MIGRATION_BELOW = 3.6;
+  // Pengaturan PWA (bukan bagian save): { visualFx, parryAid, mute, volume }.
+  const PWA_SETTINGS_KEY = "aeterna_pwa_settings";
   // Lantai warp Zona 1 (Bab 2.2 butir 9), dipakai migrasi save lama tanpa world.warps.
   // Aturan umum lantai warp (PE-5a): 1, 6, 11, 16, ... (lantai mod 5 = 1), lihat isWarpFloor.
   const WARP_FLOORS_Z1 = [1, 6];
@@ -565,7 +569,7 @@
     const D = getData();
     const rawMeta = isPlainObject(raw.meta) ? raw.meta : {};
     const fromVersion = parseSaveVersion(rawMeta.version);
-    const isLegacy = fromVersion < parseSaveVersion(SAVE_VERSION);
+    const isLegacy = fromVersion < LEGACY_MIGRATION_BELOW;
     const rw = raw.world;
     const rinv = raw.inventory || {};
     const consumableDefaults = { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 };
@@ -664,6 +668,24 @@
       }
     });
 
+    // v3.8 (D46): di Zona 1 companion tidak pernah gugur permanen. Companion alive:false dari save lama
+    // dengan world.zone = 1 dihidupkan lagi dengan HP 1.
+    if (base.world.zone === 1) {
+      Object.keys(base.roster).forEach((cid) => {
+        const c = base.roster[cid];
+        if (cid !== "sora" && c && c.alive === false) {
+          c.alive = true;
+          c.hp = 1;
+        }
+      });
+    }
+
+    // v3.8: meta.parryAid pindah ke pengaturan PWA (localStorage aeterna_pwa_settings), lalu dihapus dari save.
+    if (Object.prototype.hasOwnProperty.call(base.meta, "parryAid")) {
+      migrateParryAidSetting(base.meta.parryAid);
+      delete base.meta.parryAid;
+    }
+
     // Party situasional (Bab 9.1). Party adegan tidak bertahan setelah muat (adegan tidak dilanjutkan).
     if (base.world.partyContext === "SCENE") base.world.partyContext = null;
     if (base.world.partyContext === null) {
@@ -682,6 +704,26 @@
     }
 
     return base;
+  }
+
+  // Salin parryAid lama ke pengaturan PWA hanya bila kunci itu belum berisi nilai. Kunci lain dibiarkan.
+  // Galat penyimpanan perangkat diabaikan (migrasi save tetap jalan).
+  function migrateParryAidSetting(value) {
+    if (value === undefined) return;
+    try {
+      if (!global.localStorage) return;
+      let obj = {};
+      const raw = global.localStorage.getItem(PWA_SETTINGS_KEY);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (isPlainObject(parsed)) obj = parsed;
+        } catch (_) { obj = {}; }
+      }
+      if (obj.parryAid !== undefined && obj.parryAid !== null) return;
+      obj.parryAid = Boolean(value);
+      global.localStorage.setItem(PWA_SETTINGS_KEY, JSON.stringify(obj));
+    } catch (_) {}
   }
 
   function save() {
@@ -3221,6 +3263,12 @@
     return (mode === "IRONMAN" || mode === "AETERNA") && Boolean(st.flags && st.flags.PERMADEATH_ANNOUNCED);
   }
 
+  // D46: di Zona 1 (world.zone = 1) companion HP 0 hanya KO, juga di Mode Aeterna setelah
+  // PERMADEATH_ANNOUNCED. Gugur permanen hanya bila world.zone >= 2.
+  function isZoneOneKoOnly(st) {
+    return getData().helpers.clampZone(st.world && st.world.zone) < 2;
+  }
+
   // Satu-satunya penulis status gugur companion. Dipanggil Tempur saat HP companion mencapai 0.
   // Sora tidak lewat sini: kematian Sora di Mode Aeterna ditangani applyBattleResult (DEFEAT).
   function markCompanionFallen(charId) {
@@ -3228,8 +3276,9 @@
     if (!st) return noActiveRun();
     const c = st.roster[charId];
     if (!c || charId === "sora") return { ok: false, permanent: false, message: "Bukan companion." };
-    if (!isCompanionPermadeathActive()) {
-      // Standar / Aeterna sebelum pengumuman: KO biasa, pulih di kota seperti sekarang.
+    if (!isCompanionPermadeathActive() || isZoneOneKoOnly(st)) {
+      // Standar / Aeterna sebelum pengumuman / Zona 1 (D46): KO biasa. Pulih lewat penginapan,
+      // istirahat cerita, Safe Spot, atau pemulihan setelah kalah.
       return { ok: true, permanent: false };
     }
     if (c.alive === false) return { ok: true, permanent: true, already: true };
@@ -3304,11 +3353,48 @@
     return hits.length === 1 ? hits[0] : null;
   }
 
+  // D52: pemulihan setelah kalah biasa. Roster yang direkrut dan masih hidup (termasuk KO); companion yang
+  // gugur permanen (alive:false di luar Mode Standar) dilewati, sama dengan restoreRecruitedVitals.
+  function recoverAfterDefeat(st) {
+    const out = [];
+    Object.keys(st.roster).forEach((cid) => {
+      const c = st.roster[cid];
+      if (!c || !c.recruited) return;
+      if (c.alive === false && st.meta.mode !== "STANDARD") return;
+      c.alive = true;
+      const d = getDerivedStats(cid);
+      c.maxHp = d.maxHp;
+      c.maxFp = d.maxFp;
+      c.hp = Math.max(1, Math.ceil((Number(c.maxHp) || 0) * 0.5));
+      c.fp = Math.max(1, Math.ceil((Number(c.maxFp) || 0) * 0.5));
+      if (Array.isArray(c.ailments)) c.ailments = [];
+      out.push(cid);
+    });
+    return out;
+  }
+
   function applyBattleResult(result) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const D = getData();
     const res = result || {};
+
+    // Duel (PE-8a butir 4): tanpa EXP, koin, drop, event quest, dan akibat kalah. HP/FP sudah dikembalikan
+    // Tempur. Hanya softLose (bila ada) yang diterapkan: HP 0 anggota party naik ke 1.
+    if (res.duel === true) {
+      let softLose = false;
+      if (res.outcome === "DEFEAT" && res.softLose) {
+        softLose = true;
+        (st.world.activeParty || []).forEach((cid) => {
+          const c = st.roster[cid];
+          if (c && c.alive !== false && (Number(c.hp) || 0) <= 0) c.hp = 1;
+        });
+      }
+      save();
+      refreshHUD();
+      const msg = res.outcome === "WIN" ? "Duel dimenangkan." : (res.outcome === "DEFEAT" ? "Duel berakhir dengan kekalahan." : "Duel berakhir.");
+      return { ok: true, duel: true, message: msg, gameOver: false, softLose };
+    }
 
     if (res.outcome === "DEFEAT") {
       const permadeath = isCompanionPermadeathActive();
@@ -3331,21 +3417,20 @@
       // Sebelum flag, kalah di Mode Aeterna diperlakukan persis seperti Mode Standar (save tidak dihapus).
       if (permadeath) return endIronmanRun(st);
 
-      // Mode Standar (dan Aeterna sebelum flag): kembali ke Kota Aman dengan pemulihan. Stress dibekukan.
-      // Party dungeon bubar; titik lanjut = titik awal kota.
-      st.world.locationType = "TOWN";
-      disbandDungeonParty(st);
-      setPlayerPosition(null);
-      Object.keys(st.roster).forEach((cid) => {
-        if (st.roster[cid].recruited) {
-          st.roster[cid].alive = true;
-          syncCharacterVitals(cid, true);
-        }
-      });
+      // Kalah biasa (D52; Mode Standar dan Aeterna sebelum flag): HP & FP roster hidup = 50% maksimal
+      // (dibulatkan ke atas, minimal 1), ailment hilang, companion KO ikut pulih. Tanpa denda: koin, barang,
+      // material, EXP, dan hari tidak berubah; pouch tidak diisi. Lokasi, posisi, dan party TIDAK diubah di
+      // sini: pemindahan ke titik aman (getDefeatPoint) dilakukan pemanggil (Roaming).
+      const recovered = recoverAfterDefeat(st);
       save();
       refreshHUD();
-      notifyUI("Tumbang — Kembali ke Kota Aman.", "warn");
-      return { ok: true, message: "Tumbang — Kembali ke Kota Aman.", gameOver: false, returnedToTown: true };
+      return {
+        ok: true,
+        message: "Tumbang — party dipulihkan sebagian.",
+        gameOver: false,
+        defeatRecovered: true,
+        recovered
+      };
     }
 
     if (res.outcome === "WIN") {
@@ -3951,6 +4036,141 @@
     return out;
   }
 
+  /* --------------------------------------------------------------------------
+   * PE-8a: titik bangun setelah kalah biasa (D52)
+   * -------------------------------------------------------------------------- */
+  // Peta tempat pemain berada: { mapType, floor, zone, mapId }. mapRef (opsional, ID peta yang sedang
+  // dibuka Roaming) dipakai bila sah: peta uji test_* tidak pernah tercatat di world.position. Tanpa mapRef:
+  // world.position, lalu world.locationType + world.floor.
+  function getCurrentMapRef(st, mapRef) {
+    const D = getData();
+    const w = st.world;
+    const id = typeof mapRef === "string" && mapRef ? convertLegacyMapId(mapRef) : null;
+    let m;
+    if (id) {
+      if (/^test_/.test(id)) {
+        const maps = global.AeternaMaps;
+        const src = maps && isPlainObject(maps[id]) ? maps[id] : null;
+        const floor = toInt(src && src.floor, toInt(w.floor, 1, 1, 100), 1, 100);
+        const type = src && MAP_TYPES.includes(src.mapType) ? src.mapType : (MAP_TYPES.includes(w.locationType) ? w.locationType : "FLOOR");
+        return { mapType: type, floor, zone: D.helpers.clampZone((src && src.zone) || w.zone || D.helpers.floorToZone(floor)), mapId: id };
+      }
+      const safe = getSafeMapInfo(id);
+      if (safe) return { mapType: safe.mapType, floor: safe.floor, zone: safe.zone, mapId: safe.mapId };
+      if ((m = /^floor_(\d+)$/.exec(id))) return { mapType: "FLOOR", floor: Number(m[1]), zone: D.helpers.floorToZone(m[1]), mapId: id };
+      if ((m = /^dungeon_l(\d+)$/.exec(id))) return { mapType: "DUNGEON_L5", floor: Number(m[1]), zone: D.helpers.floorToZone(m[1]), mapId: id };
+      if ((m = /^labyrinth_l(\d+)$/.exec(id))) return { mapType: "LABYRINTH", floor: Number(m[1]), zone: D.helpers.floorToZone(m[1]), mapId: id };
+      if (/^md_z\d+_\d+$/.test(id)) {
+        const md = (D.MINI_DUNGEONS || {})[id];
+        const floor = md && Number(md.floor) ? Number(md.floor) : toInt(w.floor, 1, 1, 100);
+        return { mapType: "MINI_DUNGEON", floor, zone: D.helpers.floorToZone(floor), mapId: id };
+      }
+    }
+    const pos = w.position;
+    if (pos && MAP_TYPES.includes(pos.mapType)) {
+      const posId = convertLegacyMapId(pos.mapId);
+      if (posId && posId !== id) return getCurrentMapRef(st, posId);
+      return { mapType: pos.mapType, floor: toInt(pos.floor, 1, 1, 100), zone: D.helpers.clampZone(pos.zone), mapId: posId };
+    }
+    const floor = toInt(w.floor, 1, 1, 100);
+    const type = MAP_TYPES.includes(w.locationType) ? w.locationType : "TOWN";
+    return { mapType: type, floor, zone: D.helpers.floorToZone(floor), mapId: null };
+  }
+
+  // Tujuan Zona Lantai F: lantai berakhiran 1 atau 5 = kota zona; 2-4 dan 6-9 = desa lantai itu.
+  function floorSafeDestination(floor) {
+    const D = getData();
+    const f = Math.max(1, Math.min(100, Math.floor(Number(floor) || 1)));
+    const d = f % 10;
+    const info = (d === 1 || d === 5 || d === 0)
+      ? getSafeMapInfo("town_z" + D.helpers.floorToZone(f))
+      : getSafeMapInfo("village_" + f);
+    const safe = info || getSafeMapInfo("town_z" + D.helpers.floorToZone(f));
+    return { mapType: safe.mapType, floor: safe.floor, zone: safe.zone, mapId: safe.mapId, spawn: "default" };
+  }
+
+  // Nama titik muncul pertama yang ada di peta mapId (AeternaMaps); tidak ada = "default".
+  function pickMapSpawn(mapId, names) {
+    const maps = global.AeternaMaps;
+    const src = maps && isPlainObject(maps[mapId]) ? maps[mapId] : null;
+    const spawns = src && isPlainObject(src.spawns) ? src.spawns : {};
+    for (let i = 0; i < names.length; i++) {
+      if (isPlainObject(spawns[names[i]])) return names[i];
+    }
+    return "default";
+  }
+
+  // D52: konfigurasi Roaming.start untuk titik bangun setelah kalah biasa, dari peta tempat tempur terjadi.
+  // HANYA MEMBACA. Hasil: { mapType, floor, zone, mapId, spawn }.
+  //   FLOOR lantai x2-x4, x6-x9 -> village_<F>; x1 dan x5 -> town_z<zona>.
+  //   MINI_DUNGEON -> tujuan Zona Lantai lantainya. DUNGEON_L5 -> floor_<F> titik from_dungeon.
+  //   LABYRINTH -> floor_<F-1> titik before_stairs / from_above / default. test_* -> peta uji itu, default.
+  //   TOWN / VILLAGE -> peta itu sendiri, titik default.
+  function getDefeatPoint(mapRef) {
+    const st = ensureState();
+    if (!st) return null;
+    const D = getData();
+    const cur = getCurrentMapRef(st, mapRef);
+    if (cur.mapId && /^test_/.test(cur.mapId)) {
+      return { mapType: cur.mapType, floor: cur.floor, zone: cur.zone, mapId: cur.mapId, spawn: "default" };
+    }
+    if (cur.mapType === "DUNGEON_L5") {
+      return { mapType: "FLOOR", floor: cur.floor, zone: D.helpers.floorToZone(cur.floor), mapId: "floor_" + cur.floor, spawn: "from_dungeon" };
+    }
+    if (cur.mapType === "LABYRINTH") {
+      const f = Math.max(1, cur.floor - 1);
+      const mapId = "floor_" + f;
+      return { mapType: "FLOOR", floor: f, zone: D.helpers.floorToZone(f), mapId, spawn: pickMapSpawn(mapId, ["before_stairs", "from_above"]) };
+    }
+    if (cur.mapType === "TOWN" || cur.mapType === "VILLAGE") {
+      const safe = (cur.mapId && getSafeMapInfo(cur.mapId)) ||
+        getSafeMapInfo(cur.mapType === "TOWN" ? "town_z" + D.helpers.floorToZone(cur.floor) : "village_" + cur.floor);
+      if (safe) return { mapType: safe.mapType, floor: safe.floor, zone: safe.zone, mapId: safe.mapId, spawn: "default" };
+    }
+    // FLOOR dan MINI_DUNGEON (lantai mini dungeon dari MINI_DUNGEONS).
+    return floorSafeDestination(cur.floor);
+  }
+
+  /* --------------------------------------------------------------------------
+   * PE-8a: hari & populasi (hanya untuk perintah naskah, PE-4c), assist Support Gauge
+   * -------------------------------------------------------------------------- */
+  // world.day bertambah `days` (bilangan bulat >= 0). Tanpa pemulihan atau efek lain.
+  function skipDays(days) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const n = Math.max(0, Math.floor(Number(days) || 0));
+    st.world.day = Math.max(1, Math.floor(Number(st.world.day) || 1)) + n;
+    save();
+    refreshHUD();
+    return { ok: true, day: st.world.day, daysAdded: n, dateStr: getDateString(st.world.day) };
+  }
+
+  // world.population = bilangan bulat 0..10000. Nilai bukan angka ditolak tanpa perubahan.
+  function setPopulation(value) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const n = Number(value);
+    if (!Number.isFinite(n)) return { ok: false, message: "Populasi tidak sah: " + value };
+    st.world.population = clamp(Math.floor(n), 0, 10000);
+    save();
+    refreshHUD();
+    return { ok: true, population: st.world.population };
+  }
+
+  // ID assist RAID_ASSISTS yang semua reqFlags-nya aktif (reqFlags kosong / tidak ada = selalu tersedia).
+  // HANYA MEMBACA. Urutan mengikuti tabel.
+  function getAvailableAssists() {
+    const st = ensureState();
+    if (!st) return [];
+    const table = getData().RAID_ASSISTS || {};
+    return Object.keys(table).filter((id) => {
+      const a = table[id];
+      if (!a) return false;
+      const req = Array.isArray(a.reqFlags) ? a.reqFlags : [];
+      return req.every((flag) => isFlagOn(st.flags && st.flags[flag]));
+    });
+  }
+
   // Sinkron HP/FP/stance dari tempur ke roster agar HUD akurat. Tanpa simpan (hasil tempur yang menyimpan).
   function syncBattleVitals(units) {
     const st = ensureState();
@@ -4090,6 +4310,10 @@
     restAtTown,
     getInnQuote,
     restStory,
+    skipDays,
+    setPopulation,
+    getAvailableAssists,
+    getDefeatPoint,
     isCompanionPermadeathActive,
     markCompanionFallen,
     adjustStress,
