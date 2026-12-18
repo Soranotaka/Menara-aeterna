@@ -4013,8 +4013,30 @@
     }
   },
   "RAID_ASSISTS": {
+    "assist_squad": {
+      "id": "assist_squad",
+      "name": "Bantuan Regu",
+      "reqFlags": [],
+      "supportGaugeCost": 100,
+      "effects": [
+        {
+          "tag": "DMG",
+          "scale": "MIGHT",
+          "dmgType": "SLASH",
+          "target": "AOE",
+          "hits": 1,
+          "power": 1.4
+        },
+        {
+          "tag": "BREAK",
+          "val": 1,
+          "target": "AOE"
+        }
+      ]
+    },
     "assist_limit": {
       "id": "assist_limit",
+      "reqFlags": ["UNIQUE_AWAKENED"],
       "owners": [
         "Raiden",
         "Dante"
@@ -4040,6 +4062,7 @@
     },
     "assist_laststand": {
       "id": "assist_laststand",
+      "reqFlags": ["UNIQUE_AWAKENED"],
       "owners": [
         "Goro"
       ],
@@ -4065,6 +4088,7 @@
     },
     "assist_guardian": {
       "id": "assist_guardian",
+      "reqFlags": ["UNIQUE_AWAKENED"],
       "owners": [
         "Baku",
         "Reina"
@@ -4095,6 +4119,7 @@
     },
     "assist_medic": {
       "id": "assist_medic",
+      "reqFlags": ["UNIQUE_AWAKENED"],
       "owners": [
         "Satsuki"
       ],
@@ -4124,6 +4149,7 @@
     },
     "assist_pettamer": {
       "id": "assist_pettamer",
+      "reqFlags": ["UNIQUE_AWAKENED"],
       "owners": [
         "Mikan"
       ],
@@ -5816,9 +5842,11 @@
       "floor": 3,
       "name": "Gua Akar Firstbell",
       "insightReq": 6,
-      "miniBossName": "Serigala Alfa Gua",
+      "miniBossName": "Kepala Penjarah",
       "bossSpeciesId": "mon_z1_raider_chief",
-      "archetypeId": "arch_beast",
+      "miniBossRole": "MINI_BOSS",
+      "miniBossLevel": 5,
+      "archetypeId": "arch_skirmisher",
       "ledgerCost": 150
     },
     "md_z1_2": {
@@ -5827,9 +5855,11 @@
       "floor": 7,
       "name": "Gudang Penjarah Lama",
       "insightReq": 8,
-      "miniBossName": "Kepala Penjarah",
-      "bossSpeciesId": "mon_z1_raider_chief",
-      "archetypeId": "arch_skirmisher",
+      "miniBossName": "Penjaga Batu Lonceng", // nama tampil akhir (customName) menyusul, menunggu kartu PU-1c
+      "bossSpeciesId": "mon_z1_sentinel",
+      "miniBossRole": "MINI_BOSS",
+      "miniBossLevel": 9,
+      "archetypeId": "arch_armored",
       "ledgerCost": 150
     },
     "md_z2_1": {
