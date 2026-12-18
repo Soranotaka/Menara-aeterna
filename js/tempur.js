@@ -3,6 +3,7 @@
  * Combat & Game Feel Engine (Vanilla JS, Canvas 2D 60 FPS, No Dependencies)
  * Kontrak: P0 Bab 3.4 & 5.1-5.2, P2 (15 Tag Modular + QTE), P3 (Dynamic Scaling)
  * PE-7: parry ketukan (MONSTER_MOVES.beats, BEAT_TEMPOS, PARRY_CONFIG), arena 4 lapis, sprite per sel
+ * PE-7b: fase maju (PARRY_CONFIG.approachMs/approachPct) sebelum ketukan pertama; tempo & jendela dari data.
  * Ekspor global: window.Tempur
  * ========================================================================== */
 (function (global) {
@@ -2015,8 +2016,25 @@
     returnMs: 250,       // kembali ke posisi awal setelah ketukan terakhir
     retreatPx: 12,       // ancang-ancang: mundur
     crouchPx: 6,         // ancang-ancang: merendah
-    lungeFrac: 0.70      // ayun: menerjang sampai 70% jarak ke target
+    lungeFrac: 0.70,     // ayun: menerjang sampai 70% jarak total ke target
+    minRemainPx: 56      // jarak sisa minimal ke target (posisi maju/ayun tidak melewati sprite target)
   };
+
+  // Fase maju (PE-7b): sebelum ketukan pertama penyerang bergeser approachPct % jarak ke target
+  // selama approachMs (PARRY_CONFIG). Tidak termasuk waktu ketukan maupun jendela tangkis.
+  function getApproachConfig(cfg) {
+    const ms = Math.max(0, Math.round(numOr(cfg && cfg.approachMs, 0)));
+    const pct = clamp(numOr(cfg && cfg.approachPct, 0), 0, 100);
+    return { ms: ms, frac: pct / 100 };
+  }
+
+  // Titik sepanjang garis home -> target sejauh frac jarak, dibatasi jarak sisa minimal.
+  function forwardOffset(dirX, dirY, frac) {
+    const len = Math.hypot(dirX, dirY);
+    if (len < 1 || frac <= 0) return { x: 0, y: 0 };
+    const dist = Math.max(0, Math.min(len * frac, len - BEAT_RULES.minRemainPx));
+    return { x: (dirX / len) * dist, y: (dirY / len) * dist };
+  }
 
   function getParryConfig() {
     const cfg = dataTable("PARRY_CONFIG", null);
@@ -2070,7 +2088,7 @@
     const rand = typeof opts.rand === "function" ? opts.rand : trueRandom;
     const list = (beatList || []).slice(0, BEAT_RULES.maxBeats);
     const out = [];
-    let t = 0;
+    let t = Math.max(0, numOr(opts.startAt, 0)); // startAt = lama fase maju (tidak dikali tempo)
     for (let i = 0; i < list.length; i++) {
       const b = list[i] || {};
       const tempoKey = String(b.tempo || "NORMAL").toUpperCase();
@@ -2245,9 +2263,18 @@
       : String(move.target || "SINGLE").toUpperCase() === "RANDOM" ? "RANDOM" : "SINGLE";
     // beats: [] (kosong) = jurus tidak bisa ditangkis; tanpa beats = 1 ketukan NORMAL sementara.
     const explicitNone = Array.isArray(move.beats) && move.beats.length === 0;
-    let beats = cfg ? buildBeatSchedule(explicitNone ? TEMP_BEATS : getMoveBeats(move), { tempoMult: enemy.tempoMult || 1 }) : null;
+    // Fase maju hanya untuk jurus berketukan (beats: [] kosong = tanpa fase maju).
+    const ap = (cfg && !explicitNone) ? getApproachConfig(cfg) : { ms: 0, frac: 0 };
+    let beats = cfg ? buildBeatSchedule(explicitNone ? TEMP_BEATS : getMoveBeats(move), { tempoMult: enemy.tempoMult || 1, startAt: ap.ms }) : null;
     const unparryable = explicitNone || !beats || !cfg;
     if (!beats) beats = [{ index: 0, tempo: "NORMAL", feint: false, start: 0, windup: 300, hold: 150, swing: 200, gap: 260, strikeAt: 650 }];
+    // Titik tuju fase maju: SINGLE = target jurus; AOE/RANDOM = tengah party.
+    let approach = null;
+    if (!unparryable && ap.ms > 0) {
+      const tp = mode === "SINGLE" && primaryTarget ? { x: primaryTarget.homeX, y: primaryTarget.homeY } : partyCenter();
+      const off = forwardOffset(tp.x - enemy.homeX, tp.y - enemy.homeY, ap.frac);
+      approach = { ms: ap.ms, pct: Math.round(ap.frac * 100), toX: off.x, toY: off.y };
+    }
 
     for (let i = 0; i < beats.length; i++) {
       const b = beats[i];
@@ -2279,6 +2306,10 @@
       aborted: false,
       ended: false,
       failedTargets: [],
+      approach: approach,
+      approachMs: approach ? approach.ms : 0,
+      anchorX: approach ? approach.toX : 0, // posisi maju (awal tiap ancang-ancang)
+      anchorY: approach ? approach.toY : 0,
       posX: 0,
       posY: 0
     };
@@ -2296,7 +2327,7 @@
       B.elParry.textContent = "TANGKIS!";
     }
     renderActions();
-    // Ketukan pertama langsung dimulai (ancang-ancang di t = 0).
+    // Ketukan pertama ditetapkan sekarang; ancang-ancangnya mulai setelah fase maju (t = approachMs).
     startBeat(beats[0]);
   }
 
@@ -2338,18 +2369,21 @@
       beat.winStart = Math.max(beat.start, beat.strikeAt - (P.cfg.windowBeforeMs + bonus));
       beat.winEnd = beat.strikeAt + P.cfg.windowAfterMs;
     }
-    // Posisi: mulai dari posisi saat ini (ketukan berikutnya dari posisi maju).
+    // Posisi: ketukan 1 mulai dari posisi maju (hasil fase maju); ketukan berikutnya mulai dari
+    // titik kena sebelumnya lalu ancang-ancang kembali ke posisi maju - 12 px (tanpa fase maju ulang).
     const atk = P.attacker;
-    beat.fromX = P.posX;
-    beat.fromY = P.posY;
+    const prev = beat.index > 0 ? P.beats[beat.index - 1] : null;
+    beat.fromX = prev && typeof prev.fwdX === "number" ? prev.fwdX : P.anchorX;
+    beat.fromY = prev && typeof prev.fwdY === "number" ? prev.fwdY : P.anchorY;
     const tp = beatTargetPoint(beat);
     const dirX = tp.x - atk.homeX;
     const dirY = tp.y - atk.homeY;
     const len = Math.max(1, Math.hypot(dirX, dirY));
-    beat.retreatX = beat.fromX - (dirX / len) * BEAT_RULES.retreatPx;
-    beat.retreatY = beat.fromY - (dirY / len) * BEAT_RULES.retreatPx * 0.3;
-    beat.fwdX = dirX * BEAT_RULES.lungeFrac;
-    beat.fwdY = dirY * BEAT_RULES.lungeFrac;
+    beat.retreatX = P.anchorX - (dirX / len) * BEAT_RULES.retreatPx;
+    beat.retreatY = P.anchorY - (dirY / len) * BEAT_RULES.retreatPx * 0.3;
+    const fwd = forwardOffset(dirX, dirY, BEAT_RULES.lungeFrac);
+    beat.fwdX = fwd.x;
+    beat.fwdY = fwd.y;
   }
 
   // Waktu parry saat ini (ms sejak serangan dimulai), presisi di antara frame.
@@ -2487,8 +2521,9 @@
     }
   }
 
-  // Pose penyerang mengikuti jadwal: ancang-ancang (frame 1), tahan (frame 2), ayun (frame 3),
-  // kena (frame 4, 150 ms), lalu kembali dalam 250 ms setelah ketukan terakhir.
+  // Pose penyerang mengikuti jadwal: fase maju (baris 1 diam, sebelum ketukan pertama),
+  // ancang-ancang (frame 1), tahan (frame 2), ayun (frame 3), kena (frame 4, 150 ms),
+  // lalu kembali dalam 250 ms setelah ketukan terakhir.
   function updateAttackerPose(P) {
     const atk = P.attacker;
     const t = P.elapsed;
@@ -2506,6 +2541,14 @@
       const e = 1 - Math.pow(1 - k, 2);
       x = from.x * (1 - e);
       y = from.y * (1 - e);
+      row = 0;
+      col = Math.floor(B.time * 6) % 4;
+    } else if (!cur && P.approach && t < P.beats[0].start) {
+      // Fase maju: easing halus (ease-in-out) dari posisi awal ke posisi maju, frame diam.
+      const k = clamp(t / Math.max(1, P.approach.ms), 0, 1);
+      const e = k * k * (3 - 2 * k);
+      x = P.approach.toX * e;
+      y = P.approach.toY * e;
       row = 0;
       col = Math.floor(B.time * 6) % 4;
     } else if (cur) {
