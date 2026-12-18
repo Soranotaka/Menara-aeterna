@@ -4912,7 +4912,7 @@
       "hp": 4.2,
       "atk": 1.25,
       "def": 1.2,
-      "breakGauge": 4,
+      "breakGauge": 6,
       "slots": 2,
       "expPerZone": 220,
       "coinPerZone": 130
@@ -4921,7 +4921,7 @@
       "hp": 6.5,
       "atk": 1.35,
       "def": 1.25,
-      "breakGauge": 4,
+      "breakGauge": 8,
       "slots": 2,
       "expPerZone": 420,
       "coinPerZone": 240
@@ -4930,12 +4930,13 @@
       "hp": 8.5,
       "atk": 1.4,
       "def": 1.3,
-      "breakGauge": 5,
+      "breakGauge": 10,
       "slots": 2,
       "expPerZone": 750,
       "coinPerZone": 400
     }
   },
+  "BREAK_RULES": {"maxPerAction":3,"weakBonus":1,"exposedBonus":1,"basicAttackPerfect":1},
   "ENCOUNTER_WEIGHTS": [
     {
       "id": "LIGHT",
@@ -5459,7 +5460,6 @@
       "resist": [
         "BLUNT"
       ],
-      "breakGauge": 4,
       "slots": 2,
       "phaseGates": [
         50
@@ -5713,7 +5713,6 @@
       "resist": [
         "BLUNT"
       ],
-      "breakGauge": 4,
       "slots": 2,
       "bonusSp": 1,
       "questId": "mq_z1_dungeon_l5",
@@ -7191,7 +7190,8 @@
     }
 
     const maxHp = Math.round(base.hp * mult.hp * dynMult);
-    const breakGauge = bossDef ? bossDef.breakGauge : (classKey === "EXTRA_BOSS" && zone >= 9 ? 5 : mult.breakGauge);
+    const breakGauge = (bossDef && typeof bossDef.breakGauge === "number") ? bossDef.breakGauge
+      : mult.breakGauge + (typeof mult.breakPerZone === "number" ? mult.breakPerZone * (zone - 1) : 0);
 
     return {
       id: options.bossId || arch.id,
@@ -7213,7 +7213,7 @@
       resist: (bossDef && bossDef.resist) ? bossDef.resist.slice() : arch.resist.slice(),
       breakGauge,
       maxBreakGauge: breakGauge,
-      slots: bossDef ? bossDef.slots : mult.slots,
+      slots: (bossDef && bossDef.slots) || mult.slots,
       phaseGates: bossDef && bossDef.phaseGates ? bossDef.phaseGates.slice() : [],
       specialRules: bossDef && bossDef.specialRules ? bossDef.specialRules.slice() : [],
       aiTags: arch.aiTags.slice(),
