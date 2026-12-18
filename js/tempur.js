@@ -1,7 +1,8 @@
 /* ==========================================================================
  * Menara Aeterna PWA (v3.0) — js/tempur.js
  * Combat & Game Feel Engine (Vanilla JS, Canvas 2D 60 FPS, No Dependencies)
- * Kontrak: P0 Bab 3.4 & 5.1-5.2, P2 (15 Tag Modular + QTE), P3 (Dynamic Scaling + 6 Pola Parry)
+ * Kontrak: P0 Bab 3.4 & 5.1-5.2, P2 (15 Tag Modular + QTE), P3 (Dynamic Scaling)
+ * PE-7: parry ketukan (MONSTER_MOVES.beats, BEAT_TEMPOS, PARRY_CONFIG), arena 4 lapis, sprite per sel
  * Ekspor global: window.Tempur
  * ========================================================================== */
 (function (global) {
@@ -40,31 +41,31 @@
   };
 
   const FALLBACK_ARCHETYPES = {
-    arch_beast:      { id: "arch_beast",      name: "Serigala Liar",     weak: ["SLASH"],                 resist: ["BLUNT"],           aiTags: ["AGGRO_HIGH", "BLEED"],       parryPatterns: ["FAST", "MULTI_2"] },
-    arch_skirmisher: { id: "arch_skirmisher", name: "Penjarah Goblin",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLIND"],           parryPatterns: ["NORMAL", "FEINT"] },
-    arch_ooze:       { id: "arch_ooze",       name: "Lendir Rawa",       weak: ["BLUNT"],                 resist: ["PIERCE"],          aiTags: ["AOE_3T", "POISON"],          parryPatterns: ["NORMAL", "FEINT"] },
-    arch_armored:    { id: "arch_armored",    name: "Penjaga Berzirah",  weak: ["BLUNT", "GUARD_BREAK"],  resist: ["SLASH", "PIERCE"], aiTags: ["AGGRO_HIGH", "DEF_PLUS_25"], defBonusPct: 25, parryPatterns: ["NORMAL", "MULTI_2"] },
-    arch_insect:     { id: "arch_insect",     name: "Kalajengking",      weak: ["BLUNT"],                 resist: ["SLASH"],           aiTags: ["HP_LOW", "POISON"],          parryPatterns: ["FAST", "MULTI_2"] },
-    arch_undead:     { id: "arch_undead",     name: "Penjaga Makam",     weak: ["BLUNT"],                 resist: ["PIERCE"],          aiTags: ["AGGRO_HIGH", "WOUNDED"],     parryPatterns: ["NORMAL", "FEINT"] },
-    arch_avian:      { id: "arch_avian",      name: "Harpy Langit",      weak: ["PIERCE"],                resist: ["BLUNT"],           aiTags: ["EVA_PLUS_15", "AOE_3T"],     evaBonusPct: 15, parryPatterns: ["FAST", "MULTI_2"] },
-    arch_brute:      { id: "arch_brute",      name: "Raksasa Batu",      weak: ["PIERCE"],                resist: ["BLUNT"],           aiTags: ["TELEGRAPH_3T", "WOUNDED"],   parryPatterns: ["FEINT", "MULTI_2"] },
-    arch_mech:       { id: "arch_mech",       name: "Automaton",         weak: ["BLUNT", "GUARD_BREAK"],  resist: ["SLASH"],           aiTags: ["ADAPT_DEF", "AOE_3T"],       parryPatterns: ["NORMAL", "MULTI_3"] },
-    arch_phantom:    { id: "arch_phantom",    name: "Bayangan Rekaman",  weak: ["SLASH", "PIERCE"],       resist: ["BLUNT"],           aiTags: ["HP_LOW", "DRAIN_FP"],        parryPatterns: ["FEINT", "FEINT_DOUBLE"] },
-    arch_pk:         { id: "arch_pk",         name: "Pemburu Crimson",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLEED", "POISON"], parryPatterns: ["FEINT_DOUBLE"] },
-    arch_colossus:   { id: "arch_colossus",   name: "Wyvern Darat",      weak: ["PIERCE", "GUARD_BREAK"], resist: ["SLASH"],           aiTags: ["TELEGRAPH_3T", "AOE_3T"],    parryPatterns: ["MULTI_2", "MULTI_3"] }
+    arch_beast:      { id: "arch_beast",      name: "Serigala Liar",     weak: ["SLASH"],                 resist: ["BLUNT"],           aiTags: ["AGGRO_HIGH", "BLEED"] },
+    arch_skirmisher: { id: "arch_skirmisher", name: "Penjarah Goblin",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLIND"] },
+    arch_ooze:       { id: "arch_ooze",       name: "Lendir Rawa",       weak: ["BLUNT"],                 resist: ["PIERCE"],          aiTags: ["AOE_3T", "POISON"] },
+    arch_armored:    { id: "arch_armored",    name: "Penjaga Berzirah",  weak: ["BLUNT", "GUARD_BREAK"],  resist: ["SLASH", "PIERCE"], aiTags: ["AGGRO_HIGH", "DEF_PLUS_25"], defBonusPct: 25 },
+    arch_insect:     { id: "arch_insect",     name: "Kalajengking",      weak: ["BLUNT"],                 resist: ["SLASH"],           aiTags: ["HP_LOW", "POISON"] },
+    arch_undead:     { id: "arch_undead",     name: "Penjaga Makam",     weak: ["BLUNT"],                 resist: ["PIERCE"],          aiTags: ["AGGRO_HIGH", "WOUNDED"] },
+    arch_avian:      { id: "arch_avian",      name: "Harpy Langit",      weak: ["PIERCE"],                resist: ["BLUNT"],           aiTags: ["EVA_PLUS_15", "AOE_3T"],     evaBonusPct: 15 },
+    arch_brute:      { id: "arch_brute",      name: "Raksasa Batu",      weak: ["PIERCE"],                resist: ["BLUNT"],           aiTags: ["TELEGRAPH_3T", "WOUNDED"] },
+    arch_mech:       { id: "arch_mech",       name: "Automaton",         weak: ["BLUNT", "GUARD_BREAK"],  resist: ["SLASH"],           aiTags: ["ADAPT_DEF", "AOE_3T"] },
+    arch_phantom:    { id: "arch_phantom",    name: "Bayangan Rekaman",  weak: ["SLASH", "PIERCE"],       resist: ["BLUNT"],           aiTags: ["HP_LOW", "DRAIN_FP"] },
+    arch_pk:         { id: "arch_pk",         name: "Pemburu Crimson",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLEED", "POISON"] },
+    arch_colossus:   { id: "arch_colossus",   name: "Wyvern Darat",      weak: ["PIERCE", "GUARD_BREAK"], resist: ["SLASH"],           aiTags: ["TELEGRAPH_3T", "AOE_3T"] }
   };
 
   const FALLBACK_BOSSES = {
-    boss_l10:  { id: "boss_l10",  name: "Alpha Padang",       zone: 1,  archetypeId: "arch_beast",    weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [50],     parryPatterns: ["FAST", "MULTI_2"],         specialRules: ["PHASE_CUTSCENE_50_HOLLOW"],     breakGauge: 4, slots: 2 },
-    boss_l20:  { id: "boss_l20",  name: "Ratu Rawa",          zone: 2,  archetypeId: "arch_ooze",     weak: ["SLASH", "BLUNT"],       resist: ["PIERCE"], phaseGates: [50],     parryPatterns: ["FEINT", "MULTI_2"],        specialRules: ["POISON_MIST_AOE_3T"],           breakGauge: 4, slots: 2 },
-    boss_l30:  { id: "boss_l30",  name: "Penjaga Reruntuhan", zone: 3,  archetypeId: "arch_armored",  weak: ["BLUNT", "GUARD_BREAK"], resist: ["SLASH"],  phaseGates: [50],     parryPatterns: ["NORMAL", "MULTI_3"],       specialRules: ["MONOLITH_SEALS_3"],             breakGauge: 5, slots: 2 },
-    boss_l40:  { id: "boss_l40",  name: "Arsitek Terbalik",   zone: 4,  archetypeId: "arch_phantom",  weak: ["PIERCE"],               resist: ["BLUNT"],  phaseGates: [50],     parryPatterns: ["FEINT", "MULTI_3"],        specialRules: ["ARENA_FLIP_AV_3T"],             breakGauge: 5, slots: 2 },
-    boss_l50:  { id: "boss_l50",  name: "Leviathan Langit",   zone: 5,  archetypeId: "arch_colossus", weak: ["PIERCE"],               resist: ["SLASH"],  phaseGates: [66, 33], parryPatterns: ["FAST", "MULTI_3"],         specialRules: ["RAID_PRESSURE_DIVE"],           breakGauge: 5, slots: 2 },
-    boss_l60:  { id: "boss_l60",  name: "Raja Beku",          zone: 6,  archetypeId: "arch_brute",    weak: ["BLUNT", "SLASH"],       resist: ["PIERCE"], phaseGates: [66, 33], parryPatterns: ["FEINT", "MULTI_3"],        specialRules: ["BLIZZARD_DMG_PLUS_10"],         breakGauge: 5, slots: 2 },
-    boss_l70:  { id: "boss_l70",  name: "Mesin Pembelajar",   zone: 7,  archetypeId: "arch_mech",     weak: ["BLUNT", "GUARD_BREAK"], resist: ["SLASH"],  phaseGates: [66, 33], parryPatterns: ["NORMAL", "MULTI_3"],       specialRules: ["ADAPTIVE_DEF_REPEAT_SKILL"],    breakGauge: 5, slots: 2 },
-    boss_l80:  { id: "boss_l80",  name: "Rekaman Kagerou",    zone: 8,  archetypeId: "arch_phantom",  weak: ["SLASH", "PIERCE"],      resist: ["BLUNT"],  phaseGates: [66, 33], parryPatterns: ["FEINT_DOUBLE", "MULTI_3"], specialRules: ["MIMIC_COPY"],                   breakGauge: 5, slots: 2 },
-    boss_l90:  { id: "boss_l90",  name: "Penjaga Sunyi",      zone: 9,  archetypeId: "arch_pk",       weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [66, 33], parryPatterns: ["FAST", "FEINT_DOUBLE"],    specialRules: ["ISOLATION_1V1_AT_50"],          breakGauge: 6, slots: 2 },
-    boss_l100: { id: "boss_l100", name: "Penguasa Tower",     zone: 10, archetypeId: "arch_colossus", weak: ["SLASH"],                resist: [],         phaseGates: [66, 33], parryPatterns: ["FEINT_DOUBLE", "MULTI_3"], specialRules: ["WEAKNESS_ROTATION_PER_PHASE"],  breakGauge: 6, slots: 3 }
+    boss_l10:  { id: "boss_l10",  name: "Alpha Padang",       zone: 1,  archetypeId: "arch_beast",    weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [50],         specialRules: ["PHASE_CUTSCENE_50_HOLLOW"],     breakGauge: 4, slots: 2 },
+    boss_l20:  { id: "boss_l20",  name: "Ratu Rawa",          zone: 2,  archetypeId: "arch_ooze",     weak: ["SLASH", "BLUNT"],       resist: ["PIERCE"], phaseGates: [50],        specialRules: ["POISON_MIST_AOE_3T"],           breakGauge: 4, slots: 2 },
+    boss_l30:  { id: "boss_l30",  name: "Penjaga Reruntuhan", zone: 3,  archetypeId: "arch_armored",  weak: ["BLUNT", "GUARD_BREAK"], resist: ["SLASH"],  phaseGates: [50],       specialRules: ["MONOLITH_SEALS_3"],             breakGauge: 5, slots: 2 },
+    boss_l40:  { id: "boss_l40",  name: "Arsitek Terbalik",   zone: 4,  archetypeId: "arch_phantom",  weak: ["PIERCE"],               resist: ["BLUNT"],  phaseGates: [50],        specialRules: ["ARENA_FLIP_AV_3T"],             breakGauge: 5, slots: 2 },
+    boss_l50:  { id: "boss_l50",  name: "Leviathan Langit",   zone: 5,  archetypeId: "arch_colossus", weak: ["PIERCE"],               resist: ["SLASH"],  phaseGates: [66, 33],         specialRules: ["RAID_PRESSURE_DIVE"],           breakGauge: 5, slots: 2 },
+    boss_l60:  { id: "boss_l60",  name: "Raja Beku",          zone: 6,  archetypeId: "arch_brute",    weak: ["BLUNT", "SLASH"],       resist: ["PIERCE"], phaseGates: [66, 33],        specialRules: ["BLIZZARD_DMG_PLUS_10"],         breakGauge: 5, slots: 2 },
+    boss_l70:  { id: "boss_l70",  name: "Mesin Pembelajar",   zone: 7,  archetypeId: "arch_mech",     weak: ["BLUNT", "GUARD_BREAK"], resist: ["SLASH"],  phaseGates: [66, 33],       specialRules: ["ADAPTIVE_DEF_REPEAT_SKILL"],    breakGauge: 5, slots: 2 },
+    boss_l80:  { id: "boss_l80",  name: "Rekaman Kagerou",    zone: 8,  archetypeId: "arch_phantom",  weak: ["SLASH", "PIERCE"],      resist: ["BLUNT"],  phaseGates: [66, 33], specialRules: ["MIMIC_COPY"],                   breakGauge: 5, slots: 2 },
+    boss_l90:  { id: "boss_l90",  name: "Penjaga Sunyi",      zone: 9,  archetypeId: "arch_pk",       weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [66, 33],    specialRules: ["ISOLATION_1V1_AT_50"],          breakGauge: 6, slots: 2 },
+    boss_l100: { id: "boss_l100", name: "Penguasa Tower",     zone: 10, archetypeId: "arch_colossus", weak: ["SLASH"],                resist: [],         phaseGates: [66, 33], specialRules: ["WEAKNESS_ROTATION_PER_PHASE"],  breakGauge: 6, slots: 3 }
   };
 
   const FALLBACK_SKILLS = {
@@ -229,6 +230,23 @@
     arch_insect: "insect", arch_undead: "humanoid", arch_avian: "avian", arch_brute: "brute",
     arch_mech: "mech", arch_phantom: "phantom", arch_pk: "humanoid", arch_colossus: "colossus"
   };
+
+  // Aset yang benar-benar ada (PE-7). Hanya file di daftar ini yang diminta, agar tidak ada 404:
+  // arena tanpa file -> z<zona>_plains -> gradien; lembar sprite tanpa file -> cadangan berikutnya.
+  const KNOWN_ARENAS = { z1_plains: true, z1_forest: true, z1_dungeon: true, z1_boss: true };
+  const KNOWN_MONSTER_SHEETS = {
+    mon_z1_wolf: true, mon_z1_raider: true, mon_z1_slime: true, mon_z1_sentinel: true,
+    mon_z1_raider_chief: true, mon_eboss_l5: true, mon_boss_l10: true,
+    mon_arch_beast: true // lembar lama: cadangan terakhir (field sprite arketipe)
+  };
+  const KNOWN_CHAR_SHEETS = { sora: true, toma: true, nata: true, shiori: true, kensei: true };
+  // Ukuran tampil (dunia 720x1280): sel 96 x1,5 = 144, sel 128 x1,5 = 192; elite x1,15.
+  const MONSTER_PX = 144;
+  const MONSTER_BOSS_PX = 192;
+  const CHAR_DISPLAY_PX = 192;
+  const ELITE_SCALE = 1.15;
+  const DEFAULT_STRIKE_POINT = { xPct: 20, yPct: 55 };
+  const FALLBACK_SOLO_TEMPO = { spdPct: 15 };
 
   const ITEM_DEFS = {
     potion:      { id: "potion",      name: "Potion",      cat: "POT", desc: "Pulih 30% HP",            target: "ALLY" },
@@ -410,7 +428,7 @@
     reportMissing("Arketipe", archId);
     // Sama seperti AeternaData.helpers.buildEnemyInstance: ID tak dikenal memakai
     // arch_beast dari tabel yang sedang aktif (bukan dari data cadangan).
-    return table.arch_beast || { id: archId, name: archId, weak: [], resist: [], aiTags: [], parryPatterns: ["NORMAL"] };
+    return table.arch_beast || { id: archId, name: archId, weak: [], resist: [], aiTags: [] };
   }
 
   function getBossDef(bossId) {
@@ -435,6 +453,12 @@
   function getDynamicScale(partySize) {
     const v = dataTable("DYNAMIC_SCALING", FALLBACK_DYNAMIC_SCALING)[String(clamp(partySize, 1, 4))];
     return typeof v === "number" ? v : 1.0;
+  }
+
+  // Solo Tempo: SPD +spdPct% (bilangan bulat persen di data, dibagi 100 saat dipakai).
+  function getSoloTempoSpdPct() {
+    const st = dataTable("SOLO_TEMPO", FALLBACK_SOLO_TEMPO);
+    return typeof st.spdPct === "number" ? st.spdPct : 0;
   }
 
   function getRaidAssistDef(assistId) {
@@ -599,8 +623,17 @@
     submenu: "ROOT", // ROOT | SKILL | ITEM | TARGET_ENEMY | TARGET_ALLY | STANCE | ASSIST
     pendingAction: null,
 
-    // Active Timed Parry state
+    // Parry ketukan (serangan musuh yang sedang berjalan) & hasil terakhir (uji)
     parry: null,
+    lastParry: null,
+    lastSimTs: 0,
+    manualClock: false, // uji: simulasi hanya maju lewat Tempur._test.step
+    manualPendingTurn: 0,
+
+    // Arena 4 lapis, tampilan & kamera
+    arena: null,
+    view: null,
+    cam: { x: 0, y: 0, tx: 0, ty: 0 },
     // Active Skill QTE state
     qte: null,
 
@@ -665,6 +698,11 @@
       clearTimeout(B.turnTimerId);
       B.turnTimerId = 0;
     }
+    if (B.manualClock) {
+      // Mode uji: giliran berikut hanya dicatat, dijalankan lewat Tempur._test.nextTurn.
+      B.manualPendingTurn = ms || 1;
+      return 0;
+    }
     const sid = B.sessionId;
     B.turnTimerId = setTimeout(function () {
       B.turnTimerId = 0;
@@ -705,7 +743,15 @@
     B.submenu = "ROOT";
     B.pendingAction = null;
     B.parry = null;
+    B.lastParry = null;
+    B.lastSimTs = 0;
+    B.manualClock = false;
+    B.manualPendingTurn = 0;
     B.qte = null;
+
+    B.arena = null;
+    B.view = null;
+    B.cam = { x: 0, y: 0, tx: 0, ty: 0 };
 
     B.floats = [];
     B.particles = [];
@@ -775,7 +821,7 @@
     const isSoloSora = (totalParty === 1 && charId === "sora");
 
     // Kumpulkan pasif & modifikasi dari skill tree (P2)
-    let passiveSpdPct = isSoloSora ? 15 : 0; // Solo Tempo: +15% SPD
+    let passiveSpdPct = isSoloSora ? getSoloTempoSpdPct() : 0; // Solo Tempo: SPD +spdPct% (bilangan bulat persen)
     let passiveWindowMs = 0;
     let passiveFeintSlow = 0;
     let passiveRipostePct = 0;
@@ -822,6 +868,11 @@
       if (skillsObj.bento_hearty) passiveResFlat += 8 * skillsObj.bento_hearty;
       if (skillsObj.akane_arm) passiveAtkPct += 5 * skillsObj.akane_arm;
     }
+
+    // Efek gear Parry Window: parryWindowBonus Sistem sudah memuat Gaya Free-Hand (dihitung di atas
+    // sebagai pasif), jadi bagian itu dikurangkan agar tidak terhitung dua kali.
+    const freeHandWin = (charId === "sora" && raw.leftHand === "FREE_HAND" && skillsObj.sora_style_free) ? 15 * skillsObj.sora_style_free : 0;
+    const gearParryWindow = Math.max(0, (Number(d.parryWindowBonus) || 0) - freeHandWin);
 
     const stanceTier = skillsObj.sora_stance_3 ? 3 : (skillsObj.sora_stance_2 ? 2 : 1);
     const maxHp = Math.max(1, Math.round(d.maxHp));
@@ -872,6 +923,8 @@
       balanced3Used: false,
       tempest2SaveUsed: false,
       soloTempo: isSoloSora,
+      gearParryWindow: gearParryWindow,
+      poseParryUntil: 0,
       passives: {
         windowMs: passiveWindowMs,
         feintSlow: passiveFeintSlow,
@@ -890,7 +943,9 @@
       // Posisi visual & animasi
       homeX: 0, homeY: 0, x: 0, y: 0,
       animOffsetX: 0, animOffsetY: 0, flash: 0, hurtShake: 0,
-      sprite: getSprite("char_" + charId, "assets/sprites/char_" + charId + ".png")
+      // Lembar 4x5 (sel 128), baris 5 = pose tempur. Karakter tanpa lembar: gambar prosedural.
+      sheetKeys: KNOWN_CHAR_SHEETS[charId] ? ["char_" + charId] : [],
+      displaySize: CHAR_DISPLAY_PX
     };
   }
 
@@ -902,12 +957,35 @@
       bossDef = src ? JSON.parse(JSON.stringify(src)) : null;
     }
     if (!bossDef && spec.bossId) reportMissing("Bos", spec.bossId);
-    const archId = (bossDef && bossDef.archetypeId) || spec.archetypeId || "arch_beast";
+    const specSpecies = !bossDef && spec.speciesId ? getSpeciesDef(spec.speciesId) : null;
+    if (!bossDef && spec.speciesId && !specSpecies) reportMissing("Spesies", spec.speciesId);
+    const archId = (bossDef && bossDef.archetypeId) || spec.archetypeId || (specSpecies && specSpecies.archetypeId) || "arch_beast";
     const arch = getArchetypeDef(archId);
     const L = Math.max(1, spec.level || sis.state.world.floor || 1);
     const Z = clamp(Math.ceil(L / 10), 1, 10);
 
     const tier = resolveEnemyTier(spec);
+
+    // Spesies (PE-7): speciesId dari encounter, atau keluarga (arketipe) + zona + tier lewat
+    // AeternaData.helpers.resolveSpecies. Bos memakai definisinya sendiri (tanpa spesies).
+    let speciesId = specSpecies ? spec.speciesId : null;
+    if (!bossDef && !speciesId) {
+      const H = global.AeternaData && global.AeternaData.helpers;
+      if (H && typeof H.resolveSpecies === "function") speciesId = H.resolveSpecies(archId, B.zone || Z, tier) || null;
+    }
+    const species = speciesId ? getSpeciesDef(speciesId) : null;
+    const isElite = tier === "ELITE";
+    let moveIds = null;
+    let tempoMult = 1;
+    if (bossDef && Array.isArray(bossDef.moves) && bossDef.moves.length) {
+      moveIds = bossDef.moves.slice();
+    } else if (species && Array.isArray(species.moves) && species.moves.length) {
+      moveIds = species.moves.slice();
+      if (isElite && species.elite) {
+        if (Array.isArray(species.elite.addMoves)) moveIds = moveIds.concat(species.elite.addMoves);
+        if (species.elite.tempoMult > 0) tempoMult = species.elite.tempoMult;
+      }
+    }
     const isLabBoss = tier === "LABYRINTH_BOSS";
     const mult = getClassMult(tier);
 
@@ -937,16 +1015,16 @@
       if (dossier.effect === "BREAK_DOWN") maxBreak = Math.max(1, maxBreak - 1);
     }
 
-    const name = spec.customName || (bossDef ? bossDef.name : arch.name + (idx > 0 ? " " + String.fromCharCode(65 + idx) : ""));
+    const baseName = species ? ((isElite && species.elite && species.elite.name) || species.name || arch.name) : arch.name;
+    const name = spec.customName || (bossDef ? bossDef.name : baseName + (idx > 0 ? " " + String.fromCharCode(65 + idx) : ""));
     // phaseGates resmi berupa persen (50, 66, 33) -> pecahan HP untuk tempur.
     const gates = (bossDef && bossDef.phaseGates ? bossDef.phaseGates : []).map(function (p) {
       const n = Number(p) || 0;
       return n > 1 ? n / 100 : n;
     });
-    // Field kosong pada bos (mis. extra boss tanpa resist/parryPatterns) diwarisi dari arketipenya.
-    const weak = (bossDef && bossDef.weak) || arch.weak || ["SLASH"];
-    const resist = (bossDef && bossDef.resist) || arch.resist || [];
-    const parryPatterns = (bossDef && bossDef.parryPatterns) || arch.parryPatterns || ["NORMAL"];
+    // Field kosong pada bos (mis. extra boss tanpa resist) diwarisi dari arketipenya; spesies memakai miliknya.
+    const weak = (bossDef && bossDef.weak) || (species && species.weak) || arch.weak || ["SLASH"];
+    const resist = (bossDef && bossDef.resist) || (species && species.resist) || arch.resist || [];
     const specialRules = (bossDef && bossDef.specialRules) ? bossDef.specialRules.slice() : [];
 
     const unit = {
@@ -973,7 +1051,10 @@
       slots: slots,
       weak: weak.slice(),
       resist: resist.slice(),
-      parryPatterns: parryPatterns.slice(),
+      speciesId: speciesId,
+      moveIds: moveIds,
+      tempoMult: tempoMult,
+      lastMoveId: null,
       aiTags: aiTags,
       specialRules: specialRules,
       special: spec.special || null,
@@ -998,7 +1079,19 @@
       coinReward: Math.round(mult.coinPerZone * Z),
       homeX: 0, homeY: 0, x: 0, y: 0,
       animOffsetX: 0, animOffsetY: 0, flash: 0, hurtShake: 0,
-      sprite: getSprite("mon_" + archId, "assets/sprites/mon_" + archId + ".png")
+      // Lembar 4x4 menghadap kiri: spesies -> sprite bos -> sprite arketipe (mon_arch_beast) -> prosedural.
+      sheetKeys: [speciesId, bossDef && bossDef.sprite, arch.sprite].filter(function (k, i, a) {
+        return k && KNOWN_MONSTER_SHEETS[k] && a.indexOf(k) === i;
+      }),
+      strikePoint: (bossDef && bossDef.strikePoint) || (species && species.strikePoint) || null,
+      displaySize: Math.round(((isLabBoss || tier === "EXTRA_BOSS" || tier === "MINI_BOSS" || !!bossDef) ? MONSTER_BOSS_PX : MONSTER_PX) * (isElite ? ELITE_SCALE : 1)),
+      isElite: isElite,
+      idlePhase: Math.floor(trueRandom() * 4),
+      deathT: 0,
+      glint: 0,
+      pose: null,
+      crouch: 0,
+      scripted: false
     };
     return unit;
   }
@@ -1205,25 +1298,15 @@
       if (defender.id === "sora" && defender.stance === "VANGUARD") {
         raw *= (defender.stanceTier === 3 ? 0.75 : defender.stanceTier === 2 ? 0.80 : 0.88);
       }
-      if (defender.id === "sora" && defender.stance === "TEMPEST" && opts.parryResult === "MISS") {
+      if (defender.id === "sora" && defender.stance === "TEMPEST" && opts.parryResult === "FAIL") {
         raw *= 1.15;
       }
       if (opts.isAoe) {
         const fg = B.allies.find(function (a) { return a.alive && a.formationGuard.turns > 0; });
         if (fg) raw *= (1 - fg.formationGuard.pct / 100);
       }
-      // Hasil Parry
-      if (opts.parryResult === "PERFECT") raw = 0;
-      else if (opts.parryResult === "GOOD") {
-        const mit = clamp(50 + (defender.passives ? defender.passives.goodMit : 0), 50, 65);
-        raw *= (1 - mit / 100);
-        // Balanced Stance III: 1x serap Good Guard jadi 0 dmg
-        if (defender.id === "sora" && defender.stance === "BALANCED" && defender.stanceTier === 3 && !defender.balanced3Used) {
-          defender.balanced3Used = true;
-          raw = 0;
-          spawnFloat(defender, "BALANCED III SERAP!", "#a8e6cf", 13);
-        }
-      }
+      // Parry ketukan (PE-7): ketukan sukses tidak memanggil computeDamage (0 damage);
+      // ketukan gagal = damage penuh (parryResult "FAIL"). Tidak ada lagi Good/Perfect/Miss.
     }
 
     // Variansi RNG alami 0.95..1.05
@@ -1231,7 +1314,7 @@
 
     return {
       missed: false,
-      dmg: Math.max(opts.parryResult === "PERFECT" ? 0 : 1, Math.round(raw)),
+      dmg: Math.max(1, Math.round(raw)),
       isCrit: isCrit,
       isWeak: isWeak,
       isResist: isResist,
@@ -1362,6 +1445,7 @@
 
     if (target.hp <= 0) {
       target.alive = false;
+      target.deathT = B.time;
       target.broken = false;
       target.telegraph = null;
       // Hapus token CTB
@@ -1654,6 +1738,7 @@
               windowMs: ef.windowMs || 0,
               feintSlowPct: ef.feintSlowPct || 0,
               reflectPct: ef.reflectPct || 0,
+              failMitigatePct: ef.failMitigatePct || 0,
               turns: ef.turns || 1
             };
           }
@@ -1882,6 +1967,7 @@
   }
 
   function runUnitTurn(u) {
+    clearCameraFocus();
     // Jika musuh sedang BROKEN, pulih di akhir giliran terlewat
     if (u.side === "ENEMY" && u.broken) {
       u.brokenTurns--;
@@ -1916,8 +2002,113 @@
   }
 
   // =========================================================================
-  // 10. AI MUSUH & ACTIVE TIMED PARRY (6 POLA P3 TANPA BOCORAN WARNA)
+  // 10. AI MUSUH & PARRY KETUKAN (PE-7: tanpa cincin, isyarat dari gerak sprite)
   // =========================================================================
+  // Batas keadilan (kontrak PE-7). Angka jendela/FP/riposte dibaca dari PARRY_CONFIG,
+  // durasi ketukan dari BEAT_TEMPOS (data_master.js), tidak ditulis ulang di sini.
+  const BEAT_RULES = {
+    minSwingMs: 160,     // swing minimal setelah semua pengali
+    minGapMs: 200,       // gap minimal
+    maxBeats: 5,         // maksimal ketukan per jurus
+    defaultGapMs: 260,   // gap bawaan
+    hitHoldMs: 150,      // frame 4 (kena) ditahan
+    returnMs: 250,       // kembali ke posisi awal setelah ketukan terakhir
+    retreatPx: 12,       // ancang-ancang: mundur
+    crouchPx: 6,         // ancang-ancang: merendah
+    lungeFrac: 0.70      // ayun: menerjang sampai 70% jarak ke target
+  };
+
+  function getParryConfig() {
+    const cfg = dataTable("PARRY_CONFIG", null);
+    if (!cfg || typeof cfg.windowBeforeMs !== "number" || typeof cfg.windowAfterMs !== "number") {
+      reportMissing("PARRY_CONFIG", "windowBeforeMs/windowAfterMs");
+      return null;
+    }
+    return cfg;
+  }
+
+  function getMoveDef(moveId) {
+    if (!moveId) return null;
+    const def = dataTable("MONSTER_MOVES", {})[moveId] || null;
+    if (!def) reportMissing("Jurus monster", moveId);
+    return def;
+  }
+
+  function getSpeciesDef(speciesId) {
+    if (!speciesId) return null;
+    return dataTable("MONSTER_SPECIES", {})[speciesId] || null;
+  }
+
+  // Jurus tanpa daftar beats memakai satu ketukan NORMAL sementara (dicatat sekali di konsol).
+  const TEMP_BEATS = [{ tempo: "NORMAL" }];
+  const tempBeatsReported = {};
+  function getMoveBeats(move) {
+    if (move && Array.isArray(move.beats)) return move.beats;
+    const key = (move && (move.id || move.name)) || "?";
+    if (!tempBeatsReported[key]) {
+      tempBeatsReported[key] = true;
+      if (global.console && hasOfficialData()) console.info("[Tempur] Jurus '" + key + "' belum punya beats: memakai 1 ketukan NORMAL sementara.");
+    }
+    return TEMP_BEATS;
+  }
+
+  function numOr(v, d) {
+    return typeof v === "number" && isFinite(v) ? v : d;
+  }
+
+  // Jadwal ketukan: { start, windup, hold, swing, strikeAt (= detik tangkis = akhir swing), gap }.
+  // Ketukan berikutnya mulai di strikeAt + gap. Pengali tempo (mis. elite tempoMult) berlaku ke semua
+  // durasi, lalu batas keadilan dipasang. null = BEAT_TEMPOS tidak ada (jurus tidak bisa ditangkis).
+  function buildBeatSchedule(beatList, opts) {
+    opts = opts || {};
+    const tempos = dataTable("BEAT_TEMPOS", null);
+    if (!tempos || !tempos.NORMAL) {
+      reportMissing("BEAT_TEMPOS", "NORMAL");
+      return null;
+    }
+    const mult = opts.tempoMult > 0 ? opts.tempoMult : 1;
+    const rand = typeof opts.rand === "function" ? opts.rand : trueRandom;
+    const list = (beatList || []).slice(0, BEAT_RULES.maxBeats);
+    const out = [];
+    let t = 0;
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i] || {};
+      const tempoKey = String(b.tempo || "NORMAL").toUpperCase();
+      const tp = tempos[tempoKey] || tempos.NORMAL;
+      const windup = numOr(b.windup, tp.windup);
+      const holdMin = numOr(b.hold, tp.hold);
+      let hold = holdMin;
+      const isFeint = typeof b.holdMax === "number" && b.holdMax > holdMin;
+      if (isFeint) hold = holdMin + rand() * (b.holdMax - holdMin);
+      const swing = numOr(b.swing, tp.swing);
+      const gap = numOr(b.gap, BEAT_RULES.defaultGapMs);
+      const beat = {
+        index: i,
+        tempo: tempos[tempoKey] ? tempoKey : "NORMAL",
+        feint: isFeint,
+        start: t,
+        windup: Math.max(0, Math.round(windup * mult)),
+        hold: Math.max(0, Math.round(hold * mult)),
+        swing: Math.max(BEAT_RULES.minSwingMs, Math.round(swing * mult)),
+        gap: Math.max(BEAT_RULES.minGapMs, Math.round(gap * mult))
+      };
+      beat.strikeAt = beat.start + beat.windup + beat.hold + beat.swing;
+      out.push(beat);
+      t = beat.strikeAt + beat.gap;
+    }
+    return out;
+  }
+
+  // Tambahan jendela (sisi sebelum): pasif PARRY_MOD, efek gear Parry Window, PARRY_MOD sementara, Guard.
+  function getParryWindowBonus(u) {
+    if (!u || u.side !== "ALLY") return 0;
+    let b = (u.passives && u.passives.windowMs) || 0;
+    b += u.gearParryWindow || 0;
+    if (u.tempParryMod) b += u.tempParryMod.windowMs || 0;
+    if (u.guarding) b += 25;
+    return b;
+  }
+
   function chooseEnemyTarget(enemy) {
     const aliveAllies = B.allies.filter(function (a) { return a.alive; });
     if (!aliveAllies.length) return null;
@@ -1936,6 +2127,45 @@
     return aliveAllies[Math.floor(trueRandom() * aliveAllies.length)];
   }
 
+  // Target RANDOM: acak per ketukan (Taunt tetap dipatuhi).
+  function chooseRandomTarget() {
+    const aliveAllies = B.allies.filter(function (a) { return a.alive; });
+    if (!aliveAllies.length) return null;
+    const taunter = aliveAllies.find(function (a) { return a.tauntTurns > 0; });
+    if (taunter) return taunter;
+    return aliveAllies[Math.floor(trueRandom() * aliveAllies.length)];
+  }
+
+  // Jurus generik untuk musuh tanpa daftar jurus (arketipe zona lain): tanpa beats -> ketukan sementara.
+  function makeGenericMove(name, power, isAoe, ailment) {
+    return { id: null, name: name, power: power, target: isAoe ? "AOE" : "SINGLE", dmgType: "SLASH", genericAilment: ailment || null };
+  }
+
+  function pickEnemyMove(enemy) {
+    const ids = enemy.moveIds || [];
+    const moves = [];
+    for (let i = 0; i < ids.length; i++) {
+      const m = getMoveDef(ids[i]);
+      if (m) moves.push(m);
+    }
+    if (!moves.length) return null;
+    // Jurus telegraph tidak dipilih dua kali berturut-turut.
+    let pool = moves;
+    if (enemy.lastMoveId) {
+      const last = moves.find(function (m) { return m.id === enemy.lastMoveId; });
+      if (last && last.telegraph && moves.length > 1) pool = moves.filter(function (m) { return !m.telegraph; });
+    }
+    return pool[Math.floor(trueRandom() * pool.length)];
+  }
+
+  function announceTelegraph(enemy, move) {
+    enemy.telegraph = { name: move.name, move: move };
+    spawnFloat(enemy, "TELEGRAPH!", "#ff8787", 16);
+    setCameraFocus(enemy.homeX, enemy.homeY);
+    setLog(enemy.name + " mengisi serangan besar (" + move.name + ")! Hancurkan Break Gauge untuk membatalkan!");
+    scheduleNextTurn(780);
+  }
+
   function runEnemyTurn(enemy) {
     enemy.turnCounter++;
     const target = chooseEnemyTarget(enemy);
@@ -1951,42 +2181,46 @@
       });
     }
 
-    // Jika sedang memicu Telegraph dari giliran sebelumnya -> Lepas jurus besar!
+    // Telegraph dari giliran sebelumnya -> lepas jurus besar.
     if (enemy.telegraph) {
       const tel = enemy.telegraph;
       enemy.telegraph = null;
-      launchEnemyAttack(enemy, target, tel.name, tel.pattern, tel.power, tel.isAoe, tel.ailment);
+      launchEnemyAttack(enemy, target, tel.move);
       return;
     }
 
+    // Musuh dengan daftar jurus (spesies / bos dengan moves): jurus dari MONSTER_MOVES.
+    const move = pickEnemyMove(enemy);
+    if (move) {
+      enemy.lastMoveId = move.id;
+      if (move.telegraph) {
+        announceTelegraph(enemy, move);
+        return;
+      }
+      launchEnemyAttack(enemy, target, move);
+      return;
+    }
+
+    // --- Musuh tanpa daftar jurus (arketipe generik) ---
     // Persiapan Telegraph (tiap 3 giliran untuk Boss / TELEGRAPH_3T)
     if ((enemy.isBoss || enemy.aiTags.indexOf("TELEGRAPH_3T") >= 0) && enemy.turnCounter % 3 === 0) {
-      const pat = enemy.parryPatterns.indexOf("MULTI_3") >= 0 ? "MULTI_3" : "MULTI_2";
-      enemy.telegraph = {
-        name: enemy.isBoss ? "Gempuran Puncak" : "Hantaman Berat",
-        pattern: pat,
-        power: enemy.isBoss ? 1.55 : 1.40,
-        isAoe: enemy.isBoss || enemy.aiTags.indexOf("AOE_3T") >= 0,
-        ailment: hasRule(enemy, "POISON_MIST_AOE_3T") ? "POISON" : null
-      };
-      spawnFloat(enemy, "TELEGRAPH!", "#ff8787", 16);
-      setLog(enemy.name + " mengisi serangan besar (" + enemy.telegraph.name + ")! Hancurkan Break Gauge untuk membatalkan!");
-      scheduleNextTurn(780);
+      const telMove = makeGenericMove(
+        enemy.isBoss ? "Gempuran Puncak" : "Hantaman Berat",
+        enemy.isBoss ? 1.55 : 1.40,
+        enemy.isBoss || enemy.aiTags.indexOf("AOE_3T") >= 0,
+        hasRule(enemy, "POISON_MIST_AOE_3T") ? "POISON" : null
+      );
+      announceTelegraph(enemy, telMove);
       return;
     }
 
     // Boss L80: Kagerou MIMIC_COPY (P2 Bab 4.1)
     if ((hasRule(enemy, "MIMIC_COPY") || enemy.special === "MIMIC_COPY") && B.lastSoraSkillId) {
       const copied = getSkillDef(B.lastSoraSkillId);
-      const hits = B.lastSoraSkillHits || 1;
-      const pat = hits >= 3 ? "MULTI_3" : (hits === 2 ? "MULTI_2" : "FEINT");
-      launchEnemyAttack(enemy, target, "Mimic: " + (copied ? copied.name : "Tebasan"), pat, 1.25, false, null);
+      launchEnemyAttack(enemy, target, makeGenericMove("Mimic: " + (copied ? copied.name : "Tebasan"), 1.25, false, null));
       return;
     }
 
-    // Pilih pola parry dari daftar pola musuh (P3 Bab 1.3)
-    const patList = enemy.parryPatterns && enemy.parryPatterns.length ? enemy.parryPatterns : ["NORMAL"];
-    const pattern = patList[Math.floor(trueRandom() * patList.length)];
     const isAoe = (enemy.aiTags.indexOf("AOE_3T") >= 0 && enemy.turnCounter % 3 === 2);
     const ailment = enemy.aiTags.indexOf("BLEED") >= 0 ? "BLEED"
       : enemy.aiTags.indexOf("POISON") >= 0 ? "POISON"
@@ -2001,201 +2235,217 @@
       return;
     }
 
-    launchEnemyAttack(enemy, target, isAoe ? "Serangan Area" : "Serangan", pattern, isAoe ? 0.95 : 1.05, isAoe, ailment);
+    launchEnemyAttack(enemy, target, makeGenericMove(isAoe ? "Serangan Area" : "Serangan", isAoe ? 0.95 : 1.05, isAoe, ailment));
   }
 
-  // Membuat jadwal cincin ritme untuk 6 pola P3 (tanpa warna bocoran!)
-  function buildParrySchedule(pattern, feintSlowPct) {
-    const slowMult = 1 + (feintSlowPct || 0) / 100;
-    const rings = [];
-    // Setiap ring: { startOffset, duration, feint: bool, feintHoldMs, snapMs }
-    if (pattern === "NORMAL") {
-      rings.push({ delay: 180, dur: 650, feint: false });
-    } else if (pattern === "FAST") {
-      rings.push({ delay: 160, dur: 460, feint: false });
-    } else if (pattern === "FEINT") {
-      rings.push({ delay: 160, dur: Math.round(400 * slowMult) + 220, feint: true, slowEnd: Math.round(400 * slowMult), snapMs: 220 });
-    } else if (pattern === "MULTI_2") {
-      rings.push({ delay: 160, dur: 540, feint: false });
-      rings.push({ delay: 160 + 540 + 280, dur: 520, feint: false });
-    } else if (pattern === "MULTI_3") {
-      rings.push({ delay: 160, dur: 520, feint: false });
-      rings.push({ delay: 160 + 520 + 260, dur: 500, feint: false });
-      rings.push({ delay: 160 + 520 + 260 + 500 + 260, dur: 480, feint: false });
-    } else if (pattern === "FEINT_DOUBLE") {
-      const r1Slow = Math.round((320 + trueRandom() * 140) * slowMult);
-      const r2Slow = Math.round((280 + trueRandom() * 150) * slowMult);
-      rings.push({ delay: 150, dur: r1Slow + 210, feint: true, slowEnd: r1Slow, snapMs: 210 });
-      rings.push({ delay: 150 + r1Slow + 210 + Math.round(240 + trueRandom() * 140), dur: r2Slow + 210, feint: true, slowEnd: r2Slow, snapMs: 210 });
-    } else {
-      rings.push({ delay: 180, dur: 650, feint: false });
-    }
-    return rings;
-  }
+  // Mulai satu serangan musuh berketukan. move = jurus MONSTER_MOVES atau jurus generik.
+  function launchEnemyAttack(enemy, primaryTarget, move) {
+    const cfg = getParryConfig();
+    const mode = String(move.target || "SINGLE").toUpperCase() === "AOE" ? "AOE"
+      : String(move.target || "SINGLE").toUpperCase() === "RANDOM" ? "RANDOM" : "SINGLE";
+    // beats: [] (kosong) = jurus tidak bisa ditangkis; tanpa beats = 1 ketukan NORMAL sementara.
+    const explicitNone = Array.isArray(move.beats) && move.beats.length === 0;
+    let beats = cfg ? buildBeatSchedule(explicitNone ? TEMP_BEATS : getMoveBeats(move), { tempoMult: enemy.tempoMult || 1 }) : null;
+    const unparryable = explicitNone || !beats || !cfg;
+    if (!beats) beats = [{ index: 0, tempo: "NORMAL", feint: false, start: 0, windup: 300, hold: 150, swing: 200, gap: 260, strikeAt: 650 }];
 
-  function launchEnemyAttack(enemy, primaryTarget, moveName, pattern, power, isAoe, ailment) {
-    // Hitung bonus window & feintSlow milik defender
-    let windowBonus = primaryTarget.passives ? primaryTarget.passives.windowMs : 0;
-    let feintSlow = primaryTarget.passives ? primaryTarget.passives.feintSlow : 0;
-    if (primaryTarget.guarding) windowBonus += 25;
-    if (primaryTarget.tempParryMod) {
-      windowBonus += primaryTarget.tempParryMod.windowMs || 0;
-      feintSlow += primaryTarget.tempParryMod.feintSlowPct || 0;
+    for (let i = 0; i < beats.length; i++) {
+      const b = beats[i];
+      b.started = false;
+      b.resolved = false;
+      b.success = false;
+      b.glinted = false;
+      b.input = null;
+      b.targets = [];
+      b.winStart = b.strikeAt;
+      b.winEnd = b.strikeAt;
     }
+    const last = beats[beats.length - 1];
 
-    const rings = buildParrySchedule(pattern, feintSlow);
     B.phase = "ENEMY_PARRY";
     B.parry = {
       attacker: enemy,
-      defender: primaryTarget,
-      moveName: moveName,
-      pattern: pattern,
-      power: power,
-      isAoe: isAoe,
-      ailment: ailment,
-      rings: rings.map(function (r) {
-        return Object.assign({}, r, { resolved: false, grade: null, progress: 0 });
-      }),
+      move: move,
+      moveName: move.name || "Serangan",
+      mode: mode,
+      primary: primaryTarget,
+      power: typeof move.power === "number" ? move.power : 1.0,
+      dmgType: move.dmgType || "SLASH",
+      beats: beats,
+      cfg: cfg,
+      unparryable: unparryable,
       elapsed: 0,
-      perfectWin: 72 + windowBonus,
-      goodWin: 165 + windowBonus,
-      allPerfect: true,
-      hitsResolved: 0
+      finishAt: last.strikeAt + BEAT_RULES.hitHoldMs + BEAT_RULES.returnMs,
+      aborted: false,
+      ended: false,
+      failedTargets: [],
+      posX: 0,
+      posY: 0
     };
+    enemy.scripted = true;
+    enemy.animOffsetX = 0;
+    enemy.animOffsetY = 0;
 
-    // Animasi menerjang musuh
-    animateLunge(enemy, primaryTarget);
-    setLog(enemy.name + " melancarkan " + moveName + " ke " + (isAoe ? "SELURUH PARTY" : primaryTarget.name) + "! Siap TANGKIS!");
+    const tgtLabel = mode === "AOE" ? "SELURUH PARTY" : (mode === "RANDOM" ? "party secara acak" : primaryTarget.name);
+    setLog(enemy.name + " melancarkan " + B.parry.moveName + " ke " + tgtLabel + "!" + (unparryable ? " (tidak bisa ditangkis)" : " Siap TANGKIS!"));
+    setCameraFocus(mode === "SINGLE" ? primaryTarget.homeX : partyCenter().x, mode === "SINGLE" ? primaryTarget.homeY : partyCenter().y);
 
     if (B.elParry) {
-      B.elParry.hidden = false;
-      B.elParry.disabled = false;
+      B.elParry.hidden = !!unparryable;
+      B.elParry.disabled = !!unparryable;
       B.elParry.textContent = "TANGKIS!";
     }
     renderActions();
+    // Ketukan pertama langsung dimulai (ancang-ancang di t = 0).
+    startBeat(beats[0]);
   }
 
-  function computeRingProgress(ring, t) {
-    const local = t - ring.delay;
-    if (local <= 0) return -1;
-    if (!ring.feint) {
-      return local / ring.dur;
+  function partyCenter() {
+    const alive = B.allies.filter(function (a) { return a.alive; });
+    if (!alive.length) return { x: 210, y: 760 };
+    let sx = 0, sy = 0;
+    for (let i = 0; i < alive.length; i++) { sx += alive[i].homeX; sy += alive[i].homeY; }
+    return { x: sx / alive.length, y: sy / alive.length };
+  }
+
+  function beatTargetPoint(beat) {
+    const P = B.parry;
+    if (P.mode === "AOE") return partyCenter();
+    const t = beat.targets[0];
+    return t ? { x: t.homeX, y: t.homeY } : partyCenter();
+  }
+
+  // Ketukan dimulai: target ditetapkan (RANDOM: diacak sekarang) dan jendela dihitung.
+  function startBeat(beat) {
+    const P = B.parry;
+    if (!P || beat.started) return;
+    beat.started = true;
+    if (P.mode === "AOE") {
+      beat.targets = B.allies.filter(function (a) { return a.alive; });
+    } else if (P.mode === "RANDOM") {
+      const r = chooseRandomTarget();
+      beat.targets = r ? [r] : [];
+    } else {
+      beat.targets = P.primary && P.primary.alive ? [P.primary] : [];
     }
-    // Kurva Feint: melambat hingga 58% radius di slowEnd, lalu menyabet cepat di snapMs!
-    if (local <= ring.slowEnd) {
-      const u = local / ring.slowEnd;
-      // Ease-out melambat drastis di tengah
-      return 0.58 * (1 - Math.pow(1 - u, 2.2));
+    let bonus = 0;
+    for (let i = 0; i < beat.targets.length; i++) bonus = Math.max(bonus, getParryWindowBonus(beat.targets[i]));
+    beat.windowBonus = bonus;
+    if (P.unparryable) {
+      beat.winStart = beat.strikeAt;
+      beat.winEnd = beat.strikeAt;
+    } else {
+      beat.winStart = Math.max(beat.start, beat.strikeAt - (P.cfg.windowBeforeMs + bonus));
+      beat.winEnd = beat.strikeAt + P.cfg.windowAfterMs;
     }
-    const v = (local - ring.slowEnd) / ring.snapMs;
-    return 0.58 + 0.42 * (v * v);
+    // Posisi: mulai dari posisi saat ini (ketukan berikutnya dari posisi maju).
+    const atk = P.attacker;
+    beat.fromX = P.posX;
+    beat.fromY = P.posY;
+    const tp = beatTargetPoint(beat);
+    const dirX = tp.x - atk.homeX;
+    const dirY = tp.y - atk.homeY;
+    const len = Math.max(1, Math.hypot(dirX, dirY));
+    beat.retreatX = beat.fromX - (dirX / len) * BEAT_RULES.retreatPx;
+    beat.retreatY = beat.fromY - (dirY / len) * BEAT_RULES.retreatPx * 0.3;
+    beat.fwdX = dirX * BEAT_RULES.lungeFrac;
+    beat.fwdY = dirY * BEAT_RULES.lungeFrac;
+  }
+
+  // Waktu parry saat ini (ms sejak serangan dimulai), presisi di antara frame.
+  function parryNow() {
+    const P = B.parry;
+    if (!P) return 0;
+    if (B.manualClock || B.hitStopMs > 0 || B.paused || !B.lastSimTs) return P.elapsed;
+    const now = (global.performance && performance.now) ? performance.now() : Date.now();
+    return P.elapsed + clamp(now - B.lastSimTs, 0, 50);
   }
 
   function handleParryInput() {
     if (B.phase === "ENEMY_PARRY" && B.parry) {
       const P = B.parry;
-      // Cari cincin aktif berikutnya yang belum selesai
-      let targetRing = null;
-      let bestDelta = 99999;
-      for (let i = 0; i < P.rings.length; i++) {
-        const r = P.rings[i];
-        if (r.resolved) continue;
-        const impactTime = r.delay + r.dur;
-        const delta = Math.abs(P.elapsed - impactTime);
-        if (P.elapsed >= r.delay - 60 && delta < bestDelta) {
-          bestDelta = delta;
-          targetRing = r;
+      if (P.unparryable || P.ended) return;
+      const t = parryNow();
+      // Satu masukan per ketukan: ketukan yang sedang berjalan (sudah mulai, jendela belum tutup).
+      for (let i = 0; i < P.beats.length; i++) {
+        const b = P.beats[i];
+        if (b.resolved || b.input) continue;
+        if (t < b.start) return;           // jeda sebelum ketukan berikut: diabaikan
+        if (t > b.winEnd) continue;        // jendela ketukan ini sudah lewat
+        if (!b.started) startBeat(b);
+        const ok = t >= b.winStart && t <= b.winEnd;
+        b.input = { t: Math.round(t), ok: ok };
+        if (!ok) {
+          const lead = b.targets[0];
+          if (lead) spawnFloat(lead, "TERLALU CEPAT", "#adb5bd", 12);
+        } else if (P.elapsed >= b.strikeAt) {
+          resolveBeat(b, true);
+          afterBeatResolved();
         }
+        return;
       }
-      if (!targetRing) return;
-
-      const impactTime = targetRing.delay + targetRing.dur;
-      const diff = Math.abs(P.elapsed - impactTime);
-      let grade = "MISS";
-      if (diff <= P.perfectWin) grade = "PERFECT";
-      else if (diff <= P.goodWin) grade = "GOOD";
-
-      resolveSingleParryHit(targetRing, grade);
     } else if (B.phase === "QTE_RUN" && B.qte) {
       handleQteTap(false);
     }
   }
 
-  function resolveSingleParryHit(ring, grade) {
+  // Efek ON_PERFECT_PARRY lama (Razor Timing, Deflect Impact, Ikatan Nata) dipicu per ketukan sukses
+  // seperti sebelumnya; pemetaan ulangnya bagian PE-8.
+  function applyLegacyParryHooks(t, atk, P) {
+    if (!t.passives || !atk.alive) return;
+    if (t.passives.razorLv > 0) {
+      const chance = t.passives.razorLv === 3 ? 100 : (t.passives.razorLv === 2 ? 70 : 35);
+      if (trueRandom() * 100 < chance) applyBreakDamage(atk, 1, false, []);
+      if (t.passives.razorLv >= 3) t.guaranteedCrit = true;
+    }
+    const reflPct = (t.passives.reflectPct || 0) + (t.tempParryMod ? (t.tempParryMod.reflectPct || 0) : 0);
+    if (reflPct > 0 && atk.alive) {
+      const rawPot = computeDamage(atk, t, { power: P.power, dmgType: P.dmgType, noMiss: true });
+      const refDmg = Math.max(1, Math.round(rawPot.dmg * (reflPct / 100)));
+      dealDamageToUnit(atk, refDmg, { dmgType: "BLUNT" });
+      spawnFloat(atk, "DEFLECT -" + refDmg, "#74c0fc", 13);
+      if (t.passives.reflectPct > 0) shiftAV(t, -15);
+    }
+    if (t.id === "sora" && atk.alive) {
+      const nata = B.allies.find(function (a) { return a.alive && a.id === "nata" && a.passives.nataLinkLv > 0; });
+      if (nata) {
+        const pwr = 0.50 + nata.passives.nataLinkLv * 0.15;
+        const fRes = computeDamage(nata, atk, { power: pwr, dmgType: "SLASH", noMiss: true });
+        dealDamageToUnit(atk, fRes.dmg, fRes);
+        applyBreakDamage(atk, 1, false, []);
+        spawnFloat(nata, "IKATAN BALASAN!", "#80ed99", 13);
+      }
+    }
+  }
+
+  function resolveBeat(beat, success) {
     const P = B.parry;
-    if (!P || ring.resolved) return;
-    ring.resolved = true;
-    ring.grade = grade;
-    P.hitsResolved++;
-    if (grade !== "PERFECT") P.allPerfect = false;
-
+    if (!P || beat.resolved) return;
+    beat.resolved = true;
+    beat.success = !!success && !P.unparryable;
     const atk = P.attacker;
-    const def = P.defender;
-    const multiScale = P.rings.length > 1 ? (1 / Math.pow(P.rings.length, 0.65)) : 1.0;
+    const targets = beat.targets.filter(function (u) { return u.alive; });
+    const fpGain = Math.max(0, Math.round(numOr(P.cfg && P.cfg.fpPerBeat, 0)));
 
-    // Eksekusi dampak tiap hit
-    const targets = P.isAoe ? B.allies.filter(function (a) { return a.alive; }) : [def];
-    for (let i = 0; i < targets.length; i++) {
-      const t = targets[i];
-      if (!t.alive) continue;
-      // Hanya defender utama yang dapat status perfect/good langsung, atau seluruh party saat AoE Parry sukses
-      const res = computeDamage(atk, t, {
-        power: P.power * multiScale,
-        dmgType: "SLASH",
-        isAoe: P.isAoe,
-        parryResult: grade,
-        noMiss: grade !== "MISS"
-      });
-
-      if (grade === "PERFECT") {
-        if (t === def) {
-          const fpGain = t.soloTempo ? 3 : 2; // Solo Tempo: +1 FP ekstra!
-          t.fp = clamp(t.fp + fpGain, 0, t.maxFp);
-          addSupportGauge(10);
-          playSFX("parry_perfect");
-          triggerHitStop(60);
-          triggerShake(5, 130);
-          spawnFloat(t, "PERFECT PARRY! +" + fpGain + " FP", "#ffe066", 16);
-          spawnHitParticles(t.x, t.y - 26, "#ffe066", 14);
-          applyBreakDamage(atk, 1, false, []);
-
-          // Pasif Razor Timing (P2)
-          if (t.passives.razorLv > 0) {
-            const chance = t.passives.razorLv === 3 ? 100 : (t.passives.razorLv === 2 ? 70 : 35);
-            if (trueRandom() * 100 < chance) applyBreakDamage(atk, 1, false, []);
-            if (t.passives.razorLv >= 3) t.guaranteedCrit = true;
-          }
-          // Keystone Deflect Impact (P2): pantul 25% dmg & AV -15%
-          const reflPct = (t.passives.reflectPct || 0) + (t.tempParryMod ? (t.tempParryMod.reflectPct || 0) : 0);
-          if (reflPct > 0 && atk.alive) {
-            const rawPot = computeDamage(atk, t, { power: P.power * multiScale, noMiss: true });
-            const refDmg = Math.max(1, Math.round(rawPot.dmg * (reflPct / 100)));
-            dealDamageToUnit(atk, refDmg, { dmgType: "BLUNT" });
-            spawnFloat(atk, "DEFLECT -" + refDmg, "#74c0fc", 13);
-            if (t.passives.reflectPct > 0) shiftAV(t, -15);
-          }
-          // Nata Bond Follow-Up saat Sora Perfect Parry (P2)
-          if (t.id === "sora" && atk.alive) {
-            const nata = B.allies.find(function (a) { return a.alive && a.id === "nata" && a.passives.nataLinkLv > 0; });
-            if (nata) {
-              const pwr = 0.50 + nata.passives.nataLinkLv * 0.15;
-              const fRes = computeDamage(nata, atk, { power: pwr, dmgType: "SLASH", noMiss: true });
-              dealDamageToUnit(atk, fRes.dmg, fRes);
-              applyBreakDamage(atk, 1, false, []);
-              spawnFloat(nata, "IKATAN BALASAN!", "#80ed99", 13);
-            }
-          }
-        }
-      } else if (grade === "GOOD") {
-        if (t === def) {
-          t.fp = clamp(t.fp + 1, 0, t.maxFp);
-          playSFX("parry_guard");
-          spawnFloat(t, "GOOD GUARD +1 FP", "#74c0fc", 14);
-        }
-        if (res.dmg > 0) dealDamageToUnit(t, res.dmg, res);
-      } else {
-        // MISS
-        if (t === def && t.id === "sora" && t.stance === "TEMPEST" && t.chain > 0) {
+    if (beat.success) {
+      playSFX("parry_perfect");
+      triggerHitStop(45);
+      triggerShake(4, 110);
+      for (let i = 0; i < targets.length; i++) {
+        const t = targets[i];
+        t.fp = clamp(t.fp + fpGain, 0, t.maxFp);
+        t.poseParryUntil = B.time + 0.32;
+        spawnFloat(t, "TANGKIS! +" + fpGain + " FP", "#ffe066", 15);
+        spawnHitParticles(t.x + 30, t.y - unitHeight(t) * 0.5, "#ffe066", 12);
+        applyLegacyParryHooks(t, atk, P);
+      }
+      if (!B.encounter || B.encounter.supportGauge !== false) addSupportGauge(10);
+    } else {
+      for (let i = 0; i < targets.length; i++) {
+        const t = targets[i];
+        if (!t.alive) continue;
+        // Tempest: Chain hilang saat ketukan gagal
+        if (t.id === "sora" && t.stance === "TEMPEST" && t.chain > 0) {
           if (t.skills.sora_dw_tempest >= 2 && !t.tempest2SaveUsed) {
             t.tempest2SaveUsed = true;
             t.chain = Math.max(0, t.chain - 1);
@@ -2203,28 +2453,159 @@
             t.chain = 0;
           }
         }
+        const res = computeDamage(atk, t, {
+          power: P.power,
+          dmgType: P.dmgType,
+          isAoe: P.mode === "AOE",
+          parryResult: "FAIL"
+        });
         if (res.missed) {
           spawnFloat(t, "DODGE!", "#a8e6cf", 14);
-        } else {
-          dealDamageToUnit(t, res.dmg, res);
-          if (P.ailment && t.alive && trueRandom() < 0.35) {
-            applyAilment(t, P.ailment, 65, 2);
-          }
+          continue;
         }
+        const mit = t.tempParryMod ? clamp(t.tempParryMod.failMitigatePct || 0, 0, 100) : 0;
+        if (mit > 0) res.dmg = Math.max(1, Math.round(res.dmg * (1 - mit / 100)));
+        dealDamageToUnit(t, res.dmg, res);
+        if (P.failedTargets.indexOf(t) < 0) P.failedTargets.push(t);
+        if (P.move.genericAilment && t.alive && trueRandom() < 0.35) applyAilment(t, P.move.genericAilment, 65, 2);
       }
     }
+  }
 
-    // Selesai semua cincin, atau penyerang/salah satu pihak sudah gugur di tengah combo?
+  // Setelah satu ketukan selesai: hentikan sisa ketukan bila serangan tidak bisa dilanjutkan.
+  function afterBeatResolved() {
+    const P = B.parry;
+    if (!P || P.aborted) return;
     const anyAllyAlive = B.allies.some(function (a) { return a.alive; });
-    const anyEnemyAlive = B.enemies.some(function (e) { return e.alive; });
-    if (P.hitsResolved >= P.rings.length || !atk.alive || !anyAllyAlive || !anyEnemyAlive) {
-      finishEnemyParrySequence();
+    const primaryGone = P.mode === "SINGLE" && !(P.primary && P.primary.alive);
+    if (!P.attacker.alive || !anyAllyAlive || primaryGone) {
+      const pending = P.beats.some(function (b) { return !b.resolved; });
+      if (pending) {
+        P.aborted = true;
+        P.finishAt = P.elapsed + BEAT_RULES.returnMs;
+      }
     }
+  }
+
+  // Pose penyerang mengikuti jadwal: ancang-ancang (frame 1), tahan (frame 2), ayun (frame 3),
+  // kena (frame 4, 150 ms), lalu kembali dalam 250 ms setelah ketukan terakhir.
+  function updateAttackerPose(P) {
+    const atk = P.attacker;
+    const t = P.elapsed;
+    let cur = null;
+    for (let i = 0; i < P.beats.length; i++) {
+      if (P.beats[i].started && t >= P.beats[i].start) cur = P.beats[i];
+    }
+    let x = 0, y = 0, crouch = 0, col = 0, row = 1;
+    const lastStrike = P.beats[P.beats.length - 1].strikeAt;
+    if (P.aborted || (cur && cur.index === P.beats.length - 1 && t >= cur.strikeAt + BEAT_RULES.hitHoldMs) || (!cur && t > lastStrike)) {
+      // Kembali ke posisi awal
+      const from = P.returnFrom || { x: P.posX, y: P.posY, t: t };
+      if (!P.returnFrom) P.returnFrom = from;
+      const k = clamp((t - from.t) / BEAT_RULES.returnMs, 0, 1);
+      const e = 1 - Math.pow(1 - k, 2);
+      x = from.x * (1 - e);
+      y = from.y * (1 - e);
+      row = 0;
+      col = Math.floor(B.time * 6) % 4;
+    } else if (cur) {
+      const tWindEnd = cur.start + cur.windup;
+      const tHoldEnd = tWindEnd + cur.hold;
+      if (t < tWindEnd) {
+        const k = cur.windup > 0 ? clamp((t - cur.start) / cur.windup, 0, 1) : 1;
+        const e = 1 - Math.pow(1 - k, 2);
+        x = cur.fromX + (cur.retreatX - cur.fromX) * e;
+        y = cur.fromY + (cur.retreatY - cur.fromY) * e;
+        crouch = e;
+        col = 0;
+      } else if (t < tHoldEnd) {
+        x = cur.retreatX;
+        y = cur.retreatY;
+        crouch = 1;
+        col = 1;
+      } else if (t < cur.strikeAt) {
+        const k = clamp((t - tHoldEnd) / Math.max(1, cur.swing), 0, 1);
+        const e = k * k; // ayun dipercepat, tiba tepat di detik kena
+        x = cur.retreatX + (cur.fwdX - cur.retreatX) * e;
+        y = cur.retreatY + (cur.fwdY - cur.retreatY) * e;
+        crouch = 1 - k;
+        col = 2;
+      } else {
+        x = cur.fwdX;
+        y = cur.fwdY;
+        col = 3;
+      }
+    }
+    P.posX = x;
+    P.posY = y;
+    atk.animOffsetX = x;
+    atk.animOffsetY = y;
+    atk.crouch = crouch;
+    atk.pose = { row: row, col: col };
+  }
+
+  function updateEnemyAttack(dtMs) {
+    const P = B.parry;
+    if (!P || P.ended) return;
+    P.elapsed += dtMs;
+    const t = P.elapsed;
+    for (let i = 0; i < P.beats.length && !P.aborted; i++) {
+      const b = P.beats[i];
+      if (!b.started) {
+        if (t < b.start) break;
+        startBeat(b);
+      }
+      if (!b.glinted && t >= b.strikeAt) {
+        b.glinted = true;
+        P.attacker.glint = 0.15;
+        playSFX("glint");
+      }
+      if (!b.resolved) {
+        if (b.input) {
+          if (t >= b.strikeAt) { resolveBeat(b, b.input.ok); afterBeatResolved(); }
+        } else if (t > b.winEnd || (P.unparryable && t >= b.strikeAt)) {
+          resolveBeat(b, false);
+          afterBeatResolved();
+        }
+      }
+      if (!B.parry || B.parry !== P) return; // tempur berakhir di tengah (Mode Aeterna)
+    }
+    updateAttackerPose(P);
+    const allDone = P.beats.every(function (b) { return b.resolved; });
+    if ((allDone || P.aborted) && t >= P.finishAt) finishEnemyParrySequence();
+  }
+
+  // Bonus Break dari efek ON_FULL_PARRY milik pelaku (PASSIVE_HOOK trigger ON_FULL_PARRY).
+  function getOnFullParryBreakBonus(u) {
+    let bonus = 0;
+    const skills = (u && u.skills) || {};
+    for (const sid in skills) {
+      if (!(skills[sid] > 0)) continue;
+      const def = getSkillDef(sid);
+      const effs = (def && def.effects) || [];
+      for (let i = 0; i < effs.length; i++) {
+        const e = effs[i];
+        if (e && e.tag === "PASSIVE_HOOK" && e.trigger === "ON_FULL_PARRY") bonus += numOr(e.breakBonus, numOr(e.breakVal, 0));
+      }
+    }
+    return bonus;
+  }
+
+  // Pelaku serangan balik: penangkis ketukan terakhir; AOE: Sora, atau anggota hidup pertama.
+  function pickRiposteActor(P) {
+    if (P.mode === "AOE") {
+      const sora = B.allies.find(function (a) { return a.alive && a.id === "sora"; });
+      return sora || B.allies.find(function (a) { return a.alive; }) || null;
+    }
+    const lastBeat = P.beats[P.beats.length - 1];
+    const u = lastBeat.targets[0];
+    return u && u.alive ? u : null;
   }
 
   function finishEnemyParrySequence() {
     const P = B.parry;
-    if (!P) return;
+    if (!P || P.ended) return;
+    P.ended = true;
     if (B.elParry) {
       B.elParry.hidden = true;
       B.elParry.disabled = true;
@@ -2232,33 +2613,59 @@
     B.phase = "ANIMATING";
 
     const atk = P.attacker;
-    const def = P.defender;
+    atk.scripted = false;
+    atk.pose = null;
+    atk.crouch = 0;
+    atk.animOffsetX = 0;
+    atk.animOffsetY = 0;
 
-    // 1. Full Combo Parry -> Riposte Counter gratis! (P2 & P3)
-    if (P.allPerfect && def.alive && atk.alive) {
-      const riposteMult = 1.20 * (1 + ((def.passives ? def.passives.ripostePct : 0) / 100));
-      const stanceBonus = (def.id === "sora" && def.stance === "VANGUARD" && def.stanceTier >= 2) ? 1.15 : 1.0;
-      const rRes = computeDamage(def, atk, {
-        power: riposteMult * stanceBonus,
-        dmgType: def.dmgType,
-        noMiss: true
-      });
-      animateLunge(def, atk);
-      spawnSlash(atk.x, atk.y - 28, def.dmgType);
-      spawnFloat(def, "RIPOSTE COUNTER!", "#ffd166", 17);
-      dealDamageToUnit(atk, rRes.dmg, rRes);
-      applyBreakDamage(atk, 1, rRes.isWeak, []);
-      setLog(def.name + " menangkis sempurna seluruh serangan dan membalas dengan RIPOSTE (" + rRes.dmg + " dmg)!");
-    } else if (def.counter && def.alive && atk.alive) {
-      // 2. Skill Counter (Tangkisan Balas / Tangkis Bilah Ganda)
+    const fullParry = !P.unparryable && !P.aborted && P.beats.length > 0 &&
+      P.beats.every(function (b) { return b.resolved && b.success; });
+    P.fullParry = fullParry;
+
+    if (fullParry && atk.alive) {
+      // Semua ketukan sukses: Break -breakOnFull (+ ON_FULL_PARRY), lalu serangan balik gratis.
+      const actor = pickRiposteActor(P);
+      if (actor) {
+        const power = numOr(P.cfg.riposteBasePower, 1) * (1 + ((actor.passives ? actor.passives.ripostePct : 0) || 0) / 100);
+        const rRes = computeDamage(actor, atk, { power: power, dmgType: actor.dmgType, noMiss: true });
+        animateLunge(actor, atk);
+        spawnSlash(atk.x, atk.y - unitHeight(atk) * 0.45, actor.dmgType);
+        spawnFloat(actor, "SERANGAN BALIK!", "#ffd166", 17);
+        dealDamageToUnit(atk, rRes.dmg, rRes);
+        P.riposte = { actorId: actor.id, power: power, dmg: rRes.dmg, dmgType: actor.dmgType };
+        setLog(actor.name + " menangkis seluruh ketukan dan membalas (" + rRes.dmg + " dmg)!");
+      }
+      const breakVal = numOr(P.cfg.breakOnFull, 0) + getOnFullParryBreakBonus(actor);
+      if (breakVal > 0 && atk.alive) applyBreakDamage(atk, breakVal, false, []);
+    } else if (!fullParry && P.mode === "SINGLE" && P.primary && P.primary.counter && P.primary.alive && atk.alive) {
+      // Skill Counter lama (Tangkisan Balas / Tangkis Bilah Ganda) — pemetaan ulang di PE-8.
+      const def = P.primary;
       const c = def.counter;
       const cRes = computeDamage(def, atk, { power: c.power, dmgType: c.dmgType, noMiss: true });
       animateLunge(def, atk);
-      spawnSlash(atk.x, atk.y - 26, c.dmgType);
+      spawnSlash(atk.x, atk.y - unitHeight(atk) * 0.45, c.dmgType);
       spawnFloat(def, "TANGKISAN BALAS!", "#a8e6cf", 15);
       dealDamageToUnit(atk, cRes.dmg, cRes);
       applyBreakDamage(atk, c.breakVal || 1, cRes.isWeak, []);
       def.counter = null;
+    }
+
+    // Efek jurus (ailment / debuff) hanya untuk karakter yang terkena ketukan gagal.
+    const effs = (P.move && Array.isArray(P.move.effects)) ? P.move.effects : [];
+    if (effs.length && atk.alive) {
+      for (let i = 0; i < P.failedTargets.length; i++) {
+        const t = P.failedTargets[i];
+        if (!t.alive) continue;
+        for (let k = 0; k < effs.length; k++) {
+          const ef = effs[k];
+          if (ef.tag === "AILMENT") applyAilment(t, ef.type, numOr(ef.chance, 70), numOr(ef.turns, 2));
+          else if (ef.tag === "DEBUFF" || ef.tag === "BUFF") {
+            applyBuff(t, ef.stat, ef.pct, numOr(ef.turns, 2));
+            spawnFloat(t, ef.stat + " " + (ef.pct > 0 ? "+" : "") + ef.pct + "%", ef.pct > 0 ? "#74c0fc" : "#ffa94d", 12);
+          }
+        }
+      }
     }
 
     // Yomi Phantom Step: AV -25% akhir giliran
@@ -2266,7 +2673,9 @@
       shiftAV(atk, -25);
     }
 
+    B.lastParry = P;
     B.parry = null;
+    updateHostHUD();
     scheduleNextTurn(580);
   }
 
@@ -2864,32 +3273,68 @@
   }
 
   // =========================================================================
-  // 14. ANIMASI, PARTIKEL & KANVAS 2.5D 60 FPS (#battle-canvas)
+  // 14. ARENA 4 LAPIS, KAMERA, SPRITE PER SEL & KANVAS 60 FPS (#battle-canvas)
   // =========================================================================
+  // Dunia tempur 720x1280 (kaki unit di y 640-880; y 900-1280 = area panel perintah).
+  // Kanvas menampilkan potongan dunia ini: lebar 720 penuh bila muat, bawah di y 900.
+  const WORLD_W = 720;
+  const WORLD_H = 1280;
+  const VIEW_BOTTOM = 900;
+  const MIN_VIEW_H = 520;
+  const ARENA_LAYERS = ["far", "mid", "play", "fg"];
+  // Faktor parallax per lapis (lapis play = unit). Maks geser kamera x 0,90 = 21,6 px < margin 106% (21,6 px).
+  const PARALLAX = { far: 0.30, mid: 0.55, play: 0.80, fg: 0.90 };
+  const LAYER_SCALE = 1.06;
+  const CAM_MAX_X = 24;
+  const CAM_MAX_Y = 12;
+  // Slot kaki unit [x, y]: party x 90-330 menghadap kanan, musuh x 390-650 menghadap kiri.
+  const ALLY_SLOTS = {
+    1: [[230, 770]],
+    2: [[290, 710], [160, 840]],
+    3: [[300, 690], [140, 760], [270, 870]],
+    4: [[310, 670], [150, 720], [290, 860], [110, 880]]
+  };
+  const ENEMY_SLOTS = {
+    1: [[500, 770]],
+    2: [[430, 710], [570, 840]],
+    3: [[420, 690], [590, 760], [450, 870]],
+    4: [[410, 670], [580, 720], [440, 860], [620, 880]]
+  };
+
   function layoutUnits() {
-    if (!B.canvas) return;
-    const w = B.canvas.clientWidth || 360;
-    const h = B.canvas.clientHeight || 260;
+    const place = function (list, slots) {
+      const n = clamp(list.length, 1, 4);
+      const table = slots[n];
+      for (let i = 0; i < list.length; i++) {
+        const p = table[Math.min(i, table.length - 1)];
+        const u = list[i];
+        u.homeX = p[0];
+        u.homeY = p[1];
+        u.x = u.homeX + (u.animOffsetX || 0);
+        u.y = u.homeY + (u.animOffsetY || 0);
+      }
+    };
+    place(B.allies, ALLY_SLOTS);
+    place(B.enemies, ENEMY_SLOTS);
+  }
 
-    const aCount = B.allies.length;
-    for (let i = 0; i < aCount; i++) {
-      const a = B.allies[i];
-      const frac = aCount === 1 ? 0.52 : (0.28 + (i / Math.max(1, aCount - 1)) * 0.46);
-      a.homeX = w * (0.20 + (i % 2) * 0.08);
-      a.homeY = h * (0.42 + frac * 0.40);
-      a.x = a.homeX;
-      a.y = a.homeY;
-    }
+  // Tinggi tampil unit (dunia), untuk posisi angka melayang, kilau, dan Bantuan parry.
+  function unitHeight(u) {
+    if (!u) return 120;
+    if (u.side === "ALLY") return (u.displaySize || CHAR_DISPLAY_PX) * 0.78;
+    return (u.displaySize || MONSTER_PX) * 0.72;
+  }
 
-    const eCount = B.enemies.length;
-    for (let i = 0; i < eCount; i++) {
-      const e = B.enemies[i];
-      const frac = eCount === 1 ? 0.50 : (0.25 + (i / Math.max(1, eCount - 1)) * 0.50);
-      e.homeX = w * (0.76 - (i % 2) * 0.08);
-      e.homeY = h * (0.38 + frac * 0.40);
-      e.x = e.homeX;
-      e.y = e.homeY;
-    }
+  function setCameraFocus(wx, wy) {
+    if (!B.cam) return;
+    B.cam.tx = clamp((wx - WORLD_W / 2) * 0.25, -CAM_MAX_X, CAM_MAX_X);
+    B.cam.ty = clamp((wy - 760) * 0.25, -CAM_MAX_Y, CAM_MAX_Y);
+  }
+
+  function clearCameraFocus() {
+    if (!B.cam) return;
+    B.cam.tx = 0;
+    B.cam.ty = 0;
   }
 
   function animateLunge(attacker, target) {
@@ -2898,6 +3343,7 @@
     const dy = (target.homeY - attacker.homeY) * 0.58;
     attacker.animOffsetX = dx;
     attacker.animOffsetY = dy;
+    setCameraFocus(target.homeX, target.homeY);
   }
 
   function triggerHitStop(ms) {
@@ -2913,12 +3359,13 @@
     B.banner = { text: text, color: color || "#ffe066", life: 1.5, maxLife: 1.5 };
   }
 
+  // Posisi efek disimpan dalam koordinat dunia; digambar di lapis layar (ukuran tetap).
   function spawnFloat(unit, text, color, size) {
     if (!unit) return;
     B.floats.push({
-      x: unit.x + (trueRandom() * 24 - 12),
-      y: unit.y - 46,
-      vy: -38,
+      x: unit.x + (trueRandom() * 40 - 20),
+      y: unit.y - unitHeight(unit) - 8,
+      vy: -70,
       text: text,
       color: color || "#ffffff",
       size: size || 14,
@@ -2930,11 +3377,11 @@
   function spawnHitParticles(x, y, color, count) {
     for (let i = 0; i < count; i++) {
       const ang = trueRandom() * Math.PI * 2;
-      const spd = 40 + trueRandom() * 110;
+      const spd = 70 + trueRandom() * 190;
       B.particles.push({
         x: x, y: y,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 20,
+        vy: Math.sin(ang) * spd - 40,
         size: 2 + trueRandom() * 3,
         color: color,
         life: 0.35 + trueRandom() * 0.25,
@@ -2953,6 +3400,83 @@
     });
   }
 
+  // --- Arena: encounter.arenaId, atau aturan Zona 1; cadangan: z<zona>_plains, lalu gradien ---
+  function pickArenaId(enc, zone, floor) {
+    enc = enc || {};
+    if (enc.arenaId) return String(enc.arenaId);
+    const z = clamp(Number(zone) || 1, 1, 10);
+    const f = Number(floor) || 1;
+    const enemies = Array.isArray(enc.enemies) ? enc.enemies : [];
+    const hasBoss = enemies.some(function (e) {
+      const id = e && e.bossId ? String(e.bossId) : "";
+      return id.indexOf("boss_") === 0 || id.indexOf("eboss_") === 0;
+    });
+    if (hasBoss) return "z" + z + "_boss";
+    if (enc.isDungeon) return "z" + z + "_dungeon";
+    if (z === 1 && f >= 2 && f <= 3) return "z1_forest";
+    return "z" + z + "_plains";
+  }
+
+  // Urutan calon arena yang benar-benar ada di assets/arenas (tanpa permintaan ke file yang tidak ada).
+  function resolveArenaCandidates(enc, zone, floor) {
+    const z = clamp(Number(zone) || 1, 1, 10);
+    const requested = pickArenaId(enc, z, floor);
+    const list = [requested, "z" + z + "_plains"].filter(function (id, i, a) {
+      return KNOWN_ARENAS[id] && a.indexOf(id) === i;
+    });
+    return { requested: requested, candidates: list };
+  }
+
+  function arenaLayerEntries(id) {
+    return ARENA_LAYERS.map(function (layer) {
+      return { layer: layer, entry: getSprite("arena_" + id + "_" + layer, "assets/arenas/" + id + "_" + layer + ".webp") };
+    });
+  }
+
+  // Lapis arena yang dipakai saat ini: calon pertama yang belum gagal semua lapisnya. null = gradien.
+  function getArenaLayers() {
+    const A = B.arena;
+    if (!A) return null;
+    for (let i = 0; i < A.candidates.length; i++) {
+      const id = A.candidates[i];
+      const layers = arenaLayerEntries(id);
+      const allFailed = layers.every(function (l) { return l.entry.failed; });
+      if (allFailed) continue;
+      A.activeId = id;
+      return layers;
+    }
+    A.activeId = null;
+    return null;
+  }
+
+  // --- Tampilan: skala & potongan dunia untuk ukuran kanvas saat ini ---
+  function computeView(cw, ch) {
+    let s = Math.max(cw / WORLD_W, ch / WORLD_H);
+    if (ch / s < MIN_VIEW_H) s = ch / MIN_VIEW_H;
+    const vw = cw / s;
+    const vh = ch / s;
+    const top = clamp(VIEW_BOTTOM - vh, 0, Math.max(0, WORLD_H - vh));
+    const left = (WORLD_W - vw) / 2;
+    return { s: s, left: left, top: top, vw: vw, vh: vh };
+  }
+
+  function playOffset() {
+    const c = B.cam || { x: 0, y: 0 };
+    return { x: -c.x * PARALLAX.play, y: -c.y * PARALLAX.play };
+  }
+
+  function worldToScreen(x, y) {
+    const v = B.view || { s: 1, left: 0, top: 0 };
+    const o = playOffset();
+    return { x: (x + o.x - v.left) * v.s, y: (y + o.y - v.top) * v.s };
+  }
+
+  function screenToWorld(sx, sy) {
+    const v = B.view || { s: 1, left: 0, top: 0 };
+    const o = playOffset();
+    return { x: sx / v.s + v.left - o.x, y: sy / v.s + v.top - o.y };
+  }
+
   function resizeCanvas() {
     if (!B.canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -2962,50 +3486,52 @@
       B.canvas.width = Math.round(w * dpr);
       B.canvas.height = Math.round(h * dpr);
       B.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      layoutUnits();
     }
   }
 
-  function drawArena25D(ctx, w, h) {
+  // Cadangan terakhir arena: gradien zona + lantai perspektif (dalam koordinat dunia).
+  function drawArenaGradient(ctx) {
     const theme = ZONE_THEMES[B.zone] || ZONE_THEMES[1];
-    // Langit / latar gradien
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    const x0 = -WORLD_W, x1 = WORLD_W * 2;
+    const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
     grad.addColorStop(0, theme.bgTop);
-    grad.addColorStop(0.45, theme.bgBot);
+    grad.addColorStop(0.42, theme.bgBot);
     grad.addColorStop(1, theme.floor);
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Lantai perspektif 2.5D
-    const horizonY = h * 0.38;
+    ctx.fillRect(x0, -60, x1 - x0, WORLD_H + 120);
+    const horizonY = 560;
     ctx.fillStyle = theme.floor;
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    ctx.lineTo(w, horizonY);
-    ctx.lineTo(w, h);
-    ctx.lineTo(0, h);
-    ctx.closePath();
-    ctx.fill();
-
-    // Garis perspektif
+    ctx.fillRect(x0, horizonY, x1 - x0, WORLD_H - horizonY + 60);
     ctx.strokeStyle = theme.line;
-    ctx.lineWidth = 1;
-    const vpX = w * 0.5;
-    for (let i = -5; i <= 5; i++) {
+    ctx.lineWidth = 2;
+    const vpX = WORLD_W / 2;
+    for (let i = -6; i <= 6; i++) {
       ctx.beginPath();
-      ctx.moveTo(vpX + i * 28, horizonY);
-      ctx.lineTo(vpX + i * 110, h);
+      ctx.moveTo(vpX + i * 50, horizonY);
+      ctx.lineTo(vpX + i * 200, WORLD_H);
       ctx.stroke();
     }
-    for (let r = 1; r <= 5; r++) {
-      const y = horizonY + Math.pow(r / 5, 1.5) * (h - horizonY);
+    for (let r = 1; r <= 6; r++) {
+      const y = horizonY + Math.pow(r / 6, 1.5) * (WORLD_H - horizonY);
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x1, y);
       ctx.stroke();
     }
+  }
 
-    // Indikator Support Gauge & Solo Tempo di sudut atas kanvas
+  function drawArenaLayer(ctx, layerEntry) {
+    const e = layerEntry.entry;
+    if (!e.loaded || e.failed) return;
+    const f = PARALLAX[layerEntry.layer] || 1;
+    const c = B.cam || { x: 0, y: 0 };
+    const dw = WORLD_W * LAYER_SCALE;
+    const dh = WORLD_H * LAYER_SCALE;
+    ctx.drawImage(e.img, (WORLD_W - dw) / 2 - c.x * f, (WORLD_H - dh) / 2 - c.y * f, dw, dh);
+  }
+
+  function drawGaugeHud(ctx, w) {
+    // Indikator Support Gauge & Solo Tempo di sudut atas kanvas (ruang layar)
     ctx.fillStyle = "rgba(10,12,18,0.68)";
     ctx.fillRect(8, 8, 128, 20);
     ctx.fillStyle = B.supportGauge >= 100 ? "#ffd166" : "#4dabf7";
@@ -3020,20 +3546,20 @@
       ctx.fillRect(w - 116, 8, 108, 20);
       ctx.fillStyle = "#ffe066";
       ctx.textAlign = "right";
-      ctx.fillText("SOLO TEMPO +15%", w - 12, 22);
+      ctx.fillText("SOLO TEMPO +" + getSoloTempoSpdPct() + "%", w - 12, 22);
     }
   }
 
-  // Procedural Sprite Fallback yang ekspresif (P0 Bab 5.1)
+  // Procedural Sprite Fallback (P0 Bab 5.1), digambar dalam koordinat dunia (skala 2,6).
   function drawProceduralUnit(ctx, u, x, y) {
     const bob = Math.sin(B.time * 4 + (u.side === "ALLY" ? 0 : 2)) * 2.5;
     const theme = ZONE_THEMES[B.zone] || ZONE_THEMES[1];
     ctx.save();
     ctx.translate(x, y + bob);
+    ctx.scale(2.6, 2.6);
 
     if (u.side === "ALLY") {
       const isSora = u.id === "sora";
-      // Jubah / tubuh karakter
       ctx.fillStyle = isSora ? "#1a1c24" : "#2c3e50";
       ctx.beginPath();
       ctx.moveTo(-14, 0);
@@ -3045,27 +3571,20 @@
       ctx.strokeStyle = isSora ? "#74c0fc" : "#a8e6cf";
       ctx.lineWidth = 1.5;
       ctx.stroke();
-
-      // Kepala
       ctx.fillStyle = "#f2d6c4";
       ctx.beginPath();
       ctx.arc(0, -38, 8, 0, Math.PI * 2);
       ctx.fill();
-      // Rambut gelap
       ctx.fillStyle = isSora ? "#14161f" : "#3b2f2f";
       ctx.beginPath();
       ctx.arc(0, -40, 8.5, Math.PI, Math.PI * 2);
       ctx.fill();
-
-      // Senjata kanan
       ctx.strokeStyle = "#e9ecef";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(10, -20);
       ctx.lineTo(28, -36);
       ctx.stroke();
-
-      // Tangan kiri: Dual Wielder / Perisai
       if (u.leftHand === "DUAL") {
         ctx.strokeStyle = "#74c0fc";
         ctx.lineWidth = 2.5;
@@ -3083,13 +3602,11 @@
         ctx.stroke();
       }
     } else {
-      // Siluet prosedural 12 arketipe monster dengan warna tint Zona
-      const scale = u.isBoss ? 1.35 : (u.tier === "ELITE" ? 1.15 : 1.0);
+      const scale = (u.displaySize || MONSTER_PX) / MONSTER_PX;
       ctx.scale(scale, scale);
       ctx.fillStyle = u.broken ? "#6c757d" : theme.tint;
       ctx.strokeStyle = "#0b090d";
       ctx.lineWidth = 2;
-
       if (u.shape === "ooze") {
         ctx.beginPath();
         ctx.arc(0, -14, 18, Math.PI, 0);
@@ -3101,7 +3618,6 @@
         ctx.beginPath();
         ctx.ellipse(0, -16, 22, 13, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
-        // Kepala & tanduk
         ctx.beginPath();
         ctx.moveTo(-24, -22);
         ctx.lineTo(-14, -34);
@@ -3123,7 +3639,6 @@
         ctx.fillStyle = "#ff6b6b";
         ctx.fillRect(-10, -32, 8, 4);
       } else {
-        // Humanoid / phantom / insect
         ctx.beginPath();
         ctx.moveTo(0, -42);
         ctx.lineTo(16, -16);
@@ -3133,7 +3648,6 @@
         ctx.closePath();
         ctx.fill(); ctx.stroke();
       }
-      // Mata menyala
       ctx.fillStyle = u.telegraph ? "#ff4d4d" : "#ffe066";
       ctx.beginPath();
       ctx.arc(-8, -26, 2.5, 0, Math.PI * 2);
@@ -3142,70 +3656,156 @@
     ctx.restore();
   }
 
-  function drawUnit(ctx, u) {
-    if (!u.alive) return;
-    const shakeX = u.hurtShake > 0 ? (Math.sin(B.time * 60) * 5 * u.hurtShake) : 0;
-    const drawX = u.x + shakeX;
-    const drawY = u.y;
+  // Lembar sprite unit: kunci pertama yang belum gagal dimuat. null = prosedural.
+  function getUnitSheet(u) {
+    const keys = u.sheetKeys || [];
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const entry = getSprite(k, "assets/sprites/" + k + ".png");
+      if (entry.failed) continue;
+      return entry.loaded ? entry : null;
+    }
+    return null;
+  }
 
-    // Bayangan lantai 2.5D
-    ctx.fillStyle = "rgba(0,0,0,0.42)";
+  // Frame { row, col } (indeks 0). Monster: baris 1 diam, 2 serangan, 3 terkena, 4 Broken/tumbang.
+  // Karakter: baris 5 (indeks 4) kolom 1 siaga, 2 menyerang, 3 menangkis, 4 terkena.
+  function unitFrame(u) {
+    if (u.side === "ALLY") {
+      let col = 0;
+      if (u.poseParryUntil > B.time) col = 2;
+      else if (u.hurtShake > 0.05 && u.flash > 0.2) col = 3;
+      else if (Math.abs(u.animOffsetX) > 10 || (B.phase === "QTE_RUN" && B.qte && B.qte.actor === u)) col = 1;
+      return { row: 4, col: col };
+    }
+    if (!u.alive) return { row: 3, col: Math.min(3, Math.floor((B.time - u.deathT) / 0.12)) };
+    if (u.pose) return u.pose;
+    if (u.broken) return { row: 3, col: 1 };
+    if (u.hurtShake > 0.05) return { row: 2, col: Math.min(3, Math.floor((1 - u.hurtShake) * 4)) };
+    return { row: 0, col: (Math.floor(B.time * 6) + (u.idlePhase || 0)) % 4 };
+  }
+
+  // Kotak gambar sel (dunia): kaki = titik tengah bawah sel.
+  function unitDrawRect(u) {
+    const D = u.displaySize || (u.side === "ALLY" ? CHAR_DISPLAY_PX : MONSTER_PX);
+    const shakeX = u.hurtShake > 0 ? (Math.sin(B.time * 60) * 5 * u.hurtShake) : 0;
+    const crouch = (u.crouch || 0) * BEAT_RULES.crouchPx;
+    return { x: u.x + shakeX - D / 2, y: u.y - D + crouch, w: D, h: D };
+  }
+
+  function drawUnitBody(ctx, u) {
+    const dying = u.side === "ENEMY" && !u.alive && u.deathT && (B.time - u.deathT) < 0.9;
+    if (!u.alive && !dying) return;
+    const D = u.displaySize || MONSTER_PX;
+    const r = unitDrawRect(u);
+    const footX = u.x;
+    const footY = u.y;
+    ctx.save();
+    if (dying) ctx.globalAlpha = clamp(1 - Math.max(0, (B.time - u.deathT) - 0.5) / 0.4, 0, 1);
+
+    // Bayangan lantai
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
     ctx.beginPath();
-    ctx.ellipse(drawX, drawY + 2, u.isBoss ? 28 : 18, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(footX, footY + 2, D * 0.28, D * 0.07, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Penanda giliran aktif / target terpilih
-    if (u === B.activeUnit) {
+    if (u.alive && u === B.activeUnit) {
       ctx.strokeStyle = "#ffe066";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(drawX, drawY + 2, 24, 9, 0, 0, Math.PI * 2);
+      ctx.ellipse(footX, footY + 2, D * 0.34, D * 0.09, 0, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (u.side === "ENEMY" && u.uid === B.selectedEnemyUid && B.phase === "PLAYER_INPUT") {
+    } else if (u.alive && u.side === "ENEMY" && u.uid === B.selectedEnemyUid && B.phase === "PLAYER_INPUT") {
       ctx.strokeStyle = "#ff6b6b";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
       ctx.beginPath();
-      ctx.ellipse(drawX, drawY + 2, 24, 9, 0, 0, Math.PI * 2);
+      ctx.ellipse(footX, footY + 2, D * 0.34, D * 0.09, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    // Sprite gambar atau Procedural Fallback
-    if (u.sprite && u.sprite.loaded && !u.sprite.failed) {
-      const sz = u.isBoss ? 72 : 52;
-      ctx.drawImage(u.sprite.img, drawX - sz / 2, drawY - sz + 4, sz, sz);
-    } else {
-      drawProceduralUnit(ctx, u, drawX, drawY);
-    }
-
-    // Flash putih saat kena hit
-    if (u.flash > 0.05) {
-      ctx.fillStyle = "rgba(255,255,255," + (u.flash * 0.55) + ")";
+    // Aura elite
+    if (u.isElite && u.alive) {
+      const pulse = 0.55 + Math.sin(B.time * 3) * 0.15;
+      const g = ctx.createRadialGradient(footX, footY - D * 0.4, D * 0.1, footX, footY - D * 0.4, D * 0.62);
+      g.addColorStop(0, "rgba(255,190,90," + (0.6 * pulse) + ")");
+      g.addColorStop(1, "rgba(255,120,60,0)");
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(drawX, drawY - 24, u.isBoss ? 28 : 20, 0, Math.PI * 2);
+      ctx.arc(footX, footY - D * 0.4, D * 0.62, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // HUD mini unit (HP, Shield, Break pips, Telegraph, Ailments)
+    const sheet = getUnitSheet(u);
+    if (sheet) {
+      const cell = sheet.img.naturalWidth / 4;
+      const rows = Math.max(1, Math.round(sheet.img.naturalHeight / cell));
+      const fr = unitFrame(u);
+      const row = Math.min(fr.row, rows - 1);
+      ctx.drawImage(sheet.img, fr.col * cell, row * cell, cell, cell, r.x, r.y, r.w, r.h);
+      if (u.flash > 0.05) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = Math.min(1, u.flash * 0.5) * (ctx.globalAlpha || 1);
+        ctx.drawImage(sheet.img, fr.col * cell, row * cell, cell, cell, r.x, r.y, r.w, r.h);
+        ctx.restore();
+      }
+    } else {
+      drawProceduralUnit(ctx, u, r.x + D / 2, footY + (u.crouch || 0) * BEAT_RULES.crouchPx);
+      if (u.flash > 0.05) {
+        ctx.fillStyle = "rgba(255,255,255," + (u.flash * 0.45) + ")";
+        ctx.beginPath();
+        ctx.arc(footX, footY - D * 0.35, D * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Kilau di strikePoint (frame 4 baris 2) tepat di detik kena
+    if (u.glint > 0 && u.alive) {
+      const sp = u.strikePoint || DEFAULT_STRIKE_POINT;
+      const gx = r.x + (sp.xPct / 100) * r.w;
+      const gy = r.y + (sp.yPct / 100) * r.h;
+      const k = clamp(u.glint / 0.15, 0, 1);
+      const len = 26 + 14 * k;
+      ctx.save();
+      ctx.globalAlpha = k;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(gx - len, gy); ctx.lineTo(gx + len, gy);
+      ctx.moveTo(gx, gy - len); ctx.lineTo(gx, gy + len);
+      ctx.stroke();
+      ctx.fillStyle = "#fff6c8";
+      ctx.beginPath();
+      ctx.arc(gx, gy, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // HUD mini unit (layar): HP, Shield, Break pips, Telegraph, nama.
+  function drawUnitHud(ctx, u) {
+    if (!u.alive) return;
+    const foot = worldToScreen(u.x, u.y);
+    const head = worldToScreen(u.x, u.y - unitHeight(u));
     const barW = u.isBoss ? 68 : 48;
-    const barY = drawY + 12;
+    const barY = foot.y + 6;
     ctx.fillStyle = "rgba(0,0,0,0.72)";
-    ctx.fillRect(drawX - barW / 2, barY, barW, 6);
+    ctx.fillRect(foot.x - barW / 2, barY, barW, 6);
     const hpRatio = clamp(u.hp / Math.max(1, u.maxHp), 0, 1);
     ctx.fillStyle = u.side === "ALLY" ? (hpRatio < 0.3 ? "#ff6b6b" : "#51cf66") : "#fa5252";
-    ctx.fillRect(drawX - barW / 2 + 1, barY + 1, Math.round((barW - 2) * hpRatio), 4);
-
+    ctx.fillRect(foot.x - barW / 2 + 1, barY + 1, Math.round((barW - 2) * hpRatio), 4);
     if (u.shield > 0) {
       ctx.strokeStyle = "#74c0fc";
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(drawX - barW / 2, barY, barW, 6);
+      ctx.strokeRect(foot.x - barW / 2, barY, barW, 6);
     }
-
-    // Break Gauge pips (khusus musuh)
     if (u.side === "ENEMY") {
       const pipSize = 6;
-      const startX = drawX - ((u.maxBreak * (pipSize + 2)) / 2);
+      const startX = foot.x - ((u.maxBreak * (pipSize + 2)) / 2);
       for (let p = 0; p < u.maxBreak; p++) {
         ctx.fillStyle = p < u.breakGauge ? "#ffd166" : "rgba(255,255,255,0.18)";
         ctx.fillRect(startX + p * (pipSize + 2), barY + 8, pipSize, 4);
@@ -3214,91 +3814,92 @@
         ctx.fillStyle = "#ff4d4d";
         ctx.font = "bold 12px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("⚠ " + u.telegraph.name, drawX, drawY - (u.isBoss ? 68 : 54));
+        ctx.fillText("⚠ " + u.telegraph.name, head.x, head.y - 8);
       }
       if (u.broken) {
         ctx.fillStyle = "#ffd166";
         ctx.font = "bold 11px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("BROKEN", drawX, drawY - (u.isBoss ? 62 : 48));
+        ctx.fillText("BROKEN", head.x, head.y - (u.telegraph ? 22 : 8));
       }
     } else if (u.id === "sora" && u.stance === "TEMPEST") {
       ctx.fillStyle = "#e599f7";
       ctx.font = "bold 10px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("CHAIN " + u.chain + "/3", drawX, barY + 18);
+      ctx.fillText("CHAIN " + u.chain + "/3", foot.x, barY + 18);
     }
-
-    // Nama singkat
     ctx.fillStyle = "#e9ecef";
     ctx.font = "10px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(u.name.slice(0, 12), drawX, barY + (u.side === "ENEMY" ? 22 : 16));
+    ctx.fillText(u.name.slice(0, 12), foot.x, barY + (u.side === "ENEMY" ? 22 : 16));
   }
 
-  // Render Cincin Active Timed Parry (TANPA BOCORAN WARNA OTOMATIS!) & Active Skill QTE
-  function drawRhythmRings(ctx) {
-    if (B.phase === "ENEMY_PARRY" && B.parry) {
-      const P = B.parry;
-      const cx = P.defender.x;
-      const cy = P.defender.y - 26;
-      const targetR = 26;
+  // Bantuan parry (parryAid, bawaan aktif): segitiga kecil di atas kepala target ketukan,
+  // redup sejak ancang-ancang, terang tepat di detik kena. Ukuran tetap.
+  function isParryAidOn() {
+    const st = global.Sistem && global.Sistem.state;
+    const meta = st && st.meta;
+    if (meta && typeof meta.parryAid === "boolean") return meta.parryAid;
+    return true;
+  }
 
-      // Lingkaran target netral (perak/putih gading — tidak membocorkan pola!)
-      ctx.save();
-      ctx.strokeStyle = "rgba(240,242,248,0.85)";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(cx, cy, targetR, 0, Math.PI * 2);
-      ctx.stroke();
-
-      for (let i = 0; i < P.rings.length; i++) {
-        const r = P.rings[i];
-        if (r.resolved) continue;
-        const prog = computeRingProgress(r, P.elapsed);
-        if (prog < 0 || prog > 1.35) continue;
-        const rad = targetR + (1 - prog) * 66;
-        if (rad < 4) continue;
-        // Warna seragam putih/perak untuk seluruh 6 pola (anti bocoran warna!)
-        ctx.strokeStyle = "rgba(255,255,255,0.92)";
-        ctx.lineWidth = 2.5;
+  function drawParryAid(ctx) {
+    const P = B.parry;
+    if (B.phase !== "ENEMY_PARRY" || !P || P.unparryable || P.ended || !isParryAidOn()) return;
+    const t = P.elapsed;
+    for (let i = 0; i < P.beats.length; i++) {
+      const b = P.beats[i];
+      if (!b.started || t < b.start || t > b.strikeAt + BEAT_RULES.hitHoldMs) continue;
+      const bright = t >= b.strikeAt;
+      for (let k = 0; k < b.targets.length; k++) {
+        const u = b.targets[k];
+        if (!u.alive) continue;
+        const p = worldToScreen(u.x, u.y - unitHeight(u) - 18);
+        ctx.save();
+        ctx.globalAlpha = bright ? 1 : 0.35;
+        ctx.fillStyle = bright ? "#ffe066" : "#f1f3f5";
+        ctx.strokeStyle = "rgba(11,9,13,0.85)";
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.moveTo(p.x - 8, p.y - 10);
+        ctx.lineTo(p.x + 8, p.y - 10);
+        ctx.lineTo(p.x, p.y);
+        ctx.closePath();
         ctx.stroke();
+        ctx.fill();
+        ctx.restore();
       }
-      ctx.restore();
     }
+  }
 
-    if (B.phase === "QTE_RUN" && B.qte) {
-      const Q = B.qte;
-      const cx = Q.actor.x;
-      const cy = Q.actor.y - 28;
-      const targetR = 24;
-
-      ctx.save();
-      ctx.strokeStyle = "rgba(116,192,252,0.9)";
-      ctx.lineWidth = 3;
+  // Cincin Active Skill QTE (giliran party; tidak diubah PE-7)
+  function drawQteRings(ctx) {
+    if (B.phase !== "QTE_RUN" || !B.qte) return;
+    const Q = B.qte;
+    const c = worldToScreen(Q.actor.x, Q.actor.y - unitHeight(Q.actor) * 0.5);
+    const targetR = 24;
+    ctx.save();
+    ctx.strokeStyle = "rgba(116,192,252,0.9)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, targetR, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < Q.rings.length; i++) {
+      const r = Q.rings[i];
+      if (r.resolved) continue;
+      const local = Q.elapsed - r.delay;
+      if (local < 0) continue;
+      const prog = local / r.dur;
+      if (prog > 1.35) continue;
+      const rad = targetR + (1 - prog) * 58;
+      if (rad < 4) continue;
+      ctx.strokeStyle = Q.holding ? "#ffe066" : "#ffffff";
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(cx, cy, targetR, 0, Math.PI * 2);
+      ctx.arc(c.x, c.y, rad, 0, Math.PI * 2);
       ctx.stroke();
-
-      for (let i = 0; i < Q.rings.length; i++) {
-        const r = Q.rings[i];
-        if (r.resolved) continue;
-        const local = Q.elapsed - r.delay;
-        if (local < 0) continue;
-        const prog = local / r.dur;
-        if (prog > 1.35) continue;
-        const rad = targetR + (1 - prog) * 58;
-        if (rad < 4) continue;
-        ctx.strokeStyle = Q.holding ? "#ffe066" : "#ffffff";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   function updateSimulation(dtMs) {
@@ -3306,6 +3907,7 @@
       B.hitStopMs = Math.max(0, B.hitStopMs - dtMs);
       return;
     }
+    B.lastSimTs = (global.performance && performance.now) ? performance.now() : Date.now();
     const dt = dtMs / 1000;
     B.time += dt;
 
@@ -3314,28 +3916,29 @@
       if (B.shakeTime === 0) B.shakeMag = 0;
     }
 
+    // Kamera mendekati titik fokus (maks +-24 / +-12 px)
+    if (B.cam) {
+      const k = Math.min(1, dt * 6);
+      B.cam.x += (B.cam.tx - B.cam.x) * k;
+      B.cam.y += (B.cam.ty - B.cam.y) * k;
+    }
+
+    // Serangan musuh berketukan (mengatur posisi penyerang sendiri)
+    if (B.phase === "ENEMY_PARRY" && B.parry) updateEnemyAttack(dtMs);
+
     // Interpolasi lunge & recovery seluruh unit
     const all = B.allies.concat(B.enemies);
     for (let i = 0; i < all.length; i++) {
       const u = all[i];
-      u.animOffsetX *= Math.pow(0.001, dt);
-      u.animOffsetY *= Math.pow(0.001, dt);
+      if (!u.scripted) {
+        u.animOffsetX *= Math.pow(0.001, dt);
+        u.animOffsetY *= Math.pow(0.001, dt);
+      }
       u.x = u.homeX + u.animOffsetX;
       u.y = u.homeY + u.animOffsetY;
       if (u.flash > 0) u.flash = Math.max(0, u.flash - dt * 4.5);
       if (u.hurtShake > 0) u.hurtShake = Math.max(0, u.hurtShake - dt * 5.0);
-    }
-
-    // Update Active Timed Parry
-    if (B.phase === "ENEMY_PARRY" && B.parry) {
-      const P = B.parry;
-      P.elapsed += dtMs;
-      for (let i = 0; i < P.rings.length; i++) {
-        const r = P.rings[i];
-        if (!r.resolved && P.elapsed > (r.delay + r.dur + P.goodWin)) {
-          resolveSingleParryHit(r, "MISS");
-        }
-      }
+      if (u.glint > 0) u.glint = Math.max(0, u.glint - dt);
     }
 
     // Update Active Skill QTE
@@ -3368,7 +3971,7 @@
       const p = B.particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 240 * dt;
+      p.vy += 420 * dt;
       p.life -= dt;
       if (p.life <= 0) B.particles.splice(i, 1);
     }
@@ -3388,6 +3991,25 @@
     const ctx = B.ctx;
     const w = B.canvas.clientWidth || 360;
     const h = B.canvas.clientHeight || 260;
+    // Tombol TANGKIS menutupi bagian bawah kanvas: y 900 dunia diletakkan di atas tombol.
+    let effH = h;
+    if (B.elParry && !B.elParry.hidden && B.elParry.getBoundingClientRect) {
+      const cr = B.canvas.getBoundingClientRect();
+      const br = B.elParry.getBoundingClientRect();
+      if (br.height > 0 && br.top > cr.top && br.top < cr.bottom) effH = Math.max(200, br.top - cr.top - 6);
+    }
+    const target = computeView(w, effH);
+    // Perubahan ukuran kanvas antar fase dihaluskan (tanpa lompatan).
+    const prev = B.view;
+    let v = target;
+    if (prev && !B.manualClock && Math.abs(prev.s - target.s) + Math.abs(prev.top - target.top) > 0.5) {
+      const s2 = prev.s + (target.s - prev.s) * 0.2;
+      const top2 = prev.top + (target.top - prev.top) * 0.2;
+      v = { s: s2, top: top2, vw: w / s2, vh: h / s2, left: (WORLD_W - w / s2) / 2 };
+    } else {
+      v = { s: target.s, top: target.top, vw: w / target.s, vh: h / target.s, left: (WORLD_W - w / target.s) / 2 };
+    }
+    B.view = v;
 
     ctx.save();
     if (B.shakeTime > 0 && B.shakeMag > 0) {
@@ -3396,18 +4018,34 @@
       ctx.translate(sx, sy);
     }
 
-    drawArena25D(ctx, w, h);
-
-    // Urutkan gambar berdasarkan kedalaman Y (2.5D depth sorting)
+    // --- Lapis dunia: far, mid, play, unit, fg ---
+    const layers = getArenaLayers();
+    ctx.save();
+    ctx.scale(v.s, v.s);
+    ctx.translate(-v.left, -v.top);
+    // Gradien selalu di dasar: cadangan terakhir, juga mengisi tepi bila kanvas lebih lebar dari arena.
+    drawArenaGradient(ctx);
+    if (layers) {
+      for (let i = 0; i < 3; i++) drawArenaLayer(ctx, layers[i]);
+    }
+    const po = playOffset();
+    ctx.save();
+    ctx.translate(po.x, po.y);
     const drawOrder = B.allies.concat(B.enemies).slice().sort(function (a, b) { return a.y - b.y; });
-    for (let i = 0; i < drawOrder.length; i++) drawUnit(ctx, drawOrder[i]);
+    for (let i = 0; i < drawOrder.length; i++) drawUnitBody(ctx, drawOrder[i]);
+    ctx.restore();
+    if (layers) drawArenaLayer(ctx, layers[3]);
+    ctx.restore();
 
-    // Efek tebasan / tusukan / hantaman
+    // --- Lapis layar: HUD unit, efek, Bantuan parry, angka, banner ---
+    for (let i = 0; i < drawOrder.length; i++) drawUnitHud(ctx, drawOrder[i]);
+
     for (let i = 0; i < B.slashes.length; i++) {
       const s = B.slashes[i];
+      const p = worldToScreen(s.x, s.y);
       const alpha = clamp(s.life / s.maxLife, 0, 1);
       ctx.save();
-      ctx.translate(s.x, s.y);
+      ctx.translate(p.x, p.y);
       ctx.rotate(s.angle);
       ctx.strokeStyle = "rgba(255,245,215," + alpha + ")";
       ctx.lineWidth = s.dmgType === "BLUNT" ? 7 : 4;
@@ -3424,34 +4062,35 @@
       ctx.restore();
     }
 
-    // Partikel
     for (let i = 0; i < B.particles.length; i++) {
       const p = B.particles[i];
+      const sp = worldToScreen(p.x, p.y);
       ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      ctx.fillRect(sp.x - p.size / 2, sp.y - p.size / 2, p.size, p.size);
     }
     ctx.globalAlpha = 1;
 
-    // Cincin Active Timed Parry & Skill QTE
-    drawRhythmRings(ctx);
+    drawParryAid(ctx);
+    drawQteRings(ctx);
 
-    // Angka damage & callout melayang
     for (let i = 0; i < B.floats.length; i++) {
       const f = B.floats[i];
+      const fp = worldToScreen(f.x, f.y);
       ctx.save();
       ctx.globalAlpha = clamp(f.life / f.maxLife, 0, 1);
       ctx.font = "bold " + f.size + "px sans-serif";
       ctx.textAlign = "center";
       ctx.strokeStyle = "#0b090d";
       ctx.lineWidth = 3;
-      ctx.strokeText(f.text, f.x, f.y);
+      ctx.strokeText(f.text, fp.x, fp.y);
       ctx.fillStyle = f.color;
-      ctx.fillText(f.text, f.x, f.y);
+      ctx.fillText(f.text, fp.x, fp.y);
       ctx.restore();
     }
 
-    // Banner Phase Gate / Raid Assist
+    drawGaugeHud(ctx, w);
+
     if (B.banner) {
       const alpha = clamp(B.banner.life / 0.35, 0, 1);
       ctx.save();
@@ -3474,7 +4113,7 @@
     const dtMs = Math.min(50, ts - B.lastTs);
     B.lastTs = ts;
 
-    if (!B.paused) updateSimulation(dtMs);
+    if (!B.paused && !B.manualClock) updateSimulation(dtMs);
     renderFrame();
     B.rafId = requestAnimationFrame(loop);
   }
@@ -3517,13 +4156,13 @@
         // Pilih target musuh dengan mengetuk langsung di kanvas
         if (B.phase === "PLAYER_INPUT") {
           const rect = B.canvas.getBoundingClientRect();
-          const mx = ev.clientX - rect.left;
-          const my = ev.clientY - rect.top;
+          const wp = screenToWorld(ev.clientX - rect.left, ev.clientY - rect.top);
           for (let i = 0; i < B.enemies.length; i++) {
             const e = B.enemies[i];
             if (!e.alive) continue;
-            const dist = Math.hypot(mx - e.x, my - (e.y - 20));
-            if (dist < 42) {
+            const hh = unitHeight(e);
+            const dist = Math.hypot(wp.x - e.x, wp.y - (e.y - hh * 0.5));
+            if (dist < Math.max(60, hh * 0.6)) {
               B.selectedEnemyUid = e.uid;
               playSFX("ui_click");
               break;
@@ -3594,7 +4233,11 @@
       drops: outcome === "WIN" ? B.drops.slice() : [],
       defeatedArchetypes: B.enemies
         .filter(function (e) { return !e.alive; })
-        .map(function (e) { return e.archetypeId; })
+        .map(function (e) { return e.archetypeId; }),
+      // PE-7: ID spesies per musuh kalah, urutan sama dengan defeatedArchetypes (null = tanpa spesies, mis. bos).
+      defeatedSpecies: B.enemies
+        .filter(function (e) { return !e.alive; })
+        .map(function (e) { return e.speciesId || null; })
     };
     if (outcome === "WIN" && B.bossClearedId) payload.bossClearedId = B.bossClearedId;
     // Kalah lunak (encounter.softLose): Sistem hanya menaikkan HP 0 menjadi 1, tanpa akibat kalah lain.
@@ -3708,6 +4351,11 @@
 
       B.selectedEnemyUid = B.enemies[0] ? B.enemies[0].uid : null;
 
+      // Arena 4 lapis (encounter.arenaId atau aturan lantai/jenis peta; cadangan z<zona>_plains -> gradien)
+      const arenaPick = resolveArenaCandidates(enc, B.zone, enc.floor || B.floor);
+      B.arena = { requested: arenaPick.requested, candidates: arenaPick.candidates, activeId: null };
+      getArenaLayers();
+
       resizeCanvas();
       layoutUnits();
       initCTB();
@@ -3715,7 +4363,7 @@
       playBGM(enc.isBoss ? "boss" : "battle");
 
       const scaleTxt = "Skala Party " + B.allies.length + "p (HP x" + getDynamicScale(B.allies.length).toFixed(2) + ")";
-      setLog("Pertarungan dimulai! " + scaleTxt + (B.isSolo ? " · Solo Tempo Aktif!" : ""));
+      setLog("Pertarungan dimulai! " + scaleTxt + (B.isSolo ? " · Solo Tempo SPD +" + getSoloTempoSpdPct() + "%" : ""));
 
       B.rafId = requestAnimationFrame(loop);
       scheduleNextTurn(420);
@@ -3745,8 +4393,56 @@
         supportGauge: B.supportGauge,
         isSolo: B.isSolo,
         allies: B.allies.map(function (a) { return { id: a.id, hp: a.hp, maxHp: a.maxHp, fp: a.fp }; }),
-        enemies: B.enemies.map(function (e) { return { id: e.id, name: e.name, hp: e.hp, maxHp: e.maxHp, breakGauge: e.breakGauge, broken: e.broken }; })
+        enemies: B.enemies.map(function (e) { return { id: e.id, speciesId: e.speciesId || null, name: e.name, hp: e.hp, maxHp: e.maxHp, breakGauge: e.breakGauge, broken: e.broken }; }),
+        arenaId: B.arena ? B.arena.activeId : null
       };
+    },
+
+    // Kait uji otomatis PE-7 (tidak dipakai permainan). manual(true) menghentikan jam frame dan
+    // timer giliran; waktu maju hanya lewat step/stepParryTo, sehingga ketukan bisa diuji tepat.
+    _test: {
+      get B() { return B; },
+      manual: function (on) {
+        B.manualClock = !!on;
+        if (B.turnTimerId) { clearTimeout(B.turnTimerId); B.turnTimerId = 0; }
+        B.manualPendingTurn = 0;
+      },
+      step: function (ms, stepMs) {
+        const st = stepMs || 1;
+        for (let t = 0; t < ms; t += st) updateSimulation(st);
+      },
+      // Maju sampai waktu serangan (elapsed) = t ms. Hit-stop ikut dihabiskan seperti di permainan.
+      stepParryTo: function (t) {
+        let guard = 0;
+        while (B.parry && B.parry.elapsed < t && guard++ < 100000) updateSimulation(Math.min(1, t - B.parry.elapsed) || 1);
+      },
+      finishParry: function () {
+        let guard = 0;
+        while (B.parry && guard++ < 100000) updateSimulation(1);
+        return B.lastParry;
+      },
+      input: function () { handleParryInput(); },
+      attack: function (enemyIndex, move, targetId) {
+        const e = B.enemies[enemyIndex || 0];
+        const m = typeof move === "string" ? getMoveDef(move) : move;
+        const t = targetId ? B.allies.find(function (a) { return a.id === targetId; }) : chooseEnemyTarget(e);
+        B.manualPendingTurn = 0;
+        launchEnemyAttack(e, t, m);
+        return B.parry;
+      },
+      nextTurn: function () { B.manualPendingTurn = 0; advanceTurn(); },
+      killEnemies: function () {
+        B.enemies.forEach(function (e) { if (e.alive) dealDamageToUnit(e, e.hp + (e.shield || 0) + 1, {}); });
+        return checkBattleEnd();
+      },
+      buildBeatSchedule: buildBeatSchedule,
+      pickArenaId: pickArenaId,
+      resolveArenaCandidates: resolveArenaCandidates,
+      getUnitSheet: getUnitSheet,
+      isParryAidOn: isParryAidOn,
+      getSoloTempoSpdPct: getSoloTempoSpdPct,
+      worldToScreen: worldToScreen,
+      rules: BEAT_RULES
     },
 
     // Helper uji standalone (P0 Bab 5.2)
