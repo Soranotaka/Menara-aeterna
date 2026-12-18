@@ -108,23 +108,22 @@
       "name": "Balanced Stance",
       "tiers": {
         "1": {
-          "basicFpGain": 2,
           "dmgMult": 1.0,
           "dmgTakenMult": 1.0,
           "desc": "Kuda-kuda seimbang standar."
         },
         "2": {
-          "basicFpGain": 3,
+          "basicFpBonus": 1,
           "dmgMult": 1.0,
           "dmgTakenMult": 1.0,
-          "desc": "Basic Attack memberi +3 FP."
+          "desc": "Serangan dasar yang kena +1 FP tambahan (total +2)."
         },
         "3": {
-          "basicFpGain": 3,
+          "basicFpBonus": 1,
           "dmgMult": 1.05,
           "dmgTakenMult": 1.0,
-          "freeZeroGuardOnce": true,
-          "desc": "Basic Attack +3 FP; 1x/laga Good Guard menjadi 0 dmg."
+          "failNoDamageOnce": true,
+          "desc": "Serangan dasar yang kena +1 FP tambahan; 1x/laga satu ketukan gagal tidak memberi damage."
         }
       }
     },
@@ -148,8 +147,8 @@
           "dmgMult": 0.95,
           "dmgTakenMult": 0.75,
           "riposteBonusPct": 0.2,
-          "breakOnParry": 1,
-          "desc": "Damage masuk -25%, Perfect Parry menambah -1 Break."
+          "breakOnFullParry": 1,
+          "desc": "Damage masuk -25%, parry penuh menambah -1 Break."
         }
       }
     },
@@ -1015,8 +1014,11 @@
         },
         {
           "tag": "PARRY_MOD",
-          "goodGuardMitigatePctPerLv": 5,
-          "maxGoodGuardMitigatePct": 65
+          "failMitigatePctByLv": [
+            10,
+            20,
+            30
+          ]
         },
         {
           "tag": "PASSIVE_HOOK",
@@ -1058,7 +1060,7 @@
       "effects": [
         {
           "tag": "PASSIVE_HOOK",
-          "trigger": "ON_PERFECT_PARRY",
+          "trigger": "ON_FULL_PARRY",
           "breakChanceByLv": [
             35,
             70,
@@ -1091,7 +1093,7 @@
         },
         {
           "tag": "PASSIVE_HOOK",
-          "trigger": "ON_PERFECT_PARRY",
+          "trigger": "ON_FULL_PARRY",
           "avShiftSelfPct": -15
         }
       ]
@@ -1728,7 +1730,7 @@
         {
           "tag": "PARRY_MOD",
           "target": "SELF",
-          "autoPerfectParryCharges": 1
+          "autoFullParryCharges": 1
         }
       ],
       "qte": {
@@ -2206,7 +2208,7 @@
       "effects": [
         {
           "tag": "PASSIVE_HOOK",
-          "trigger": "ON_SORA_PERFECT_PARRY",
+          "trigger": "ON_SORA_FULL_PARRY",
           "followUpPowerByLv": [
             0.65,
             0.8,
