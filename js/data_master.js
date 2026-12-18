@@ -5844,8 +5844,6 @@
       "insightReq": 6,
       "miniBossName": "Kepala Penjarah",
       "bossSpeciesId": "mon_z1_raider_chief",
-      "miniBossRole": "MINI_BOSS",
-      "miniBossLevel": 5,
       "archetypeId": "arch_skirmisher",
       "ledgerCost": 150
     },
@@ -5857,8 +5855,6 @@
       "insightReq": 8,
       "miniBossName": "Penjaga Batu Lonceng", // nama tampil akhir (customName) menyusul, menunggu kartu PU-1c
       "bossSpeciesId": "mon_z1_sentinel",
-      "miniBossRole": "MINI_BOSS",
-      "miniBossLevel": 9,
       "archetypeId": "arch_armored",
       "ledgerCost": 150
     },
