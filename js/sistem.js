@@ -988,7 +988,6 @@
     let feintSlowPct = 0;
     let ignoreDefPct = 0;
     let reflectPct = 0;
-    let goodGuardMitigatePct = 50;
     let startFpBonus = 0;
     let coinDropPct = 0;
     let dotDmgReducePct = 0;
@@ -1047,7 +1046,6 @@
       } else if (c.leftHand === "SHIELD") {
         const lvShield = getSkillLv(c, "sora_style_shield");
         defPct += lvShield * 6;
-        goodGuardMitigatePct = Math.min(65, 50 + lvShield * 5);
       } else if (c.leftHand === "DUAL") {
         const lvFlow = getSkillLv(c, "sora_dw_flow");
         spd += lvFlow * 4;
@@ -1194,7 +1192,6 @@
       feintSlowPct,
       ignoreDefPct,
       reflectPct,
-      goodGuardMitigatePct,
       startFpBonus,
       coinDropMult: 1 + coinDropPct / 100,
       dotDmgMult: Math.max(0.2, 1 - dotDmgReducePct / 100),

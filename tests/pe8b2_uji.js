@@ -453,8 +453,9 @@ function check(name, cond, info) {
   check("Shift sekali saja (Broken kedua tidak memicu lagi); jurus berikut memakai tempo baru",
     sh.eboss.log === 1 && Math.abs(sh.eboss.tempo2 - 0.85) < 1e-9 && sh.eboss.w === sh.eboss.expW, sh.eboss);
   check("Banner shift tampil", /BERUBAH POLA/.test(sh.eboss.after.banner) || sh.eboss.after.queue.some((t) => /BERUBAH POLA/.test(t)), sh.eboss.after);
-  check("boss_l10 (HP_BELOW 50): belum di 60% / tepat di gerbang; di bawah 50% -> tambah mv_boss_l10_hollow, tempo x0,9, sekali",
-    !sh.l10.b0.has && !sh.l10.at60.done && sh.l10.atGate.hp === sh.l10.atGate.gate && !sh.l10.atGate.done &&
+  // PE-8b-3: gerbang yang tertahan di ambang 50% dihitung "sudah di bawah" -> shift berlaku tepat di gerbang.
+  check("boss_l10 (HP_BELOW 50): belum di 60%; tepat di gerbang (tertahan di ambang) -> tambah mv_boss_l10_hollow, tempo x0,9, sekali",
+    !sh.l10.b0.has && !sh.l10.at60.done && sh.l10.atGate.hp === sh.l10.atGate.gate && sh.l10.atGate.done &&
     sh.l10.below.done && sh.l10.below.has && Math.abs(sh.l10.below.tempo - 0.9) < 1e-9 && sh.l10.log === 1, sh.l10);
   check("mon_z1_raider_chief (HP_BELOW 50): tempo x0,85", sh.chief.c0 === 1 && !sh.chief.cAt && sh.chief.done && Math.abs(sh.chief.tempo - 0.85) < 1e-9, sh.chief);
   check("Batas keadilan setelah shift: swing >= 160, gap >= 200 (eboss_l5, boss_l10, raider_chief)", sh.eboss.fair && sh.l10.fair && sh.chief.fair, [sh.eboss.fair, sh.l10.fair, sh.chief.fair]);

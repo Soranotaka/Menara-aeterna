@@ -540,6 +540,11 @@
     return "SELF";
   }
 
+  // Biaya stimulan tambahan (stimCost) dari data skill; 0 bila tidak ada.
+  function getSkillStimCost(def) {
+    return Math.max(0, Math.round(numOr(def && def.stimCost, 0)));
+  }
+
   function getSkillFpCost(actor, def) {
     // Tempest II: Double Connect 2 FP (aturan lama tempur, tidak diubah)
     if (def.id === "sora_dw_connect" && actor.skills && actor.skills.sora_dw_tempest >= 2) return 2;
@@ -687,6 +692,9 @@
     phaseGateLog: [],  // gerbang fase yang terlewati (uji & laporan)
     shiftLog: [],      // shift musuh yang terpicu
     bannerQueue: [],
+    dmgLog: [],          // hit efek DMG terakhir { target, dmg, bonusPct, isCrit }
+    gameMode: "STANDARD", // STANDARD | IRONMAN (Mode Aeterna/Ironman): pilih revive atau deathSave
+    scaleByZoneReported: false,
     lastSimTs: 0,
     manualClock: false, // uji: simulasi hanya maju lewat Tempur._test.step
     manualPendingTurn: 0,
@@ -814,6 +822,8 @@
     B.phaseGateLog = [];
     B.shiftLog = [];
     B.bannerQueue = [];
+    B.dmgLog = [];
+    B.gameMode = "STANDARD";
     B.lastSimTs = 0;
     B.manualClock = false;
     B.manualPendingTurn = 0;
@@ -903,39 +913,39 @@
     let passiveEvaFlat = 0;
     let passiveResFlat = 0;
     let passiveSpdFlat = 0;
+    let stimQuota = 0;
+    let passiveBluntPct = 0;
+    let passiveDotReducePct = 0;
+    let passiveHealEffPct = 0;
 
-    // Cek pasif Sora
-    if (charId === "sora") {
-      if (raw.leftHand === "FREE_HAND" && skillsObj.sora_style_free) {
-        const lv = skillsObj.sora_style_free;
-        passiveWindowMs += 15 * lv;
-        passiveSpdFlat += 4 * lv;
-        passiveRipostePct += 8 * lv;
+    // Pasif dari SKILLS (Lv dari roster, activeWhenLeftHand dihormati), skill milik karakter ini:
+    // PASSIVE_HOOK STAT_MOD (atk/def %, spd/crit/eva/res datar, ignoreDef %) dan PARRY_MOD pasif
+    // (windowMs, ripostePowerPct), bluntDmgPct, dotDmgReducePct, FIELD_MOD (kuota stimulan, efektivitas Heal).
+    // maxHpPct / ins sudah di Sistem.getDerivedStats (tidak dibaca di sini).
+    forEachAlwaysOnEffect({ side: "ALLY", skills: skillsObj, leftHand: raw.leftHand }, function (e, lv, def) {
+      if (def.owner && def.owner !== charId) return;
+      if (e.tag === "PASSIVE_HOOK" && e.trigger === "STAT_MOD") {
+        passiveAtkPct += lvValue(e, "atkPct", lv);
+        passiveDefPct += lvValue(e, "defPct", lv);
+        passiveSpdFlat += lvValue(e, "spd", lv);
+        passiveCritFlat += lvValue(e, "critPct", lv);
+        passiveEvaFlat += lvValue(e, "evaPct", lv);
+        passiveResFlat += lvValue(e, "resPct", lv);
+        passiveIgnoreDef += lvValue(e, "ignoreDefPct", lv);
+        passiveBluntPct += lvValue(e, "bluntDmgPct", lv);
+        passiveDotReducePct += lvValue(e, "dotDmgReducePct", lv);
+      } else if (e.tag === "PARRY_MOD") {
+        passiveWindowMs += lvValue(e, "windowMs", lv);
+        passiveRipostePct += lvValue(e, "ripostePowerPct", lv);
+      } else if (e.tag === "FIELD_MOD") {
+        stimQuota += lvValue(e, "fieldStimQuota", lv); // Tas Triage Khusus: kuota stimulan per laga
+        passiveHealEffPct += lvValue(e, "healEffPct", lv); // efektivitas Heal yang dilakukan unit ini
       }
-      if (raw.leftHand === "SHIELD" && skillsObj.sora_style_shield) {
-        passiveDefPct += 6 * skillsObj.sora_style_shield; // mitigasi ketukan gagal: failMitigatePctByLv (SKILLS)
-      }
-      if (skillsObj.sora_counter_mastery) passiveRipostePct += 20 * skillsObj.sora_counter_mastery;
-      if (skillsObj.sora_lantern) passiveCritFlat += 2 * skillsObj.sora_lantern;
-      if (skillsObj.sora_feint_read) passiveIgnoreDef += 4 * skillsObj.sora_feint_read;
-      if (skillsObj.sora_iron_nerve) passiveResFlat += 10 * skillsObj.sora_iron_nerve;
-      if (raw.leftHand === "DUAL" && skillsObj.sora_dw_flow) passiveSpdFlat += 4 * skillsObj.sora_dw_flow;
-    } else {
-      // Pasif Companion dasar
-      if (skillsObj.shiori_keen) passiveCritFlat += 4 * skillsObj.shiori_keen;
-      if (skillsObj.toma_muscle) passiveAtkPct += 6 * skillsObj.toma_muscle;
-      if (skillsObj.nata_sturdy) { passiveDefPct += 6 * skillsObj.nata_sturdy; passiveRipostePct += 15 * skillsObj.nata_sturdy; }
-      if (skillsObj.kensei_plate) passiveDefPct += 6 * skillsObj.kensei_plate;
-      if (skillsObj.aoi_nimble) { passiveSpdFlat += 4 * skillsObj.aoi_nimble; passiveResFlat += 8 * skillsObj.aoi_nimble; }
-      if (skillsObj.kite_scout) { passiveSpdFlat += 5 * skillsObj.kite_scout; passiveEvaFlat += 4 * skillsObj.kite_scout; }
-      if (skillsObj.bento_hearty) passiveResFlat += 8 * skillsObj.bento_hearty;
-      if (skillsObj.akane_arm) passiveAtkPct += 5 * skillsObj.akane_arm;
-    }
+    });
 
-    // Efek gear Parry Window: parryWindowBonus Sistem sudah memuat Gaya Free-Hand (dihitung di atas
-    // sebagai pasif), jadi bagian itu dikurangkan agar tidak terhitung dua kali.
-    const freeHandWin = (charId === "sora" && raw.leftHand === "FREE_HAND" && skillsObj.sora_style_free) ? 15 * skillsObj.sora_style_free : 0;
-    const gearParryWindow = Math.max(0, (Number(d.parryWindowBonus) || 0) - freeHandWin);
+    // Efek gear Parry Window: parryWindowBonus Sistem sudah memuat jendela pasif skill (Gaya Free-Hand),
+    // jadi bagian itu dikurangkan agar tidak terhitung dua kali.
+    const gearParryWindow = Math.max(0, (Number(d.parryWindowBonus) || 0) - passiveWindowMs);
 
     const stanceTier = skillsObj.sora_stance_3 ? 3 : (skillsObj.sora_stance_2 ? 2 : 1);
     const maxHp = Math.max(1, Math.round(d.maxHp));
@@ -997,12 +1007,13 @@
         windowMs: passiveWindowMs,
         ripostePct: passiveRipostePct,
         ignoreDef: passiveIgnoreDef,
-        dwFlowLv: skillsObj.sora_dw_flow || 0,
-        nataCoverLv: skillsObj.nata_u_cover || 0,
-        kenseiAuraLv: skillsObj.kensei_u_aura || 0,
-        shioriPeekLv: skillsObj.shiori_u_peek || 0,
-        bentoRationLv: skillsObj.bento_u_ration || 0
+        bluntDmgPct: passiveBluntPct,
+        dotReducePct: passiveDotReducePct,
+        healEffPct: passiveHealEffPct
       },
+      // Biaya stimulan (stimCost) per laga: kuota dari FIELD_MOD fieldStimQuota pasif milik unit ini.
+      stimLeft: Math.max(0, Math.round(stimQuota)),
+      oncePerBattleUsed: {},
       // Posisi visual & animasi
       homeX: 0, homeY: 0, x: 0, y: 0,
       animOffsetX: 0, animOffsetY: 0, flash: 0, hurtShake: 0,
@@ -1128,6 +1139,7 @@
       side: "ENEMY",
       tier: tier,
       isBoss: !!bossDef || isLabBoss || tier === "EXTRA_BOSS",
+      unique: isUniqueSpec(spec),
       armored: (arch.defBonusPct || 0) > 0,
       alive: true,
       lv: L,
@@ -1222,17 +1234,14 @@
       }
     }
 
-    // Aura Kensei (Commander) & Pasif Party
+    // Aura party (PASSIVE_HOOK PARTY_AURA dari SKILLS milik anggota hidup: Aura Komandan, Mata Pengintai)
     if (u.side === "ALLY") {
       for (let i = 0; i < B.allies.length; i++) {
         const a = B.allies[i];
         if (!a.alive) continue;
-        if (a.passives.kenseiAuraLv > 0 && (stat === "ATK" || stat === "DEF")) {
-          pctSum += 4 * a.passives.kenseiAuraLv;
-        }
-        if (a.passives.shioriPeekLv > 0 && stat === "EVA") {
-          flatSum += 4 * a.passives.shioriPeekLv;
-        }
+        if (stat === "ATK") pctSum += sumAlwaysOn(a, "PASSIVE_HOOK", "PARTY_AURA", "atkPct");
+        else if (stat === "DEF") pctSum += sumAlwaysOn(a, "PASSIVE_HOOK", "PARTY_AURA", "defPct");
+        else if (stat === "EVA") flatSum += sumAlwaysOn(a, "PASSIVE_HOOK", "PARTY_AURA", "evaPct");
       }
       // Stance Sora
       if (u.id === "sora") {
@@ -1242,9 +1251,14 @@
           pctSum += (u.chain === 1 ? 15 : u.chain === 2 ? 25 : 35);
         }
       }
-      // Toma Unbroken Grit (<50% HP)
-      if (u.id === "toma" && u.skills.toma_u_grit && u.hp < u.maxHp * 0.5 && (stat === "ATK" || stat === "DEF")) {
-        pctSum += 8 * u.skills.toma_u_grit;
+      // PASSIVE_HOOK ON_LOW_HP_<n> (Unbroken Grit): HP < n% (angka dari nama trigger), atk/def per Lv dari SKILLS.
+      if (stat === "ATK" || stat === "DEF") {
+        forEachAlwaysOnEffect(u, function (e, lv) {
+          if (e.tag !== "PASSIVE_HOOK") return;
+          const m = /^ON_LOW_HP_(\d+)$/.exec(String(e.trigger || ""));
+          if (!m || !(u.hp < u.maxHp * Number(m[1]) / 100)) return;
+          pctSum += lvValue(e, stat === "ATK" ? "atkPct" : "defPct", lv);
+        });
       }
     }
 
@@ -1285,6 +1299,35 @@
       if (idx >= 0) target.buffs.splice(idx, 1);
     }
     target.buffs.push({ stat: stat, pct: pct, turns: turns, tag: tag || ("std_" + (pct >= 0 ? "p" : "n")) });
+  }
+
+  // Status EXPOSED (DEBUFF stat EXPOSED dari SKILLS): { breakBonus, critBonusPct, turns } dari data efek.
+  // Durasi turun di awal giliran target (tickStatusOnTurnStart, sama seperti buff lain).
+  function applyExposed(target, ef) {
+    if (!target || !target.alive) return null;
+    const turns = Math.max(1, Math.round(numOr(ef.turns, 2))); // bawaan sama dengan DEBUFF lain
+    const bb = typeof ef.breakBonus === "number" ? Math.max(0, ef.breakBonus) : null;
+    const cc = Math.max(0, numOr(ef.critBonusPct, 0));
+    let entry = target.buffs.find(function (b) { return b.stat === "EXPOSED" && b.tag === "exposed"; });
+    if (entry) {
+      entry.turns = Math.max(entry.turns, turns);
+      if (bb !== null) entry.breakBonus = Math.max(numOr(entry.breakBonus, 0), bb);
+      entry.critBonusPct = Math.max(numOr(entry.critBonusPct, 0), cc);
+    } else {
+      entry = { stat: "EXPOSED", pct: 0, turns: turns, tag: "exposed", breakBonus: bb, critBonusPct: cc };
+      target.buffs.push(entry);
+    }
+    return entry;
+  }
+
+  // Teks melayang EXPOSED (tanpa angka kosong): "EXPOSED BREAK +1 CRIT +20% (3t)".
+  function exposedLabel(entry) {
+    const parts = ["EXPOSED"];
+    const bb = typeof entry.breakBonus === "number" ? entry.breakBonus : numOr(getBreakRules().exposedBonus, 0);
+    if (bb > 0) parts.push("BREAK +" + bb);
+    if (numOr(entry.critBonusPct, 0) > 0) parts.push("CRIT +" + entry.critBonusPct + "%");
+    parts.push("(" + entry.turns + "t)");
+    return parts.join(" ");
   }
 
   function applyAilment(target, type, chance, turns) {
@@ -1338,8 +1381,14 @@
     }
 
     let atk = getEffectiveStat(attacker, "ATK");
-    if (opts.scale === "AGI" && attacker.stats) atk = Math.round(atk * (0.92 + attacker.stats.agi * 0.01));
-    if (opts.scale === "END" && attacker.stats) atk = Math.round(atk * (0.85 + attacker.stats.end * 0.015));
+    // MIGHT_AGI: data tidak menulis rumus gabungan -> stat yang lebih tinggi (seri = MIGHT).
+    let scale = opts.scale;
+    if (scale === "MIGHT_AGI") {
+      const st = attacker.stats || {};
+      scale = numOr(st.agi, 0) > numOr(st.might, 0) ? "AGI" : "MIGHT";
+    }
+    if (scale === "AGI" && attacker.stats) atk = Math.round(atk * (0.92 + attacker.stats.agi * 0.01));
+    if (scale === "END" && attacker.stats) atk = Math.round(atk * (0.85 + attacker.stats.end * 0.015));
 
     const defRaw = getEffectiveStat(defender, "DEF");
     const defEff = Math.max(1, defRaw * (1 - ignoreDefPct / 100));
@@ -1363,8 +1412,12 @@
     // Broken state: +40% dmg (1.40x)
     if (defender.broken) raw *= 1.40;
 
-    // Bonus vs Broken / Exposed
-    if (defender.exposedTurns > 0) raw *= 1.15;
+    // Bonus damage bersyarat efek skill (bonusVs..., ON_BROKEN_TARGET), persen dari data efek.
+    if (opts.bonusPct) raw *= 1 + opts.bonusPct / 100;
+    // Lengan Pandai Besi (STAT_MOD bluntDmgPct, SKILLS): damage BLUNT pelaku party.
+    if (attacker.side === "ALLY" && dmgType === "BLUNT" && attacker.passives && attacker.passives.bluntDmgPct > 0) {
+      raw *= 1 + attacker.passives.bluntDmgPct / 100;
+    }
 
     // Iron Bulwark (Mugen): -40% dmg hingga GUARD_BREAK atau BROKEN
     if (defender.ironBulwark && !defender.broken) {
@@ -1391,7 +1444,11 @@
 
     // Crit
     let critChance = getEffectiveStat(attacker, "CRIT") + (opts.bonusCrit || 0);
-    if (defender.exposedTurns > 0) critChance += 20;
+    // Exposed: serangan party ke target itu mendapat CRIT% sesuai data efek (critBonusPct).
+    if (attacker.side === "ALLY") {
+      const exInfo = getExposedInfo(defender);
+      if (exInfo) critChance += exInfo.critBonusPct;
+    }
     // Crit pasti (Razor Timing Lv 3) hanya pada giliran unit itu sendiri; dipakai oleh serangan pertama.
     const forcedCrit = attacker.guaranteedCritTurn === B.turnCount && B.activeUnit === attacker;
     if (forcedCrit) attacker.guaranteedCritTurn = -1;
@@ -1441,11 +1498,26 @@
     B.breakAction = null;
   }
 
-  // Exposed: exposedTurns lama atau debuff stat EXPOSED dari data skill.
+  // Exposed: debuff stat EXPOSED dari data skill (breakBonus & critBonusPct efek itu; tanpa breakBonus =
+  // BREAK_RULES.exposedBonus) atau penanda lama exposedTurns (BREAK_RULES.exposedBonus, tanpa CRIT).
+  // null = tidak Exposed. Beberapa sumber: nilai terbesar.
+  function getExposedInfo(u) {
+    if (!u) return null;
+    const rb = Math.max(0, numOr(getBreakRules().exposedBonus, 0));
+    let info = u.exposedTurns > 0 ? { breakBonus: rb, critBonusPct: 0 } : null;
+    const list = Array.isArray(u.buffs) ? u.buffs : [];
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (b.stat !== "EXPOSED" || !(b.turns > 0)) continue;
+      const bb = typeof b.breakBonus === "number" ? Math.max(0, b.breakBonus) : rb;
+      const cc = Math.max(0, numOr(b.critBonusPct, 0));
+      info = info ? { breakBonus: Math.max(info.breakBonus, bb), critBonusPct: Math.max(info.critBonusPct, cc) } : { breakBonus: bb, critBonusPct: cc };
+    }
+    return info;
+  }
+
   function isExposed(u) {
-    if (!u) return false;
-    if (u.exposedTurns > 0) return true;
-    return Array.isArray(u.buffs) && u.buffs.some(function (b) { return b.stat === "EXPOSED" && b.turns > 0; });
+    return !!getExposedInfo(u);
   }
 
   // Break serangan dasar: hanya QTE Perfect (bukan autoTiming). Serangan dasar di tempur.js tidak
@@ -1471,9 +1543,10 @@
       A.weakUsed[key] = true;
       total += Math.max(0, numOr(R.weakBonus, 0));
     }
-    if (isExposed(enemy) && !A.exposedUsed[key]) {
+    const exInfo = getExposedInfo(enemy);
+    if (exInfo && !A.exposedUsed[key]) {
       A.exposedUsed[key] = true;
-      total += Math.max(0, numOr(R.exposedBonus, 0));
+      total += exInfo.breakBonus;
     }
     const cap = typeof R.maxPerAction === "number" ? R.maxPerAction : Infinity;
     const spent = A.spent[key] || 0;
@@ -1550,14 +1623,27 @@
     if (target.side === "ENEMY" && target.gateLockAction === B.actionSeq) return 0;
     let remain = dmg;
 
-    // Nata Bond Cover pasif (menahan serangan mematikan ke rekan < 35% HP)
-    if (target.side === "ALLY" && remain >= target.hp && target.hp < target.maxHp * 0.35) {
-      const nata = B.allies.find(function (a) { return a.alive && a.id === "nata" && a !== target && a.passives.nataCoverLv > 0; });
-      if (nata) {
-        const mit = 0.25 + (nata.passives.nataCoverLv - 1) * 0.10;
-        const redirected = Math.max(1, Math.round(remain * (1 - mit)));
-        spawnFloat(nata, "PERISAI IKATAN!", "#80ed99", 14);
-        target = nata;
+    // Perisai Ikatan (GUARD_COVER COVER_LOW_HP pasif, SKILLS): serangan mematikan ke rekan ber-HP di bawah
+    // hpThresholdPct dialihkan ke pemilik, dikurangi mitigatePct per Lv.
+    if (target.side === "ALLY" && remain >= target.hp) {
+      const tgt0 = target;
+      let cover = null;
+      for (let i = 0; i < B.allies.length && !cover; i++) {
+        const a = B.allies[i];
+        if (!a.alive || a === tgt0) continue;
+        const effs = getAlwaysOnEffects(a, "GUARD_COVER");
+        for (let k = 0; k < effs.length; k++) {
+          const e = effs[k].e;
+          if (e.mode !== "COVER_LOW_HP") continue;
+          if (!(tgt0.hp < tgt0.maxHp * numOr(e.hpThresholdPct, 0) / 100)) continue;
+          cover = { unit: a, mit: clamp(lvValue(e, "mitigatePct", effs[k].lv), 0, 100) };
+          break;
+        }
+      }
+      if (cover) {
+        const redirected = Math.max(1, Math.round(remain * (1 - cover.mit / 100)));
+        spawnFloat(cover.unit, "PERISAI IKATAN!", "#80ed99", 14);
+        target = cover.unit;
         remain = redirected;
       }
     }
@@ -1672,6 +1758,14 @@
     }
 
     if (triggeredPhase !== null && target.alive) {
+      // Shift HP_BELOW pada ambang yang sama dengan gerbang ini: HP yang tertahan di ambang dihitung
+      // "sudah di bawah", jadi shift berlaku TEPAT saat gerbang terlewati (sebelum adegan; banner shift
+      // diantrekan sesudah banner fase).
+      const S = target.shift;
+      if (S && !target.shiftDone && S.on === "HP_BELOW" &&
+          Math.abs(numOr(target.phaseGates[triggeredGate], -1) * 100 - numOr(S.hpPct, -1)) < 1e-9) {
+        applyEnemyShift(target, { bannerAfter: true });
+      }
       handleBossPhaseGate(target, triggeredPhase, triggeredGate);
     }
     // Shift HP_BELOW: HP turun di bawah hpPct % (di bawah ambang HP yang sama dengan gerbang fase).
@@ -1702,8 +1796,10 @@
   // Support Gauge hanya aktif bila encounter.supportGauge true dan assists tidak kosong (B.supportGaugeOn).
   function addSupportGauge(delta) {
     if (!B.supportGaugeOn || B.isolated1v1) return;
-    let mult = 1;
-    if (B.allies.some(function (a) { return a.alive && a.passives.kenseiAuraLv > 0; })) mult = 1.25;
+    // Aura Komandan: PARTY_AURA supportGaugeBonusPct dari SKILLS (terbesar di antara anggota hidup).
+    let bonus = 0;
+    B.allies.forEach(function (a) { if (a.alive) bonus = Math.max(bonus, sumAlwaysOn(a, "PASSIVE_HOOK", "PARTY_AURA", "supportGaugeBonusPct")); });
+    const mult = 1 + bonus / 100;
     B.supportGauge = clamp(B.supportGauge + Math.round(delta * mult), 0, 100);
   }
 
@@ -1723,6 +1819,55 @@
   // =========================================================================
   // 7. EKSEKUTOR 15 TAG EFEK MODULAR (P2 BAB 1.2)
   // =========================================================================
+  // Musuh Boss / Unique (bonusVsBossOrUniquePct): tier MINI_BOSS, EXTRA_BOSS, LABYRINTH_BOSS, atau Unique
+  // (encounter unique: true, atau special = tag pemegang Unique Skill di SPECIAL_ENEMY_TAGS).
+  const BOSS_TIERS = { MINI_BOSS: true, EXTRA_BOSS: true, LABYRINTH_BOSS: true };
+  function isBossOrUnique(u) {
+    return !!u && u.side === "ENEMY" && (!!BOSS_TIERS[u.tier] || !!u.unique);
+  }
+
+  function isUniqueSpec(spec) {
+    if (!spec) return false;
+    if (spec.unique === true) return true;
+    if (!spec.special) return false;
+    const tags = dataTable("SPECIAL_ENEMY_TAGS", {});
+    for (const k in tags) if (tags[k] && tags[k].tag === spec.special) return true;
+    return false;
+  }
+
+  function hasDot(u) {
+    return hasAilment(u, "POISON") || hasAilment(u, "BLEED");
+  }
+
+  // Bonus damage bersyarat per hit (persen, dijumlah) dari data efek DMG dan PASSIVE_HOOK skill yang sama:
+  //  - bonusVsHighHpPct: target ber-HP penuh (data tidak menulis ambang "HP tinggi"; versi tersempit).
+  //  - bonusVsBossOrUniquePct: isBossOrUnique.
+  //  - bonusVsExposedOrDotPct: target Exposed atau terkena POISON / BLEED.
+  //  - PASSIVE_HOOK ON_BROKEN_TARGET dmgBonusPct (mis. Teknik Puncak Pedang Lv5): target Broken.
+  function conditionalDmgBonusPct(ef, tgt, skillHooks) {
+    let pct = 0;
+    if (numOr(ef.bonusVsHighHpPct, 0) > 0 && tgt.hp >= tgt.maxHp) pct += ef.bonusVsHighHpPct;
+    if (numOr(ef.bonusVsBossOrUniquePct, 0) > 0 && isBossOrUnique(tgt)) pct += ef.bonusVsBossOrUniquePct;
+    if (numOr(ef.bonusVsExposedOrDotPct, 0) > 0 && (isExposed(tgt) || hasDot(tgt))) pct += ef.bonusVsExposedOrDotPct;
+    for (let i = 0; i < skillHooks.length; i++) {
+      const h = skillHooks[i];
+      if (h.trigger === "ON_BROKEN_TARGET" && tgt.broken) pct += numOr(h.dmgBonusPct, 0);
+    }
+    return pct;
+  }
+
+  // HEAL dengan reviveStandardPct / ironmanDeathSavePct (Keystone Adrenalin Darurat): Mode STANDARD memasang
+  // revive { pct } (bangkit dengan pct % Max HP), Mode IRONMAN/AETERNA memasang deathSave { hp } (bertahan di
+  // pct % Max HP). Dicek dealDamageToUnit sebelum HP 0; sekali pakai. Tanpa data = tidak ada.
+  function healSaveSpec(ef) {
+    if (B.gameMode === "IRONMAN") {
+      const p = numOr(ef.ironmanDeathSavePct, 0);
+      return p > 0 ? { kind: "deathSave", pct: p } : null;
+    }
+    const p = numOr(ef.reviveStandardPct, 0);
+    return p > 0 ? { kind: "revive", pct: p } : null;
+  }
+
   function resolveTargets(actor, targetSpec, primaryTarget) {
     const isAllyActor = actor.side === "ALLY";
     const friends = (isAllyActor ? B.allies : B.enemies).filter(function (u) { return u.alive; });
@@ -1765,6 +1910,16 @@
       ctx.breakDmgType = dmgEf ? (dmgEf.dmgType || actor.dmgType || null) : null;
     }
 
+    // PASSIVE_HOOK di daftar efek skill ini (Lv5 extraEffects / perfectBonus) berlaku untuk hit skill yang
+    // sama walau tertulis sesudah DMG: ON_BROKEN_TARGET (dmgBonusPct), ON_HIT (ignoreDefPct).
+    const skillHooks = effects.filter(function (e) { return e && e.tag === "PASSIVE_HOOK" && (e.trigger === "ON_BROKEN_TARGET" || e.trigger === "ON_HIT"); });
+    const hookIgnoreDef = skillHooks.reduce(function (acc, h) { return acc + (h.trigger === "ON_HIT" ? numOr(h.ignoreDefPct, 0) : 0); }, 0);
+    // scaleByZone (RAID_ASSISTS): data tidak memuat angka skala per zona -> nilai efek tidak diubah.
+    if (effects.some(function (e) { return e && e.scaleByZone; }) && !B.scaleByZoneReported) {
+      B.scaleByZoneReported = true;
+      if (global.console && hasOfficialData()) console.info("[Tempur] scaleByZone: angka skala zona belum ada di data; nilai efek tidak diskalakan.");
+    }
+
     for (let i = 0; i < effects.length; i++) {
       const ef = effects[i];
       if (!ef || !ef.tag) continue;
@@ -1778,21 +1933,30 @@
             const avgHp = B.allies.reduce(function (acc, a) { return acc + (a.alive ? a.hp / a.maxHp : 0); }, 0) / Math.max(1, B.allies.length);
             if (avgHp < 0.5) extraMult += ef.bonusIfPartyAvgHpBelow50Pct / 100;
           }
+          const guardBreakFlag = Array.isArray(ef.flags) && ef.flags.indexOf("GUARD_BREAK") >= 0;
           for (let tIdx = 0; tIdx < targets.length; tIdx++) {
             const tgt = targets[tIdx];
             if (!tgt.alive) continue;
+            let guardBreakDone = false;
             for (let h = 0; h < hits; h++) {
               if (!tgt.alive) break;
+              const bonusPct = conditionalDmgBonusPct(ef, tgt, skillHooks);
               const res = computeDamage(actor, tgt, {
                 power: (ef.power || 1.0) * extraMult, // power level sudah dari Sistem.getSkillPower
                 scale: ef.scale,
                 dmgType: ef.dmgType || actor.dmgType,
-                ignoreDefPct: ef.ignoreDefPct || 0,
+                ignoreDefPct: (ef.ignoreDefPct || 0) + hookIgnoreDef,
                 bonusCrit: ef.critBonusPct || 0,
+                bonusPct: bonusPct,
                 flags: ef.flags || [],
                 qteMult: qteMult,
                 isAoe: ef.target === "AOE"
               });
+              if (!res.missed) {
+                // Catatan hit skill terakhir (uji & laporan), maks 50 entri.
+                B.dmgLog.push({ target: tgt.uid, dmg: res.dmg, bonusPct: bonusPct, isCrit: res.isCrit });
+                if (B.dmgLog.length > 50) B.dmgLog.shift();
+              }
               spawnSlash(tgt.x, tgt.y - 26, ef.dmgType || actor.dmgType);
               if (res.missed) {
                 spawnFloat(tgt, "MISS", "#adb5bd", 14);
@@ -1810,9 +1974,16 @@
                   if (actor.id === "sora" && actor.stance === "TEMPEST") {
                     actor.chain = clamp(actor.chain + 2, 0, 3);
                   }
-                  if (actor.passives.dwFlowLv > 0 && actor.leftHand === "DUAL") {
-                    shiftAV(actor, -6 * actor.passives.dwFlowLv);
-                  }
+                  // PASSIVE_HOOK ON_CRIT (Aliran Dua Bilah): AV diri avShiftSelfPct per Lv dari SKILLS.
+                  const avCrit = sumAlwaysOn(actor, "PASSIVE_HOOK", "ON_CRIT", "avShiftSelfPct");
+                  if (avCrit !== 0) shiftAV(actor, avCrit);
+                }
+                // PASSIVE_HOOK ON_GUARD_BREAK (Gaya Perisai): hit ber-flag GUARD_BREAK yang kena mengurangi
+                // Break tambahan breakBonus, sekali per target per efek, lewat applyBreakDamage (batas per aksi).
+                if (guardBreakFlag && !guardBreakDone && actor.side === "ALLY" && tgt.side === "ENEMY" && tgt.alive) {
+                  guardBreakDone = true;
+                  const gb = Math.max(0, sumAlwaysOn(actor, "PASSIVE_HOOK", "ON_GUARD_BREAK", "breakBonus"));
+                  if (gb > 0) applyBreakDamage(tgt, gb);
                 }
                 if (actor.side === "ALLY") addSupportGauge(6);
               }
@@ -1847,6 +2018,11 @@
         case "DEBUFF": {
           const targets = resolveTargets(actor, ef.target || (ef.tag === "BUFF" ? "SELF" : "ENEMY"), primaryTarget);
           for (let t = 0; t < targets.length; t++) {
+            if (ef.stat === "EXPOSED") {
+              const ex = applyExposed(targets[t], ef);
+              if (ex) spawnFloat(targets[t], exposedLabel(ex), "#ffa94d", 12);
+              continue;
+            }
             applyBuff(targets[t], ef.stat, ef.pct, ef.turns || 2);
             spawnFloat(targets[t], ef.stat + " " + (ef.pct > 0 ? "+" : "") + ef.pct + "%", ef.pct > 0 ? "#74c0fc" : "#ffa94d", 12);
           }
@@ -1854,9 +2030,21 @@
         }
         case "HEAL": {
           const targets = resolveTargets(actor, ef.target || "ALLY", primaryTarget);
+          // Efektivitas Heal pelaku (FIELD_MOD healEffPct pasif, mis. Tas Triage Khusus).
+          const healEff = 1 + Math.max(0, numOr(actor.passives && actor.passives.healEffPct, 0)) / 100;
+          const save = healSaveSpec(ef);
           for (let t = 0; t < targets.length; t++) {
-            const amt = (ef.pctMaxHp ? targets[t].maxHp * (ef.pctMaxHp / 100) : 0) + (ef.flat || 0);
-            healUnit(targets[t], amt);
+            const amt = ((ef.pctMaxHp ? targets[t].maxHp * (ef.pctMaxHp / 100) : 0) + (ef.flat || 0)) * healEff;
+            if (amt > 0) healUnit(targets[t], amt);
+            if (save && targets[t].alive) {
+              if (save.kind === "revive") {
+                targets[t].revive = { pct: save.pct };
+                spawnFloat(targets[t], "BANGKIT SIAGA " + save.pct + "%", "#69db7c", 12);
+              } else {
+                targets[t].deathSave = { hp: Math.max(1, Math.round(targets[t].maxHp * save.pct / 100)) };
+                spawnFloat(targets[t], "BERTAHAN SIAGA " + save.pct + "%", "#ffe066", 12);
+              }
+            }
           }
           break;
         }
@@ -1880,9 +2068,19 @@
         }
         case "CLEANSE": {
           const targets = resolveTargets(actor, ef.target || "ALLY", primaryTarget);
-          const cnt = ef.count || 1;
+          // types: hanya ailment jenis yang ditulis (tanpa count = semua jenis itu; debuff stat tidak
+          // tersentuh). Tanpa types: semua jenis ailment lalu debuff negatif, sebanyak count.
+          const types = Array.isArray(ef.types) && ef.types.length ? ef.types : null;
+          const cnt = ef.count || (types ? types.length : 1);
           for (let t = 0; t < targets.length; t++) {
             let removed = 0;
+            if (types) {
+              for (let k = targets[t].ailments.length - 1; k >= 0 && removed < cnt; k--) {
+                if (types.indexOf(targets[t].ailments[k].type) >= 0) { targets[t].ailments.splice(k, 1); removed++; }
+              }
+              if (removed > 0) spawnFloat(targets[t], "CLEANSE", "#a8e6cf", 13);
+              continue;
+            }
             while (removed < cnt && targets[t].ailments.length > 0) { targets[t].ailments.shift(); removed++; }
             if (removed < cnt) {
               const neg = targets[t].buffs.filter(function (b) { return b.pct < 0; });
@@ -1947,6 +2145,7 @@
           actor.counter = {
             turns: ef.turns || 1,
             power: ef.power || 1.30,
+            scale: ef.scale || null,
             dmgType: ef.dmgType || actor.dmgType,
             breakVal: ef.breakVal || 1
           };
@@ -2098,7 +2297,7 @@
   // Shift musuh (P0 Bab 6.5): sekali per tempur. addMoves / removeMoves mengubah daftar pilihan jurus;
   // tempoMult dikalikan ke pengali tempo musuh itu (elite x shift) untuk semua jurus sesudahnya. Batas
   // keadilan (swing >= 160 ms, gap >= 200 ms) tetap dipasang buildBeatSchedule setelah semua pengali.
-  function applyEnemyShift(u) {
+  function applyEnemyShift(u, opts) {
     const S = u && u.shift;
     if (!S || u.shiftDone) return false;
     u.shiftDone = true;
@@ -2116,7 +2315,8 @@
     if (tm > 0) u.tempoMult = (u.baseTempoMult > 0 ? u.baseTempoMult : 1) * tm;
     u.shiftInfo = { on: S.on, turn: B.turnCount, hp: u.hp, moveIds: (u.moveIds || []).slice(), tempoMult: u.tempoMult };
     B.shiftLog.push({ uid: u.uid, id: u.id, on: S.on, turn: B.turnCount });
-    queueBanner(u.name.toUpperCase() + " BERUBAH POLA!", "#ffa94d");
+    if (opts && opts.bannerAfter) B.bannerQueue.push({ text: u.name.toUpperCase() + " BERUBAH POLA!", color: "#ffa94d" });
+    else queueBanner(u.name.toUpperCase() + " BERUBAH POLA!", "#ffa94d");
     spawnFloat(u, "SHIFT!", "#ffa94d", 16);
     setLog(u.name + " berubah pola serangan" + (tm > 0 && tm < 1 ? " — iramanya makin cepat!" : "!"));
     return true;
@@ -2147,12 +2347,14 @@
     // DoT Ailments
     for (let i = unit.ailments.length - 1; i >= 0; i--) {
       const al = unit.ailments[i];
+      // Saraf Baja (STAT_MOD dotDmgReducePct, SKILLS): DoT ke unit party dikurangi.
+      const dotMult = 1 - clamp(numOr(unit.passives && unit.passives.dotReducePct, 0), 0, 100) / 100;
       if (al.type === "BLEED") {
-        const dot = Math.max(1, Math.round(unit.maxHp * 0.08));
+        const dot = Math.max(1, Math.round(unit.maxHp * 0.08 * dotMult));
         dealDamageToUnit(unit, dot, {});
         spawnFloat(unit, "BLEED -" + dot, "#ff6b6b", 13);
       } else if (al.type === "POISON") {
-        const dot = Math.max(1, Math.round(unit.maxHp * 0.07));
+        const dot = Math.max(1, Math.round(unit.maxHp * 0.07 * dotMult));
         dealDamageToUnit(unit, dot, {});
         spawnFloat(unit, "POISON -" + dot, "#b197fc", 13);
       }
@@ -2469,6 +2671,38 @@
     let v = numOr(e[key], 0) + numOr(e[key + "PerLv"], 0) * lv;
     const byLv = e[key + "ByLv"];
     if (Array.isArray(byLv) && byLv.length) v += numOr(byLv[clamp(lv, 1, byLv.length) - 1], 0);
+    return v;
+  }
+
+  // Nilai bertingkat ambang: key + "Lv<n>" berlaku bila lv >= n (mis. potCdDeltaLv1, medCdDeltaLv2).
+  function lvGateValue(e, key, lv) {
+    let v = 0;
+    const re = new RegExp("^" + key + "Lv(\\d+)$");
+    for (const k in e) {
+      const m = re.exec(k);
+      if (m && lv >= Number(m[1])) v += numOr(e[k], 0);
+    }
+    return v;
+  }
+
+  // Efek skill selalu aktif milik unit dengan tag (dan trigger) tertentu: [{ e, lv, def }].
+  function getAlwaysOnEffects(u, tag, trigger) {
+    const out = [];
+    forEachAlwaysOnEffect(u, function (e, lv, def) {
+      if (e.tag !== tag) return;
+      if (trigger && e.trigger !== trigger) return;
+      out.push({ e: e, lv: lv, def: def });
+    });
+    return out;
+  }
+
+  // Jumlah nilai per level (lvValue) dari efek selalu aktif unit dengan tag/trigger tertentu.
+  function sumAlwaysOn(u, tag, trigger, key) {
+    let v = 0;
+    forEachAlwaysOnEffect(u, function (e, lv) {
+      if (e.tag !== tag || (trigger && e.trigger !== trigger)) return;
+      v += lvValue(e, key, lv);
+    });
     return v;
   }
 
@@ -3178,7 +3412,7 @@
       // Skill Counter lama (Tangkisan Balas / Tangkis Bilah Ganda) — pemetaan ulang di PE-8.
       const def = P.primary;
       const c = def.counter;
-      const cRes = computeDamage(def, atk, { power: c.power, dmgType: c.dmgType, noMiss: true });
+      const cRes = computeDamage(def, atk, { power: c.power, scale: c.scale, dmgType: c.dmgType, noMiss: true });
       animateLunge(def, atk);
       spawnSlash(atk.x, atk.y - unitHeight(atk) * 0.45, c.dmgType);
       spawnFloat(def, "TANGKISAN BALAS!", "#a8e6cf", 15);
@@ -3235,6 +3469,13 @@
     // Tolak skill yang masih jeda (sama seperti cek CD Potion di doUseItem)
     const cdLeft = actor.cooldowns[skillDef.id] || 0;
     if (cdLeft > 0) { setLog(skillDef.name + " masih cooldown (" + cdLeft + " giliran)."); renderActions(); return; }
+    // oncePerBattle (data skill): sekali per laga.
+    if (skillDef.oncePerBattle && actor.oncePerBattleUsed[skillDef.id]) { setLog(skillDef.name + " hanya sekali per laga."); renderActions(); return; }
+    // stimCost (data skill): memakai stimulan dari kuota laga pelaku (FIELD_MOD fieldStimQuota pasif).
+    const stimCost = getSkillStimCost(skillDef);
+    if (stimCost > actor.stimLeft) { setLog("Stimulan habis untuk " + skillDef.name + "."); renderActions(); return; }
+    actor.stimLeft -= stimCost;
+    if (skillDef.oncePerBattle) actor.oncePerBattleUsed[skillDef.id] = true;
 
     // Potong FP & pasang Cooldown (cd dari data resmi; berlaku di semua level, termasuk Lv5)
     const effCost = getSkillFpCost(actor, skillDef);
@@ -3500,10 +3741,18 @@
     if (!item) return;
 
     // Cek CD Potion / Med (dimodifikasi oleh Tangan Cekatan Sora)
-    const quickLv = (sis.state.roster.sora && sis.state.roster.sora.skills && sis.state.roster.sora.skills.sora_quick_med) || 0;
-    const potBaseCd = quickLv >= 1 ? 2 : 3;
-    const medBaseCd = quickLv >= 2 ? 1 : 2;
-    const potBonus = quickLv >= 2 ? 1.15 : 1.0;
+    // Tangan Cekatan (FIELD_MOD potCdDeltaLv1 / medCdDeltaLv2 / potEffPctLv2, SKILLS) milik Sora.
+    const soraRaw = sis.state.roster.sora || {};
+    let potCdDelta = 0, medCdDelta = 0, potEffPct = 0;
+    forEachAlwaysOnEffect({ side: "ALLY", skills: soraRaw.skills || {}, leftHand: soraRaw.leftHand }, function (e, lv, def) {
+      if (e.tag !== "FIELD_MOD" || (def.owner && def.owner !== "sora")) return;
+      potCdDelta += lvGateValue(e, "potCdDelta", lv);
+      medCdDelta += lvGateValue(e, "medCdDelta", lv);
+      potEffPct += lvGateValue(e, "potEffPct", lv);
+    });
+    const potBaseCd = Math.max(0, 3 + potCdDelta); // 3 / 2 = jeda dasar Potion / Med (bukan nilai skill)
+    const medBaseCd = Math.max(0, 2 + medCdDelta);
+    const potBonus = 1 + potEffPct / 100;
 
     if (item.cat === "POT" && B.potCd > 0) { setLog("Potion masih cooldown (" + B.potCd + " giliran)."); return; }
     if (item.cat === "MED" && B.medCd > 0) { setLog("Med masih cooldown (" + B.medCd + " giliran)."); return; }
@@ -3736,13 +3985,18 @@
         const lackFp = u.fp < cost;
         const lackDual = !!def.activeWhenLeftHand && u.leftHand !== def.activeWhenLeftHand;
         const lackChain = !!def.reqChain && u.chain < def.reqChain;
-        const disabled = cdLeft > 0 || lackFp || lackDual || lackChain;
+        const stimCost = getSkillStimCost(def);
+        const lackStim = stimCost > (u.stimLeft || 0);
+        const usedOnce = !!def.oncePerBattle && !!u.oncePerBattleUsed[sid];
+        const disabled = cdLeft > 0 || lackFp || lackDual || lackChain || lackStim || usedOnce;
         const targetType = getSkillTargetType(def);
 
         const sub = cdLeft > 0 ? "CD " + cdLeft
           : lackDual ? "Perlu " + (def.activeWhenLeftHand === "DUAL" ? "Dual" : def.activeWhenLeftHand)
           : lackChain ? "Chain " + u.chain + "/" + def.reqChain
-          : cost + " FP" + (def.cd > 0 ? " · CD " + def.cd : "");
+          : usedOnce ? "1x/laga"
+          : lackStim ? "Stim " + (u.stimLeft || 0) + "/" + stimCost
+          : cost + " FP" + (stimCost > 0 ? " + " + stimCost + " Stim (" + (u.stimLeft || 0) + ")" : "") + (def.cd > 0 ? " · CD " + def.cd : "");
         B.elActions.appendChild(makeBtn(def.name + " [" + sub + "]", disabled ? "ghost" : "primary", function () {
           if (targetType === "ENEMY" && aliveEnemies.length > 1) {
             B.pendingAction = { type: "SKILL", skillDef: def };
@@ -4981,6 +5235,9 @@
         ? !!sis.isCompanionPermadeathActive()
         : !!(sis.state.meta && sis.state.meta.mode === "IRONMAN");
       B.soraFellIronman = false;
+      // Mode permainan (bukan aturan gugur): IRONMAN / AETERNA = deathSave, selain itu revive (aoi_u_key).
+      const metaMode = String((sis.state.meta && sis.state.meta.mode) || "STANDARD").toUpperCase();
+      B.gameMode = (metaMode === "IRONMAN" || metaMode === "AETERNA") ? "IRONMAN" : "STANDARD";
       B.floor = sis.state.world.floor || 1;
       B.zone = clamp(sis.state.world.zone || Math.ceil(B.floor / 10), 1, 10);
       // Duel (encounter.duel = { limitPct }): solo Sora, satu lawan, tanpa kabur/item/Support Gauge.
@@ -5020,10 +5277,15 @@
         B.isSolo = true;
       }
 
-      // Ransum Bento pasif (preBattleRation)
-      const bento = B.allies.find(function (a) { return a.passives.bentoRationLv > 0; });
-      if (bento) {
-        const bonus = 1 + (0.05 + bento.passives.bentoRationLv * 0.05);
+      // Ransum Bento pasif (FIELD_MOD preBattleRation, partyMaxHpPct per Lv dari SKILLS; terbesar)
+      let rationPct = 0;
+      B.allies.forEach(function (a) {
+        getAlwaysOnEffects(a, "FIELD_MOD").forEach(function (h) {
+          if (h.e.preBattleRation) rationPct = Math.max(rationPct, lvValue(h.e, "partyMaxHpPct", h.lv));
+        });
+      });
+      if (rationPct > 0) {
+        const bonus = 1 + rationPct / 100;
         B.allies.forEach(function (a) { a.maxHp = Math.round(a.maxHp * bonus); a.hp = Math.min(a.maxHp, Math.round(a.hp * bonus)); });
       }
 
@@ -5177,6 +5439,9 @@
         finalizeSkillExecution(a, def, B.enemies[enemyIndex || 0], lv, mult, grade === "PERFECT", grade);
       },
       computeRipostePower: computeRipostePower,
+      computeDamage: computeDamage,
+      getExposedInfo: getExposedInfo,
+      isBossOrUnique: isBossOrUnique,
       basicAttack: function (allyId, enemyIndex) {
         const a = B.allies.find(function (x) { return x.id === allyId; }) || B.activeUnit;
         doBasicAttack(a, B.enemies[enemyIndex || 0]);
