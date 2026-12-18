@@ -93,53 +93,6 @@
       "HOLD_RELEASE"
     ]
   },
-  "PARRY_PATTERNS": {
-    "NORMAL": {
-      "id": "NORMAL",
-      "rings": 1,
-      "speedMs": 650,
-      "gapMs": 0,
-      "feint": false
-    },
-    "FAST": {
-      "id": "FAST",
-      "rings": 1,
-      "speedMs": 460,
-      "gapMs": 0,
-      "feint": false
-    },
-    "FEINT": {
-      "id": "FEINT",
-      "rings": 1,
-      "slowMs": 400,
-      "strikeMs": 220,
-      "gapMs": 0,
-      "feint": true
-    },
-    "MULTI_2": {
-      "id": "MULTI_2",
-      "rings": 2,
-      "speedMs": 540,
-      "gapMs": 280,
-      "feint": false
-    },
-    "MULTI_3": {
-      "id": "MULTI_3",
-      "rings": 3,
-      "speedMs": 500,
-      "gapMs": 280,
-      "feint": false
-    },
-    "FEINT_DOUBLE": {
-      "id": "FEINT_DOUBLE",
-      "rings": 2,
-      "slowMs": 380,
-      "strikeMs": 210,
-      "gapMs": 260,
-      "feint": true,
-      "randomRhythm": true
-    }
-  },
   "DYNAMIC_SCALING": {
     "1": 1.0,
     "2": 1.55,
@@ -147,8 +100,7 @@
     "4": 2.5
   },
   "SOLO_TEMPO": {
-    "spdPct": 0.15,
-    "extraFpOnPerfectParry": 1
+    "spdPct": 15
   },
   "STANCES": {
     "BALANCED": {
@@ -4299,6 +4251,7 @@
   "MONSTER_SPECIES": {
     "mon_z1_wolf": {
       "id": "mon_z1_wolf",
+      "strikePoint": {"xPct":2,"yPct":68},
       "archetypeId": "arch_beast",
       "zone": 1,
       "role": "MOB",
@@ -4327,6 +4280,7 @@
     },
     "mon_z1_raider": {
       "id": "mon_z1_raider",
+      "strikePoint": {"xPct":7,"yPct":42},
       "archetypeId": "arch_skirmisher",
       "zone": 1,
       "role": "MOB",
@@ -4354,6 +4308,7 @@
     },
     "mon_z1_slime": {
       "id": "mon_z1_slime",
+      "strikePoint": {"xPct":6,"yPct":87},
       "archetypeId": "arch_ooze",
       "zone": 1,
       "role": "MOB",
@@ -4386,6 +4341,7 @@
     },
     "mon_z1_sentinel": {
       "id": "mon_z1_sentinel",
+      "strikePoint": {"xPct":7,"yPct":69},
       "archetypeId": "arch_armored",
       "zone": 1,
       "role": "MOB",
@@ -4416,6 +4372,7 @@
     },
     "mon_z1_raider_chief": {
       "id": "mon_z1_raider_chief",
+      "strikePoint": {"xPct":9,"yPct":77},
       "archetypeId": "arch_skirmisher",
       "zone": 1,
       "role": "MINI_BOSS",
@@ -4995,10 +4952,6 @@
         "AGGRO_HIGH",
         "BLEED"
       ],
-      "parryPatterns": [
-        "FAST",
-        "MULTI_2"
-      ],
       "zones": [
         1,
         3,
@@ -5011,7 +4964,6 @@
           "name": "Terkaman Taring",
           "dmgType": "PIERCE",
           "power": 1.05,
-          "parryPattern": "FAST",
           "ailment": {
             "type": "BLEED",
             "chance": 35,
@@ -5023,8 +4975,7 @@
           "name": "Cakaran Ganda",
           "dmgType": "SLASH",
           "power": 0.7,
-          "hits": 2,
-          "parryPattern": "MULTI_2"
+          "hits": 2
         }
       ]
     },
@@ -5042,10 +4993,6 @@
         "HP_LOW",
         "BLIND"
       ],
-      "parryPatterns": [
-        "NORMAL",
-        "FEINT"
-      ],
       "zones": [
         1,
         2,
@@ -5056,15 +5003,13 @@
           "id": "shiv",
           "name": "Tikaman Licik",
           "dmgType": "PIERCE",
-          "power": 1.0,
-          "parryPattern": "NORMAL"
+          "power": 1.0
         },
         {
           "id": "ash_feint",
           "name": "Tipuan Abu",
           "dmgType": "SLASH",
           "power": 1.1,
-          "parryPattern": "FEINT",
           "ailment": {
             "type": "BLIND",
             "chance": 45,
@@ -5087,10 +5032,6 @@
         "AOE_3T",
         "POISON"
       ],
-      "parryPatterns": [
-        "NORMAL",
-        "FEINT"
-      ],
       "zones": [
         1,
         2,
@@ -5101,8 +5042,7 @@
           "id": "sludge_slap",
           "name": "Hantam Lendir",
           "dmgType": "BLUNT",
-          "power": 0.95,
-          "parryPattern": "NORMAL"
+          "power": 0.95
         },
         {
           "id": "spore_burst",
@@ -5111,7 +5051,6 @@
           "target": "AOE",
           "power": 0.85,
           "cd": 3,
-          "parryPattern": "FEINT",
           "ailment": {
             "type": "POISON",
             "chance": 55,
@@ -5137,10 +5076,6 @@
         "DEF_PLUS_25"
       ],
       "defBonusPct": 25,
-      "parryPatterns": [
-        "NORMAL",
-        "MULTI_2"
-      ],
       "zones": [
         1,
         3,
@@ -5152,16 +5087,14 @@
           "id": "halberd_chop",
           "name": "Tebasan Tombak",
           "dmgType": "SLASH",
-          "power": 1.15,
-          "parryPattern": "NORMAL"
+          "power": 1.15
         },
         {
           "id": "shield_combo",
           "name": "Hantam Perisai Ganda",
           "dmgType": "BLUNT",
           "power": 0.75,
-          "hits": 2,
-          "parryPattern": "MULTI_2"
+          "hits": 2
         }
       ]
     },
@@ -5179,10 +5112,6 @@
         "HP_LOW",
         "POISON"
       ],
-      "parryPatterns": [
-        "FAST",
-        "MULTI_2"
-      ],
       "zones": [
         2,
         3,
@@ -5194,7 +5123,6 @@
           "name": "Sengatan Ekor",
           "dmgType": "PIERCE",
           "power": 1.05,
-          "parryPattern": "FAST",
           "ailment": {
             "type": "POISON",
             "chance": 50,
@@ -5206,8 +5134,7 @@
           "name": "Jepitan Ganda",
           "dmgType": "SLASH",
           "power": 0.7,
-          "hits": 2,
-          "parryPattern": "MULTI_2"
+          "hits": 2
         }
       ]
     },
@@ -5225,10 +5152,6 @@
         "AGGRO_HIGH",
         "WOUNDED"
       ],
-      "parryPatterns": [
-        "NORMAL",
-        "FEINT"
-      ],
       "zones": [
         2,
         4,
@@ -5240,7 +5163,6 @@
           "name": "Bilah Karat",
           "dmgType": "SLASH",
           "power": 1.1,
-          "parryPattern": "NORMAL",
           "ailment": {
             "type": "WOUNDED",
             "chance": 45,
@@ -5251,8 +5173,7 @@
           "id": "grave_feint",
           "name": "Tebasan Bayang Makam",
           "dmgType": "SLASH",
-          "power": 1.25,
-          "parryPattern": "FEINT"
+          "power": 1.25
         }
       ]
     },
@@ -5271,10 +5192,6 @@
         "AOE_3T"
       ],
       "evaBonusPct": 15,
-      "parryPatterns": [
-        "FAST",
-        "MULTI_2"
-      ],
       "zones": [
         3,
         5,
@@ -5285,8 +5202,7 @@
           "id": "talon_dive",
           "name": "Tukikan Cakar",
           "dmgType": "SLASH",
-          "power": 1.05,
-          "parryPattern": "FAST"
+          "power": 1.05
         },
         {
           "id": "gale_wings",
@@ -5294,8 +5210,7 @@
           "dmgType": "BLUNT",
           "target": "AOE",
           "power": 0.85,
-          "cd": 3,
-          "parryPattern": "MULTI_2"
+          "cd": 3
         }
       ]
     },
@@ -5313,10 +5228,6 @@
         "TELEGRAPH_3T",
         "WOUNDED"
       ],
-      "parryPatterns": [
-        "FEINT",
-        "MULTI_2"
-      ],
       "zones": [
         3,
         6,
@@ -5328,7 +5239,6 @@
           "name": "Gada Raksasa",
           "dmgType": "BLUNT",
           "power": 1.25,
-          "parryPattern": "FEINT",
           "ailment": {
             "type": "WOUNDED",
             "chance": 45,
@@ -5342,8 +5252,7 @@
           "target": "AOE",
           "power": 1.35,
           "telegraph": true,
-          "cd": 3,
-          "parryPattern": "MULTI_2"
+          "cd": 3
         }
       ]
     },
@@ -5362,10 +5271,6 @@
         "ADAPT_DEF",
         "AOE_3T"
       ],
-      "parryPatterns": [
-        "NORMAL",
-        "MULTI_3"
-      ],
       "zones": [
         4,
         7,
@@ -5376,8 +5281,7 @@
           "id": "piston_punch",
           "name": "Tumbukan Piston",
           "dmgType": "BLUNT",
-          "power": 1.15,
-          "parryPattern": "NORMAL"
+          "power": 1.15
         },
         {
           "id": "gear_barrage",
@@ -5386,8 +5290,7 @@
           "target": "AOE",
           "power": 0.6,
           "hits": 3,
-          "cd": 3,
-          "parryPattern": "MULTI_3"
+          "cd": 3
         }
       ]
     },
@@ -5406,10 +5309,6 @@
         "HP_LOW",
         "DRAIN_FP"
       ],
-      "parryPatterns": [
-        "FEINT",
-        "FEINT_DOUBLE"
-      ],
       "zones": [
         4,
         8,
@@ -5421,7 +5320,6 @@
           "name": "Sayatan Gema",
           "dmgType": "SLASH",
           "power": 1.1,
-          "parryPattern": "FEINT",
           "drainFp": 1
         },
         {
@@ -5429,8 +5327,7 @@
           "name": "Bayangan Kembar",
           "dmgType": "PIERCE",
           "power": 0.72,
-          "hits": 2,
-          "parryPattern": "FEINT_DOUBLE"
+          "hits": 2
         }
       ]
     },
@@ -5449,9 +5346,6 @@
         "BLEED",
         "POISON"
       ],
-      "parryPatterns": [
-        "FEINT_DOUBLE"
-      ],
       "zones": [
         2,
         5,
@@ -5465,7 +5359,6 @@
           "dmgType": "SLASH",
           "power": 0.75,
           "hits": 2,
-          "parryPattern": "FEINT_DOUBLE",
           "ailment": {
             "type": "BLEED",
             "chance": 50,
@@ -5477,7 +5370,6 @@
           "name": "Jarum Racun PK",
           "dmgType": "PIERCE",
           "power": 1.05,
-          "parryPattern": "FEINT",
           "ailment": {
             "type": "POISON",
             "chance": 55,
@@ -5501,10 +5393,6 @@
         "TELEGRAPH_3T",
         "AOE_3T"
       ],
-      "parryPatterns": [
-        "MULTI_2",
-        "MULTI_3"
-      ],
       "zones": [
         5,
         6,
@@ -5517,8 +5405,7 @@
           "name": "Cambuk Ekor Baja",
           "dmgType": "BLUNT",
           "power": 0.8,
-          "hits": 2,
-          "parryPattern": "MULTI_2"
+          "hits": 2
         },
         {
           "id": "sky_crash",
@@ -5528,8 +5415,7 @@
           "power": 0.65,
           "hits": 3,
           "telegraph": true,
-          "cd": 3,
-          "parryPattern": "MULTI_3"
+          "cd": 3
         }
       ]
     }
@@ -5552,12 +5438,9 @@
       "phaseGates": [
         50
       ],
-      "parryPatterns": [
-        "FAST",
-        "MULTI_2"
-      ],
       "blindFight": false,
       "sprite": "mon_boss_l10",
+      "strikePoint": {"xPct":0,"yPct":73},
       "moves": ["mv_boss_l10_rend","mv_boss_l10_feint","mv_boss_l10_storm","mv_boss_l10_roar"],
       "shift": {"on":"HP_BELOW","hpPct":50,"addMoves":["mv_boss_l10_hollow"],"tempoMult":0.9},
       "specialRules": [
@@ -5582,10 +5465,6 @@
       "slots": 2,
       "phaseGates": [
         50
-      ],
-      "parryPatterns": [
-        "FEINT",
-        "MULTI_2"
       ],
       "blindFight": false,
       "specialRules": [
@@ -5612,10 +5491,6 @@
       "phaseGates": [
         50
       ],
-      "parryPatterns": [
-        "NORMAL",
-        "MULTI_3"
-      ],
       "blindFight": false,
       "specialRules": [
         "MONOLITH_SEALS_3"
@@ -5638,10 +5513,6 @@
       "slots": 2,
       "phaseGates": [
         50
-      ],
-      "parryPatterns": [
-        "FEINT",
-        "MULTI_3"
       ],
       "blindFight": false,
       "specialRules": [
@@ -5667,10 +5538,6 @@
         66,
         33
       ],
-      "parryPatterns": [
-        "FAST",
-        "MULTI_3"
-      ],
       "blindFight": false,
       "specialRules": [
         "RAID_PRESSURE_DIVE"
@@ -5695,10 +5562,6 @@
       "phaseGates": [
         66,
         33
-      ],
-      "parryPatterns": [
-        "FEINT",
-        "MULTI_3"
       ],
       "blindFight": false,
       "specialRules": [
@@ -5726,10 +5589,6 @@
         66,
         33
       ],
-      "parryPatterns": [
-        "NORMAL",
-        "MULTI_3"
-      ],
       "blindFight": false,
       "specialRules": [
         "ADAPTIVE_DEF_REPEAT_SKILL",
@@ -5756,10 +5615,6 @@
         66,
         33
       ],
-      "parryPatterns": [
-        "FEINT_DOUBLE",
-        "MULTI_3"
-      ],
       "blindFight": true,
       "specialRules": [
         "BLIND_FIGHT",
@@ -5785,10 +5640,6 @@
         66,
         33
       ],
-      "parryPatterns": [
-        "FAST",
-        "FEINT_DOUBLE"
-      ],
       "blindFight": false,
       "specialRules": [
         "ISOLATION_1V1_AT_50"
@@ -5812,10 +5663,6 @@
       "phaseGates": [
         66,
         33
-      ],
-      "parryPatterns": [
-        "FEINT_DOUBLE",
-        "MULTI_3"
       ],
       "blindFight": true,
       "specialRules": [
@@ -5842,6 +5689,7 @@
       "bonusSp": 1,
       "questId": "mq_z1_dungeon_l5",
       "sprite": "mon_eboss_l5",
+      "strikePoint": {"xPct":0,"yPct":82},
       "moves": ["mv_eboss_l5_bite","mv_eboss_l5_frenzy","mv_eboss_l5_pack","mv_eboss_l5_howl"],
       "shift": {"on":"AFTER_BROKEN","tempoMult":0.85}
     },
@@ -7080,7 +6928,6 @@
       maxBreakGauge: breakGauge,
       slots: bossDef ? bossDef.slots : mult.slots,
       phaseGates: bossDef && bossDef.phaseGates ? bossDef.phaseGates.slice() : [],
-      parryPatterns: bossDef && bossDef.parryPatterns ? bossDef.parryPatterns.slice() : arch.parryPatterns.slice(),
       specialRules: bossDef && bossDef.specialRules ? bossDef.specialRules.slice() : [],
       aiTags: arch.aiTags.slice(),
       moves: arch.moves.map((m) => Object.assign({}, m)),
@@ -7110,6 +6957,33 @@
     return list.length ? list : [DATA.MONSTER_ARCHETYPES.arch_beast];
   }
 
+  // PE-7: daftar ID spesies satu zona dari MONSTER_SPECIES (urutan tabel). role opsional
+  // ("MOB", "MINI_BOSS", ...) menyaring field role spesies (kosong dianggap "MOB").
+  function getZoneSpecies(zone, role) {
+    const Z = clampZone(zone);
+    const table = DATA.MONSTER_SPECIES || {};
+    const wantRole = role ? String(role).toUpperCase() : null;
+    return Object.keys(table).filter((id) => {
+      const sp = table[id];
+      if (!sp || Number(sp.zone) !== Z) return false;
+      return !wantRole || String(sp.role || "MOB").toUpperCase() === wantRole;
+    });
+  }
+
+  // PE-7: keluarga (archetypeId, mis. arch_beast) + zona + tier musuh -> ID spesies, atau null.
+  // Keluarga dibaca dari field archetypeId di MONSTER_SPECIES. Tier MINI_BOSS memilih spesies role
+  // MINI_BOSS keluarga itu bila ada, selain itu role MOB; tier lain (MOB, ELITE) memilih role MOB
+  // (ELITE = spesies MOB dengan blok elite). Bila lebih dari satu calon: null (ambigu, tidak ditebak).
+  function resolveSpecies(archetypeId, zone, tier) {
+    if (!archetypeId) return null;
+    const table = DATA.MONSTER_SPECIES || {};
+    const t = String(tier || "MOB").toUpperCase();
+    const ofFamily = (role) => getZoneSpecies(zone, role).filter((id) => table[id].archetypeId === archetypeId);
+    let hits = t === "MINI_BOSS" ? ofFamily("MINI_BOSS") : [];
+    if (!hits.length) hits = ofFamily("MOB");
+    return hits.length === 1 ? hits[0] : null;
+  }
+
   function getUniqueEffectById(effectId) {
     if (!effectId) return null;
     const pools = [DATA.UNIQUE_EFFECTS.weapon, DATA.UNIQUE_EFFECTS.armor, DATA.UNIQUE_EFFECTS.acc];
@@ -7131,6 +7005,8 @@
     buildEnemyInstance,
     calcGearBaseStats,
     getZoneArchetypes,
+    getZoneSpecies,
+    resolveSpecies,
     getUniqueEffectById,
     getGradeInfo
   };

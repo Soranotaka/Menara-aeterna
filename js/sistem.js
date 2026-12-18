@@ -3263,23 +3263,25 @@
   }
 
   // ENEMY_DEFEATED untuk tiap musuh yang dikalahkan (hanya saat WIN).
-  // result.defeatedSpecies (disediakan PE-7) dipakai apa adanya. Bila tidak ada, speciesId DITEBAK dari
-  // archetype + zona: SEMENTARA sampai PE-7 — hanya bila tepat satu spesies MOB zona itu memakai archetype
-  // tersebut, dan tidak pernah di pertempuran bos (bos tidak ditebak).
+  // result.defeatedSpecies (PE-7, urutan sama dengan defeatedArchetypes) dipakai bila ada. speciesId
+  // DITEBAK dari archetype + zona hanya bila defeatedSpecies tidak ada — dan hanya bila tepat satu spesies
+  // MOB zona itu memakai archetype tersebut, tidak pernah di pertempuran bos (bos tidak ditebak).
   function emitDefeatEvents(st, D, res) {
     const zone = Number(res.zone) || Number(st.world.zone) || 1;
+    const archs = Array.isArray(res.defeatedArchetypes) ? res.defeatedArchetypes : [];
     if (Array.isArray(res.defeatedSpecies)) {
-      res.defeatedSpecies.forEach((sp) => {
-        const speciesId = typeof sp === "string" ? sp : (sp && sp.speciesId);
+      const n = Math.max(res.defeatedSpecies.length, archs.length);
+      for (let i = 0; i < n; i++) {
+        const sp = res.defeatedSpecies[i];
+        const speciesId = typeof sp === "string" ? sp : (sp && sp.speciesId) || null;
         const spDef = speciesId && D.MONSTER_SPECIES ? D.MONSTER_SPECIES[speciesId] : null;
-        const archetypeId = (sp && typeof sp === "object" && sp.archetypeId) || (spDef && spDef.archetypeId) || null;
+        const archetypeId = (sp && typeof sp === "object" && sp.archetypeId) || (spDef && spDef.archetypeId) || archs[i] || null;
         const evt = { archetypeId: archetypeId, zone: zone };
         if (speciesId) evt.speciesId = speciesId;
         emitEvent("ENEMY_DEFEATED", evt);
-      });
+      }
       return;
     }
-    const archs = Array.isArray(res.defeatedArchetypes) ? res.defeatedArchetypes : [];
     const isBossBattle = Boolean(res.bossClearedId);
     archs.forEach((archetypeId) => {
       const evt = { archetypeId: archetypeId || null, zone: zone };
@@ -3291,7 +3293,7 @@
     });
   }
 
-  // Tebakan sementara (sampai PE-7): satu-satunya spesies MOB di zona itu dengan archetype yang sama.
+  // Tebakan lama (hanya bila hasil tempur tanpa defeatedSpecies): satu-satunya spesies MOB di zona itu dengan archetype yang sama.
   function guessSpeciesId(D, archetypeId, zone) {
     const table = D.MONSTER_SPECIES || {};
     const hits = Object.keys(table).filter((k) => {
