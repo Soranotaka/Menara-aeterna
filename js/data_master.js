@@ -5710,6 +5710,9 @@
       "weak": [
         "SLASH"
       ],
+      "resist": [
+        "BLUNT"
+      ],
       "breakGauge": 4,
       "slots": 2,
       "bonusSp": 1,
@@ -6761,6 +6764,264 @@
       },
       "rewards": {},
       "autoComplete": false
+    },
+    "mq_z1_f6_reach_village": {
+      "id": "mq_z1_f6_reach_village",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Menuju Desa Singgah Lantai 6",
+      "desc": "Temukan Desa Singgah di Lantai 6 dan aktifkan titik warp.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f6_rest_inn": {
+      "id": "mq_z1_f6_rest_inn",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Beristirahat di Penginapan Desa L6",
+      "desc": "Temui penjaga penginapan di Desa Singgah Lantai 6 untuk beristirahat.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f6_rescue": {
+      "id": "mq_z1_f6_rescue",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Selamatkan Pemain di Cekungan Utara L6",
+      "desc": "Hadapi kepungan monster di cekungan utara Lantai 6 untuk menyelamatkan pemain yang terjebak.",
+      "target": 1,
+      "objective": {
+        "kind": "FLAG",
+        "flag": "F6_TRAP_CLEARED"
+      },
+      "rewards": {
+        "coins": 150,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 2
+          }
+        ]
+      },
+      "autoComplete": true
+    },
+    "mq_z1_ascend_f7": {
+      "id": "mq_z1_ascend_f7",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Naik ke Lantai 7",
+      "desc": "Naik melalui tangga utara Lantai 6 menuju Lantai 7.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f7_reach_village": {
+      "id": "mq_z1_f7_reach_village",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Menuju Desa Singgah Lantai 7",
+      "desc": "Capai Desa Singgah Lantai 7 dan cari kabar terbaru.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f7_rest_inn": {
+      "id": "mq_z1_f7_rest_inn",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Beristirahat di Penginapan Desa L7",
+      "desc": "Beristirahat di penginapan Desa Singgah Lantai 7 sebelum menerobos jalur utara.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f7_clear_pass": {
+      "id": "mq_z1_f7_clear_pass",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Buka Jalur Lintas Utara L7",
+      "desc": "Kalahkan Kepala Penjarah Bukit yang menghadang jalur utara Lantai 7.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {
+        "coins": 150,
+        "items": [
+          {
+            "id": "high_potion",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "mq_z1_ascend_f8": {
+      "id": "mq_z1_ascend_f8",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Naik ke Lantai 8",
+      "desc": "Lanjutkan pendakian menuju Lantai 8.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f8_reach_village": {
+      "id": "mq_z1_f8_reach_village",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Menuju Desa Singgah Lantai 8",
+      "desc": "Capai Desa Singgah Lantai 8 di tengah memanasnya rumor Beta Tester.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f8_confront": {
+      "id": "mq_z1_f8_confront",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Hampiri Masaru di Alun-alun Desa L8",
+      "desc": "Temui Masaru di depan batu penanda alun-alun Desa Lantai 8.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f8_duel": {
+      "id": "mq_z1_f8_duel",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Hadapi Masaru dalam Duel Zona Aman",
+      "desc": "Selesaikan duel konsensual melawan Masaru di alun-alun Desa Lantai 8.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {
+        "coins": 100
+      },
+      "autoComplete": false
+    },
+    "mq_z1_f8_rest_inn": {
+      "id": "mq_z1_f8_rest_inn",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Beristirahat di Penginapan Desa L8",
+      "desc": "Beristirahat di penginapan Desa Singgah Lantai 8 setelah duel.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_ascend_f9": {
+      "id": "mq_z1_ascend_f9",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Naik ke Lantai 9",
+      "desc": "Naik melalui tangga utara Lantai 8 menuju Lantai 9.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f9_hall": {
+      "id": "mq_z1_f9_hall",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Temui Kensei di Aula Desa Lantai 9",
+      "desc": "Temui Kensei di aula Desa Singgah Lantai 9.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_f9_crisis": {
+      "id": "mq_z1_f9_crisis",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Selamatkan Perintis di Celah Timur, lalu Lapor ke Kensei",
+      "desc": "Bantu regu perintis di Celah Timur Lantai 9, lalu laporkan hasilnya kepada Kensei.",
+      "target": 1,
+      "objective": {
+        "kind": "FLAG",
+        "flag": "F9_CRISIS_CLEARED"
+      },
+      "rewards": {
+        "coins": 180,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 2
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "mq_z1_f9_briefing": {
+      "id": "mq_z1_f9_briefing",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Ikuti Rapat Besar di Aula Desa Lantai 9",
+      "desc": "Hadiri rapat besar persiapan menembus Labirin Lantai 10 di aula Desa Lantai 9.",
+      "target": 1,
+      "objective": {
+        "kind": "STORY"
+      },
+      "rewards": {},
+      "autoComplete": false
+    },
+    "mq_z1_labyrinth_l10": {
+      "id": "mq_z1_labyrinth_l10",
+      "type": "MAIN",
+      "zone": 1,
+      "title": "Menembus Labirin Lantai 10",
+      "desc": "Tembus Labirin Lantai 10 dan tumbangkan Alpha Padang bersama pasukan.",
+      "target": 1,
+      "objective": {
+        "kind": "CLEAR",
+        "bossId": "boss_l10"
+      },
+      "rewards": {
+        "coins": 500,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 3
+          }
+        ]
+      },
+      "autoComplete": true
     },
     "mq_z1_first_step": {
       "id": "mq_z1_first_step",
