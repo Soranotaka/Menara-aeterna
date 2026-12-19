@@ -1,0 +1,257 @@
+{
+ "runs": 60,
+ "out": [
+  {
+   "tier": "EXTRA_BOSS",
+   "brk": 4,
+   "turnsMed": 6,
+   "turnsP10": 5,
+   "turnsP90": 7,
+   "firstBrokenMed": 16.7,
+   "ratio": 1.86,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 0,
+   "ok": 2
+  },
+  {
+   "tier": "EXTRA_BOSS",
+   "brk": 5,
+   "turnsMed": 6,
+   "turnsP10": 5,
+   "turnsP90": 8,
+   "firstBrokenMed": 16.7,
+   "ratio": 1.89,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 0.4,
+   "ok": 2
+  },
+  {
+   "tier": "EXTRA_BOSS",
+   "brk": 6,
+   "turnsMed": 6,
+   "turnsP10": 5,
+   "turnsP90": 7,
+   "firstBrokenMed": 16.7,
+   "ratio": 1.86,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 0,
+   "ok": 2
+  },
+  {
+   "tier": "EXTRA_BOSS",
+   "brk": 7,
+   "turnsMed": 6,
+   "turnsP10": 5,
+   "turnsP90": 7,
+   "firstBrokenMed": 33.3,
+   "ratio": 1.82,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 0,
+   "ok": 2
+  },
+  {
+   "tier": "EXTRA_BOSS",
+   "brk": 8,
+   "turnsMed": 6,
+   "turnsP10": 5,
+   "turnsP90": 7,
+   "firstBrokenMed": 33.3,
+   "ratio": 1.82,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 0,
+   "ok": 2
+  },
+  {
+   "tier": "EXTRA_BOSS",
+   "brk": 9,
+   "turnsMed": 6,
+   "turnsP10": 5,
+   "turnsP90": 7,
+   "firstBrokenMed": 33.3,
+   "ratio": 1.87,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 0.4,
+   "ok": 2
+  },
+  {
+   "tier": "EXTRA_BOSS",
+   "brk": 10,
+   "turnsMed": 6,
+   "turnsP10": 5,
+   "turnsP90": 7,
+   "firstBrokenMed": 33.3,
+   "ratio": 1.85,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 0,
+   "ok": 2
+  },
+  {
+   "tier": "LABYRINTH_BOSS",
+   "brk": 4,
+   "turnsMed": 9,
+   "turnsP10": 7,
+   "turnsP90": 11,
+   "firstBrokenMed": 11.1,
+   "ratio": 2.02,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 10,
+   "ok": 2
+  },
+  {
+   "tier": "LABYRINTH_BOSS",
+   "brk": 5,
+   "turnsMed": 9,
+   "turnsP10": 7,
+   "turnsP90": 11,
+   "firstBrokenMed": 11.1,
+   "ratio": 2.04,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 8.8,
+   "ok": 2
+  },
+  {
+   "tier": "LABYRINTH_BOSS",
+   "brk": 6,
+   "turnsMed": 9,
+   "turnsP10": 7,
+   "turnsP90": 11,
+   "firstBrokenMed": 12.5,
+   "ratio": 2.03,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 15.8,
+   "ok": 2
+  },
+  {
+   "tier": "LABYRINTH_BOSS",
+   "brk": 7,
+   "turnsMed": 9,
+   "turnsP10": 7,
+   "turnsP90": 11,
+   "firstBrokenMed": 22.2,
+   "ratio": 2.01,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 14.2,
+   "ok": 2
+  },
+  {
+   "tier": "LABYRINTH_BOSS",
+   "brk": 8,
+   "turnsMed": 9,
+   "turnsP10": 7,
+   "turnsP90": 10,
+   "firstBrokenMed": 22.2,
+   "ratio": 2,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 13.3,
+   "ok": 2
+  },
+  {
+   "tier": "LABYRINTH_BOSS",
+   "brk": 9,
+   "turnsMed": 9,
+   "turnsP10": 7,
+   "turnsP90": 11,
+   "firstBrokenMed": 22.2,
+   "ratio": 2.02,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 13.3,
+   "ok": 2
+  },
+  {
+   "tier": "LABYRINTH_BOSS",
+   "brk": 10,
+   "turnsMed": 9,
+   "turnsP10": 7,
+   "turnsP90": 11,
+   "firstBrokenMed": 22.2,
+   "ratio": 2.01,
+   "brk012": [
+    0,
+    0,
+    100,
+    0
+   ],
+   "win": 100,
+   "streak3": 12.9,
+   "ok": 2
+  }
+ ]
+}

@@ -1,0 +1,430 @@
+{
+ "prof": [
+  [
+   "P-L5a",
+   {
+    "sora": {
+     "lv": 8,
+     "stats": {
+      "might": 16,
+      "agi": 15,
+      "end": 5,
+      "ins": 5,
+      "res": 5
+     },
+     "hp": 309,
+     "atk": 135,
+     "def": 69,
+     "spd": 129,
+     "skills": {
+      "sora_thrust": 2,
+      "sora_heavy": 3,
+      "sora_counter_mastery": 1,
+      "sora_razor_timing": 3
+     },
+     "gear": [
+      "Pedang Tempaan Z1",
+      "Perisai Tempaan Z1",
+      "Zirah Tempaan Z1",
+      "Jimat / Aksesori Tempaan Z1"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "toma": {
+     "lv": 7,
+     "stats": {
+      "might": 20,
+      "agi": 11,
+      "end": 6,
+      "ins": 3,
+      "res": 3
+     },
+     "hp": 309,
+     "atk": 157,
+     "def": 57,
+     "spd": 119,
+     "skills": {
+      "toma_kesa": 5,
+      "toma_muscle": 2,
+      "toma_iai": 1
+     },
+     "gear": [
+      "Katana Tempaan Z1",
+      "-",
+      "Zirah Tempaan Z1",
+      "Jimat / Aksesori Tempaan Z1"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "nata": {
+     "lv": 7,
+     "stats": {
+      "might": 14,
+      "agi": 4,
+      "end": 16,
+      "ins": 4,
+      "res": 5
+     },
+     "hp": 381,
+     "atk": 111,
+     "def": 105,
+     "spd": 104,
+     "skills": {
+      "nata_bash": 5,
+      "nata_sturdy": 2,
+      "nata_twin": 1
+     },
+     "gear": [
+      "Pedang Tempaan Z1",
+      "Perisai Tempaan Z1",
+      "Zirah Tempaan Z1",
+      "Jimat / Aksesori Tempaan Z1"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "shiori": {
+     "lv": 7,
+     "stats": {
+      "might": 3,
+      "agi": 19,
+      "end": 4,
+      "ins": 13,
+      "res": 4
+     },
+     "hp": 247,
+     "atk": 97,
+     "def": 52,
+     "spd": 141,
+     "skills": {
+      "shiori_lunge": 1,
+      "shiori_feint": 5,
+      "shiori_keen": 2
+     },
+     "gear": [
+      "Rapier Tempaan Z1",
+      "-",
+      "Zirah Tempaan Z1",
+      "Jimat / Aksesori Tempaan Z1"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "kensei": {
+     "lv": 7,
+     "stats": {
+      "might": 14,
+      "agi": 3,
+      "end": 17,
+      "ins": 4,
+      "res": 5
+     },
+     "hp": 465,
+     "atk": 109,
+     "def": 113,
+     "spd": 102,
+     "skills": {
+      "kensei_slash": 1,
+      "kensei_slam": 4,
+      "kensei_plate": 3
+     },
+     "gear": [
+      "Pedang Tempaan Z1",
+      "Perisai Tempaan Z1",
+      "Zirah Tempaan Z1",
+      "Jimat / Aksesori Tempaan Z1"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    }
+   }
+  ],
+  [
+   "P-L5b",
+   {
+    "sora": {
+     "lv": 8,
+     "stats": {
+      "might": 26,
+      "agi": 5,
+      "end": 5,
+      "ins": 5,
+      "res": 5
+     },
+     "hp": 309,
+     "atk": 151,
+     "def": 69,
+     "spd": 107,
+     "skills": {
+      "sora_thrust": 2,
+      "sora_heavy": 3,
+      "sora_counter_mastery": 1,
+      "sora_razor_timing": 3
+     },
+     "gear": [
+      "Pedang Tempaan Z1",
+      "Perisai Tempaan Z1",
+      "Zirah Tempaan Z1",
+      "Jimat / Aksesori Tempaan Z1"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "toma": {
+     "lv": 7,
+     "stats": {
+      "might": 20,
+      "agi": 11,
+      "end": 6,
+      "ins": 3,
+      "res": 3
+     },
+     "hp": 309,
+     "atk": 157,
+     "def": 57,
+     "spd": 119,
+     "skills": {
+      "toma_kesa": 5,
+      "toma_muscle": 2,
+      "toma_iai": 1
+     },
+     "gear": [
+      "Katana Tempaan Z1",
+      "-",
+      "Zirah Tempaan Z1",
+      "Jimat / Aksesori Tempaan Z1"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "nata": {
+     "lv": 7,
+     "stats": {
+      "might": 14,
+      "agi": 4,
+      "end": 16,
+      "ins": 4,
+      "res": 5
+     },
+     "hp": 381,
+     "atk": 111,
+     "def": 105,
+     "spd": 104,
+     "skills": {
+      "nata_bash": 5,
+      "nata_sturdy": 2,
+      "nata_twin": 1
+     },
+     "gear": [
+      "Pedang Tempaan Z1",
+      "Perisai Tempaan Z1",
+      "Zirah Tempaan Z1",
+      "Jimat / Aksesori Tempaan Z1"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "shiori": {
+     "lv": 7,
+     "stats": {
+      "might": 3,
+      "agi": 19,
+      "end": 4,
+      "ins": 13,
+      "res": 4
+     },
+     "hp": 247,
+     "atk": 97,
+     "def": 52,
+     "spd": 141,
+     "skills": {
+      "shiori_lunge": 1,
+      "shiori_feint": 5,
+      "shiori_keen": 2
+     },
+     "gear": [
+      "Rapier Tempaan Z1",
+      "-",
+      "Zirah Tempaan Z1",
+      "Jimat / Aksesori Tempaan Z1"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "kensei": {
+     "lv": 7,
+     "stats": {
+      "might": 14,
+      "agi": 3,
+      "end": 17,
+      "ins": 4,
+      "res": 5
+     },
+     "hp": 465,
+     "atk": 109,
+     "def": 113,
+     "spd": 102,
+     "skills": {
+      "kensei_slash": 1,
+      "kensei_slam": 4,
+      "kensei_plate": 3
+     },
+     "gear": [
+      "Pedang Tempaan Z1",
+      "Perisai Tempaan Z1",
+      "Zirah Tempaan Z1",
+      "Jimat / Aksesori Tempaan Z1"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    }
+   }
+  ],
+  [
+   "P-L10a",
+   {
+    "sora": {
+     "lv": 11,
+     "stats": {
+      "might": 20,
+      "agi": 20,
+      "end": 5,
+      "ins": 5,
+      "res": 5
+     },
+     "hp": 364,
+     "atk": 168,
+     "def": 80,
+     "spd": 142,
+     "skills": {
+      "sora_thrust": 3,
+      "sora_heavy": 5,
+      "sora_counter_mastery": 1,
+      "sora_razor_timing": 3
+     },
+     "gear": [
+      "Pedang Perintis Z1 [ue_wpn_bleed]",
+      "Perisai Perintis Z1 [ue_wpn_bleed]",
+      "Zirah Perintis Z1 [ue_arm_immune1]",
+      "Jimat / Aksesori Perintis Z1 [ue_acc_lantern]"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "toma": {
+     "lv": 9,
+     "stats": {
+      "might": 24,
+      "agi": 13,
+      "end": 6,
+      "ins": 3,
+      "res": 3
+     },
+     "hp": 366,
+     "atk": 197,
+     "def": 63,
+     "spd": 126,
+     "skills": {
+      "toma_kesa": 5,
+      "toma_muscle": 3,
+      "toma_iai": 1,
+      "toma_sweep": 1
+     },
+     "gear": [
+      "Katana Perintis Z1 [ue_wpn_bleed]",
+      "-",
+      "Zirah Perintis Z1 [ue_arm_immune1]",
+      "Jimat / Aksesori Perintis Z1 [ue_acc_lantern]"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "nata": {
+     "lv": 9,
+     "stats": {
+      "might": 17,
+      "agi": 4,
+      "end": 19,
+      "ins": 4,
+      "res": 5
+     },
+     "hp": 443,
+     "atk": 130,
+     "def": 129,
+     "spd": 106,
+     "skills": {
+      "nata_bash": 5,
+      "nata_sturdy": 3,
+      "nata_twin": 2
+     },
+     "gear": [
+      "Pedang Perintis Z1 [ue_wpn_bleed]",
+      "Perisai Perintis Z1 [ue_wpn_bleed]",
+      "Zirah Perintis Z1 [ue_arm_immune1]",
+      "Jimat / Aksesori Perintis Z1 [ue_acc_lantern]"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "shiori": {
+     "lv": 9,
+     "stats": {
+      "might": 3,
+      "agi": 23,
+      "end": 4,
+      "ins": 15,
+      "res": 4
+     },
+     "hp": 284,
+     "atk": 113,
+     "def": 58,
+     "spd": 152,
+     "skills": {
+      "shiori_lunge": 1,
+      "shiori_feint": 5,
+      "shiori_keen": 3,
+      "shiori_flurry": 1
+     },
+     "gear": [
+      "Rapier Perintis Z1 [ue_wpn_bleed]",
+      "-",
+      "Zirah Perintis Z1 [ue_arm_immune1]",
+      "Jimat / Aksesori Perintis Z1 [ue_acc_lantern]"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    },
+    "kensei": {
+     "lv": 9,
+     "stats": {
+      "might": 17,
+      "agi": 3,
+      "end": 20,
+      "ins": 4,
+      "res": 5
+     },
+     "hp": 538,
+     "atk": 129,
+     "def": 132,
+     "spd": 104,
+     "skills": {
+      "kensei_slash": 2,
+      "kensei_slam": 5,
+      "kensei_plate": 3
+     },
+     "gear": [
+      "Pedang Perintis Z1 [ue_wpn_bleed]",
+      "Perisai Perintis Z1 [ue_wpn_bleed]",
+      "Zirah Perintis Z1 [ue_arm_immune1]",
+      "Jimat / Aksesori Perintis Z1 [ue_acc_lantern]"
+     ],
+     "statPointsLeft": 0,
+     "spLeft": 0
+    }
+   }
+  ]
+ ],
+ "errs": []
+}
