@@ -1,0 +1,22 @@
+{
+ "v2": true,
+ "v3": true,
+ "soraDmg": 1,
+ "tier": {
+  "MINI_BOSS": {
+   "brk": 4,
+   "hp": 1.3,
+   "z": 0.2
+  },
+  "EXTRA_BOSS": {
+   "brk": 5,
+   "hp": 1.2,
+   "z": 0.3
+  },
+  "LABYRINTH_BOSS": {
+   "brk": 7,
+   "hp": 1.1,
+   "z": 0.3
+  }
+ }
+}
