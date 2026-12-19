@@ -112,7 +112,7 @@
     // V4 butir 2: offset tambahan token awal anggota regu = k x baseAv / n (k = urutan di regu, n = jumlah anggota),
     // sama dengan offset slot ke-s token bos (s x baseAv / slots).
     allySpread: function (u, allies, baseAv) {
-      if (!SIM.v4) return 0;
+      if (!SIM.v4 || SIM.diagNoSpread) return 0; // diagNoSpread: diagnosa saja (butir 2 mati)
       const alive = allies.filter(function (a) { return a.alive; });
       const k = alive.indexOf(u);
       return k > 0 ? k * baseAv / alive.length : 0;
@@ -337,6 +337,9 @@
     SIM.v3 = !!(p.v2 && p.v3);
     SIM.v4 = !!(p.v2 && p.v3 && p.v4);
     SIM.brkObj = SIM.v4 && p.brkObj ? p.brkObj : null;
+    // Diagnosa saja (bukan aturan V4): matikan butir 2 (sebar) / butir 4 (satu token, AV_SHIFT skill kembali ke semua token).
+    SIM.diagNoSpread = !!(SIM.v4 && p.diagNoSpread);
+    SIM.diagAllTok = !!(SIM.v4 && p.diagAllTok);
     SIM.soraDmg = p.v2 ? (p.soraDmg || 1) : 1;
     SIM.armorZ = {};
     SIM.brkBase = {};

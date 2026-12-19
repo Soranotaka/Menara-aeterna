@@ -108,7 +108,7 @@ const PATCHES = [
   // Aturan 5: mundur giliran dari companion tidak menumpuk.
   ["for (let t = 0; t < targets.length; t++) shiftAV(targets[t], ef.pct || 0);",
     "for (let t = 0; t < targets.length; t++) { if (global.__SIM && !global.__SIM.allowAvShift(actor, targets[t], ef)) continue; " +
-    "if (global.__SIM && global.__SIM.v4 && targets[t].side === \"ENEMY\" && (ef.pct || 0) > 0) { __simShiftNear(targets[t], ef.pct || 0); continue; } shiftAV(targets[t], ef.pct || 0); }"],
+    "if (global.__SIM && global.__SIM.v4 && !global.__SIM.diagAllTok && targets[t].side === \"ENEMY\" && (ef.pct || 0) > 0) { __simShiftNear(targets[t], ef.pct || 0); continue; } shiftAV(targets[t], ef.pct || 0); }"],
   ["    const clampedPct = Math.max(-50, pct);",
     "    const clampedPct = Math.max(-50, pct);\n    if (global.__SIM) global.__SIM.onShift(target, clampedPct, B);"],
   // Tuas: pengali damage Sora, zirah z.
