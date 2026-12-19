@@ -1,0 +1,21 @@
+LULUS V0 berkait (semua penimpa mati) = tempur.js asli (12 kondisi x 8 laga: AV awal, urutan giliran, menang, HP akhir Sora & musuh)
+LULUS V3 (angka SIM-RZ18c) di skrip SIM-RZ18d = skrip SIM-RZ18c (12 kondisi x 6 laga)
+{"brk":{"SENT5":[[4,2],[6,2],[8,3],[10,3]],"SENT5_v3":[[4,2,1272],[6,2,1972],[8,3,2608],[10,3,3180]],"SENT9":[[5,2],[8,2],[10,3],[13,3]],"SENT9_v3":[[4,2,1884],[6,2,2920],[8,3,3862],[10,3,4709]],"GATE10":[[5,2],[8,2],[10,3],[13,3]],"GATE10_v3":[[4,2,2037],[6,2,3157],[8,3,4175],[10,3,5091]],"CHIEF5":[[4,2],[6,2],[8,3],[10,3]],"CHIEF5_v3":[[4,2,1272],[6,2,1972],[8,3,2608],[10,3,3180]],"CHIEF9":[[5,2],[8,2],[10,3],[13,3]],"CHIEF9_v3":[[4,2,1884],[6,2,2920],[8,3,3862],[10,3,4709]],"EB":[[5,2],[8,2],[10,3],[13,3]],"EB_v3":[[5,2,1817],[8,2,2817],[10,3,3726],[13,3,4544]],"LB":[[7,2],[11,2],[14,3],[18,3]],"LB_v3":[[7,2,3488],[11,2,5406],[14,3,7149],[18,3,8719]]},"spread4":{"allies":[["sora",0.535,0.039],["toma",0.758,0.036],["nata",1.016,0.031],["shiori",1.261,0.042]],"enemy":[[0.507,0.034],[0.847,0.034],[1.174,0.034]]},"spread3":{"allies":[["sora",0.522,0.039],["toma",0.531,0.036],["nata",0.527,0.031],["shiori",0.505,0.042]],"enemy":[[0.522,0.034],[0.842,0.034],[1.191,0.034]]},"spreadSolo":[0.519,0.044],"gbNear":0,"gb1":[25,0,0],"gb2":[0,0,0],"gbAfterBrokenTurn":[0,0,0],"gbNear3":0,"gb3":[25,0,0],"nataNear":0,"nata1":[15,0,0],"gbV3":[25,25,25],"pushNear":0,"pushA":[15,0],"pushAbroken":true,"pushAlock":true,"lockByNata":[15,0],"pushB":[0,0],"pushBbroken":true,"pushBlocked":1,"gbBrkNear":0,"gbBrk":[15,0,0],"gbBrkBroken":true,"capV4":"BBBSBBBSS","capV3":"BBBBBBBBB"}
+LULUS V4 butir 3: Break dasar 5 untuk Penjaga Lv9, Kepala Penjarah Lv9, Ksatria Penjaga L10 [5,8,10,13] [5,8,10,13]
+LULUS V4: Penjaga D5 dan Kepala Penjarah Lv5 tetap 4; Extra Boss 5; Bos Labirin 7 [4,6,8,10] [5,8,10,13] [7,11,14,18]
+LULUS V4: slot 2/2/3/3 tetap
+LULUS V3 pembanding: Penjaga Lv9 Break dasar 4 [4,6,8,10]
+LULUS V4 butir 2: token awal anggota ke-k dari 4 di (0,5 + k/4) x baseAv ["sora 0.535","toma 0.758","nata 1.016","shiori 1.261"]
+LULUS V3 pembanding: semua anggota mulai di 0,5 [0.522,0.531,0.527,0.505]
+LULUS V4 = V3: token bos di (0,5 + s/3) x baseAv [0.507,0.847,1.174]
+LULUS V4: solo tetap 0,5 (0.519)
+LULUS V4 butir 4: Pengendali Jarak Perfect hanya token terdekat +25% [25,0,0]
+LULUS V4 butir 4: Nata Perfect hanya token terdekat +15% [15,0,0]
+LULUS V3 pembanding: semua token +25% [25,25,25]
+LULUS V4 butir 5: kunci: ke-2 ditolak, giliran bangkit Broken tidak membuka, aksi musuh membuka [[0,0,0],[0,0,0],[25,0,0]]
+LULUS V4 butir 5: dorongan Broken 15% satu token dan memakai kunci [15,0]
+LULUS V4 butir 5: kunci sudah dipakai: Broken tetap, dorongan dilewati [[15,0],[0,0]]
+LULUS V4: Pengendali Jarak Perfect pemicu Broken: dorongan 15% saja, bonus Perfect 25% ditolak [15,0,0]
+LULUS V4 butir 1: aksi ke-4 ditunda sampai anggota regu beraksi: BBBSBBBSS
+LULUS V3 pembanding: tanpa batas: BBBBBBBBB
+SEMUA LULUS
