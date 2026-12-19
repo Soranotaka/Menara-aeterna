@@ -1,0 +1,20 @@
+[12s] mob d=1 kenaikan median terbesar 0
+[18s] mob d=0.95 kenaikan median terbesar 1
+[24s] mob d=0.9 kenaikan median terbesar 1
+[155s] tahap1 d=1 MINI_BOSS -> {"x":{"brk":4,"hp":1,"z":0},"sc":{"ok":25,"dist":20.302,"max":54}}
+[250s] tahap1 d=1 EXTRA_BOSS -> {"x":{"brk":3,"hp":1,"z":0},"sc":{"ok":11,"dist":17.825,"max":24}}
+[331s] tahap1 d=1 LABYRINTH_BOSS -> {"x":{"brk":5,"hp":1,"z":0},"sc":{"ok":6,"dist":10.945,"max":12}}
+[441s] tahap1 d=0.95 MINI_BOSS -> {"x":{"brk":4,"hp":1,"z":0},"sc":{"ok":24,"dist":20.088,"max":54}}
+[533s] tahap1 d=0.95 EXTRA_BOSS -> {"x":{"brk":3,"hp":1,"z":0},"sc":{"ok":11,"dist":18.075,"max":24}}
+[613s] tahap1 d=0.95 LABYRINTH_BOSS -> {"x":{"brk":5,"hp":1,"z":0},"sc":{"ok":6,"dist":10.945,"max":12}}
+[734s] tahap1 d=0.9 MINI_BOSS -> {"x":{"brk":4,"hp":1,"z":0},"sc":{"ok":25,"dist":19.597,"max":54}}
+[825s] tahap1 d=0.9 EXTRA_BOSS -> {"x":{"brk":3,"hp":1,"z":0},"sc":{"ok":10,"dist":18.339,"max":24}}
+[914s] tahap1 d=0.9 LABYRINTH_BOSS -> {"x":{"brk":6,"hp":1,"z":0},"sc":{"ok":6,"dist":10.209999999999999,"max":12}}
+[914s] pengali damage Sora terpilih 1
+[1395s] tahap HP MINI_BOSS -> {"x":{"brk":4,"hp":1.3,"z":0},"sc":{"ok":30,"dist":16.389,"max":54}}
+[2036s] tahap z MINI_BOSS -> {"x":{"brk":4,"hp":1.3,"z":0.2},"sc":{"ok":32,"dist":13.655999999999999,"max":54}}
+[2388s] tahap HP EXTRA_BOSS -> {"x":{"brk":3,"hp":1,"z":0},"sc":{"ok":11,"dist":17.825,"max":24}}
+[2765s] tahap z EXTRA_BOSS -> {"x":{"brk":3,"hp":1,"z":0},"sc":{"ok":11,"dist":17.825,"max":24}}
+[3119s] tahap HP LABYRINTH_BOSS -> {"x":{"brk":6,"hp":1.2,"z":0},"sc":{"ok":6,"dist":9.465,"max":12}}
+[3595s] tahap z LABYRINTH_BOSS -> {"x":{"brk":6,"hp":1.2,"z":0.3},"sc":{"ok":7,"dist":8.586,"max":12}}
+[3595s] terpilih {"v2":true,"soraDmg":1,"tier":{"MINI_BOSS":{"brk":4,"hp":1.3,"z":0.2},"EXTRA_BOSS":{"brk":3,"hp":1,"z":0},"LABYRINTH_BOSS":{"brk":6,"hp":1.2,"z":0.3}}}
