@@ -543,7 +543,70 @@
     state.procBgmTimer = global.setInterval(tick, stepMs);
   }
 
+  // PE-4c: BGM "none" = musik berhenti dengan memudar sekitar 1 detik (bukan file bernama none).
+  const BGM_NONE = "none";
+  const BGM_FADE_MS = 1000;
+  let fadeJob = null; // { el, timer, interval, proc } pemudaran yang sedang berjalan
+
+  // Selesaikan pemudaran sekarang: elemen dihentikan, BGM prosedural lama dimatikan, gain BGM dipulihkan.
+  function finishFade() {
+    const job = fadeJob;
+    if (!job) return;
+    fadeJob = null;
+    if (job.timer) global.clearTimeout(job.timer);
+    if (job.interval) global.clearInterval(job.interval);
+    if (job.el) {
+      try { job.el.pause(); job.el.currentTime = 0; } catch (_) {}
+    }
+    if (job.proc && state.procBgmTimer === job.proc) {
+      global.clearInterval(state.procBgmTimer);
+      state.procBgmTimer = null;
+    }
+    if (state.ctx && state.bgmGain) {
+      try {
+        const now = state.ctx.currentTime;
+        state.bgmGain.gain.cancelScheduledValues(now);
+        state.bgmGain.gain.setValueAtTime(state.bgmVolume, now);
+      } catch (_) {}
+    }
+  }
+
+  function fadeOutBGM(ms) {
+    finishFade();
+    const dur = Math.max(0, Number(ms) || 0);
+    state.currentTrack = null;
+    state.pendingTrack = null;
+    const el = state.bgmElement;
+    state.bgmElement = null;
+    const proc = state.procBgmTimer;
+    if (!el && proc === null) return;
+
+    const job = { el: el, proc: proc, timer: null, interval: null };
+    fadeJob = job;
+    if (proc !== null && state.ctx && state.bgmGain) {
+      // Nada prosedural tetap diketuk (tick lama berhenti sendiri karena currentTrack null; timer
+      // dihentikan di finishFade). Gain BGM diturunkan ke 0 lalu dipulihkan.
+      try {
+        const now = state.ctx.currentTime;
+        const g = state.bgmGain.gain;
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(g.value, now);
+        g.linearRampToValueAtTime(0.0001, now + dur / 1000);
+      } catch (_) {}
+    }
+    if (el) {
+      const startVol = el.volume;
+      const t0 = Date.now();
+      job.interval = global.setInterval(() => {
+        const k = dur > 0 ? Math.min(1, (Date.now() - t0) / dur) : 1;
+        try { el.volume = Math.max(0, startVol * (1 - k)); } catch (_) {}
+      }, 50);
+    }
+    job.timer = global.setTimeout(() => { if (fadeJob === job) finishFade(); }, dur);
+  }
+
   function stopBGM() {
+    finishFade();
     state.currentTrack = null;
     state.pendingTrack = null;
     stopProceduralBGM();
@@ -562,6 +625,12 @@
       stopBGM();
       return;
     }
+    if (trackId === BGM_NONE) {
+      fadeOutBGM(BGM_FADE_MS);
+      return;
+    }
+    // Trek baru saat pemudaran berjalan: pemudaran diselesaikan dulu (gain BGM kembali normal).
+    finishFade();
 
     if (state.currentTrack === trackId) return;
 
