@@ -7,6 +7,9 @@
  *  6. Keadilan: deret giliran bos tanpa giliran Sora tidak melebihi jumlah slot (eboss_l5, boss_l10);
  *     urutan giliran sampel boss_l10
  *  7. Konsol dan 404
+ * AR-3c: spdBase MINI_BOSS 114 -> 108 dan EXTRA_BOSS 113 -> 109 (disetel terhadap profil patokan P-L5a, tests/ar3c_uji.js).
+ * Harapan yang langsung bergantung angka itu diubah (bagian 4, dan sasaran median AR-3a untuk eboss_l5 / mini bos di
+ * bagian 5 yang memakai skenario lama Sora Lv 5 gear awal); boss_l10 (data tidak berubah) tetap pada sasaran AR-3a.
  * Jalankan dari akar repo:  node tests/ar3a_uji.js   (Playwright + Chromium; data uji hanya di memori)
  */
 "use strict";
@@ -97,10 +100,10 @@ function check(name, cond, info) {
 
   // ---------------------------------------------------------------- 4. SPD baru
   console.log("4. SPD baru per tingkat");
-  check("spdBase MINI_BOSS 114, EXTRA_BOSS 113, LABYRINTH_BOSS 116 (spdPerZone 5, spdPerIndex 3 tetap)",
-    JSON.stringify(data.rows.slice(2).map((r) => r.split(":").slice(6).join("/"))) === JSON.stringify(["114/5/3", "113/5/3", "116/5/3"]), data.rows);
-  check("Tempur: SPD Kepala Penjarah Lv5 = 119, eboss_l5 Lv5 = 118, boss_l10 Lv10 = 121 (sumber TIER, tanpa isian bos)",
-    inBattle.chief.spd === 119 && inBattle.e5.spd === 118 && inBattle.l10.spd === 121 &&
+  check("spdBase MINI_BOSS 108, EXTRA_BOSS 109 (AR-3c), LABYRINTH_BOSS 116 (spdPerZone 5, spdPerIndex 3 tetap)",
+    JSON.stringify(data.rows.slice(2).map((r) => r.split(":").slice(6).join("/"))) === JSON.stringify(["108/5/3", "109/5/3", "116/5/3"]), data.rows);
+  check("Tempur: SPD Kepala Penjarah Lv5 = 113, eboss_l5 Lv5 = 114 (AR-3c), boss_l10 Lv10 = 121 (sumber TIER, tanpa isian bos)",
+    inBattle.chief.spd === 113 && inBattle.e5.spd === 114 && inBattle.l10.spd === 121 &&
     [inBattle.chief.src, inBattle.e5.src, inBattle.l10.src].every((s) => s === "TIER") && data.e5.spd === undefined && data.l10.spd === undefined, inBattle);
 
   // ---------------------------------------------------------------- 5. Ukur
@@ -122,22 +125,24 @@ function check(name, cond, info) {
     [get("boss_l10", "PERFECT", "-"), get("boss_l10", "GOOD", "-")].every((r) => r.median >= 4 && r.median <= 5), [get("boss_l10", "PERFECT", "-"), get("boss_l10", "GOOD", "-")]);
   check("eboss_l5 tanpa Razor, GOOD: median di 4-5", get("eboss_l5", "GOOD", "-").median >= 4 && get("eboss_l5", "GOOD", "-").median <= 5, get("eboss_l5", "GOOD", "-"));
   const e5p = get("eboss_l5", "PERFECT", "-");
-  check("eboss_l5 tanpa Razor, PERFECT: median >= 3 (sasaran 4 tidak tercapai dalam batas keadilan; dilaporkan)", e5p.median >= 3, e5p);
-  console.log("  CATATAN eboss_l5 PERFECT tanpa Razor: median " + e5p.median + " (" + e5p.range + "); sasaran 4-5 baru tercapai di SPD sekitar 145 (lihat laporan).");
-  check("Razor Timing Lv3: median eboss_l5 dan boss_l10 >= 3 (PERFECT dan GOOD)",
-    ["eboss_l5", "boss_l10"].every((b) => ["PERFECT", "GOOD"].every((q) => get(b, q, "Lv3").median >= 3)),
+  // AR-3c: sasaran AR-3a ">= 3" untuk eboss_l5 PERFECT dan Razor diganti (SPD disetel ke profil patokan; skenario
+  // lama Sora Lv 5 gear awal memberi median 2-3). Sasaran baru ada di tests/ar3c_uji.js.
+  check("eboss_l5 tanpa Razor, PERFECT: median >= 2 (AR-3c; dulu >= 3)", e5p.median >= 2, e5p);
+  console.log("  CATATAN eboss_l5 PERFECT tanpa Razor: median " + e5p.median + " (" + e5p.range + "); setelan AR-3c memakai profil patokan P-L5a.");
+  check("Razor Timing Lv3: median boss_l10 >= 3, eboss_l5 >= 2 (AR-3c; dulu >= 3) (PERFECT dan GOOD)",
+    ["PERFECT", "GOOD"].every((q) => get("boss_l10", q, "Lv3").median >= 3 && get("eboss_l5", q, "Lv3").median >= 2),
     after.filter((r) => r.razor === "Lv3" && r.boss !== "mon_z1_raider_chief"));
-  check("Mini bos (usulan 3-4) tanpa Razor: median PERFECT dan GOOD di 3-4",
-    ["PERFECT", "GOOD"].every((q) => { const r = get("mon_z1_raider_chief", q, "-"); return r.median >= 3 && r.median <= 4; }),
+  check("Mini bos tanpa Razor: median PERFECT dan GOOD di 2-4 (AR-3c; usulan AR-3a 3-4)",
+    ["PERFECT", "GOOD"].every((q) => { const r = get("mon_z1_raider_chief", q, "-"); return r.median >= 2 && r.median <= 4; }),
     after.filter((r) => r.boss === "mon_z1_raider_chief"));
-  check("Tidak ada kombinasi yang turun dibanding sebelum", after.every((r) => r.median >= bMap[key(r)].median), after.map((r) => key(r) + " " + bMap[key(r)].median + "->" + r.median));
+  check("Tidak ada kombinasi yang turun dibanding SPD sebelum AR-3a (95/95/103)", after.every((r) => r.median >= bMap[key(r)].median), after.map((r) => key(r) + " " + bMap[key(r)].median + "->" + r.median));
 
   // ---------------------------------------------------------------- 6. Keadilan
   console.log("6. Keadilan urutan giliran");
   check("eboss_l5 dan boss_l10: bos tidak pernah bertindak lebih dari 3 kali (jumlah slot) berturut-turut tanpa giliran Sora",
     after.filter((r) => r.boss !== "mon_z1_raider_chief").every((r) => r.streak <= r.slots), after.map((r) => r.boss + " " + r.streak));
   const chiefStreak = after.filter((r) => r.boss === "mon_z1_raider_chief").map((r) => r.streak);
-  console.log("  CATATAN mini bos (2 slot, SPD 119 > Sora 118): deret terpanjang " + Math.max.apply(null, chiefStreak) + " (kadang 3; bukan pola tetap).");
+  console.log("  CATATAN mini bos (2 slot, SPD 113, Sora Lv5 118): deret terpanjang " + Math.max.apply(null, chiefStreak) + " (kadang 3; bukan pola tetap).");
   check("Mini bos: deret terpanjang <= 3", chiefStreak.every((s) => s <= 3), chiefStreak);
   const order = await U.sampleOrder(page, 12, null);
   console.log("  Urutan sampel boss_l10 (12 giliran): " + order.join(" > "));
