@@ -290,26 +290,57 @@
     probe.src = imgPath;
   }
 
+  // NPC bernama dengan satu ekspresi saja: selalu <charId>_normal (PE-4c butir 9).
+  const SINGLE_EXPR_CHARS = ["makoto", "masaru"];
+
+  // "<charId>_<ekspresi>" → charId (bagian sebelum "_" terakhir). Tanpa "_" = seluruh ID.
+  function portraitCharId(portraitId) {
+    const id = String(portraitId || "");
+    const cut = id.lastIndexOf("_");
+    return cut > 0 ? id.slice(0, cut) : id;
+  }
+
+  // Urutan potret (PE-4c butir 9): file ekspresi yang diminta → <charId>_normal → kartu nama cadangan
+  // (createPortraitFallback). NPC satu ekspresi (SINGLE_EXPR_CHARS) langsung memakai _normal.
+  function portraitCandidates(portraitId) {
+    const id = String(portraitId);
+    const charId = portraitCharId(id);
+    const normalId = charId + "_normal";
+    if (SINGLE_EXPR_CHARS.indexOf(charId) !== -1) return [normalId];
+    return id === normalId ? [id] : [id, normalId];
+  }
+
   function setPortrait(portraitId, speakerName) {
     const d = getDOM();
     if (!d.portrait) return;
     if (!portraitId) {
       d.portrait.hidden = true;
+      d.portrait.onerror = null;
       d.portrait.removeAttribute("src");
+      d.portrait.removeAttribute("data-want");
       d.portrait.alt = "";
       return;
     }
 
-    const fallbackSrc = createPortraitFallback(portraitId, speakerName);
-    const assetSrc = "assets/portraits/" + portraitId + ".webp";
-
-    d.portrait.alt = speakerName || portraitId;
-    d.portrait.hidden = false;
-    d.portrait.onerror = function () {
-      d.portrait.onerror = null;
-      d.portrait.src = fallbackSrc;
+    const want = String(portraitId);
+    const candidates = portraitCandidates(want);
+    const fallbackSrc = createPortraitFallback(candidates[0], speakerName);
+    const img = d.portrait;
+    img.dataset.want = want;
+    img.alt = speakerName || want;
+    img.hidden = false;
+    let i = 0;
+    img.onerror = function () {
+      if (img.dataset.want !== want) return; // potret sudah diganti
+      i += 1;
+      if (i < candidates.length) {
+        img.src = "assets/portraits/" + candidates[i] + ".webp";
+        return;
+      }
+      img.onerror = null;
+      img.src = fallbackSrc;
     };
-    d.portrait.src = assetSrc;
+    img.src = "assets/portraits/" + candidates[0] + ".webp";
   }
 
   // --- Typewriter Engine ---
@@ -374,6 +405,7 @@
     }
     if (_waitingInput) {
       _waitingInput = false;
+      hideNotice();
       playSFX("ui_click");
       s.index += 1;
       step(s.token);
@@ -483,7 +515,7 @@
   const OUTCOME = {
     DONE: "DONE",               // selesai normal (termasuk lewat nextLose / kalah lunak)
     RELOCATED: "RELOCATED",     // goto: pindah tempat sungguhan
-    DEFEAT: "DEFEAT",           // kalah TANPA nextLose (pindah ke Kota seperti sebelumnya)
+    DEFEAT: "DEFEAT",           // kalah TANPA nextLose (PE-4c: pindah ke Sistem.getDefeatPoint, relocated:true)
     FLEE: "FLEE",               // kabur dari tempur di dalam adegan
     ERROR: "ERROR",             // galat / adegan tujuan tidak ada / tempur tidak bisa dimulai
     INTERRUPTED: "INTERRUPTED", // dihentikan Cerita.stop() atau ditimpa Cerita.play()
@@ -513,6 +545,7 @@
 
   function clearStoryUI() {
     clearTypewriter();
+    hideNotice();
     _waitingInput = false;
     const d = getDOM();
     if (d.choices) d.choices.innerHTML = "";
@@ -571,7 +604,9 @@
   // Urutan: bereskan UI → pulihkan sesi luar (tumpukan) → bubarkan party adegan (hanya sesi terluar)
   // → SEEN (hanya DONE/RELOCATED pada sesi TRIGGER) → kembali ke layar semula (hanya DONE/FLEE/ERROR
   // pada sesi TRIGGER) → done/onComplete tepat sekali.
-  function finishTop(outcome, extra) {
+  // opts.defer: callback BELUM dipanggil; pemanggil menerima { s, info } dan memanggil deliver sendiri
+  // (kalah tanpa nextLose: done/onComplete sesudah pindah tempat, PE-4c butir 8f).
+  function finishTop(outcome, extra, opts) {
     const s = cur;
     if (!s || s.ended) return null;
     s.ended = true;
@@ -600,6 +635,7 @@
 
     const info = makeInfo(s, outcome, seen);
     if (extra) Object.keys(extra).forEach((k) => { info[k] = extra[k]; });
+    if (opts && opts.defer) return { s: s, info: info };
     deliver(s, info);
     return info;
   }
@@ -834,6 +870,134 @@
     }
     if (parts.length) toast("Hadiah: " + parts.join(", "), "success");
     updateHUD();
+  }
+
+  // skipDays {days} → Sistem.skipDays(days) (PE-4c butir 2). Hari maju TANPA pemulihan apa pun
+  // (berbeda dengan rest). Tanpa permainan aktif: dilewati.
+  function execSkipDays(cmd) {
+    const sis = liveSistem();
+    if (!sis || typeof sis.skipDays !== "function") {
+      console.info("[Cerita] skipDays dilewati (tanpa permainan aktif):", cmd.days);
+      return;
+    }
+    const res = sis.skipDays(cmd.days);
+    if (!res || !res.ok) console.warn("[Cerita] skipDays gagal:", res && res.message);
+    updateHUD();
+  }
+
+  // setPopulation {value} → Sistem.setPopulation(value) (PE-4c butir 3). Nilai tidak sah ditolak Sistem.
+  function execSetPopulation(cmd) {
+    const sis = liveSistem();
+    if (!sis || typeof sis.setPopulation !== "function") {
+      console.info("[Cerita] setPopulation dilewati (tanpa permainan aktif):", cmd.value);
+      return;
+    }
+    const res = sis.setPopulation(cmd.value);
+    if (!res || !res.ok) console.warn("[Cerita] setPopulation gagal:", res && res.message);
+    updateHUD();
+  }
+
+  // --- notice {title?, text?, questId?} (PE-4c butir 4) ---
+  // Layar gelap penuh di atas layar cerita; kotak dialog dan potret disembunyikan; teks di tengah;
+  // lanjut setelah pemain mengetuk. questId: "Main Quest selesai: <judul>" + daftar hadiah dari
+  // QUEST_CATALOG. HANYA TAMPILAN: hadiah sudah diberikan Sistem.completeQuest, tidak diberikan lagi.
+  let _notice = null; // { el, boxDisplay, portraitHidden }
+
+  function hideNotice() {
+    const n = _notice;
+    if (!n) return;
+    _notice = null;
+    if (n.el && n.el.parentNode) n.el.parentNode.removeChild(n.el);
+    const d = getDOM();
+    if (d.box) d.box.style.display = n.boxDisplay;
+    if (d.portrait) d.portrait.hidden = n.portraitHidden;
+  }
+
+  function getQuestDef(questId) {
+    const D = global.AeternaData;
+    const cat = D && D.QUEST_CATALOG;
+    return cat && Object.prototype.hasOwnProperty.call(cat, questId) ? cat[questId] : null;
+  }
+
+  function consumableName(id) {
+    const D = global.AeternaData;
+    const c = D && D.CONSUMABLES && D.CONSUMABLES[id];
+    return (c && c.name) || id;
+  }
+
+  // Baris hadiah quest untuk notice (hanya teks).
+  function questRewardLines(def) {
+    const r = (def && def.rewards) || {};
+    const lines = [];
+    if (r.coins) lines.push(r.coins + " Koin");
+    if (r.exp) lines.push(r.exp + " EXP");
+    if (r.sp) lines.push(r.sp + " SP");
+    qtyEntries(r.items).forEach((it) => lines.push(consumableName(it.id) + " x" + it.qty));
+    qtyEntries(r.materials).forEach((it) => lines.push(consumableName(it.id) + " x" + it.qty));
+    if (r.gear) {
+      (Array.isArray(r.gear) ? r.gear : [r.gear]).forEach((g) => {
+        const label = typeof g === "string" ? g : (g && (g.name || g.baseId));
+        if (label) lines.push(label);
+      });
+    }
+    if (r.trust) lines.push("Kepercayaan +" + r.trust);
+    return lines;
+  }
+
+  function noticeLine(tag, text, css) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    el.style.cssText = "margin:0;max-width:34em;" + (css || "");
+    return el;
+  }
+
+  function showNotice(s, cmd) {
+    const d = getDOM();
+    hideNotice();
+    clearTypewriter();
+    if (d.choices) d.choices.innerHTML = "";
+    if (d.next) d.next.hidden = true;
+
+    const el = document.createElement("div");
+    el.id = "story-notice";
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-live", "polite");
+    el.style.cssText = "position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;" +
+      "align-items:center;justify-content:center;gap:14px;padding:28px 22px;text-align:center;" +
+      "background:#050407;color:#ece6da;cursor:pointer;-webkit-tap-highlight-color:transparent";
+
+    if (cmd.title) el.appendChild(noticeLine("h2", formatText(cmd.title), "font-size:1.3rem;letter-spacing:.06em;color:#e3c98a"));
+    if (cmd.text) el.appendChild(noticeLine("p", formatText(cmd.text), "font-size:1rem;line-height:1.6;white-space:pre-line"));
+    if (cmd.questId) {
+      const def = getQuestDef(cmd.questId);
+      if (!def) console.warn("[Cerita] notice: quest tidak ada di QUEST_CATALOG:", cmd.questId);
+      el.appendChild(noticeLine("p", "Main Quest selesai: " + ((def && def.title) || cmd.questId), "font-size:1.05rem;font-weight:700;color:#e3c98a"));
+      const lines = questRewardLines(def);
+      if (lines.length) {
+        const ul = document.createElement("ul");
+        ul.style.cssText = "list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px";
+        lines.forEach((t) => ul.appendChild(noticeLine("li", t, "font-size:.95rem")));
+        el.appendChild(ul);
+      }
+    }
+    el.appendChild(noticeLine("small", "Ketuk untuk lanjut", "opacity:.55;margin-top:10px"));
+
+    el.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      if (!isLive(s)) return;
+      handleNextAction();
+    });
+
+    _notice = {
+      el: el,
+      boxDisplay: d.box ? d.box.style.display : "",
+      portraitHidden: d.portrait ? d.portrait.hidden : true
+    };
+    // #story-box memakai display:flex di CSS, jadi atribut hidden tidak cukup.
+    if (d.box) d.box.style.display = "none";
+    if (d.portrait) d.portrait.hidden = true;
+    (d.screen || document.body).appendChild(el);
+    _waitingInput = true;
   }
 
   // --- Pilihan (Choice) ---
@@ -1082,11 +1246,126 @@
       return;
     }
 
-    // Kalah biasa: SEEN tidak dicatat, TIDAK kembali ke layar semula; pemulihan & pindah ke Kota
-    // (perilaku lama dibiarkan) oleh Sistem.applyBattleResult lalu switchScreen("TOWN").
+    // Duel tanpa nextLose: Sistem tidak memberi akibat kalah (PE-8a), jadi adegan lanjut ke perintah
+    // berikutnya, pemain di tempat (aturan kalah tanpa nextLose tidak berlaku untuk duel).
+    if (isDuelBattle(cmd, res, applied)) {
+      switchScreen("STORY");
+      s.index += 1;
+      step(s.token);
+      return;
+    }
+
+    // Kalah tanpa nextLose (PE-4c butir 8): Mode Standar, atau Ironman sebelum PERMADEATH_ANNOUNCED.
+    if (liveSistem() && !isPermadeathActive() && typeof liveSistem().getDefeatPoint === "function") {
+      relocateAfterDefeat();
+      return;
+    }
+
+    // Tanpa Sistem asli (uji mandiri), atau aturan gugur permanen aktif tanpa gameOver (tidak terjadi
+    // dengan Sistem sekarang): perilaku lama, SEEN tidak dicatat lalu ke Kota.
     if (!applied) toast("Kalah bertempur. Kembali ke Kota Aman.", "warn");
     finishTop(OUTCOME.DEFEAT);
     switchScreen("TOWN");
+    pump();
+  }
+
+  function isDuelBattle(cmd, res, applied) {
+    return Boolean((applied && applied.duel) || (res && res.duel) || (cmd.encounter && cmd.encounter.duel));
+  }
+
+  // Satu sumber dengan Sistem.isCompanionPermadeathActive (fungsi itu tidak diekspor): Mode Aeterna
+  // (kode IRONMAN) DAN flag PERMADEATH_ANNOUNCED.
+  function isPermadeathActive() {
+    const st = getState();
+    const mode = String((st.meta && st.meta.mode) || "").toUpperCase();
+    return (mode === "IRONMAN" || mode === "AETERNA") && Boolean(st.flags && st.flags.PERMADEATH_ANNOUNCED);
+  }
+
+  function hasTieredMap(mapId) {
+    const M = global.AeternaMaps;
+    const src = M && typeof mapId === "string" && Object.prototype.hasOwnProperty.call(M, mapId) ? M[mapId] : null;
+    return Boolean(src && Array.isArray(src.tiles) && Array.isArray(src.heights));
+  }
+
+  // Peta tempat pemain berada saat tempur adegan dimulai: { mapId, mapType } dari Roaming, atau dari
+  // world.position / locationType (adegan di luar peta). mapId null = getDefeatPoint() memakai posisi tercatat.
+  function currentMapRef() {
+    let pos = null;
+    try {
+      if (global.Roaming && typeof global.Roaming.getPosition === "function") pos = global.Roaming.getPosition();
+    } catch (_) { pos = null; }
+    if (pos && pos.mapId) return { mapId: pos.mapId, mapType: pos.mapType || null };
+    const w = getState().world || {};
+    const p = w.position;
+    if (p && p.mapType) return { mapId: null, mapType: p.mapType };
+    return { mapId: null, mapType: w.locationType || null };
+  }
+
+  // Pindah ke titik dari Sistem.getDefeatPoint (PE-4c butir 8d). Kota zona saat ini memakai jalur yang
+  // sama dengan goto TOWN (switchScreen("TOWN") → ui.js openTownMap → Roaming.start → enterSafeMap);
+  // desa dan lantai lewat Roaming.start (kota/desa: enterSafeMap dipanggil Roaming.start, satu kali).
+  function moveToDefeatPoint(point) {
+    const w = getState().world || {};
+    if (point.mapType === "TOWN" && point.mapId === "town_z" + (Number(w.zone) || 1)) {
+      moveToScreen("TOWN");
+      return;
+    }
+    if (!global.Roaming || typeof global.Roaming.start !== "function") {
+      moveToScreen("TOWN");
+      return;
+    }
+    const cfg = {
+      floor: point.floor,
+      zone: point.zone,
+      mapType: point.mapType,
+      spawn: point.spawn || "default",
+      onExitTown: buildRoamingConfig({}).onExitTown
+    };
+    // Lantai lama tanpa sumber bertingkat tidak boleh menerima mapId (customMapId = benih peta lama).
+    if (point.mapType !== "FLOOR" || hasTieredMap(point.mapId)) cfg.mapId = point.mapId;
+    switchScreen("ROAMING");
+    global.Roaming.start(cfg);
+  }
+
+  // Kalah tanpa nextLose (PE-4c butir 8). Pemulihan HP/FP 50% sudah dikerjakan Sistem.applyBattleResult.
+  //  a. adegan berhenti, SEEN TIDAK dicatat;  b. party adegan bubar (Sistem.endSceneParty, di finishTop);
+  //  c. tujuan dari Sistem.getDefeatPoint;     d. pindah ke tujuan;
+  //  e. keluar Dungeon L5 / Labirin: Sistem.resetParty + Sistem.clearCheckpoint;
+  //  f. done/onComplete({ relocated:true, defeated:true }) tepat sekali.
+  // Antrean ditahan selama pindah: ENTER_MAP dari Roaming.start baru diputar sesudah done (f).
+  function relocateAfterDefeat() {
+    const sis = liveSistem();
+    _holdPump += 1;
+    let closed = null;
+    try {
+      const from = currentMapRef();
+      closed = finishTop(OUTCOME.DEFEAT, { relocated: true }, { defer: true }); // a + b
+      let point = null;
+      try {
+        point = from.mapId ? sis.getDefeatPoint(from.mapId) : sis.getDefeatPoint(); // c
+      } catch (err) {
+        console.error("[Cerita] Sistem.getDefeatPoint gagal:", err);
+        point = null;
+      }
+      if (point && point.mapType) {
+        moveToDefeatPoint(point); // d
+        const leftDungeon = (from.mapType === "DUNGEON_L5" || from.mapType === "LABYRINTH") &&
+          (!from.mapId || point.mapId !== from.mapId);
+        if (leftDungeon) { // e
+          if (typeof sis.resetParty === "function") sis.resetParty();
+          if (typeof sis.clearCheckpoint === "function") sis.clearCheckpoint();
+        }
+      } else {
+        moveToScreen("TOWN");
+      }
+      // TODO(PE-4c): teks "tersadar di tempat aman" dan penampilnya (toast/notice) belum diputuskan
+      // pemilik; sengaja tanpa toast di sini.
+    } catch (err) {
+      console.error("[Cerita] Gagal memindahkan pemain setelah kalah:", err);
+    } finally {
+      if (closed) deliver(closed.s, closed.info); // f
+      _holdPump -= 1;
+    }
     pump();
   }
 
@@ -1212,13 +1491,18 @@
         toast("Menuju eksplorasi (roaming.js belum dimuat).", "info");
       }
     } else {
-      if (targetScreen === "TOWN" && global.Sistem && global.Sistem.state && typeof global.Sistem.autoRefillPouch === "function") {
-        global.Sistem.autoRefillPouch();
-      }
-      if (global.Sistem && global.Sistem.state) saveSafe();
-      switchScreen(targetScreen);
+      moveToScreen(targetScreen);
     }
     pump();
+  }
+
+  // goto ke layar non-ROAMING (TOWN = peta kota lewat ui.js, PE-5b). Dipakai juga kalah tanpa nextLose.
+  function moveToScreen(targetScreen) {
+    if (targetScreen === "TOWN" && global.Sistem && global.Sistem.state && typeof global.Sistem.autoRefillPouch === "function") {
+      global.Sistem.autoRefillPouch();
+    }
+    if (global.Sistem && global.Sistem.state) saveSafe();
+    switchScreen(targetScreen);
   }
 
   // --- Loop Eksekutor Utama ---
@@ -1338,6 +1622,22 @@
         execReward(cmd);
         s.index += 1;
         step(token);
+        break;
+
+      case "skipDays":
+        execSkipDays(cmd);
+        s.index += 1;
+        step(token);
+        break;
+
+      case "setPopulation":
+        execSetPopulation(cmd);
+        s.index += 1;
+        step(token);
+        break;
+
+      case "notice":
+        showNotice(s, cmd);
         break;
 
       case "battle":
@@ -1656,4 +1956,76 @@
   };
 
   global.Cerita = Cerita;
+
+  // ===========================================================================
+  // Tombol uji PE-4c (panel TES). Adegan uji BUKAN bagian naskah resmi: arc "_uji_pe4c".
+  // ===========================================================================
+  const TEST_ARC = "_uji_pe4c";
+
+  function registerTestScenes() {
+    global.AeternaStory = global.AeternaStory || {};
+    if (global.AeternaStory[TEST_ARC]) return;
+    global.AeternaStory[TEST_ARC] = {
+      notice: [
+        { type: "bg", id: "black" },
+        { type: "narasi", text: "[Uji PE-4c] Berikutnya: notice. Layar gelap penuh, kotak dialog dan potret hilang." },
+        { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Potret ini harus hilang saat notice tampil." },
+        { type: "notice", title: "Tiga Hari Kemudian", text: "Hujan turun sejak pagi.\nKetuk di mana saja untuk lanjut." },
+        { type: "notice", questId: "mq_z1_labyrinth_l10" },
+        { type: "dialog", speaker: "Makoto", portrait: "makoto_senyum", text: "Notice selesai. Potret Makoto selalu _normal (satu ekspresi)." },
+        { type: "dialog", speaker: "Toma", portrait: "toma_marah", text: "Ekspresi 'marah' tidak ada: potret harus jatuh ke toma_normal." }
+      ],
+      skip_days: [
+        { type: "narasi", text: "[Uji PE-4c] Catat tanggal di HUD, lalu ketuk. Hari akan maju 3 tanpa pemulihan HP/FP." },
+        { type: "skipDays", days: 3 },
+        { type: "narasi", text: "Tanggal di HUD harus maju 3 hari. HP/FP tidak berubah." }
+      ],
+      bgm_none: [
+        { type: "bgm", track: "town" },
+        { type: "narasi", text: "[Uji PE-4c] Musik kota berbunyi. Ketuk: musik harus memudar sekitar 1 detik lalu diam." },
+        { type: "bgm", track: "none" },
+        { type: "narasi", text: "Musik sudah berhenti. Tidak ada galat file 'none'." }
+      ],
+      defeat: [
+        { type: "narasi", text: "[Uji PE-4c] Tempur yang hampir pasti kalah, tanpa nextLose. Biarkan party tumbang." },
+        { type: "battle", encounter: { isBoss: false, canFlee: false, enemies: [
+          { archetypeId: "arch_beast", level: 40, customName: "Serigala Uji (Sangat Kuat)" },
+          { archetypeId: "arch_beast", level: 40, customName: "Serigala Uji (Sangat Kuat)" }
+        ] } },
+        { type: "narasi", text: "Baris ini hanya muncul bila MENANG. Bila kalah, kau harus sudah dipindah ke titik aman." }
+      ]
+    };
+  }
+
+  function playTestScene(sceneId, needsRun) {
+    const panel = document.getElementById("dev-panel");
+    if (panel) panel.hidden = true;
+    if (needsRun && global.Sistem && !global.Sistem._isDummy && !global.Sistem.state) {
+      toast("Mulai game baru atau muat save dulu.", "warn");
+      return;
+    }
+    registerTestScenes();
+    let prev = null;
+    try { prev = getActiveScreen(); } catch (_) { prev = null; }
+    if (prev === "STORY" || prev === "BATTLE") prev = null;
+    Cerita.play(TEST_ARC, sceneId, function (info) {
+      if (info && info.relocated) return;
+      switchScreen(prev || "TOWN");
+    });
+  }
+
+  function registerDevActions() {
+    if (!global.UI || typeof global.UI.registerDevAction !== "function") return;
+    global.UI.registerDevAction("PE-4c: notice + potret", function () { playTestScene("notice", false); });
+    global.UI.registerDevAction("PE-4c: skipDays 3", function () { playTestScene("skip_days", true); });
+    global.UI.registerDevAction("PE-4c: bgm none (memudar)", function () { playTestScene("bgm_none", false); });
+    global.UI.registerDevAction("PE-4c: kalah tanpa nextLose", function () { playTestScene("defeat", true); });
+  }
+
+  // ui.js dimuat sesudah file ini (defer): daftarkan tombol setelah semua skrip siap.
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", registerDevActions);
+  } else {
+    setTimeout(registerDevActions, 0);
+  }
 })(window);
