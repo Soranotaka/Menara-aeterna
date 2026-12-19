@@ -9,7 +9,8 @@
  *  7. Nilai pasif mengikuti data SKILLS (satu sumber angka)
  *  8. SPD musuh: snapshot SEBELUM sama persis (spesies, elite, mini bos, bos, extra bos, duelist, Lv 1/5/10)
  *  9. SPD musuh: urutan sumber (encounter > data bos/duelist > tabel tingkat), data dibaca, tanpa angka di kode
- * 10. Konsol dan 404
+ * 10. Ukur sekali jalan: serangan boss_l10 dan eboss_l5 sebelum Broken pertama (dilaporkan, tidak disetel)
+ * 11. Konsol dan 404
  * Jalankan dari akar repo:  node tests/pe8d_uji.js
  * Butuh Playwright + Chromium. Data uji hanya di memori halaman (dikembalikan); data resmi tidak diubah.
  */
@@ -482,8 +483,61 @@ function check(name, cond, info) {
   check("tempur.js tanpa rumus SPD lama (95 + Z * 5, isLabBoss ? 8, idx * 3)",
     !/95 \+ Z \* 5|isLabBoss \? 8|idx \* 3\b/.test(tempurSrc), null);
 
-  // ---------------------------------------------------------------- 10. Konsol
-  console.log("10. Konsol dan 404");
+  // ---------------------------------------------------------------- 10. Ukur
+  console.log("10. Ukur: serangan bos sebelum Broken pertama (sekali jalan, tanpa penyetelan)");
+  const measure = await page.evaluate(() => {
+    const T = Tempur._test, st = Sistem.state;
+    const realGRV = crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues = (buf) => { buf[0] = Math.floor(0.5 * 4294967295); return buf; };
+    const parryAll = () => {
+      const P = T.B.parry;
+      if (!P) return null;
+      if (!P.unparryable) {
+        for (let i = 0; i < P.beats.length; i++) {
+          if (!T.B.parry) break;
+          T.stepParryTo(P.beats[i].start + 1);
+          T.stepParryTo(P.beats[i].strikeAt - 30); T.input();
+        }
+      }
+      return T.finishParry();
+    };
+    // Sora permainan baru (Lv 1, gear starter, stat asli hasil getDerivedStats), solo; HP dibuat besar
+    // agar laga tidak berakhir sebelum Broken. Sora: skill Tebasan Berat (PERFECT) bila FP cukup.
+    const run = (bossId, level) => {
+      __d.reset();
+      const B = __d.battle(["sora"], [{ bossId: bossId, level: level }], { isBoss: true, canFlee: false });
+      const e = B.enemies[0], sora = B.allies[0];
+      sora.maxHp = 99999; sora.hp = 99999;
+      const cost = AeternaData.SKILLS.sora_heavy.fpCost;
+      let bossAttacks = 0, skills = 0, basics = 0, fullParries = 0, guard = 0;
+      while (!e.broken && guard++ < 200 && B.phase !== "ENDED") {
+        T.nextTurn();
+        if (B.parry) {
+          bossAttacks++;
+          const done = parryAll();
+          if (done && done.fullParry) fullParries++;
+          continue;
+        }
+        if (B.phase === "PLAYER_INPUT" && B.activeUnit === sora) {
+          if (sora.fp >= cost) { sora.fp -= cost; T.skillGraded("sora", "sora_heavy", 0, "PERFECT"); skills++; }
+          else { T.basicAttack("sora", 0); basics++; }
+        }
+      }
+      const r = { boss: bossId, broken: e.broken, bossAttacks, fullParries, soraSkills: skills, soraBasics: basics,
+        maxBreak: e.maxBreak, bossSpd: e.baseSpd, soraSpd: sora.baseSpd, soraAtk: sora.baseAtk };
+      Tempur.stop();
+      return r;
+    };
+    const out = [run("boss_l10", 10), run("eboss_l5", 5)];
+    crypto.getRandomValues = realGRV;
+    __d.reset();
+    return out;
+  });
+  measure.forEach((m) => console.log("  UKUR " + JSON.stringify(m)));
+  check("Ukur selesai: boss_l10 dan eboss_l5 mencapai Broken", measure.every((m) => m.broken), measure);
+
+  // ---------------------------------------------------------------- 11. Konsol
+  console.log("11. Konsol dan 404");
   const unexpected = bad.filter((u) => !/assets\/(sfx|bgm)\//.test(u));
   const audio = Array.from(new Set(bad.filter((u) => /assets\/(sfx|bgm)\//.test(u)).map((u) => u.replace(/^\d+ /, ""))));
   check("Tanpa galat konsol / pageerror", consoleErrors.length === 0, consoleErrors.slice(0, 5));
