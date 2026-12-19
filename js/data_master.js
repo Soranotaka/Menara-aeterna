@@ -4922,7 +4922,7 @@
       "def": 1.2,
       "breakGauge": 6,
       "slots": 2,
-      "spdBase": 95,
+      "spdBase": 114,
       "spdPerZone": 5,
       "spdPerIndex": 3,
       "expPerZone": 220,
@@ -4934,7 +4934,7 @@
       "def": 1.25,
       "breakGauge": 8,
       "slots": 2,
-      "spdBase": 95,
+      "spdBase": 113,
       "spdPerZone": 5,
       "spdPerIndex": 3,
       "expPerZone": 420,
@@ -4946,7 +4946,7 @@
       "def": 1.3,
       "breakGauge": 10,
       "slots": 2,
-      "spdBase": 103,
+      "spdBase": 116,
       "spdPerZone": 5,
       "spdPerIndex": 3,
       "expPerZone": 750,
@@ -5477,7 +5477,7 @@
       "resist": [
         "BLUNT"
       ],
-      "slots": 2,
+      "slots": 3,
       "phaseGates": [
         50
       ],
@@ -5730,7 +5730,7 @@
       "resist": [
         "BLUNT"
       ],
-      "slots": 2,
+      "slots": 3,
       "bonusSp": 1,
       "questId": "mq_z1_dungeon_l5",
       "sprite": "mon_eboss_l5",
