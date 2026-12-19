@@ -8,6 +8,8 @@
  *  7. Duelist (tingkat MINI_BOSS) ikut naik
  *  8. Ukur ulang AR-3a (serangan bos sebelum Broken pertama) dengan pengali lama vs baru
  *  9. Konsol dan 404
+ * AR-3c: atk MINI_BOSS 1,53 -> 1,58 dan EXTRA_BOSS 1,68 -> 1,76, spdBase 114 -> 108 dan 113 -> 109 (bagian 1 dan 8
+ * disesuaikan; bagian 5 tetap menguji batas AR-3b 1,53 / 1,68 terhadap Sora Lv 5 sebagai angka sejarah).
  * Jalankan dari akar repo:  node tests/ar3b_uji.js   (Playwright + Chromium; data uji hanya di memori)
  */
 "use strict";
@@ -15,7 +17,8 @@ const A = require("./ar3a_ukur.js");
 const U = require("./ar3b_ukur.js");
 
 const OLD = { MINI_BOSS: 1.25, EXTRA_BOSS: 1.35 };
-const NEW = { MINI_BOSS: 1.53, EXTRA_BOSS: 1.68 };
+const AR3B = { MINI_BOSS: 1.53, EXTRA_BOSS: 1.68 }; // angka AR-3b (Sora Lv 5); dipakai bagian 5
+const NEW = { MINI_BOSS: 1.58, EXTRA_BOSS: 1.76 };  // AR-3c (profil patokan P-L5a, tests/ar3c_uji.js)
 const RUNS = Number(process.env.AR3B_RUNS || 40);
 
 const results = [];
@@ -41,8 +44,8 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   check("MOB utuh", rows.MOB === row({ hp: 1, atk: 1, def: 1, breakGauge: 2, slots: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), rows.MOB);
   check("ELITE utuh", rows.ELITE === row({ hp: 2.1, atk: 1.15, def: 1.15, breakGauge: 3, slots: 1, spdBase: 95, expPerZone: 95, coinPerZone: 65 }), rows.ELITE);
   check("LABYRINTH_BOSS utuh", rows.LABYRINTH_BOSS === row({ hp: 8.5, atk: 1.4, def: 1.3, breakGauge: 10, slots: 2, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), rows.LABYRINTH_BOSS);
-  check("MINI_BOSS: hanya atk berubah (1,25 -> 1,53)", rows.MINI_BOSS === row({ hp: 4.2, atk: 1.53, def: 1.2, breakGauge: 6, slots: 2, spdBase: 114, expPerZone: 220, coinPerZone: 130 }), rows.MINI_BOSS);
-  check("EXTRA_BOSS: hanya atk berubah (1,35 -> 1,68)", rows.EXTRA_BOSS === row({ hp: 6.5, atk: 1.68, def: 1.25, breakGauge: 8, slots: 2, spdBase: 113, expPerZone: 420, coinPerZone: 240 }), rows.EXTRA_BOSS);
+  check("MINI_BOSS: hanya atk dan spdBase berubah (atk 1,25 -> 1,53 AR-3b -> 1,58 AR-3c; spdBase 108 AR-3c)", rows.MINI_BOSS === row({ hp: 4.2, atk: 1.58, def: 1.2, breakGauge: 6, slots: 2, spdBase: 108, expPerZone: 220, coinPerZone: 130 }), rows.MINI_BOSS);
+  check("EXTRA_BOSS: hanya atk dan spdBase berubah (atk 1,35 -> 1,68 AR-3b -> 1,76 AR-3c; spdBase 109 AR-3c)", rows.EXTRA_BOSS === row({ hp: 6.5, atk: 1.76, def: 1.25, breakGauge: 8, slots: 2, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), rows.EXTRA_BOSS);
 
   const now = await U.measureDamage(page, {});
   const old = await U.measureDamage(page, OLD);
@@ -88,7 +91,7 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
 
   // ---------------------------------------------------------------- 5. Pengali terkecil
   console.log("5. Pengali terkecil");
-  const lower = await U.measureDamage(page, { MINI_BOSS: NEW.MINI_BOSS - 0.01, EXTRA_BOSS: NEW.EXTRA_BOSS - 0.01 }, ["raider_chief", "eboss_l5"]);
+  const lower = await U.measureDamage(page, { MINI_BOSS: AR3B.MINI_BOSS - 0.01, EXTRA_BOSS: AR3B.EXTRA_BOSS - 0.01 }, ["raider_chief", "eboss_l5"]);
   const lc = pick(lower, "raider_chief"), le = pick(lower, "eboss_l5");
   check("MINI_BOSS 1,52: Kepala Penjarah < 30% (" + lc.max + "%)", lc.max < 30, lc.moves);
   check("EXTRA_BOSS 1,67: eboss_l5 jurus terkuat < 40% (" + le.max + "%)", le.max < 40, le.moves);
@@ -122,8 +125,9 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   const diffs = aNew.map((r, i) => r.boss + " " + r.qte + " " + r.razor + ": " + aOld[i].median + " -> " + r.median);
   diffs.forEach((d) => console.log("  " + d));
   check("Semua jalan mencapai Broken", aNew.every((r) => r.broken), aNew);
-  check("Mini bos dan eboss_l5: median serangan sebelum Broken sama (selisih <= 0,5; RNG asli)",
-    aNew.every((r, i) => r.boss === "boss_l10" || Math.abs(r.median - aOld[i].median) <= 0.5), diffs);
+  // AR-3c: dengan SPD baru median eboss_l5 berada di batas 2/3, jadi derau RNG bisa 1 (dulu batas 0,5).
+  check("Mini bos dan eboss_l5: median serangan sebelum Broken sama (selisih <= 1; ATK tidak mengubah giliran; RNG asli)",
+    aNew.every((r, i) => r.boss === "boss_l10" || Math.abs(r.median - aOld[i].median) <= 1), diffs);
   check("boss_l10 (data tidak berubah): median dalam derau RNG (selisih <= 1)",
     aNew.every((r, i) => r.boss !== "boss_l10" || Math.abs(r.median - aOld[i].median) <= 1), diffs);
 

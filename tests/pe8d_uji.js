@@ -485,8 +485,9 @@ function check(name, cond, info) {
   check("(3) Tabel tingkat dari data: MOB spdBase 80 + 10 x zona 3 = 110, urutan +7 = 117", so.tableMob[0].spd === 110 && so.tableMob[1].spd === 117 && so.tableMob[0].src === "TIER", so.tableMob);
   check("(3) LABYRINTH_BOSS spdBase 200 -> boss_l10 205; data dikembalikan (100)", so.tableBoss[0].spd === 205 && so.restored[0].spd === 100, [so.tableBoss, so.restored]);
   // AR-3a: spdBase MINI_BOSS 114, EXTRA_BOSS 113, LABYRINTH_BOSS 116 (dulu 95/95/103); MOB dan ELITE tetap.
-  check("ENEMY_CLASS_MULTS berisi spdBase/spdPerZone/spdPerIndex (MOB/ELITE 95/5/3, MINI_BOSS 114, EXTRA_BOSS 113, LABYRINTH_BOSS 116)",
-    JSON.stringify(so.table) === JSON.stringify(["MOB:95:5:3", "ELITE:95:5:3", "MINI_BOSS:114:5:3", "EXTRA_BOSS:113:5:3", "LABYRINTH_BOSS:116:5:3"]), so.table);
+  // AR-3c (profil patokan): MINI_BOSS 108, EXTRA_BOSS 109 (lihat tests/ar3c_uji.js).
+  check("ENEMY_CLASS_MULTS berisi spdBase/spdPerZone/spdPerIndex (MOB/ELITE 95/5/3, MINI_BOSS 108, EXTRA_BOSS 109, LABYRINTH_BOSS 116)",
+    JSON.stringify(so.table) === JSON.stringify(["MOB:95:5:3", "ELITE:95:5:3", "MINI_BOSS:108:5:3", "EXTRA_BOSS:109:5:3", "LABYRINTH_BOSS:116:5:3"]), so.table);
   check("tempur.js tanpa rumus SPD lama (95 + Z * 5, isLabBoss ? 8, idx * 3)",
     !/95 \+ Z \* 5|isLabBoss \? 8|idx \* 3\b/.test(tempurSrc), null);
 
