@@ -4918,7 +4918,7 @@
     },
     "MINI_BOSS": {
       "hp": 4.2,
-      "atk": 1.25,
+      "atk": 1.53,
       "def": 1.2,
       "breakGauge": 6,
       "slots": 2,
@@ -4930,7 +4930,7 @@
     },
     "EXTRA_BOSS": {
       "hp": 6.5,
-      "atk": 1.35,
+      "atk": 1.68,
       "def": 1.25,
       "breakGauge": 8,
       "slots": 2,
