@@ -115,7 +115,7 @@ function check(name, cond, info) {
     out.boss = one({ bossId: "boss_l10", level: 10 }, { isBoss: true, canFlee: false });
     out.extraHiLv = one({ speciesId: "mon_z1_wolf", tier: "EXTRA_BOSS", level: 95 }); // tanpa aturan "zona >= 9 jadi 5"
     // (1) isian encounter menang atas data bos dan tabel
-    out.encOverride = one({ bossId: "boss_l10", level: 10, breakGauge: 7, slots: 3 }, { isBoss: true, canFlee: false });
+    out.encOverride = one({ bossId: "boss_l10", level: 10, breakGauge: 7, slots: 4 }, { isBoss: true, canFlee: false });
     out.encMob = one({ speciesId: "mon_z1_wolf", level: 1, breakGauge: 5 });
     // (2) data bos yang masih punya angka (Zona 2) menang atas tabel
     out.bossData = one({ bossId: "boss_l20", level: 20 }, { isBoss: true, canFlee: false, zone: 2 });
@@ -162,10 +162,11 @@ function check(name, cond, info) {
   check("MOB 2/1 (Lv 1 dan Lv 9 sama, tidak bergantung level)", eq(src.mob, 2, 1) && eq(src.mobHi, 2, 1) && src.mob.bs === "TIER", [src.mob, src.mobHi]);
   check("ELITE 3/1", eq(src.elite, 3, 1), src.elite);
   check("MINI_BOSS 6/2 (spesies mini bos dan spesies MOB yang dipasang mini bos)", eq(src.mini, 6, 2) && eq(src.miniMob, 6, 2), [src.mini, src.miniMob]);
-  check("eboss_l5 = EXTRA_BOSS 8/2 dari tabel", eq(src.eboss, 8, 2) && src.eboss.bs === "TIER", src.eboss);
-  check("boss_l10 = LABYRINTH_BOSS 10/2 dari tabel", eq(src.boss, 10, 2) && src.boss.bs === "TIER", src.boss);
+  // AR-3a: slot eboss_l5 dan boss_l10 = 3 dari data bos (ss DEF); Break tetap dari tabel tingkat.
+  check("eboss_l5 = EXTRA_BOSS Break 8 dari tabel, slot 3 dari data bos (AR-3a)", eq(src.eboss, 8, 3) && src.eboss.bs === "TIER" && src.eboss.ss === "DEF", src.eboss);
+  check("boss_l10 = LABYRINTH_BOSS Break 10 dari tabel, slot 3 dari data bos (AR-3a)", eq(src.boss, 10, 3) && src.boss.bs === "TIER" && src.boss.ss === "DEF", src.boss);
   check("EXTRA_BOSS Lv 95 tetap 8 (aturan 'zona >= 9 jadi 5' dihapus)", src.extraHiLv.brk === 8, src.extraHiLv);
-  check("Urutan (1): isian encounter breakGauge/slots menang atas data bos", eq(src.encOverride, 7, 3) && src.encOverride.bs === "ENCOUNTER" && src.encOverride.ss === "ENCOUNTER", src.encOverride);
+  check("Urutan (1): isian encounter breakGauge/slots menang atas data bos (slot 4 vs data 3, AR-3a)", eq(src.encOverride, 7, 4) && src.encOverride.bs === "ENCOUNTER" && src.encOverride.ss === "ENCOUNTER", src.encOverride);
   check("Urutan (1): isian encounter menang atas tabel", src.encMob.brk === 5 && src.encMob.bs === "ENCOUNTER", src.encMob);
   check("Urutan (2): data bos (boss_l20) menang atas tabel", src.bossData.brk === src.bossDataRaw && src.bossData.bs === "DEF", src.bossData);
   check("Duelist tanpa angka = tabel MINI_BOSS 6/2", eq(src.duelTable, 6, 2) && src.duelTable.tier === "MINI_BOSS", src.duelTable);
@@ -351,7 +352,7 @@ function check(name, cond, info) {
     __brk.rng(null);
     return out;
   });
-  check("Break 0 = Broken: telegraph batal, semua token (2 slot) mundur 30%", brk.broken.broken && brk.broken.gauge === 0 && brk.broken.telegraph === null && brk.broken.tokens === 2 && brk.broken.shifted, brk.broken);
+  check("Break 0 = Broken: telegraph batal, semua token (3 slot, AR-3a) mundur 30%", brk.broken.broken && brk.broken.gauge === 0 && brk.broken.telegraph === null && brk.broken.tokens === 3 && brk.broken.shifted, brk.broken);
   check("Tambahan Break selama Broken diabaikan", brk.extraIgnored);
   check("Damage ke musuh Broken +40%", Math.abs(brk.ratio - 1.4) < 0.03, brk.ratio);
   check("Phase Gate tidak membatalkan Broken dan tidak mengisi Break; slot tetap", brk.gateWhileBroken.phases.length === 1 && brk.gateWhileBroken.broken && brk.gateWhileBroken.gauge === 0 &&
@@ -359,7 +360,7 @@ function check(name, cond, info) {
   check("Bangkit di giliran berikutnya musuh (tanpa serangan), Break penuh lagi (10)", !brk.recover.broken && brk.recover.gauge === 10 && brk.recover.max === 10 &&
     brk.recover.bossTurns === 1 && brk.recover.attacksWhileBroken === 0, brk.recover);
   check("Bonus +40% berakhir saat bangkit", Math.abs(brk.ratioAfter - 1) < 0.03, brk.ratioAfter);
-  check("Phase Gate (tanpa Broken) tidak mengisi Break dan tidak menambah slot", brk.gate.phases.length === 1 && brk.gate.gauge === 4 && brk.gate.tokens === brk.gate.tk0 && brk.gate.tk0 === 2, brk.gate);
+  check("Phase Gate (tanpa Broken) tidak mengisi Break dan tidak menambah slot", brk.gate.phases.length === 1 && brk.gate.gauge === 4 && brk.gate.tokens === brk.gate.tk0 && brk.gate.tk0 === 3, brk.gate); // AR-3a: boss_l10 3 slot
 
   // ---------------------------------------------------------------- 4. Ukur: serangan boss_l10 sebelum Broken pertama
   console.log("4. Ukur boss_l10 (sekali jalan per mutu QTE)");

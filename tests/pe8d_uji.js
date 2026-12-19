@@ -391,6 +391,11 @@ function check(name, cond, info) {
   const sp = await page.evaluate((enemySnap) => {
     const D = AeternaData, T = Tempur._test;
     const bad = [];
+    // AR-3a menaikkan spdBase MINI_BOSS/EXTRA_BOSS/LABYRINTH_BOSS (data). Snapshot ini menguji rumus SPD
+    // tidak berubah, jadi angka tabel lama (95/95/103) dipasang di memori selama perbandingan, lalu dikembalikan.
+    const M = D.ENEMY_CLASS_MULTS, keepBase = {};
+    const OLD_BASE = { MINI_BOSS: 95, EXTRA_BOSS: 95, LABYRINTH_BOSS: 103 };
+    Object.keys(OLD_BASE).forEach((k) => { keepBase[k] = M[k].spdBase; M[k].spdBase = OLD_BASE[k]; });
     const run = (key, enemies, extra) => {
       Tempur.start(Object.assign({ devTest: true, canFlee: true, zone: 1, floor: 1, enemies: enemies }, extra || {}), () => {});
       T.manual(true);
@@ -424,11 +429,12 @@ function check(name, cond, info) {
       (src || []).forEach((s) => { srcs[s] = (srcs[s] || 0) + 1; });
     });
     if (had) D.DUELISTS = prev; else delete D.DUELISTS;
+    Object.keys(keepBase).forEach((k) => { M[k].spdBase = keepBase[k]; });
     const kinds = {};
     Object.keys(enemySnap).forEach((k) => { const p = k.split("|"); kinds[p[0] === "sp" || p[0] === "spmod" ? p[0] + ":" + p[2] : p[0] === "boss" ? p[1] : p[0]] = 1; });
     return { n: Object.keys(enemySnap).length, bad: bad.slice(0, 8), nBad: bad.length, srcs, kinds: Object.keys(kinds) };
   }, SNAP.enemy);
-  check("SPD sama persis di " + sp.n + " susunan (5 spesies x MOB/ELITE/MINI_BOSS x Lv 1/5/10, 12 arketipe, 10 bos labirin, 9 extra bos, 2 duelist, zona 2-10, statMod.spd spesies dan elite)",
+  check("Rumus SPD sama persis (dengan spdBase tingkat lama di memori, AR-3a) di " + sp.n + " susunan (5 spesies x MOB/ELITE/MINI_BOSS x Lv 1/5/10, 12 arketipe, 10 bos labirin, 9 extra bos, 2 duelist, zona 2-10, statMod.spd spesies dan elite)",
     sp.n >= 170 && sp.nBad === 0, sp.bad);
   check("Cakupan snapshot: eboss_l5, boss_l10, ELITE, MINI_BOSS, duelist, statMod elite", ["eboss_l5", "boss_l10", "sp:ELITE", "sp:MINI_BOSS", "duel", "spmod:ELITE"].every((k) => sp.kinds.indexOf(k) >= 0), sp.kinds);
   check("Semua SPD itu dari tabel tingkat (spdSrc TIER; data bos/duelist resmi belum punya spd)", Object.keys(sp.srcs).length === 1 && sp.srcs.TIER > 300, sp.srcs);
@@ -478,8 +484,9 @@ function check(name, cond, info) {
   check("(2) Duelist spd 110 x statMod.spd 1,2 = 132 (DEF)", so.duel[0].spd === 132 && so.duel[0].src === "DEF", so.duel);
   check("(3) Tabel tingkat dari data: MOB spdBase 80 + 10 x zona 3 = 110, urutan +7 = 117", so.tableMob[0].spd === 110 && so.tableMob[1].spd === 117 && so.tableMob[0].src === "TIER", so.tableMob);
   check("(3) LABYRINTH_BOSS spdBase 200 -> boss_l10 205; data dikembalikan (100)", so.tableBoss[0].spd === 205 && so.restored[0].spd === 100, [so.tableBoss, so.restored]);
-  check("ENEMY_CLASS_MULTS berisi spdBase/spdPerZone/spdPerIndex (95/5/3, LABYRINTH_BOSS 103/5/3)",
-    JSON.stringify(so.table) === JSON.stringify(["MOB:95:5:3", "ELITE:95:5:3", "MINI_BOSS:95:5:3", "EXTRA_BOSS:95:5:3", "LABYRINTH_BOSS:103:5:3"]), so.table);
+  // AR-3a: spdBase MINI_BOSS 114, EXTRA_BOSS 113, LABYRINTH_BOSS 116 (dulu 95/95/103); MOB dan ELITE tetap.
+  check("ENEMY_CLASS_MULTS berisi spdBase/spdPerZone/spdPerIndex (MOB/ELITE 95/5/3, MINI_BOSS 114, EXTRA_BOSS 113, LABYRINTH_BOSS 116)",
+    JSON.stringify(so.table) === JSON.stringify(["MOB:95:5:3", "ELITE:95:5:3", "MINI_BOSS:114:5:3", "EXTRA_BOSS:113:5:3", "LABYRINTH_BOSS:116:5:3"]), so.table);
   check("tempur.js tanpa rumus SPD lama (95 + Z * 5, isLabBoss ? 8, idx * 3)",
     !/95 \+ Z \* 5|isLabBoss \? 8|idx \* 3\b/.test(tempurSrc), null);
 
