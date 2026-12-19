@@ -1,0 +1,8376 @@
+{
+ "runs": 100,
+ "prm": {
+  "v2": true,
+  "v3": true,
+  "soraDmg": 1,
+  "tier": {
+   "MINI_BOSS": {
+    "brk": 4,
+    "hp": 1.3,
+    "z": 0.2
+   },
+   "EXTRA_BOSS": {
+    "brk": 5,
+    "hp": 1.2,
+    "z": 0.3
+   },
+   "LABYRINTH_BOSS": {
+    "brk": 7,
+    "hp": 1.1,
+    "z": 0.3
+   }
+  },
+  "v4": true,
+  "brkObj": {
+   "mon_z1_sentinel@9": 5,
+   "mon_z1_raider_chief@9": 5,
+   "mon_z1_sentinel@10": 5
+  },
+  "diagAllTok": true
+ },
+ "res": {
+  "sentinel5|P-L5a|2": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 6,
+    "bossP10": 5,
+    "bossP90": 8,
+    "bossMean": 6.3,
+    "turnsMed": 5,
+    "turnsP10": 4,
+    "turnsP90": 6,
+    "brk": [
+     0,
+     91.8,
+     8.3,
+     0
+    ],
+    "fbMed": 49.5,
+    "fbP10": 39.6,
+    "fbP90": 58,
+    "fbN": 400,
+    "fbSoraMed": 60,
+    "maxStreak": 2,
+    "streak3": 0,
+    "streakEq3": 0,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 0,
+     "toma": 0,
+     "nata": 0,
+     "shiori": 0,
+     "kensei": 15
+    },
+    "dmgP90": {
+     "sora": 37,
+     "toma": 47,
+     "nata": 28,
+     "shiori": 40,
+     "kensei": 41
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 309,
+    "soraHpLeftP10": 272,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "sora": 50.7,
+     "toma": 11.7,
+     "nata": 10.8,
+     "shiori": 11.9,
+     "kensei": 14.8
+    },
+    "singleN": 1926,
+    "single4": {},
+    "single4N": 0,
+    "rand": {},
+    "randN": 0,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 13.5,
+     "brokenPush": 2,
+     "pengendaliJarak": 4.3,
+     "companion": 0.9
+    },
+    "dmgBy": {
+     "sora": 41.8,
+     "comp": 28.9,
+     "parry": 16.6,
+     "dot": 12.7
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.7,
+    "delayBlockedSoraMean": 0.5,
+    "compTurnsMed": 4,
+    "enemyHp": 1972,
+    "enemySpd": 113,
+    "slots": 2,
+    "maxBreak": 6,
+    "soraSpd": 129
+   },
+   "per": [
+    {
+     "party": "toma",
+     "n": 100,
+     "win": 100,
+     "bossMed": 6,
+     "bossP10": 5,
+     "bossP90": 7,
+     "bossMean": 6,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      99,
+      1,
+      0
+     ],
+     "fbMed": 55.7,
+     "fbP10": 45.8,
+     "fbP90": 58.1,
+     "fbN": 100,
+     "fbSoraMed": 75,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 10,
+      "toma": 0
+     },
+     "dmgP90": {
+      "sora": 36,
+      "toma": 47
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 299,
+     "soraHpLeftP10": 273,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 50.3,
+      "toma": 49.7
+     },
+     "singleN": 455,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 13.6,
+      "brokenPush": 2,
+      "pengendaliJarak": 3.8
+     },
+     "dmgBy": {
+      "sora": 36.5,
+      "comp": 34.9,
+      "parry": 16.6,
+      "dot": 12
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 4,
+     "enemyHp": 1972,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 6,
+     "soraSpd": 129
+    },
+    {
+     "party": "nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 5,
+     "bossP10": 4,
+     "bossP90": 6,
+     "bossMean": 5.3,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      95,
+      5,
+      0
+     ],
+     "fbMed": 54.9,
+     "fbP10": 45.2,
+     "fbP90": 66.9,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "nata": 0
+     },
+     "dmgP90": {
+      "sora": 34,
+      "nata": 28
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 275,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 49.4,
+      "nata": 50.6
+     },
+     "singleN": 411,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 14.5,
+      "pengendaliJarak": 3.9,
+      "companion": 4,
+      "brokenPush": 2.2
+     },
+     "dmgBy": {
+      "sora": 44.8,
+      "parry": 17.7,
+      "comp": 25.7,
+      "dot": 11.8
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 1.1,
+     "delayBlockedSoraMean": 0.6,
+     "compTurnsMed": 3,
+     "enemyHp": 1972,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 6,
+     "soraSpd": 129
+    },
+    {
+     "party": "shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 6,
+     "bossP10": 5,
+     "bossP90": 8,
+     "bossMean": 6.4,
+     "turnsMed": 5,
+     "turnsP10": 4,
+     "turnsP90": 6,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 47.3,
+     "fbP10": 40.5,
+     "fbP90": 57.4,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 43,
+      "shiori": 40
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 266,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 53,
+      "shiori": 47
+     },
+     "singleN": 489,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 12.6,
+      "pengendaliJarak": 4.3,
+      "brokenPush": 1.9
+     },
+     "dmgBy": {
+      "sora": 39.3,
+      "comp": 33.9,
+      "parry": 15.1,
+      "dot": 11.8
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 5,
+     "enemyHp": 1972,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 6,
+     "soraSpd": 129
+    },
+    {
+     "party": "kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 7.5,
+     "bossP10": 6,
+     "bossP90": 10,
+     "bossMean": 7.6,
+     "turnsMed": 6,
+     "turnsP10": 5,
+     "turnsP90": 7.1000000000000085,
+     "brk": [
+      0,
+      73,
+      27,
+      0
+     ],
+     "fbMed": 39.9,
+     "fbP10": 33.4,
+     "fbP90": 49.8,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "kensei": 15
+     },
+     "dmgP90": {
+      "sora": 41,
+      "kensei": 41
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 268,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 50.1,
+      "sora": 49.9
+     },
+     "singleN": 571,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 13.2,
+      "brokenPush": 2,
+      "pengendaliJarak": 5
+     },
+     "dmgBy": {
+      "sora": 46.6,
+      "parry": 17,
+      "comp": 21,
+      "dot": 15.4
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 4,
+     "enemyHp": 1972,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 6,
+     "soraSpd": 129
+    }
+   ],
+   "enemy": "sentinel5",
+   "profile": "P-L5a",
+   "size": 2,
+   "tier": "MINI_BOSS"
+  },
+  "sentinel5|P-L5a|3": {
+   "all": {
+    "n": 600,
+    "win": 100,
+    "bossMed": 9,
+    "bossP10": 7,
+    "bossP90": 11,
+    "bossMean": 8.7,
+    "turnsMed": 4,
+    "turnsP10": 4,
+    "turnsP90": 5,
+    "brk": [
+     0,
+     96.3,
+     3.7,
+     0
+    ],
+    "fbMed": 55.6,
+    "fbP10": 41.8,
+    "fbP90": 64,
+    "fbN": 600,
+    "fbSoraMed": 60,
+    "maxStreak": 3,
+    "streak3": 12.7,
+    "streakEq3": 12.7,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 0,
+     "toma": 0,
+     "nata": 0,
+     "shiori": 0,
+     "kensei": 0
+    },
+    "dmgP90": {
+     "sora": 37,
+     "toma": 45,
+     "nata": 33,
+     "shiori": 42,
+     "kensei": 34
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 309,
+    "soraHpLeftP10": 272,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "sora": 33,
+     "toma": 16.4,
+     "nata": 15.1,
+     "shiori": 17,
+     "kensei": 18.5
+    },
+    "singleN": 3975,
+    "single4": {},
+    "single4N": 0,
+    "rand": {},
+    "randN": 0,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 9.6,
+     "pengendaliJarak": 4.3,
+     "companion": 2,
+     "brokenPush": 1.5
+    },
+    "dmgBy": {
+     "sora": 29.1,
+     "comp": 40.9,
+     "dot": 12.9,
+     "parry": 17.1
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.8,
+    "delayBlockedSoraMean": 0.5,
+    "compTurnsMed": 7,
+    "enemyHp": 2608,
+    "enemySpd": 113,
+    "slots": 3,
+    "maxBreak": 8,
+    "soraSpd": 129
+   },
+   "per": [
+    {
+     "party": "toma+nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 8,
+     "bossP10": 6,
+     "bossP90": 9,
+     "bossMean": 7.5,
+     "turnsMed": 4,
+     "turnsP10": 3,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      99,
+      1,
+      0
+     ],
+     "fbMed": 60.2,
+     "fbP10": 48.9,
+     "fbP90": 71.5,
+     "fbN": 100,
+     "fbSoraMed": 75,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "nata": 0
+     },
+     "dmgP90": {
+      "sora": 35,
+      "toma": 48,
+      "nata": 27
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 274,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 30,
+      "toma": 36.4,
+      "nata": 33.6
+     },
+     "singleN": 574,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.7,
+      "pengendaliJarak": 3.8,
+      "companion": 3.4,
+      "brokenPush": 1.6
+     },
+     "dmgBy": {
+      "sora": 23.6,
+      "comp": 47.3,
+      "dot": 10.9,
+      "parry": 18.2
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 1.1,
+     "delayBlockedSoraMean": 0.6,
+     "compTurnsMed": 6,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 129
+    },
+    {
+     "party": "toma+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 8,
+     "bossP10": 7,
+     "bossP90": 10,
+     "bossMean": 8.3,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 55.9,
+     "fbP10": 48.1,
+     "fbP90": 67.9,
+     "fbN": 100,
+     "fbSoraMed": 75,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 37,
+      "toma": 40,
+      "shiori": 43
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 272,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "toma": 33.6,
+      "sora": 32,
+      "shiori": 34.4
+     },
+     "singleN": 622,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.1,
+      "brokenPush": 1.5,
+      "pengendaliJarak": 4.2
+     },
+     "dmgBy": {
+      "sora": 25.4,
+      "parry": 15.2,
+      "comp": 46.9,
+      "dot": 12.5
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 8,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 129
+    },
+    {
+     "party": "toma+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 8,
+     "bossP90": 11,
+     "bossMean": 9.2,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      96,
+      4,
+      0
+     ],
+     "fbMed": 55.7,
+     "fbP10": 45.7,
+     "fbP90": 60.8,
+     "fbN": 100,
+     "fbSoraMed": 75,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 47,
+      "toma": 40,
+      "kensei": 33
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 262,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 32.4,
+      "kensei": 33.9,
+      "toma": 33.7
+     },
+     "singleN": 694,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.2,
+      "brokenPush": 1.4,
+      "pengendaliJarak": 4.3
+     },
+     "dmgBy": {
+      "sora": 28.2,
+      "comp": 40.3,
+      "parry": 16.3,
+      "dot": 15.2
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.6,
+     "delayBlockedSoraMean": 0.6,
+     "compTurnsMed": 7,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 129
+    },
+    {
+     "party": "nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 8,
+     "bossP10": 6,
+     "bossP90": 9,
+     "bossMean": 8.1,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      95,
+      5,
+      0
+     ],
+     "fbMed": 50.7,
+     "fbP10": 47.2,
+     "fbP90": 62.2,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 16,
+     "streakEq3": 16,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "nata": 0,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 44,
+      "nata": 28,
+      "shiori": 41
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 265,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 28.3,
+      "sora": 36.6,
+      "shiori": 35
+     },
+     "singleN": 614,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.2,
+      "pengendaliJarak": 4.4,
+      "brokenPush": 1.5,
+      "companion": 4.1
+     },
+     "dmgBy": {
+      "sora": 32.3,
+      "comp": 38.1,
+      "parry": 16.9,
+      "dot": 12.7
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.9,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 7,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 129
+    },
+    {
+     "party": "nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 7,
+     "bossP90": 11,
+     "bossMean": 9.1,
+     "turnsMed": 5,
+     "turnsP10": 4,
+     "turnsP90": 5.1000000000000085,
+     "brk": [
+      0,
+      90,
+      10,
+      0
+     ],
+     "fbMed": 45.8,
+     "fbP10": 40.9,
+     "fbP90": 56.9,
+     "fbN": 100,
+     "fbSoraMed": 40,
+     "maxStreak": 3,
+     "streak3": 12,
+     "streakEq3": 12,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "nata": 0,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 38,
+      "nata": 37,
+      "kensei": 33
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 272,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 33.4,
+      "nata": 33.7,
+      "kensei": 33
+     },
+     "singleN": 698,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.2,
+      "brokenPush": 1.4,
+      "companion": 4.8,
+      "pengendaliJarak": 4.6
+     },
+     "dmgBy": {
+      "sora": 34,
+      "parry": 19.5,
+      "comp": 34.4,
+      "dot": 12.2
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 1.2,
+     "delayBlockedSoraMean": 0.6,
+     "compTurnsMed": 6.5,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 129
+    },
+    {
+     "party": "shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 8,
+     "bossP90": 12,
+     "bossMean": 10.1,
+     "turnsMed": 5,
+     "turnsP10": 4,
+     "turnsP90": 6,
+     "brk": [
+      0,
+      98,
+      2,
+      0
+     ],
+     "fbMed": 48.6,
+     "fbP10": 41.5,
+     "fbP90": 59.3,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 3,
+     "streak3": 48,
+     "streakEq3": 48,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "shiori": 0,
+      "kensei": 8
+     },
+     "dmgP90": {
+      "sora": 36,
+      "shiori": 41,
+      "kensei": 34
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 273,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 31.8,
+      "kensei": 34.8,
+      "sora": 33.4
+     },
+     "singleN": 773,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.6,
+      "pengendaliJarak": 4.3,
+      "brokenPush": 1.3
+     },
+     "dmgBy": {
+      "sora": 31.3,
+      "comp": 38.2,
+      "parry": 16.5,
+      "dot": 13.9
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 8,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 129
+    }
+   ],
+   "enemy": "sentinel5",
+   "profile": "P-L5a",
+   "size": 3,
+   "tier": "MINI_BOSS"
+  },
+  "sentinel5|P-L5a|4": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 8,
+    "bossP10": 7,
+    "bossP90": 10,
+    "bossMean": 8.4,
+    "turnsMed": 4,
+    "turnsP10": 4,
+    "turnsP90": 5,
+    "brk": [
+     0,
+     96.8,
+     3.3,
+     0
+    ],
+    "fbMed": 55.2,
+    "fbP10": 41.4,
+    "fbP90": 66.8,
+    "fbN": 400,
+    "fbSoraMed": 50,
+    "maxStreak": 2,
+    "streak3": 0,
+    "streakEq3": 0,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 0,
+     "toma": 0,
+     "nata": 0,
+     "shiori": 0,
+     "kensei": 0
+    },
+    "dmgP90": {
+     "sora": 35,
+     "toma": 39,
+     "nata": 27,
+     "shiori": 41,
+     "kensei": 26
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 309,
+    "soraHpLeftP10": 274,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "shiori": 18.8,
+     "sora": 24.4,
+     "nata": 18.2,
+     "toma": 18.9,
+     "kensei": 19.8
+    },
+    "singleN": 2572,
+    "single4": {
+     "shiori": 18.8,
+     "sora": 24.4,
+     "nata": 18.2,
+     "toma": 18.9,
+     "kensei": 19.8
+    },
+    "single4N": 2572,
+    "rand": {},
+    "randN": 0,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 9.8,
+     "companion": 3,
+     "brokenPush": 1.5,
+     "pengendaliJarak": 4.2
+    },
+    "dmgBy": {
+     "sora": 24.3,
+     "parry": 13.3,
+     "comp": 49.3,
+     "dot": 13.1
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.8,
+    "delayBlockedSoraMean": 0.5,
+    "compTurnsMed": 10,
+    "enemyHp": 3180,
+    "enemySpd": 113,
+    "slots": 3,
+    "maxBreak": 10,
+    "soraSpd": 129
+   },
+   "per": [
+    {
+     "party": "toma+nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 7,
+     "bossP10": 6,
+     "bossP90": 9,
+     "bossMean": 7.3,
+     "turnsMed": 4,
+     "turnsP10": 3,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      99,
+      1,
+      0
+     ],
+     "fbMed": 61.4,
+     "fbP10": 54,
+     "fbP90": 70.3,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "nata": 0,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 38,
+      "toma": 38,
+      "nata": 27,
+      "shiori": 40
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 272,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 23.5,
+      "sora": 25,
+      "nata": 23.5,
+      "toma": 28
+     },
+     "singleN": 557,
+     "single4": {
+      "shiori": 23.5,
+      "sora": 25,
+      "nata": 23.5,
+      "toma": 28
+     },
+     "single4N": 557,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.2,
+      "companion": 3.7,
+      "brokenPush": 1.7,
+      "pengendaliJarak": 4.4
+     },
+     "dmgBy": {
+      "sora": 24.2,
+      "parry": 12.9,
+      "comp": 50.9,
+      "dot": 12.1
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.8,
+     "delayBlockedSoraMean": 0.4,
+     "compTurnsMed": 10,
+     "enemyHp": 3180,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 129
+    },
+    {
+     "party": "toma+nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 8.5,
+     "bossP10": 7,
+     "bossP90": 10,
+     "bossMean": 8.4,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      98,
+      2,
+      0
+     ],
+     "fbMed": 55.6,
+     "fbP10": 46.6,
+     "fbP90": 66.7,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "nata": 0,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 34,
+      "toma": 39,
+      "nata": 27,
+      "kensei": 27
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 275,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 24.7,
+      "nata": 24.8,
+      "sora": 26.1,
+      "toma": 24.4
+     },
+     "singleN": 644,
+     "single4": {
+      "kensei": 24.7,
+      "nata": 24.8,
+      "sora": 26.1,
+      "toma": 24.4
+     },
+     "single4N": 644,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.7,
+      "companion": 4.2,
+      "brokenPush": 1.4,
+      "pengendaliJarak": 4
+     },
+     "dmgBy": {
+      "sora": 25.9,
+      "comp": 47.9,
+      "parry": 14.3,
+      "dot": 11.9
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 1.1,
+     "delayBlockedSoraMean": 0.6,
+     "compTurnsMed": 10,
+     "enemyHp": 3180,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 129
+    },
+    {
+     "party": "toma+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 7,
+     "bossP90": 11,
+     "bossMean": 8.9,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 57.1,
+     "fbP10": 46.5,
+     "fbP90": 62.3,
+     "fbN": 100,
+     "fbSoraMed": 75,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "shiori": 0,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 30,
+      "toma": 40,
+      "shiori": 35,
+      "kensei": 26
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 279,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 24.2,
+      "kensei": 26.2,
+      "shiori": 24.5,
+      "toma": 25.2
+     },
+     "singleN": 683,
+     "single4": {
+      "sora": 24.2,
+      "kensei": 26.2,
+      "shiori": 24.5,
+      "toma": 25.2
+     },
+     "single4N": 683,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.5,
+      "pengendaliJarak": 4.2,
+      "brokenPush": 1.4
+     },
+     "dmgBy": {
+      "sora": 21.9,
+      "comp": 53.4,
+      "parry": 12.2,
+      "dot": 12.6
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 11,
+     "enemyHp": 3180,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 129
+    },
+    {
+     "party": "nata+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 7,
+     "bossP90": 11,
+     "bossMean": 8.9,
+     "turnsMed": 5,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      90,
+      10,
+      0
+     ],
+     "fbMed": 46.9,
+     "fbP10": 39.6,
+     "fbP90": 53.2,
+     "fbN": 100,
+     "fbSoraMed": 40,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "nata": 0,
+      "shiori": 0,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 36,
+      "nata": 27,
+      "shiori": 47,
+      "kensei": 25
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 273,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 25.7,
+      "kensei": 24.7,
+      "sora": 22.5,
+      "shiori": 27
+     },
+     "singleN": 688,
+     "single4": {
+      "nata": 25.7,
+      "kensei": 24.7,
+      "sora": 22.5,
+      "shiori": 27
+     },
+     "single4N": 688,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.8,
+      "companion": 4.2,
+      "brokenPush": 1.5,
+      "pengendaliJarak": 4.3
+     },
+     "dmgBy": {
+      "sora": 25.2,
+      "parry": 14,
+      "comp": 44.9,
+      "dot": 16
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.9,
+     "delayBlockedSoraMean": 0.4,
+     "compTurnsMed": 11,
+     "enemyHp": 3180,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 129
+    }
+   ],
+   "enemy": "sentinel5",
+   "profile": "P-L5a",
+   "size": 4,
+   "tier": "MINI_BOSS"
+  },
+  "sentinel5|P-L5b|2": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 7,
+    "bossP10": 5,
+    "bossP90": 9,
+    "bossMean": 6.7,
+    "turnsMed": 4,
+    "turnsP10": 3,
+    "turnsP90": 5,
+    "brk": [
+     0.5,
+     91,
+     8.5,
+     0
+    ],
+    "fbMed": 55.6,
+    "fbP10": 43,
+    "fbP90": 70,
+    "fbN": 398,
+    "fbSoraMed": 66.7,
+    "maxStreak": 2,
+    "streak3": 0,
+    "streakEq3": 0,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 0,
+     "toma": 0,
+     "nata": 0,
+     "shiori": 0,
+     "kensei": 15
+    },
+    "dmgP90": {
+     "sora": 45,
+     "toma": 45,
+     "nata": 38,
+     "shiori": 39,
+     "kensei": 35
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 309,
+    "soraHpLeftP10": 264,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "sora": 51.1,
+     "toma": 10.8,
+     "nata": 10.4,
+     "shiori": 12.8,
+     "kensei": 14.9
+    },
+    "singleN": 2067,
+    "single4": {},
+    "single4N": 0,
+    "rand": {},
+    "randN": 0,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 12.7,
+     "pengendaliJarak": 3.6,
+     "brokenPush": 2,
+     "companion": 0.6
+    },
+    "dmgBy": {
+     "parry": 18.8,
+     "sora": 39.5,
+     "comp": 30.1,
+     "dot": 11.6
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.8,
+    "delayBlockedSoraMean": 0.5,
+    "compTurnsMed": 4,
+    "enemyHp": 1972,
+    "enemySpd": 113,
+    "slots": 2,
+    "maxBreak": 6,
+    "soraSpd": 107
+   },
+   "per": [
+    {
+     "party": "toma",
+     "n": 100,
+     "win": 100,
+     "bossMed": 6,
+     "bossP10": 4,
+     "bossP90": 7,
+     "bossMean": 5.8,
+     "turnsMed": 4,
+     "turnsP10": 3,
+     "turnsP90": 4,
+     "brk": [
+      2,
+      98,
+      0,
+      0
+     ],
+     "fbMed": 56.1,
+     "fbP10": 55.6,
+     "fbP90": 71.6,
+     "fbN": 98,
+     "fbSoraMed": 75,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0
+     },
+     "dmgP90": {
+      "sora": 37,
+      "toma": 45
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 272,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 50.8,
+      "toma": 49.2
+     },
+     "singleN": 453,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 12.7,
+      "pengendaliJarak": 3.6,
+      "brokenPush": 2.1
+     },
+     "dmgBy": {
+      "parry": 18.1,
+      "sora": 33.8,
+      "comp": 39.9,
+      "dot": 8.2
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 4,
+     "enemyHp": 1972,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 6,
+     "soraSpd": 107
+    },
+    {
+     "party": "nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 6,
+     "bossP10": 5,
+     "bossP90": 7,
+     "bossMean": 6.1,
+     "turnsMed": 4,
+     "turnsP10": 3,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      75,
+      25,
+      0
+     ],
+     "fbMed": 50,
+     "fbP10": 40,
+     "fbP90": 59.1,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 20,
+      "nata": 0
+     },
+     "dmgP90": {
+      "sora": 47,
+      "nata": 38
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 289,
+     "soraHpLeftP10": 262,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 53.6,
+      "nata": 46.4
+     },
+     "singleN": 461,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 15.4,
+      "companion": 2.4,
+      "brokenPush": 2.4,
+      "pengendaliJarak": 3.3
+     },
+     "dmgBy": {
+      "sora": 39.6,
+      "parry": 20.1,
+      "comp": 29,
+      "dot": 11.4
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 1.5,
+     "delayBlockedSoraMean": 0.6,
+     "compTurnsMed": 3,
+     "enemyHp": 1972,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 6,
+     "soraSpd": 107
+    },
+    {
+     "party": "shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 7,
+     "bossP10": 5,
+     "bossP90": 8.100000000000009,
+     "bossMean": 6.9,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 56.8,
+     "fbP10": 45.7,
+     "fbP90": 68.7,
+     "fbN": 100,
+     "fbSoraMed": 75,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 45,
+      "shiori": 39
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 264,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 50.2,
+      "shiori": 49.8
+     },
+     "singleN": 530,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 12,
+      "pengendaliJarak": 3.7,
+      "brokenPush": 1.8
+     },
+     "dmgBy": {
+      "parry": 17.4,
+      "sora": 38.8,
+      "comp": 31.8,
+      "dot": 12
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 5,
+     "enemyHp": 1972,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 6,
+     "soraSpd": 107
+    },
+    {
+     "party": "kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 8,
+     "bossP10": 7,
+     "bossP90": 10,
+     "bossMean": 8.2,
+     "turnsMed": 5,
+     "turnsP10": 4,
+     "turnsP90": 6,
+     "brk": [
+      0,
+      91,
+      9,
+      0
+     ],
+     "fbMed": 47.8,
+     "fbP10": 39.9,
+     "fbP90": 59.6,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 8,
+      "kensei": 15
+     },
+     "dmgP90": {
+      "sora": 50,
+      "kensei": 35
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 302,
+     "soraHpLeftP10": 259,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 50.4,
+      "kensei": 49.6
+     },
+     "singleN": 623,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 11.1,
+      "brokenPush": 1.7,
+      "pengendaliJarak": 3.7
+     },
+     "dmgBy": {
+      "sora": 45.8,
+      "parry": 19.7,
+      "comp": 19.7,
+      "dot": 14.9
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 4,
+     "enemyHp": 1972,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 6,
+     "soraSpd": 107
+    }
+   ],
+   "enemy": "sentinel5",
+   "profile": "P-L5b",
+   "size": 2,
+   "tier": "MINI_BOSS"
+  },
+  "sentinel5|P-L5b|3": {
+   "all": {
+    "n": 600,
+    "win": 100,
+    "bossMed": 9,
+    "bossP10": 7,
+    "bossP90": 12,
+    "bossMean": 9.2,
+    "turnsMed": 4,
+    "turnsP10": 3,
+    "turnsP90": 5,
+    "brk": [
+     0,
+     91,
+     9,
+     0
+    ],
+    "fbMed": 57.2,
+    "fbP10": 42.1,
+    "fbP90": 72.5,
+    "fbN": 600,
+    "fbSoraMed": 66.7,
+    "maxStreak": 3,
+    "streak3": 23.3,
+    "streakEq3": 23.3,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 0,
+     "toma": 0,
+     "nata": 0,
+     "shiori": 0,
+     "kensei": 0
+    },
+    "dmgP90": {
+     "sora": 46,
+     "toma": 45,
+     "nata": 32,
+     "shiori": 43,
+     "kensei": 32
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 309,
+    "soraHpLeftP10": 263,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "sora": 33.4,
+     "toma": 15.2,
+     "nata": 16.1,
+     "shiori": 17.4,
+     "kensei": 17.9
+    },
+    "singleN": 4249,
+    "single4": {},
+    "single4N": 0,
+    "rand": {},
+    "randN": 0,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 8.8,
+     "companion": 1.7,
+     "brokenPush": 1.5,
+     "pengendaliJarak": 4.7
+    },
+    "dmgBy": {
+     "parry": 19,
+     "sora": 27.1,
+     "comp": 42.7,
+     "dot": 11.2
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.7,
+    "delayBlockedSoraMean": 0.4,
+    "compTurnsMed": 7,
+    "enemyHp": 2608,
+    "enemySpd": 113,
+    "slots": 3,
+    "maxBreak": 8,
+    "soraSpd": 107
+   },
+   "per": [
+    {
+     "party": "toma+nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 7,
+     "bossP10": 5.9,
+     "bossP90": 9,
+     "bossMean": 7.5,
+     "turnsMed": 3,
+     "turnsP10": 3,
+     "turnsP90": 4,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 64.1,
+     "fbP10": 52.1,
+     "fbP90": 68.7,
+     "fbN": 100,
+     "fbSoraMed": 66.7,
+     "maxStreak": 3,
+     "streak3": 3,
+     "streakEq3": 3,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "nata": 0
+     },
+     "dmgP90": {
+      "sora": 43,
+      "toma": 39,
+      "nata": 18
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 266,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 34.1,
+      "toma": 34.1,
+      "nata": 31.8
+     },
+     "singleN": 572,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.2,
+      "companion": 4.2,
+      "brokenPush": 1.6,
+      "pengendaliJarak": 4.1
+     },
+     "dmgBy": {
+      "parry": 18.8,
+      "sora": 27.1,
+      "comp": 45.7,
+      "dot": 8.4
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 1,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 7,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 107
+    },
+    {
+     "party": "toma+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 8,
+     "bossP10": 6,
+     "bossP90": 10,
+     "bossMean": 8.3,
+     "turnsMed": 3,
+     "turnsP10": 3,
+     "turnsP90": 4,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 71.6,
+     "fbP10": 57.7,
+     "fbP90": 81.3,
+     "fbN": 100,
+     "fbSoraMed": 100,
+     "maxStreak": 3,
+     "streak3": 36,
+     "streakEq3": 36,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 44,
+      "toma": 46,
+      "shiori": 39
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 265,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "toma": 34.2,
+      "sora": 34.5,
+      "shiori": 31.3
+     },
+     "singleN": 655,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 7.8,
+      "pengendaliJarak": 4,
+      "brokenPush": 1.6
+     },
+     "dmgBy": {
+      "parry": 17.1,
+      "sora": 24.3,
+      "comp": 48.6,
+      "dot": 10
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.6,
+     "delayBlockedSoraMean": 0.6,
+     "compTurnsMed": 8,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 107
+    },
+    {
+     "party": "toma+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 8,
+     "bossP90": 12,
+     "bossMean": 9.4,
+     "turnsMed": 4,
+     "turnsP10": 3,
+     "turnsP90": 4,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 57.8,
+     "fbP10": 55.7,
+     "fbP90": 75.1,
+     "fbN": 100,
+     "fbSoraMed": 75,
+     "maxStreak": 3,
+     "streak3": 34,
+     "streakEq3": 34,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 44,
+      "toma": 47,
+      "kensei": 27
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 265,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "toma": 31.7,
+      "sora": 33.5,
+      "kensei": 34.9
+     },
+     "singleN": 717,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.4,
+      "brokenPush": 1.4,
+      "pengendaliJarak": 4
+     },
+     "dmgBy": {
+      "parry": 18.3,
+      "sora": 25.5,
+      "comp": 44.6,
+      "dot": 11.6
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.6,
+     "delayBlockedSoraMean": 0.6,
+     "compTurnsMed": 7,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 107
+    },
+    {
+     "party": "nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 7,
+     "bossP90": 10,
+     "bossMean": 9,
+     "turnsMed": 4,
+     "turnsP10": 3,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      71,
+      29,
+      0
+     ],
+     "fbMed": 48,
+     "fbP10": 41.6,
+     "fbP90": 54.2,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "nata": 8,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 47,
+      "nata": 32,
+      "shiori": 42
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 262,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 31.6,
+      "nata": 35.3,
+      "shiori": 33.1
+     },
+     "singleN": 694,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.7,
+      "pengendaliJarak": 6.6,
+      "brokenPush": 1.7,
+      "companion": 2.8
+     },
+     "dmgBy": {
+      "sora": 27,
+      "comp": 42.9,
+      "parry": 19.9,
+      "dot": 10.2
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.8,
+     "delayBlockedSoraMean": 0.1,
+     "compTurnsMed": 8,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 107
+    },
+    {
+     "party": "nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 8,
+     "bossP90": 11,
+     "bossMean": 9.7,
+     "turnsMed": 4,
+     "turnsP10": 3,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      75,
+      25,
+      0
+     ],
+     "fbMed": 43.2,
+     "fbP10": 38,
+     "fbP90": 53.6,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.1,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "nata": 15,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 46,
+      "nata": 37,
+      "kensei": 33
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 263,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 32.1,
+      "nata": 33.9,
+      "sora": 33.9
+     },
+     "singleN": 757,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.1,
+      "brokenPush": 1.5,
+      "pengendaliJarak": 5.7,
+      "companion": 3.7
+     },
+     "dmgBy": {
+      "sora": 28.6,
+      "parry": 21.8,
+      "comp": 37.3,
+      "dot": 12.3
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.9,
+     "delayBlockedSoraMean": 0.1,
+     "compTurnsMed": 7,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 107
+    },
+    {
+     "party": "shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 11,
+     "bossP10": 9,
+     "bossP90": 13.100000000000009,
+     "bossMean": 11.2,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 57.2,
+     "fbP10": 46.4,
+     "fbP90": 58.9,
+     "fbN": 100,
+     "fbSoraMed": 75,
+     "maxStreak": 3,
+     "streak3": 67,
+     "streakEq3": 67,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 21,
+      "shiori": 12,
+      "kensei": 15
+     },
+     "dmgP90": {
+      "sora": 49,
+      "shiori": 54,
+      "kensei": 33
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 288,
+     "soraHpLeftP10": 260,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 35.6,
+      "kensei": 31.3,
+      "sora": 33.1
+     },
+     "singleN": 854,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 7.8,
+      "brokenPush": 1.2,
+      "pengendaliJarak": 3.6
+     },
+     "dmgBy": {
+      "sora": 30.4,
+      "comp": 36.9,
+      "parry": 18.2,
+      "dot": 14.5
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 9,
+     "enemyHp": 2608,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 8,
+     "soraSpd": 107
+    }
+   ],
+   "enemy": "sentinel5",
+   "profile": "P-L5b",
+   "size": 3,
+   "tier": "MINI_BOSS"
+  },
+  "sentinel5|P-L5b|4": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 9,
+    "bossP10": 7,
+    "bossP90": 11,
+    "bossMean": 9,
+    "turnsMed": 4,
+    "turnsP10": 3,
+    "turnsP90": 4,
+    "brk": [
+     0,
+     91.5,
+     8.5,
+     0
+    ],
+    "fbMed": 54,
+    "fbP10": 40.8,
+    "fbP90": 67.8,
+    "fbN": 400,
+    "fbSoraMed": 50,
+    "maxStreak": 3,
+    "streak3": 9.8,
+    "streakEq3": 9.8,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 0,
+     "toma": 0,
+     "nata": 0,
+     "shiori": 0,
+     "kensei": 0
+    },
+    "dmgP90": {
+     "sora": 37,
+     "toma": 39,
+     "nata": 32,
+     "shiori": 41,
+     "kensei": 26
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 309,
+    "soraHpLeftP10": 272,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "shiori": 18.5,
+     "toma": 17.5,
+     "sora": 25.2,
+     "nata": 19.7,
+     "kensei": 19.1
+    },
+    "singleN": 2763,
+    "single4": {
+     "shiori": 18.5,
+     "toma": 17.5,
+     "sora": 25.2,
+     "nata": 19.7,
+     "kensei": 19.1
+    },
+    "single4N": 2763,
+    "rand": {},
+    "randN": 0,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 9.2,
+     "companion": 2.7,
+     "brokenPush": 1.5,
+     "pengendaliJarak": 4.8
+    },
+    "dmgBy": {
+     "parry": 15.3,
+     "sora": 22.5,
+     "comp": 51.1,
+     "dot": 11.1
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.8,
+    "delayBlockedSoraMean": 0.3,
+    "compTurnsMed": 11,
+    "enemyHp": 3180,
+    "enemySpd": 113,
+    "slots": 3,
+    "maxBreak": 10,
+    "soraSpd": 107
+   },
+   "per": [
+    {
+     "party": "toma+nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 8,
+     "bossP10": 6,
+     "bossP90": 10,
+     "bossMean": 7.9,
+     "turnsMed": 3,
+     "turnsP10": 3,
+     "turnsP90": 4,
+     "brk": [
+      0,
+      97,
+      3,
+      0
+     ],
+     "fbMed": 58.7,
+     "fbP10": 48.7,
+     "fbP90": 66.8,
+     "fbN": 100,
+     "fbSoraMed": 66.7,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "nata": 0,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 36,
+      "toma": 38,
+      "nata": 37,
+      "shiori": 28
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 273,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 22.6,
+      "toma": 23.5,
+      "sora": 25.1,
+      "nata": 28.8
+     },
+     "singleN": 605,
+     "single4": {
+      "shiori": 22.6,
+      "toma": 23.5,
+      "sora": 25.1,
+      "nata": 28.8
+     },
+     "single4N": 605,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10,
+      "companion": 3.3,
+      "brokenPush": 1.6,
+      "pengendaliJarak": 5.4
+     },
+     "dmgBy": {
+      "parry": 14.7,
+      "sora": 20,
+      "comp": 56.6,
+      "dot": 8.7
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 1.1,
+     "delayBlockedSoraMean": 0.4,
+     "compTurnsMed": 11,
+     "enemyHp": 3180,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 107
+    },
+    {
+     "party": "toma+nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 7,
+     "bossP90": 11,
+     "bossMean": 8.8,
+     "turnsMed": 4,
+     "turnsP10": 3,
+     "turnsP90": 4,
+     "brk": [
+      0,
+      91,
+      9,
+      0
+     ],
+     "fbMed": 50.2,
+     "fbP10": 46.2,
+     "fbP90": 61,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 9,
+     "streakEq3": 9,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "nata": 0,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 36,
+      "toma": 40,
+      "nata": 32,
+      "kensei": 18
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 273,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "toma": 23.4,
+      "kensei": 24.9,
+      "nata": 27.7,
+      "sora": 24.1
+     },
+     "singleN": 672,
+     "single4": {
+      "toma": 23.4,
+      "kensei": 24.9,
+      "nata": 27.7,
+      "sora": 24.1
+     },
+     "single4N": 672,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.2,
+      "brokenPush": 1.5,
+      "companion": 3.7,
+      "pengendaliJarak": 4.4
+     },
+     "dmgBy": {
+      "parry": 15.9,
+      "sora": 20.6,
+      "comp": 51.5,
+      "dot": 12
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.9,
+     "delayBlockedSoraMean": 0.4,
+     "compTurnsMed": 10,
+     "enemyHp": 3180,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 107
+    },
+    {
+     "party": "toma+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 8,
+     "bossP90": 11,
+     "bossMean": 9.5,
+     "turnsMed": 4,
+     "turnsP10": 3,
+     "turnsP90": 4,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 58.1,
+     "fbP10": 55.9,
+     "fbP90": 73.4,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 28,
+     "streakEq3": 28,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "shiori": 0,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 36,
+      "toma": 39,
+      "shiori": 41,
+      "kensei": 26
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 273,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 25.9,
+      "toma": 25.4,
+      "kensei": 24.1,
+      "sora": 24.6
+     },
+     "singleN": 727,
+     "single4": {
+      "shiori": 25.9,
+      "toma": 25.4,
+      "kensei": 24.1,
+      "sora": 24.6
+     },
+     "single4N": 727,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.8,
+      "pengendaliJarak": 3.7,
+      "brokenPush": 1.4
+     },
+     "dmgBy": {
+      "sora": 26.4,
+      "comp": 48.7,
+      "parry": 14.3,
+      "dot": 10.6
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.5,
+     "compTurnsMed": 12,
+     "enemyHp": 3180,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 107
+    },
+    {
+     "party": "nata+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 8,
+     "bossP90": 11,
+     "bossMean": 9.9,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      78,
+      22,
+      0
+     ],
+     "fbMed": 41.1,
+     "fbP10": 37,
+     "fbP90": 49.9,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 2,
+     "streakEq3": 2,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "nata": 0,
+      "shiori": 0,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 44,
+      "nata": 27,
+      "shiori": 41,
+      "kensei": 27
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 265,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 24.2,
+      "sora": 26.6,
+      "kensei": 24.6,
+      "shiori": 24.5
+     },
+     "singleN": 759,
+     "single4": {
+      "nata": 24.2,
+      "sora": 26.6,
+      "kensei": 24.6,
+      "shiori": 24.5
+     },
+     "single4N": 759,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.8,
+      "brokenPush": 1.5,
+      "companion": 3.7,
+      "pengendaliJarak": 5.6
+     },
+     "dmgBy": {
+      "parry": 16.2,
+      "sora": 23,
+      "comp": 47.7,
+      "dot": 13.1
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.9,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 12,
+     "enemyHp": 3180,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 107
+    }
+   ],
+   "enemy": "sentinel5",
+   "profile": "P-L5b",
+   "size": 4,
+   "tier": "MINI_BOSS"
+  },
+  "gate10|P-L10a|2": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 9,
+    "bossP10": 7,
+    "bossP90": 12,
+    "bossMean": 9.2,
+    "turnsMed": 8,
+    "turnsP10": 6,
+    "turnsP90": 10,
+    "brk": [
+     0,
+     65.5,
+     34.5,
+     0
+    ],
+    "fbMed": 41.3,
+    "fbP10": 32,
+    "fbP90": 54,
+    "fbN": 400,
+    "fbSoraMed": 42.9,
+    "maxStreak": 2,
+    "streak3": 0,
+    "streakEq3": 0,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0.2,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 35,
+     "toma": 39,
+     "nata": 29,
+     "shiori": 0,
+     "kensei": 32
+    },
+    "dmgP90": {
+     "sora": 108,
+     "toma": 111,
+     "nata": 78,
+     "shiori": 90,
+     "kensei": 96
+    },
+    "soraMaxHp": 364,
+    "soraHpLeftMed": 329,
+    "soraHpLeftP10": 256,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "sora": 49.7,
+     "toma": 10.6,
+     "nata": 12.4,
+     "shiori": 11.3,
+     "kensei": 16
+    },
+    "singleN": 2860,
+    "single4": {},
+    "single4N": 0,
+    "rand": {},
+    "randN": 0,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 11.1,
+     "pengendaliJarak": 6.7,
+     "brokenPush": 1.5,
+     "companion": 1.2
+    },
+    "dmgBy": {
+     "sora": 47,
+     "parry": 18.3,
+     "comp": 32.1,
+     "dot": 2.6
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.4,
+    "delayBlockedSoraMean": 0.2,
+    "compTurnsMed": 6,
+    "enemyHp": 3157,
+    "enemySpd": 113,
+    "slots": 2,
+    "maxBreak": 8,
+    "soraSpd": 142
+   },
+   "per": [
+    {
+     "party": "toma",
+     "n": 100,
+     "win": 100,
+     "bossMed": 8,
+     "bossP10": 6,
+     "bossP90": 10,
+     "bossMean": 7.9,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      97,
+      3,
+      0
+     ],
+     "fbMed": 50.2,
+     "fbP10": 43.1,
+     "fbP90": 52.4,
+     "fbN": 100,
+     "fbSoraMed": 42.9,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 39
+     },
+     "dmgP90": {
+      "sora": 100,
+      "toma": 111
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 364,
+     "soraHpLeftP10": 264,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 50.7,
+      "toma": 49.3
+     },
+     "singleN": 613,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.2,
+      "pengendaliJarak": 8.5,
+      "brokenPush": 1.5
+     },
+     "dmgBy": {
+      "sora": 45.2,
+      "parry": 16.5,
+      "comp": 38.3
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 5,
+     "enemyHp": 3157,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 142
+    },
+    {
+     "party": "nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 7.9,
+     "bossP90": 10,
+     "bossMean": 8.7,
+     "turnsMed": 8,
+     "turnsP10": 7,
+     "turnsP90": 9,
+     "brk": [
+      0,
+      3,
+      97,
+      0
+     ],
+     "fbMed": 33.5,
+     "fbP10": 28.6,
+     "fbP90": 36.1,
+     "fbN": 100,
+     "fbSoraMed": 37.5,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.7,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 36,
+      "nata": 29
+     },
+     "dmgP90": {
+      "sora": 115,
+      "nata": 78
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 329,
+     "soraHpLeftP10": 249,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 48.1,
+      "nata": 51.9
+     },
+     "singleN": 684,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 15.2,
+      "brokenPush": 1.7,
+      "pengendaliJarak": 5.9,
+      "companion": 4.5
+     },
+     "dmgBy": {
+      "sora": 45.5,
+      "parry": 22.3,
+      "comp": 32.2
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 1,
+     "delayBlockedSoraMean": 0.3,
+     "compTurnsMed": 5,
+     "enemyHp": 3157,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 142
+    },
+    {
+     "party": "shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 8,
+     "bossP10": 6,
+     "bossP90": 10,
+     "bossMean": 8.4,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      97,
+      3,
+      0
+     ],
+     "fbMed": 47.7,
+     "fbP10": 41.4,
+     "fbP90": 54.7,
+     "fbN": 100,
+     "fbSoraMed": 57.1,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 100,
+      "shiori": 90
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 364,
+     "soraHpLeftP10": 265,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 50.3,
+      "sora": 49.7
+     },
+     "singleN": 642,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.9,
+      "brokenPush": 1.5,
+      "pengendaliJarak": 7.2
+     },
+     "dmgBy": {
+      "sora": 42.1,
+      "comp": 33,
+      "parry": 14.3,
+      "dot": 10.6
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.3,
+     "delayBlockedSoraMean": 0.3,
+     "compTurnsMed": 7,
+     "enemyHp": 3157,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 142
+    },
+    {
+     "party": "kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 12,
+     "bossP10": 10,
+     "bossP90": 13,
+     "bossMean": 11.7,
+     "turnsMed": 9,
+     "turnsP10": 8,
+     "turnsP90": 11,
+     "brk": [
+      0,
+      65,
+      35,
+      0
+     ],
+     "fbMed": 36.9,
+     "fbP10": 32.3,
+     "fbP90": 41.4,
+     "fbN": 100,
+     "fbSoraMed": 44.4,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 37,
+      "kensei": 32
+     },
+     "dmgP90": {
+      "sora": 110,
+      "kensei": 96
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 327,
+     "soraHpLeftP10": 254,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 50.3,
+      "kensei": 49.7
+     },
+     "singleN": 921,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9,
+      "brokenPush": 1.4,
+      "pengendaliJarak": 5.7
+     },
+     "dmgBy": {
+      "sora": 55.1,
+      "parry": 19.9,
+      "comp": 25
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.4,
+     "delayBlockedSoraMean": 0.4,
+     "compTurnsMed": 6,
+     "enemyHp": 3157,
+     "enemySpd": 113,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 142
+    }
+   ],
+   "enemy": "gate10",
+   "profile": "P-L10a",
+   "size": 2,
+   "tier": "MINI_BOSS"
+  },
+  "gate10|P-L10a|3": {
+   "all": {
+    "n": 600,
+    "win": 100,
+    "bossMed": 12,
+    "bossP10": 9,
+    "bossP90": 15,
+    "bossMean": 12.1,
+    "turnsMed": 7,
+    "turnsP10": 5,
+    "turnsP90": 8,
+    "brk": [
+     0,
+     65.5,
+     34.5,
+     0
+    ],
+    "fbMed": 44.2,
+    "fbP10": 32,
+    "fbP90": 58.1,
+    "fbN": 600,
+    "fbSoraMed": 42.9,
+    "maxStreak": 3,
+    "streak3": 11,
+    "streakEq3": 11,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0.3,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 0,
+     "toma": 0,
+     "nata": 28,
+     "shiori": 20,
+     "kensei": 28
+    },
+    "dmgP90": {
+     "sora": 94,
+     "toma": 93,
+     "nata": 75,
+     "shiori": 98,
+     "kensei": 82
+    },
+    "soraMaxHp": 364,
+    "soraHpLeftMed": 364,
+    "soraHpLeftP10": 270,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "toma": 16.4,
+     "sora": 33.1,
+     "nata": 16.3,
+     "shiori": 16.2,
+     "kensei": 18
+    },
+    "singleN": 5665,
+    "single4": {},
+    "single4N": 0,
+    "rand": {},
+    "randN": 0,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 8.5,
+     "pengendaliJarak": 7,
+     "companion": 2.8,
+     "brokenPush": 1
+    },
+    "dmgBy": {
+     "sora": 32.5,
+     "comp": 43.8,
+     "parry": 18.2,
+     "dot": 5.5
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.5,
+    "delayBlockedSoraMean": 0.3,
+    "compTurnsMed": 10,
+    "enemyHp": 4175,
+    "enemySpd": 113,
+    "slots": 3,
+    "maxBreak": 10,
+    "soraSpd": 142
+   },
+   "per": [
+    {
+     "party": "toma+nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 11,
+     "bossP10": 10,
+     "bossP90": 13,
+     "bossMean": 11.1,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 7,
+     "brk": [
+      0,
+      46,
+      54,
+      0
+     ],
+     "fbMed": 44.3,
+     "fbP10": 38.8,
+     "fbP90": 52.1,
+     "fbN": 100,
+     "fbSoraMed": 42.9,
+     "maxStreak": 3,
+     "streak3": 40,
+     "streakEq3": 40,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.6,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 39,
+      "nata": 28
+     },
+     "dmgP90": {
+      "sora": 83,
+      "toma": 93,
+      "nata": 75
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 364,
+     "soraHpLeftP10": 281,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "toma": 34.3,
+      "sora": 31.4,
+      "nata": 34.2
+     },
+     "singleN": 865,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.1,
+      "pengendaliJarak": 7.3,
+      "companion": 3.7,
+      "brokenPush": 1
+     },
+     "dmgBy": {
+      "sora": 29.2,
+      "comp": 50.4,
+      "parry": 20.3
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.9,
+     "delayBlockedSoraMean": 0.2,
+     "compTurnsMed": 9,
+     "enemyHp": 4175,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 142
+    },
+    {
+     "party": "toma+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 8,
+     "bossP90": 13,
+     "bossMean": 10.3,
+     "turnsMed": 5,
+     "turnsP10": 5,
+     "turnsP90": 7,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 58,
+     "fbP10": 48.4,
+     "fbP90": 67.6,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 3,
+     "streak3": 3,
+     "streakEq3": 3,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 77,
+      "toma": 89,
+      "shiori": 99
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 364,
+     "soraHpLeftP10": 287,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "toma": 34.3,
+      "sora": 32.3,
+      "shiori": 33.4
+     },
+     "singleN": 799,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8,
+      "brokenPush": 1.2,
+      "pengendaliJarak": 9
+     },
+     "dmgBy": {
+      "sora": 30.3,
+      "comp": 44.3,
+      "parry": 14.3,
+      "dot": 11.2
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 10,
+     "enemyHp": 4175,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 142
+    },
+    {
+     "party": "toma+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 13,
+     "bossP10": 11,
+     "bossP90": 15,
+     "bossMean": 13.1,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      96,
+      4,
+      0
+     ],
+     "fbMed": 45.4,
+     "fbP10": 38.2,
+     "fbP90": 49.1,
+     "fbN": 100,
+     "fbSoraMed": 42.9,
+     "maxStreak": 3,
+     "streak3": 5,
+     "streakEq3": 5,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 35,
+      "toma": 0,
+      "kensei": 31
+     },
+     "dmgP90": {
+      "sora": 97,
+      "toma": 104,
+      "kensei": 76
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 329,
+     "soraHpLeftP10": 267,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "toma": 35.4,
+      "kensei": 30.6,
+      "sora": 34.1
+     },
+     "singleN": 1018,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6.5,
+      "pengendaliJarak": 8.5,
+      "brokenPush": 1
+     },
+     "dmgBy": {
+      "sora": 36.6,
+      "parry": 18.7,
+      "comp": 44.7
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 10,
+     "enemyHp": 4175,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 142
+    },
+    {
+     "party": "nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 11,
+     "bossP10": 9,
+     "bossP90": 13.100000000000009,
+     "bossMean": 11,
+     "turnsMed": 6,
+     "turnsP10": 5,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      51,
+      49,
+      0
+     ],
+     "fbMed": 38.6,
+     "fbP10": 32.3,
+     "fbP90": 45.8,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 2,
+     "streakEq3": 2,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.7,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "nata": 28,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 81,
+      "nata": 58,
+      "shiori": 88
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 364,
+     "soraHpLeftP10": 283,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 32,
+      "shiori": 34.9,
+      "nata": 33.1
+     },
+     "singleN": 854,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.2,
+      "companion": 6.8,
+      "brokenPush": 0.8,
+      "pengendaliJarak": 5.4
+     },
+     "dmgBy": {
+      "sora": 29.2,
+      "parry": 18.2,
+      "comp": 42.2,
+      "dot": 10.4
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.7,
+     "delayBlockedSoraMean": 0.6,
+     "compTurnsMed": 10.5,
+     "enemyHp": 4175,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 142
+    },
+    {
+     "party": "nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 14,
+     "bossP10": 12,
+     "bossP90": 16,
+     "bossMean": 13.8,
+     "turnsMed": 8,
+     "turnsP10": 7,
+     "turnsP90": 9,
+     "brk": [
+      0,
+      1,
+      99,
+      0
+     ],
+     "fbMed": 31.9,
+     "fbP10": 27.3,
+     "fbP90": 35.5,
+     "fbN": 100,
+     "fbSoraMed": 37.5,
+     "maxStreak": 3,
+     "streak3": 15,
+     "streakEq3": 15,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.5,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 37,
+      "nata": 28,
+      "kensei": 27
+     },
+     "dmgP90": {
+      "sora": 114,
+      "nata": 79,
+      "kensei": 77
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 327,
+     "soraHpLeftP10": 250,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 32.1,
+      "sora": 35.7,
+      "kensei": 32.2
+     },
+     "singleN": 1075,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.7,
+      "pengendaliJarak": 4.8,
+      "companion": 5.8,
+      "brokenPush": 1.2
+     },
+     "dmgBy": {
+      "sora": 37,
+      "parry": 21.9,
+      "comp": 41.1
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 1.2,
+     "delayBlockedSoraMean": 0.8,
+     "compTurnsMed": 10,
+     "enemyHp": 4175,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 142
+    },
+    {
+     "party": "shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 14,
+     "bossP10": 11,
+     "bossP90": 17,
+     "bossMean": 13.6,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 9,
+     "brk": [
+      0,
+      99,
+      1,
+      0
+     ],
+     "fbMed": 48.8,
+     "fbP10": 39,
+     "fbP90": 61.3,
+     "fbN": 100,
+     "fbSoraMed": 57.1,
+     "maxStreak": 3,
+     "streak3": 1,
+     "streakEq3": 1,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "shiori": 42,
+      "kensei": 28
+     },
+     "dmgP90": {
+      "sora": 84,
+      "shiori": 111,
+      "kensei": 93
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 364,
+     "soraHpLeftP10": 280,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 34.3,
+      "sora": 32.4,
+      "shiori": 33.4
+     },
+     "singleN": 1054,
+     "single4": {},
+     "single4N": 0,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6.3,
+      "pengendaliJarak": 7.6,
+      "brokenPush": 1
+     },
+     "dmgBy": {
+      "sora": 32.7,
+      "comp": 40.3,
+      "parry": 15.8,
+      "dot": 11.3
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 12,
+     "enemyHp": 4175,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 142
+    }
+   ],
+   "enemy": "gate10",
+   "profile": "P-L10a",
+   "size": 3,
+   "tier": "MINI_BOSS"
+  },
+  "gate10|P-L10a|4": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 12,
+    "bossP10": 9,
+    "bossP90": 15,
+    "bossMean": 11.8,
+    "turnsMed": 7,
+    "turnsP10": 5,
+    "turnsP90": 8,
+    "brk": [
+     0,
+     75.5,
+     24.5,
+     0
+    ],
+    "fbMed": 44.3,
+    "fbP10": 33.7,
+    "fbP90": 60.8,
+    "fbN": 400,
+    "fbSoraMed": 50,
+    "maxStreak": 3,
+    "streak3": 4.8,
+    "streakEq3": 4.8,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0.3,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 0,
+     "toma": 0,
+     "nata": 0,
+     "shiori": 0,
+     "kensei": 0
+    },
+    "dmgP90": {
+     "sora": 72,
+     "toma": 69,
+     "nata": 64,
+     "shiori": 88,
+     "kensei": 71
+    },
+    "soraMaxHp": 364,
+    "soraHpLeftMed": 364,
+    "soraHpLeftP10": 292,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "sora": 24.6,
+     "nata": 18.8,
+     "toma": 17.3,
+     "shiori": 18.6,
+     "kensei": 20.6
+    },
+    "singleN": 3705,
+    "single4": {
+     "sora": 24.6,
+     "nata": 18.8,
+     "toma": 17.3,
+     "shiori": 18.6,
+     "kensei": 20.6
+    },
+    "single4N": 3705,
+    "rand": {},
+    "randN": 0,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 8,
+     "companion": 4.1,
+     "pengendaliJarak": 7,
+     "brokenPush": 0.9
+    },
+    "dmgBy": {
+     "sora": 24.1,
+     "parry": 14.5,
+     "comp": 53.2,
+     "dot": 8.3
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.5,
+    "delayBlockedSoraMean": 0.2,
+    "compTurnsMed": 15,
+    "enemyHp": 5091,
+    "enemySpd": 113,
+    "slots": 3,
+    "maxBreak": 13,
+    "soraSpd": 142
+   },
+   "per": [
+    {
+     "party": "toma+nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 7,
+     "bossP90": 12,
+     "bossMean": 9.8,
+     "turnsMed": 5.5,
+     "turnsP10": 5,
+     "turnsP90": 7,
+     "brk": [
+      0,
+      97,
+      3,
+      0
+     ],
+     "fbMed": 54,
+     "fbP10": 45.4,
+     "fbP90": 62.3,
+     "fbN": 100,
+     "fbSoraMed": 55,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.3,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "nata": 0,
+      "shiori": 0
+     },
+     "dmgP90": {
+      "sora": 61,
+      "toma": 66,
+      "nata": 59,
+      "shiori": 82
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 364,
+     "soraHpLeftP10": 303,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 24.1,
+      "nata": 25.9,
+      "toma": 23.5,
+      "shiori": 26.5
+     },
+     "singleN": 767,
+     "single4": {
+      "sora": 24.1,
+      "nata": 25.9,
+      "toma": 23.5,
+      "shiori": 26.5
+     },
+     "single4N": 767,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.1,
+      "companion": 5.6,
+      "pengendaliJarak": 7.9,
+      "brokenPush": 0.9
+     },
+     "dmgBy": {
+      "sora": 22.8,
+      "parry": 13.8,
+      "comp": 53.6,
+      "dot": 9.8
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.3,
+     "delayBlockedSoraMean": 0.1,
+     "compTurnsMed": 14,
+     "enemyHp": 5091,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 142
+    },
+    {
+     "party": "toma+nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 13,
+     "bossP10": 11,
+     "bossP90": 14,
+     "bossMean": 12.6,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      34,
+      66,
+      0
+     ],
+     "fbMed": 36,
+     "fbP10": 31.8,
+     "fbP90": 41.1,
+     "fbN": 100,
+     "fbSoraMed": 42.9,
+     "maxStreak": 3,
+     "streak3": 19,
+     "streakEq3": 19,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.6,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "nata": 29,
+      "kensei": 21
+     },
+     "dmgP90": {
+      "sora": 78,
+      "toma": 66,
+      "nata": 79,
+      "kensei": 81
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 364,
+     "soraHpLeftP10": 286,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 26.7,
+      "sora": 25.4,
+      "toma": 22.7,
+      "kensei": 25.2
+     },
+     "singleN": 1012,
+     "single4": {
+      "nata": 26.7,
+      "sora": 25.4,
+      "toma": 22.7,
+      "kensei": 25.2
+     },
+     "single4N": 1012,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.9,
+      "pengendaliJarak": 7.1,
+      "companion": 4.5,
+      "brokenPush": 1
+     },
+     "dmgBy": {
+      "sora": 25.6,
+      "comp": 57.8,
+      "parry": 16.6
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 1,
+     "delayBlockedSoraMean": 0.2,
+     "compTurnsMed": 16,
+     "enemyHp": 5091,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 142
+    },
+    {
+     "party": "toma+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 12,
+     "bossP10": 10,
+     "bossP90": 15,
+     "bossMean": 12.3,
+     "turnsMed": 6,
+     "turnsP10": 5,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 54.1,
+     "fbP10": 46.1,
+     "fbP90": 63.8,
+     "fbN": 100,
+     "fbSoraMed": 66.7,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 0,
+      "shiori": 0,
+      "kensei": 0
+     },
+     "dmgP90": {
+      "sora": 80,
+      "toma": 84,
+      "shiori": 92,
+      "kensei": 59
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 364,
+     "soraHpLeftP10": 284,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 24.7,
+      "kensei": 27.4,
+      "toma": 24.2,
+      "sora": 23.8
+     },
+     "singleN": 960,
+     "single4": {
+      "shiori": 24.7,
+      "kensei": 27.4,
+      "toma": 24.2,
+      "sora": 23.8
+     },
+     "single4N": 960,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6.9,
+      "pengendaliJarak": 7.7,
+      "brokenPush": 1
+     },
+     "dmgBy": {
+      "sora": 23.3,
+      "comp": 53.3,
+      "parry": 12.9,
+      "dot": 10.5
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 16.5,
+     "enemyHp": 5091,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 142
+    },
+    {
+     "party": "nata+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 12,
+     "bossP10": 10,
+     "bossP90": 15,
+     "bossMean": 12.4,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      71,
+      29,
+      0
+     ],
+     "fbMed": 41.2,
+     "fbP10": 33.2,
+     "fbP90": 48.2,
+     "fbN": 100,
+     "fbSoraMed": 42.9,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.5,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "nata": 0,
+      "shiori": 0,
+      "kensei": 27
+     },
+     "dmgP90": {
+      "sora": 64,
+      "nata": 56,
+      "shiori": 75,
+      "kensei": 62
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 364,
+     "soraHpLeftP10": 300,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 23.5,
+      "shiori": 25.9,
+      "kensei": 25.6,
+      "sora": 25.1
+     },
+     "singleN": 966,
+     "single4": {
+      "nata": 23.5,
+      "shiori": 25.9,
+      "kensei": 25.6,
+      "sora": 25.1
+     },
+     "single4N": 966,
+     "rand": {},
+     "randN": 0,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8,
+      "pengendaliJarak": 5.5,
+      "companion": 6.3,
+      "brokenPush": 0.7
+     },
+     "dmgBy": {
+      "sora": 24.6,
+      "comp": 48,
+      "parry": 14.6,
+      "dot": 12.8
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0.4,
+     "compTurnsMed": 16,
+     "enemyHp": 5091,
+     "enemySpd": 113,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 142
+    }
+   ],
+   "enemy": "gate10",
+   "profile": "P-L10a",
+   "size": 4,
+   "tier": "MINI_BOSS"
+  },
+  "eboss_l5|P-L5a|2": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 9,
+    "bossP10": 6,
+    "bossP90": 11,
+    "bossMean": 8.9,
+    "turnsMed": 6,
+    "turnsP10": 5,
+    "turnsP90": 8,
+    "brk": [
+     0,
+     46.8,
+     53.3,
+     0
+    ],
+    "fbMed": 40.2,
+    "fbP10": 29.6,
+    "fbP90": 50.3,
+    "fbN": 400,
+    "fbSoraMed": 42.9,
+    "maxStreak": 2,
+    "streak3": 0,
+    "streakEq3": 0,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0.2,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 26,
+     "toma": 27,
+     "nata": 23,
+     "shiori": 28,
+     "kensei": 21
+    },
+    "dmgP90": {
+     "sora": 87,
+     "toma": 72,
+     "nata": 93,
+     "shiori": 84,
+     "kensei": 120
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 283,
+    "soraHpLeftP10": 222,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "toma": 9.2,
+     "sora": 49.6,
+     "nata": 13.9,
+     "shiori": 12.6,
+     "kensei": 14.6
+    },
+    "singleN": 1614,
+    "single4": {},
+    "single4N": 0,
+    "rand": {
+     "sora": 50,
+     "toma": 9.6,
+     "nata": 13.8,
+     "shiori": 11.9,
+     "kensei": 14.7
+    },
+    "randN": 2400,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 12.6,
+     "brokenPush": 1.9,
+     "companion": 1.5
+    },
+    "dmgBy": {
+     "sora": 48.7,
+     "comp": 28.5,
+     "parry": 22.8
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.1,
+    "delayBlockedSoraMean": 0,
+    "compTurnsMed": 5,
+    "enemyHp": 2817,
+    "enemySpd": 114,
+    "slots": 2,
+    "maxBreak": 8,
+    "soraSpd": 129
+   },
+   "per": [
+    {
+     "party": "toma",
+     "n": 100,
+     "win": 100,
+     "bossMed": 6,
+     "bossP10": 6,
+     "bossP90": 7,
+     "bossMean": 6.3,
+     "turnsMed": 5,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      15,
+      85,
+      0
+     ],
+     "fbMed": 40.2,
+     "fbP10": 39.5,
+     "fbP90": 48.5,
+     "fbN": 100,
+     "fbSoraMed": 40,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 21,
+      "toma": 27
+     },
+     "dmgP90": {
+      "sora": 67,
+      "toma": 72
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 289,
+     "soraHpLeftP10": 242,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "toma": 51.4,
+      "sora": 48.6
+     },
+     "singleN": 290,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "sora": 50.6,
+      "toma": 49.4
+     },
+     "randN": 468,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 16.3,
+      "brokenPush": 3.5
+     },
+     "dmgBy": {
+      "sora": 41.6,
+      "comp": 39.9,
+      "parry": 18.5
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 4,
+     "enemyHp": 2817,
+     "enemySpd": 114,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 129
+    },
+    {
+     "party": "nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 8,
+     "bossP90": 12,
+     "bossMean": 10.2,
+     "turnsMed": 8,
+     "turnsP10": 7,
+     "turnsP90": 9,
+     "brk": [
+      0,
+      0,
+      100,
+      0
+     ],
+     "fbMed": 29.7,
+     "fbP10": 28.6,
+     "fbP90": 34,
+     "fbN": 100,
+     "fbSoraMed": 37.5,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.8,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 28,
+      "nata": 23
+     },
+     "dmgP90": {
+      "sora": 81,
+      "nata": 93
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 281,
+     "soraHpLeftP10": 228,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 49.8,
+      "sora": 50.2
+     },
+     "singleN": 452,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "nata": 50,
+      "sora": 50
+     },
+     "randN": 660,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 15.3,
+      "companion": 4.9,
+      "brokenPush": 1.4
+     },
+     "dmgBy": {
+      "sora": 55.5,
+      "parry": 24.5,
+      "comp": 20
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.3,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 6,
+     "enemyHp": 2817,
+     "enemySpd": 114,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 129
+    },
+    {
+     "party": "shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 8,
+     "bossP90": 10,
+     "bossMean": 8.9,
+     "turnsMed": 6,
+     "turnsP10": 6,
+     "turnsP90": 7,
+     "brk": [
+      0,
+      75,
+      25,
+      0
+     ],
+     "fbMed": 41.1,
+     "fbP10": 37.3,
+     "fbP90": 43.6,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 27,
+      "shiori": 28
+     },
+     "dmgP90": {
+      "sora": 91,
+      "shiori": 84
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 282,
+     "soraHpLeftP10": 218,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 49.6,
+      "shiori": 50.4
+     },
+     "singleN": 405,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "shiori": 49.9,
+      "sora": 50.1
+     },
+     "randN": 573,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.6,
+      "brokenPush": 1.9
+     },
+     "dmgBy": {
+      "sora": 47.3,
+      "parry": 21.7,
+      "comp": 31
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 7,
+     "enemyHp": 2817,
+     "enemySpd": 114,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 129
+    },
+    {
+     "party": "kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 9,
+     "bossP90": 12,
+     "bossMean": 10.2,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      97,
+      3,
+      0
+     ],
+     "fbMed": 46.9,
+     "fbP10": 46,
+     "fbP90": 55.2,
+     "fbN": 100,
+     "fbSoraMed": 57.1,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 27,
+      "kensei": 21
+     },
+     "dmgP90": {
+      "sora": 94,
+      "kensei": 120
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 282,
+     "soraHpLeftP10": 215,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 50.3,
+      "sora": 49.7
+     },
+     "singleN": 467,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "kensei": 50.4,
+      "sora": 49.6
+     },
+     "randN": 699,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.9,
+      "brokenPush": 1.4
+     },
+     "dmgBy": {
+      "sora": 50.6,
+      "parry": 26.8,
+      "comp": 22.6
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 5,
+     "enemyHp": 2817,
+     "enemySpd": 114,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 129
+    }
+   ],
+   "enemy": "eboss_l5",
+   "profile": "P-L5a",
+   "size": 2,
+   "tier": "EXTRA_BOSS"
+  },
+  "eboss_l5|P-L5a|3": {
+   "all": {
+    "n": 600,
+    "win": 100,
+    "bossMed": 12,
+    "bossP10": 10,
+    "bossP90": 16,
+    "bossMean": 12.5,
+    "turnsMed": 6,
+    "turnsP10": 5,
+    "turnsP90": 7,
+    "brk": [
+     0,
+     69.3,
+     30.7,
+     0
+    ],
+    "fbMed": 47.8,
+    "fbP10": 39.5,
+    "fbP90": 55.7,
+    "fbN": 600,
+    "fbSoraMed": 60,
+    "maxStreak": 3,
+    "streak3": 20.2,
+    "streakEq3": 20.2,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 24,
+     "toma": 26,
+     "nata": 22,
+     "shiori": 28,
+     "kensei": 22
+    },
+    "dmgP90": {
+     "sora": 74,
+     "toma": 76,
+     "nata": 73,
+     "shiori": 88,
+     "kensei": 80
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 285,
+    "soraHpLeftP10": 235,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "nata": 17.6,
+     "sora": 33,
+     "toma": 14.3,
+     "shiori": 16,
+     "kensei": 19.1
+    },
+    "singleN": 3360,
+    "single4": {},
+    "single4N": 0,
+    "rand": {
+     "nata": 17.8,
+     "toma": 15.2,
+     "sora": 32.2,
+     "shiori": 17.9,
+     "kensei": 17
+    },
+    "randN": 5148,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 8.1,
+     "companion": 2.5,
+     "brokenPush": 1.4
+    },
+    "dmgBy": {
+     "sora": 33.2,
+     "parry": 23.6,
+     "comp": 43.2
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.1,
+    "delayBlockedSoraMean": 0,
+    "compTurnsMed": 9,
+    "enemyHp": 3726,
+    "enemySpd": 114,
+    "slots": 3,
+    "maxBreak": 10,
+    "soraSpd": 129
+   },
+   "per": [
+    {
+     "party": "toma+nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 11,
+     "bossP10": 10,
+     "bossP90": 11,
+     "bossMean": 10.7,
+     "turnsMed": 5,
+     "turnsP10": 5,
+     "turnsP90": 6,
+     "brk": [
+      0,
+      35,
+      65,
+      0
+     ],
+     "fbMed": 45.7,
+     "fbP10": 40,
+     "fbP90": 48.7,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.1,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 21,
+      "toma": 26,
+      "nata": 19
+     },
+     "dmgP90": {
+      "sora": 69,
+      "toma": 61,
+      "nata": 46
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 288,
+     "soraHpLeftP10": 240,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 36,
+      "sora": 33.3,
+      "toma": 30.7
+     },
+     "singleN": 489,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "nata": 32.2,
+      "toma": 35.3,
+      "sora": 32.5
+     },
+     "randN": 699,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.2,
+      "companion": 3.5,
+      "brokenPush": 1.9
+     },
+     "dmgBy": {
+      "sora": 27.9,
+      "parry": 20.8,
+      "comp": 51.3
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.3,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 9,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 129
+    },
+    {
+     "party": "toma+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 9,
+     "bossP90": 11,
+     "bossMean": 10,
+     "turnsMed": 5,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      96,
+      4,
+      0
+     ],
+     "fbMed": 55.2,
+     "fbP10": 46.4,
+     "fbP90": 55.9,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "toma": 23,
+      "shiori": 24
+     },
+     "dmgP90": {
+      "sora": 54,
+      "toma": 73,
+      "shiori": 65
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 255,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 30.2,
+      "toma": 35.7,
+      "shiori": 34.1
+     },
+     "singleN": 437,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "sora": 34.5,
+      "shiori": 32.8,
+      "toma": 32.7
+     },
+     "randN": 804,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.3,
+      "brokenPush": 1.4
+     },
+     "dmgBy": {
+      "sora": 25.9,
+      "comp": 52.8,
+      "parry": 21.4
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 8,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 129
+    },
+    {
+     "party": "toma+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 11,
+     "bossP10": 10,
+     "bossP90": 12,
+     "bossMean": 11,
+     "turnsMed": 5,
+     "turnsP10": 5,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      72,
+      28,
+      0
+     ],
+     "fbMed": 47.6,
+     "fbP10": 45.5,
+     "fbP90": 48.1,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 23,
+      "toma": 30,
+      "kensei": 21
+     },
+     "dmgP90": {
+      "sora": 66,
+      "toma": 83,
+      "kensei": 85
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 287,
+     "soraHpLeftP10": 243,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 32.4,
+      "kensei": 34.5,
+      "toma": 33.1
+     },
+     "singleN": 522,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "toma": 38.8,
+      "kensei": 30.3,
+      "sora": 30.9
+     },
+     "randN": 699,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.1,
+      "brokenPush": 1.6
+     },
+     "dmgBy": {
+      "sora": 29.1,
+      "parry": 22.5,
+      "comp": 48.4
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 8,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 129
+    },
+    {
+     "party": "nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 13,
+     "bossP10": 13,
+     "bossP90": 15.100000000000009,
+     "bossMean": 13.7,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 7,
+     "brk": [
+      0,
+      23,
+      77,
+      0
+     ],
+     "fbMed": 39.3,
+     "fbP10": 37.4,
+     "fbP90": 46.9,
+     "fbN": 100,
+     "fbSoraMed": 42.9,
+     "maxStreak": 3,
+     "streak3": 17,
+     "streakEq3": 17,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.1,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 28,
+      "nata": 26,
+      "shiori": 30
+     },
+     "dmgP90": {
+      "sora": 99,
+      "nata": 88,
+      "shiori": 104
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 281,
+     "soraHpLeftP10": 211,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 32.3,
+      "shiori": 31.4,
+      "nata": 36.3
+     },
+     "singleN": 609,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "nata": 34.4,
+      "shiori": 32.9,
+      "sora": 32.7
+     },
+     "randN": 933,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.3,
+      "companion": 4.9,
+      "brokenPush": 1.6
+     },
+     "dmgBy": {
+      "sora": 37.7,
+      "parry": 22.5,
+      "comp": 39.8
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.5,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 12,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 129
+    },
+    {
+     "party": "nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 15,
+     "bossP10": 14,
+     "bossP90": 17,
+     "bossMean": 15.2,
+     "turnsMed": 7,
+     "turnsP10": 6.9,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      91,
+      9,
+      0
+     ],
+     "fbMed": 48.5,
+     "fbP10": 44.9,
+     "fbP90": 53.9,
+     "fbN": 100,
+     "fbSoraMed": 57.1,
+     "maxStreak": 3,
+     "streak3": 20,
+     "streakEq3": 20,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 26,
+      "nata": 22,
+      "kensei": 33
+     },
+     "dmgP90": {
+      "sora": 95,
+      "nata": 70,
+      "kensei": 74
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 284,
+     "soraHpLeftP10": 214,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 35.3,
+      "sora": 34.4,
+      "nata": 30.2
+     },
+     "singleN": 645,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "kensei": 33.7,
+      "sora": 29.8,
+      "nata": 36.5
+     },
+     "randN": 1011,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6.1,
+      "companion": 5.1,
+      "brokenPush": 0.9
+     },
+     "dmgBy": {
+      "sora": 42.5,
+      "parry": 27.5,
+      "comp": 30
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.1,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 10,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 129
+    },
+    {
+     "party": "shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 14,
+     "bossP10": 13,
+     "bossP90": 16,
+     "bossMean": 14.3,
+     "turnsMed": 6,
+     "turnsP10": 6,
+     "turnsP90": 7,
+     "brk": [
+      0,
+      99,
+      1,
+      0
+     ],
+     "fbMed": 53.9,
+     "fbP10": 50.7,
+     "fbP90": 59,
+     "fbN": 100,
+     "fbSoraMed": 66.7,
+     "maxStreak": 3,
+     "streak3": 84,
+     "streakEq3": 84,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 27,
+      "shiori": 28,
+      "kensei": 21
+     },
+     "dmgP90": {
+      "sora": 98,
+      "shiori": 86,
+      "kensei": 79
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 282,
+     "soraHpLeftP10": 211,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 34.5,
+      "kensei": 35.6,
+      "shiori": 29.9
+     },
+     "singleN": 658,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "shiori": 35,
+      "sora": 33,
+      "kensei": 31.9
+     },
+     "randN": 1002,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6.5,
+      "brokenPush": 1
+     },
+     "dmgBy": {
+      "sora": 36.5,
+      "comp": 36.7,
+      "parry": 26.9
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 11,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 129
+    }
+   ],
+   "enemy": "eboss_l5",
+   "profile": "P-L5a",
+   "size": 3,
+   "tier": "EXTRA_BOSS"
+  },
+  "eboss_l5|P-L5a|4": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 12,
+    "bossP10": 10,
+    "bossP90": 15,
+    "bossMean": 12.1,
+    "turnsMed": 6,
+    "turnsP10": 5,
+    "turnsP90": 7,
+    "brk": [
+     0,
+     78.5,
+     21.5,
+     0
+    ],
+    "fbMed": 49,
+    "fbP10": 40.2,
+    "fbP90": 52.9,
+    "fbN": 400,
+    "fbSoraMed": 60,
+    "maxStreak": 3,
+    "streak3": 0.3,
+    "streakEq3": 0.3,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0.4,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 20,
+     "toma": 22,
+     "nata": 18,
+     "shiori": 24,
+     "kensei": 18
+    },
+    "dmgP90": {
+     "sora": 72,
+     "toma": 73,
+     "nata": 48,
+     "shiori": 79,
+     "kensei": 54
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 289,
+    "soraHpLeftP10": 237,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "sora": 26.2,
+     "toma": 16.8,
+     "nata": 18.9,
+     "shiori": 19.9,
+     "kensei": 18.1
+    },
+    "singleN": 2201,
+    "single4": {
+     "sora": 26.2,
+     "toma": 16.8,
+     "nata": 18.9,
+     "shiori": 19.9,
+     "kensei": 18.1
+    },
+    "single4N": 2201,
+    "rand": {
+     "nata": 19.2,
+     "toma": 17.9,
+     "sora": 25,
+     "shiori": 19.1,
+     "kensei": 18.7
+    },
+    "randN": 3171,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 8.3,
+     "brokenPush": 0.9,
+     "companion": 5
+    },
+    "dmgBy": {
+     "parry": 18.7,
+     "comp": 54.4,
+     "sora": 26.9
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0,
+    "delayBlockedSoraMean": 0,
+    "compTurnsMed": 14,
+    "enemyHp": 4544,
+    "enemySpd": 114,
+    "slots": 3,
+    "maxBreak": 13,
+    "soraSpd": 129
+   },
+   "per": [
+    {
+     "party": "toma+nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 11,
+     "bossP10": 10,
+     "bossP90": 13,
+     "bossMean": 11,
+     "turnsMed": 5,
+     "turnsP10": 5,
+     "turnsP90": 6,
+     "brk": [
+      0,
+      65,
+      35,
+      0
+     ],
+     "fbMed": 45.6,
+     "fbP10": 39.3,
+     "fbP90": 50.7,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.6,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 22,
+      "toma": 24,
+      "nata": 0,
+      "shiori": 23
+     },
+     "dmgP90": {
+      "sora": 72,
+      "toma": 84,
+      "nata": 41,
+      "shiori": 82
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 288,
+     "soraHpLeftP10": 237,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 26.8,
+      "toma": 24.9,
+      "nata": 24.3,
+      "shiori": 23.9
+     },
+     "singleN": 481,
+     "single4": {
+      "sora": 26.8,
+      "toma": 24.9,
+      "nata": 24.3,
+      "shiori": 23.9
+     },
+     "single4N": 481,
+     "rand": {
+      "nata": 25.2,
+      "toma": 26.5,
+      "sora": 24,
+      "shiori": 24.3
+     },
+     "randN": 717,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.7,
+      "brokenPush": 0.8,
+      "companion": 6.2
+     },
+     "dmgBy": {
+      "parry": 16.5,
+      "comp": 59.2,
+      "sora": 24.3
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.1,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 14,
+     "enemyHp": 4544,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 129
+    },
+    {
+     "party": "toma+nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 12,
+     "bossP10": 11,
+     "bossP90": 13,
+     "bossMean": 11.8,
+     "turnsMed": 6,
+     "turnsP10": 5,
+     "turnsP90": 6,
+     "brk": [
+      0,
+      50,
+      50,
+      0
+     ],
+     "fbMed": 40.5,
+     "fbP10": 38.6,
+     "fbP90": 48.8,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 1,
+     "streakEq3": 1,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.5,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 20,
+      "toma": 8,
+      "nata": 18,
+      "kensei": 16
+     },
+     "dmgP90": {
+      "sora": 71,
+      "toma": 69,
+      "nata": 58,
+      "kensei": 49
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 289,
+     "soraHpLeftP10": 238,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 27.5,
+      "kensei": 22,
+      "toma": 25.3,
+      "nata": 25.1
+     },
+     "singleN": 549,
+     "single4": {
+      "sora": 27.5,
+      "kensei": 22,
+      "toma": 25.3,
+      "nata": 25.1
+     },
+     "single4N": 549,
+     "rand": {
+      "toma": 25.4,
+      "sora": 26.1,
+      "nata": 23.4,
+      "kensei": 25.1
+     },
+     "randN": 744,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.8,
+      "brokenPush": 1,
+      "companion": 6
+     },
+     "dmgBy": {
+      "sora": 27.7,
+      "comp": 53.4,
+      "parry": 19
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.1,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 13,
+     "enemyHp": 4544,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 129
+    },
+    {
+     "party": "toma+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 11,
+     "bossP10": 10,
+     "bossP90": 12,
+     "bossMean": 11,
+     "turnsMed": 5,
+     "turnsP10": 5,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      99,
+      1,
+      0
+     ],
+     "fbMed": 50.3,
+     "fbP10": 49.4,
+     "fbP90": 52.1,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 20,
+      "toma": 0,
+      "shiori": 24,
+      "kensei": 17
+     },
+     "dmgP90": {
+      "sora": 64,
+      "toma": 67,
+      "shiori": 67,
+      "kensei": 49
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 289,
+     "soraHpLeftP10": 245,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 25.3,
+      "sora": 25.3,
+      "shiori": 27.1,
+      "toma": 22.3
+     },
+     "singleN": 498,
+     "single4": {
+      "kensei": 25.3,
+      "sora": 25.3,
+      "shiori": 27.1,
+      "toma": 22.3
+     },
+     "single4N": 498,
+     "rand": {
+      "sora": 24.5,
+      "kensei": 26.3,
+      "shiori": 23,
+      "toma": 26.2
+     },
+     "randN": 726,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.3,
+      "brokenPush": 1.2
+     },
+     "dmgBy": {
+      "sora": 23.3,
+      "parry": 17.6,
+      "comp": 59.1
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 13,
+     "enemyHp": 4544,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 129
+    },
+    {
+     "party": "nata+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 15,
+     "bossP10": 13,
+     "bossP90": 16,
+     "bossMean": 14.7,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 49.9,
+     "fbP10": 44.6,
+     "fbP90": 54.1,
+     "fbN": 100,
+     "fbSoraMed": 57.1,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.5,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 0,
+      "nata": 21,
+      "shiori": 28,
+      "kensei": 19
+     },
+     "dmgP90": {
+      "sora": 85,
+      "nata": 51,
+      "shiori": 82,
+      "kensei": 65
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 224,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 25.4,
+      "kensei": 22.4,
+      "shiori": 28.1,
+      "nata": 24.1
+     },
+     "singleN": 673,
+     "single4": {
+      "sora": 25.4,
+      "kensei": 22.4,
+      "shiori": 28.1,
+      "nata": 24.1
+     },
+     "single4N": 673,
+     "rand": {
+      "sora": 25.3,
+      "kensei": 22,
+      "shiori": 26.8,
+      "nata": 25.9
+     },
+     "randN": 984,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 5.9,
+      "companion": 6.8,
+      "brokenPush": 0.4
+     },
+     "dmgBy": {
+      "sora": 32.5,
+      "comp": 45.7,
+      "parry": 21.8
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 17,
+     "enemyHp": 4544,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 129
+    }
+   ],
+   "enemy": "eboss_l5",
+   "profile": "P-L5a",
+   "size": 4,
+   "tier": "EXTRA_BOSS"
+  },
+  "eboss_l5|P-L5b|2": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 9,
+    "bossP10": 7,
+    "bossP90": 11,
+    "bossMean": 9.1,
+    "turnsMed": 5,
+    "turnsP10": 4,
+    "turnsP90": 6,
+    "brk": [
+     0,
+     71.5,
+     28.5,
+     0
+    ],
+    "fbMed": 45.5,
+    "fbP10": 34.8,
+    "fbP90": 57,
+    "fbN": 400,
+    "fbSoraMed": 57.1,
+    "maxStreak": 2,
+    "streak3": 0,
+    "streakEq3": 0,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0.1,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 25,
+     "toma": 25,
+     "nata": 23,
+     "shiori": 31,
+     "kensei": 16
+    },
+    "dmgP90": {
+     "sora": 94,
+     "toma": 73,
+     "nata": 76,
+     "shiori": 88,
+     "kensei": 89
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 284,
+    "soraHpLeftP10": 215,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "sora": 50.7,
+     "toma": 9.2,
+     "nata": 14.2,
+     "shiori": 11.8,
+     "kensei": 14.2
+    },
+    "singleN": 1667,
+    "single4": {},
+    "single4N": 0,
+    "rand": {
+     "toma": 11,
+     "sora": 48.7,
+     "nata": 12.5,
+     "shiori": 13.3,
+     "kensei": 14.5
+    },
+    "randN": 2463,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 11.8,
+     "brokenPush": 1.7,
+     "companion": 1.4
+    },
+    "dmgBy": {
+     "sora": 45.7,
+     "comp": 28.1,
+     "parry": 26.2
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.1,
+    "delayBlockedSoraMean": 0,
+    "compTurnsMed": 5,
+    "enemyHp": 2817,
+    "enemySpd": 114,
+    "slots": 2,
+    "maxBreak": 8,
+    "soraSpd": 107
+   },
+   "per": [
+    {
+     "party": "toma",
+     "n": 100,
+     "win": 100,
+     "bossMed": 7,
+     "bossP10": 6,
+     "bossP90": 7.1000000000000085,
+     "bossMean": 6.8,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      38,
+      62,
+      0
+     ],
+     "fbMed": 40.2,
+     "fbP10": 33.5,
+     "fbP90": 40.6,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 21,
+      "toma": 25
+     },
+     "dmgP90": {
+      "sora": 65,
+      "toma": 73
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 289,
+     "soraHpLeftP10": 244,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 50.2,
+      "toma": 49.8
+     },
+     "singleN": 307,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "toma": 53.8,
+      "sora": 46.2
+     },
+     "randN": 504,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 18.7,
+      "brokenPush": 2.8
+     },
+     "dmgBy": {
+      "sora": 37,
+      "comp": 41.1,
+      "parry": 21.9
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 4,
+     "enemyHp": 2817,
+     "enemySpd": 114,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 107
+    },
+    {
+     "party": "nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 9,
+     "bossP90": 11,
+     "bossMean": 10,
+     "turnsMed": 6,
+     "turnsP10": 5,
+     "turnsP90": 7,
+     "brk": [
+      0,
+      55,
+      45,
+      0
+     ],
+     "fbMed": 40.5,
+     "fbP10": 34.7,
+     "fbP90": 48.5,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.4,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 25,
+      "nata": 23
+     },
+     "dmgP90": {
+      "sora": 77,
+      "nata": 76
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 284,
+     "soraHpLeftP10": 232,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 50.7,
+      "nata": 49.3
+     },
+     "singleN": 479,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "nata": 49,
+      "sora": 51
+     },
+     "randN": 630,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 11.3,
+      "companion": 5,
+      "brokenPush": 1.3
+     },
+     "dmgBy": {
+      "sora": 50.9,
+      "parry": 28.1,
+      "comp": 20.9
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.2,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 5,
+     "enemyHp": 2817,
+     "enemySpd": 114,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 107
+    },
+    {
+     "party": "shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 9,
+     "bossP10": 8,
+     "bossP90": 10,
+     "bossMean": 9.1,
+     "turnsMed": 5,
+     "turnsP10": 4,
+     "turnsP90": 6,
+     "brk": [
+      0,
+      94,
+      6,
+      0
+     ],
+     "fbMed": 48.5,
+     "fbP10": 42.6,
+     "fbP90": 55.7,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 29,
+      "shiori": 31
+     },
+     "dmgP90": {
+      "sora": 96,
+      "shiori": 88
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 281,
+     "soraHpLeftP10": 213,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 50.3,
+      "shiori": 49.7
+     },
+     "singleN": 394,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "shiori": 53.7,
+      "sora": 46.3
+     },
+     "randN": 609,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10,
+      "brokenPush": 1.6
+     },
+     "dmgBy": {
+      "parry": 23.7,
+      "sora": 44.3,
+      "comp": 32
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 6,
+     "enemyHp": 2817,
+     "enemySpd": 114,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 107
+    },
+    {
+     "party": "kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 9,
+     "bossP90": 12,
+     "bossMean": 10.5,
+     "turnsMed": 6,
+     "turnsP10": 5,
+     "turnsP90": 6.1000000000000085,
+     "brk": [
+      0,
+      99,
+      1,
+      0
+     ],
+     "fbMed": 55.8,
+     "fbP10": 53.3,
+     "fbP90": 66.9,
+     "fbN": 100,
+     "fbSoraMed": 66.7,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 27,
+      "kensei": 16
+     },
+     "dmgP90": {
+      "sora": 109,
+      "kensei": 89
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 283,
+     "soraHpLeftP10": 200,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 48.7,
+      "sora": 51.3
+     },
+     "singleN": 487,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "kensei": 49.6,
+      "sora": 50.4
+     },
+     "randN": 720,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.6,
+      "brokenPush": 1.3
+     },
+     "dmgBy": {
+      "parry": 31.1,
+      "sora": 50.7,
+      "comp": 18.2
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 5,
+     "enemyHp": 2817,
+     "enemySpd": 114,
+     "slots": 2,
+     "maxBreak": 8,
+     "soraSpd": 107
+    }
+   ],
+   "enemy": "eboss_l5",
+   "profile": "P-L5b",
+   "size": 2,
+   "tier": "EXTRA_BOSS"
+  },
+  "eboss_l5|P-L5b|3": {
+   "all": {
+    "n": 600,
+    "win": 100,
+    "bossMed": 12,
+    "bossP10": 9,
+    "bossP90": 15,
+    "bossMean": 12.3,
+    "turnsMed": 5,
+    "turnsP10": 4,
+    "turnsP90": 6,
+    "brk": [
+     0,
+     86,
+     14,
+     0
+    ],
+    "fbMed": 52.2,
+    "fbP10": 45,
+    "fbP90": 69.2,
+    "fbN": 600,
+    "fbSoraMed": 60,
+    "maxStreak": 3,
+    "streak3": 17.2,
+    "streakEq3": 17.2,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 27,
+     "toma": 24,
+     "nata": 20,
+     "shiori": 28,
+     "kensei": 21
+    },
+    "dmgP90": {
+     "sora": 91,
+     "toma": 76,
+     "nata": 67,
+     "shiori": 86,
+     "kensei": 78
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 282,
+    "soraHpLeftP10": 218,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "nata": 16.4,
+     "sora": 35.2,
+     "toma": 13.5,
+     "shiori": 16.9,
+     "kensei": 17.9
+    },
+    "singleN": 3324,
+    "single4": {},
+    "single4N": 0,
+    "rand": {
+     "nata": 18.9,
+     "sora": 33.1,
+     "toma": 13.5,
+     "shiori": 16.7,
+     "kensei": 17.7
+    },
+    "randN": 4905,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 7.7,
+     "companion": 2.5,
+     "brokenPush": 1.2
+    },
+    "dmgBy": {
+     "parry": 25.1,
+     "sora": 32.8,
+     "comp": 42.1
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.3,
+    "delayBlockedSoraMean": 0,
+    "compTurnsMed": 10,
+    "enemyHp": 3726,
+    "enemySpd": 114,
+    "slots": 3,
+    "maxBreak": 10,
+    "soraSpd": 107
+   },
+   "per": [
+    {
+     "party": "toma+nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 11,
+     "bossP10": 8,
+     "bossP90": 11,
+     "bossMean": 10,
+     "turnsMed": 4,
+     "turnsP10": 3.9000000000000004,
+     "turnsP90": 4,
+     "brk": [
+      0,
+      71,
+      29,
+      0
+     ],
+     "fbMed": 52,
+     "fbP10": 49.4,
+     "fbP90": 53.5,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 38,
+     "streakEq3": 38,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 22,
+      "toma": 11,
+      "nata": 19
+     },
+     "dmgP90": {
+      "sora": 72,
+      "toma": 62,
+      "nata": 76
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 288,
+     "soraHpLeftP10": 237,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 31.8,
+      "sora": 36.2,
+      "toma": 32
+     },
+     "singleN": 437,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "nata": 37.9,
+      "sora": 31.3,
+      "toma": 30.7
+     },
+     "randN": 651,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.8,
+      "companion": 4.1,
+      "brokenPush": 1.7
+     },
+     "dmgBy": {
+      "parry": 21.6,
+      "sora": 30.8,
+      "comp": 47.6
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.8,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 7,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 107
+    },
+    {
+     "party": "toma+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 9,
+     "bossP90": 11,
+     "bossMean": 10,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      86,
+      14,
+      0
+     ],
+     "fbMed": 54,
+     "fbP10": 51.6,
+     "fbP90": 62,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 9,
+     "streakEq3": 9,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 25,
+      "toma": 24,
+      "shiori": 26
+     },
+     "dmgP90": {
+      "sora": 83,
+      "toma": 74,
+      "shiori": 82
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 284,
+     "soraHpLeftP10": 226,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "toma": 32.5,
+      "shiori": 33.1,
+      "sora": 34.4
+     },
+     "singleN": 453,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "sora": 35.1,
+      "shiori": 32.1,
+      "toma": 32.8
+     },
+     "randN": 720,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 9.3,
+      "brokenPush": 1.5
+     },
+     "dmgBy": {
+      "parry": 21.4,
+      "sora": 28.9,
+      "comp": 49.7
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 9,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 107
+    },
+    {
+     "party": "toma+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 12,
+     "bossP10": 9,
+     "bossP90": 12,
+     "bossMean": 10.9,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 57.5,
+     "fbP10": 48,
+     "fbP90": 57.9,
+     "fbN": 100,
+     "fbSoraMed": 75,
+     "maxStreak": 3,
+     "streak3": 55,
+     "streakEq3": 55,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 25,
+      "toma": 27,
+      "kensei": 21
+     },
+     "dmgP90": {
+      "sora": 93,
+      "toma": 86,
+      "kensei": 71
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 284,
+     "soraHpLeftP10": 216,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 34,
+      "sora": 34.2,
+      "toma": 31.8
+     },
+     "singleN": 512,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "toma": 32.3,
+      "kensei": 35,
+      "sora": 32.6
+     },
+     "randN": 705,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.3,
+      "brokenPush": 1.2
+     },
+     "dmgBy": {
+      "parry": 23.1,
+      "sora": 27,
+      "comp": 49.9
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 7,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 107
+    },
+    {
+     "party": "nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 14,
+     "bossP10": 12,
+     "bossP90": 15,
+     "bossMean": 13.8,
+     "turnsMed": 5,
+     "turnsP10": 5,
+     "turnsP90": 6,
+     "brk": [
+      0,
+      89,
+      11,
+      0
+     ],
+     "fbMed": 45.7,
+     "fbP10": 41.7,
+     "fbP90": 50.6,
+     "fbN": 100,
+     "fbSoraMed": 60,
+     "maxStreak": 3,
+     "streak3": 1,
+     "streakEq3": 1,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 29,
+      "nata": 19,
+      "shiori": 28
+     },
+     "dmgP90": {
+      "sora": 95,
+      "nata": 53,
+      "shiori": 82
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 280,
+     "soraHpLeftP10": 214,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 32.5,
+      "sora": 34.7,
+      "nata": 32.8
+     },
+     "singleN": 619,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "shiori": 32.8,
+      "nata": 35,
+      "sora": 32.2
+     },
+     "randN": 921,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6.8,
+      "brokenPush": 1.1,
+      "companion": 5.1
+     },
+     "dmgBy": {
+      "parry": 26.5,
+      "sora": 35.5,
+      "comp": 38
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.3,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 12,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 107
+    },
+    {
+     "party": "nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 16,
+     "bossP10": 14,
+     "bossP90": 17,
+     "bossMean": 15.6,
+     "turnsMed": 6,
+     "turnsP10": 5,
+     "turnsP90": 7,
+     "brk": [
+      0,
+      70,
+      30,
+      0
+     ],
+     "fbMed": 48.6,
+     "fbP10": 41.6,
+     "fbP90": 53.2,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 29,
+      "nata": 22,
+      "kensei": 21
+     },
+     "dmgP90": {
+      "sora": 97,
+      "nata": 77,
+      "kensei": 89
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 281,
+     "soraHpLeftP10": 212,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 29.5,
+      "kensei": 33.8,
+      "sora": 36.7
+     },
+     "singleN": 692,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "sora": 34,
+      "kensei": 33.2,
+      "nata": 32.9
+     },
+     "randN": 1095,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 7.2,
+      "companion": 4.6,
+      "brokenPush": 1.1
+     },
+     "dmgBy": {
+      "sora": 40.4,
+      "parry": 31.5,
+      "comp": 28
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.7,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 10,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 107
+    },
+    {
+     "party": "shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 14,
+     "bossP10": 12,
+     "bossP90": 15,
+     "bossMean": 13.5,
+     "turnsMed": 5,
+     "turnsP10": 4,
+     "turnsP90": 6,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 70.4,
+     "fbP10": 61.4,
+     "fbP90": 77.8,
+     "fbN": 100,
+     "fbSoraMed": 80,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 26,
+      "shiori": 29,
+      "kensei": 20
+     },
+     "dmgP90": {
+      "sora": 87,
+      "shiori": 101,
+      "kensei": 58
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 284,
+     "soraHpLeftP10": 222,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 34.7,
+      "sora": 34.5,
+      "kensei": 30.8
+     },
+     "singleN": 611,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "kensei": 32,
+      "shiori": 34.9,
+      "sora": 33.1
+     },
+     "randN": 813,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6.8,
+      "brokenPush": 1
+     },
+     "dmgBy": {
+      "parry": 26.7,
+      "sora": 34.1,
+      "comp": 39.2
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 10,
+     "enemyHp": 3726,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 10,
+     "soraSpd": 107
+    }
+   ],
+   "enemy": "eboss_l5",
+   "profile": "P-L5b",
+   "size": 3,
+   "tier": "EXTRA_BOSS"
+  },
+  "eboss_l5|P-L5b|4": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 12,
+    "bossP10": 10,
+    "bossP90": 15,
+    "bossMean": 12.3,
+    "turnsMed": 5,
+    "turnsP10": 4,
+    "turnsP90": 6,
+    "brk": [
+     0,
+     95.5,
+     4.5,
+     0
+    ],
+    "fbMed": 55.4,
+    "fbP10": 48,
+    "fbP90": 63.7,
+    "fbN": 400,
+    "fbSoraMed": 50,
+    "maxStreak": 3,
+    "streak3": 21.3,
+    "streakEq3": 21.3,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0.1,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 24,
+     "toma": 23,
+     "nata": 19,
+     "shiori": 27,
+     "kensei": 19
+    },
+    "dmgP90": {
+     "sora": 71,
+     "toma": 72,
+     "nata": 63,
+     "shiori": 71,
+     "kensei": 69
+    },
+    "soraMaxHp": 309,
+    "soraHpLeftMed": 285,
+    "soraHpLeftP10": 238,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "nata": 18.6,
+     "toma": 16.8,
+     "sora": 26,
+     "shiori": 18.2,
+     "kensei": 20.4
+    },
+    "singleN": 2190,
+    "single4": {
+     "nata": 18.6,
+     "toma": 16.8,
+     "sora": 26,
+     "shiori": 18.2,
+     "kensei": 20.4
+    },
+    "single4N": 2190,
+    "rand": {
+     "nata": 19.2,
+     "sora": 25.1,
+     "toma": 17.9,
+     "shiori": 18.5,
+     "kensei": 19.2
+    },
+    "randN": 3354,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 7.3,
+     "brokenPush": 1,
+     "companion": 4.8
+    },
+    "dmgBy": {
+     "sora": 29.4,
+     "comp": 50.6,
+     "parry": 20.1
+    },
+    "assistsMed": 0,
+    "delayBlockedMean": 0.1,
+    "delayBlockedSoraMean": 0,
+    "compTurnsMed": 14,
+    "enemyHp": 4544,
+    "enemySpd": 114,
+    "slots": 3,
+    "maxBreak": 13,
+    "soraSpd": 107
+   },
+   "per": [
+    {
+     "party": "toma+nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 11,
+     "bossP10": 10,
+     "bossP90": 12.100000000000009,
+     "bossMean": 11,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      95,
+      5,
+      0
+     ],
+     "fbMed": 54.8,
+     "fbP10": 48.2,
+     "fbP90": 60.1,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.3,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 21,
+      "toma": 23,
+      "nata": 17,
+      "shiori": 24
+     },
+     "dmgP90": {
+      "sora": 70,
+      "toma": 73,
+      "nata": 44,
+      "shiori": 63
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 289,
+     "soraHpLeftP10": 239,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 23.8,
+      "toma": 23,
+      "sora": 26.2,
+      "shiori": 27
+     },
+     "singleN": 496,
+     "single4": {
+      "nata": 23.8,
+      "toma": 23,
+      "sora": 26.2,
+      "shiori": 27
+     },
+     "single4N": 496,
+     "rand": {
+      "nata": 23.5,
+      "sora": 27.1,
+      "toma": 26.1,
+      "shiori": 23.3
+     },
+     "randN": 759,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8,
+      "brokenPush": 0.9,
+      "companion": 7.1
+     },
+     "dmgBy": {
+      "sora": 28.1,
+      "comp": 53.5,
+      "parry": 18.4
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 14,
+     "enemyHp": 4544,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 107
+    },
+    {
+     "party": "toma+nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 12,
+     "bossP10": 11,
+     "bossP90": 14,
+     "bossMean": 12.1,
+     "turnsMed": 5,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      87,
+      13,
+      0
+     ],
+     "fbMed": 48.2,
+     "fbP10": 45,
+     "fbP90": 55.7,
+     "fbN": 100,
+     "fbSoraMed": 40,
+     "maxStreak": 3,
+     "streak3": 17,
+     "streakEq3": 17,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.3,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 24,
+      "toma": 23,
+      "nata": 19,
+      "kensei": 19
+     },
+     "dmgP90": {
+      "sora": 74,
+      "toma": 75,
+      "nata": 68,
+      "kensei": 74
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 286,
+     "soraHpLeftP10": 235,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 26.7,
+      "kensei": 24.4,
+      "toma": 24.1,
+      "nata": 24.8
+     },
+     "singleN": 528,
+     "single4": {
+      "sora": 26.7,
+      "kensei": 24.4,
+      "toma": 24.1,
+      "nata": 24.8
+     },
+     "single4N": 528,
+     "rand": {
+      "nata": 25.8,
+      "sora": 25.8,
+      "kensei": 24.1,
+      "toma": 24.4
+     },
+     "randN": 831,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 7.7,
+      "companion": 6,
+      "brokenPush": 0.9
+     },
+     "dmgBy": {
+      "sora": 30.2,
+      "comp": 49.7,
+      "parry": 20.1
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 13,
+     "enemyHp": 4544,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 107
+    },
+    {
+     "party": "toma+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 12,
+     "bossP10": 9,
+     "bossP90": 12,
+     "bossMean": 11.5,
+     "turnsMed": 4,
+     "turnsP10": 4,
+     "turnsP90": 5,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 56.4,
+     "fbP10": 48.5,
+     "fbP90": 58.2,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 68,
+     "streakEq3": 68,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 21,
+      "toma": 17,
+      "shiori": 25,
+      "kensei": 18
+     },
+     "dmgP90": {
+      "sora": 67,
+      "toma": 58,
+      "shiori": 74,
+      "kensei": 70
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 288,
+     "soraHpLeftP10": 242,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 23.4,
+      "kensei": 27,
+      "toma": 25.2,
+      "sora": 24.4
+     },
+     "singleN": 508,
+     "single4": {
+      "shiori": 23.4,
+      "kensei": 27,
+      "toma": 25.2,
+      "sora": 24.4
+     },
+     "single4N": 508,
+     "rand": {
+      "sora": 22.9,
+      "shiori": 25.1,
+      "toma": 25.7,
+      "kensei": 26.3
+     },
+     "randN": 777,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 7.9,
+      "brokenPush": 1.2
+     },
+     "dmgBy": {
+      "parry": 19.3,
+      "sora": 28.5,
+      "comp": 52.2
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 13,
+     "enemyHp": 4544,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 107
+    },
+    {
+     "party": "nata+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 14.5,
+     "bossP10": 13,
+     "bossP90": 17,
+     "bossMean": 14.7,
+     "turnsMed": 6,
+     "turnsP10": 5,
+     "turnsP90": 6,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 63.3,
+     "fbP10": 53.9,
+     "fbP90": 69.1,
+     "fbN": 100,
+     "fbSoraMed": 66.7,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 25,
+      "nata": 19,
+      "shiori": 28,
+      "kensei": 19
+     },
+     "dmgP90": {
+      "sora": 72,
+      "nata": 64,
+      "shiori": 81,
+      "kensei": 62
+     },
+     "soraMaxHp": 309,
+     "soraHpLeftMed": 284,
+     "soraHpLeftP10": 237,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 27.4,
+      "shiori": 22,
+      "nata": 24,
+      "sora": 26.6
+     },
+     "singleN": 658,
+     "single4": {
+      "kensei": 27.4,
+      "shiori": 22,
+      "nata": 24,
+      "sora": 26.6
+     },
+     "single4N": 658,
+     "rand": {
+      "kensei": 24.4,
+      "sora": 24.8,
+      "shiori": 25.3,
+      "nata": 25.4
+     },
+     "randN": 987,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6,
+      "companion": 5.5,
+      "brokenPush": 0.9
+     },
+     "dmgBy": {
+      "sora": 30.7,
+      "comp": 46.8,
+      "parry": 22.5
+     },
+     "assistsMed": 0,
+     "delayBlockedMean": 0.4,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 17,
+     "enemyHp": 4544,
+     "enemySpd": 114,
+     "slots": 3,
+     "maxBreak": 13,
+     "soraSpd": 107
+    }
+   ],
+   "enemy": "eboss_l5",
+   "profile": "P-L5b",
+   "size": 4,
+   "tier": "EXTRA_BOSS"
+  },
+  "boss_l10|P-L10a|2": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 12,
+    "bossP10": 10,
+    "bossP90": 15.100000000000023,
+    "bossMean": 12.3,
+    "turnsMed": 9,
+    "turnsP10": 6,
+    "turnsP90": 11,
+    "brk": [
+     0,
+     73.3,
+     26.8,
+     0
+    ],
+    "fbMed": 47.2,
+    "fbP10": 37.7,
+    "fbP90": 60.3,
+    "fbN": 400,
+    "fbSoraMed": 50,
+    "maxStreak": 2,
+    "streak3": 0,
+    "streakEq3": 0,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 44,
+     "toma": 42,
+     "nata": 50,
+     "shiori": 41,
+     "kensei": 50
+    },
+    "dmgP90": {
+     "sora": 134,
+     "toma": 120,
+     "nata": 120,
+     "shiori": 146,
+     "kensei": 121
+    },
+    "soraMaxHp": 364,
+    "soraHpLeftMed": 320,
+    "soraHpLeftP10": 230,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "sora": 50.9,
+     "toma": 9.9,
+     "nata": 13.4,
+     "shiori": 11.2,
+     "kensei": 14.5
+    },
+    "singleN": 2424,
+    "single4": {},
+    "single4N": 0,
+    "rand": {
+     "toma": 9.6,
+     "sora": 50.6,
+     "nata": 14.6,
+     "shiori": 11.1,
+     "kensei": 14
+    },
+    "randN": 3063,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 8.8,
+     "brokenPush": 1.3,
+     "companion": 1.4
+    },
+    "dmgBy": {
+     "sora": 44.1,
+     "parry": 20.7,
+     "comp": 22.9,
+     "assist": 10.3,
+     "dot": 1.9
+    },
+    "assistsMed": 3,
+    "delayBlockedMean": 0.2,
+    "delayBlockedSoraMean": 0,
+    "compTurnsMed": 7,
+    "enemyHp": 5406,
+    "enemySpd": 121,
+    "slots": 2,
+    "maxBreak": 11,
+    "soraSpd": 142
+   },
+   "per": [
+    {
+     "party": "toma",
+     "n": 100,
+     "win": 100,
+     "bossMed": 10,
+     "bossP10": 8,
+     "bossP90": 11,
+     "bossMean": 9.8,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      85,
+      15,
+      0
+     ],
+     "fbMed": 50.1,
+     "fbP10": 43,
+     "fbP90": 52.3,
+     "fbN": 100,
+     "fbSoraMed": 42.9,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 43,
+      "toma": 42
+     },
+     "dmgP90": {
+      "sora": 122,
+      "toma": 120
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 321,
+     "soraHpLeftP10": 242,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 51.1,
+      "toma": 48.9
+     },
+     "singleN": 491,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "toma": 48.4,
+      "sora": 51.6
+     },
+     "randN": 609,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.3,
+      "brokenPush": 1.6
+     },
+     "dmgBy": {
+      "sora": 37.8,
+      "parry": 18.8,
+      "comp": 34.5,
+      "assist": 8.9
+     },
+     "assistsMed": 2,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 6,
+     "enemyHp": 5406,
+     "enemySpd": 121,
+     "slots": 2,
+     "maxBreak": 11,
+     "soraSpd": 142
+    },
+    {
+     "party": "nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 14,
+     "bossP10": 12,
+     "bossP90": 16,
+     "bossMean": 13.9,
+     "turnsMed": 10.5,
+     "turnsP10": 9,
+     "turnsP90": 12,
+     "brk": [
+      0,
+      23,
+      77,
+      0
+     ],
+     "fbMed": 38.3,
+     "fbP10": 33.6,
+     "fbP90": 43,
+     "fbN": 100,
+     "fbSoraMed": 38.2,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.1,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 48,
+      "nata": 50
+     },
+     "dmgP90": {
+      "sora": 133,
+      "nata": 120
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 316,
+     "soraHpLeftP10": 231,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 48.1,
+      "sora": 51.9
+     },
+     "singleN": 678,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "sora": 47.8,
+      "nata": 52.2
+     },
+     "randN": 858,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 10.1,
+      "companion": 4.7,
+      "brokenPush": 1.5
+     },
+     "dmgBy": {
+      "sora": 52.4,
+      "comp": 13.9,
+      "parry": 22.6,
+      "assist": 11.2
+     },
+     "assistsMed": 3,
+     "delayBlockedMean": 0.7,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 7,
+     "enemyHp": 5406,
+     "enemySpd": 121,
+     "slots": 2,
+     "maxBreak": 11,
+     "soraSpd": 142
+    },
+    {
+     "party": "shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 11,
+     "bossP10": 9.9,
+     "bossP90": 13.100000000000009,
+     "bossMean": 11.1,
+     "turnsMed": 7,
+     "turnsP10": 6,
+     "turnsP90": 9,
+     "brk": [
+      0,
+      99,
+      1,
+      0
+     ],
+     "fbMed": 60.1,
+     "fbP10": 48.8,
+     "fbP90": 69.4,
+     "fbN": 100,
+     "fbSoraMed": 71.4,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 42,
+      "shiori": 41
+     },
+     "dmgP90": {
+      "sora": 120,
+      "shiori": 146
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 323,
+     "soraHpLeftP10": 244,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "shiori": 50.3,
+      "sora": 49.7
+     },
+     "singleN": 539,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "shiori": 47.4,
+      "sora": 52.6
+     },
+     "randN": 717,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.2,
+      "brokenPush": 1.2
+     },
+     "dmgBy": {
+      "sora": 37.9,
+      "comp": 27.6,
+      "parry": 17.4,
+      "assist": 9.5,
+      "dot": 7.6
+     },
+     "assistsMed": 3,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 8,
+     "enemyHp": 5406,
+     "enemySpd": 121,
+     "slots": 2,
+     "maxBreak": 11,
+     "soraSpd": 142
+    },
+    {
+     "party": "kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 14,
+     "bossP10": 13,
+     "bossP90": 16,
+     "bossMean": 14.4,
+     "turnsMed": 10,
+     "turnsP10": 9,
+     "turnsP90": 11,
+     "brk": [
+      0,
+      86,
+      14,
+      0
+     ],
+     "fbMed": 47.1,
+     "fbP10": 41.4,
+     "fbP90": 53,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 58,
+      "kensei": 50
+     },
+     "dmgP90": {
+      "sora": 152,
+      "kensei": 121
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 306,
+     "soraHpLeftP10": 212,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 49.2,
+      "sora": 50.8
+     },
+     "singleN": 716,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "sora": 51.1,
+      "kensei": 48.9
+     },
+     "randN": 879,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6.8,
+      "brokenPush": 1.1
+     },
+     "dmgBy": {
+      "sora": 48.5,
+      "parry": 24.1,
+      "comp": 15.6,
+      "assist": 11.8
+     },
+     "assistsMed": 4,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 6,
+     "enemyHp": 5406,
+     "enemySpd": 121,
+     "slots": 2,
+     "maxBreak": 11,
+     "soraSpd": 142
+    }
+   ],
+   "enemy": "boss_l10",
+   "profile": "P-L10a",
+   "size": 2,
+   "tier": "LABYRINTH_BOSS"
+  },
+  "boss_l10|P-L10a|3": {
+   "all": {
+    "n": 600,
+    "win": 100,
+    "bossMed": 17,
+    "bossP10": 14,
+    "bossP90": 22,
+    "bossMean": 17.2,
+    "turnsMed": 8,
+    "turnsP10": 6,
+    "turnsP90": 10,
+    "brk": [
+     0,
+     74,
+     26,
+     0
+    ],
+    "fbMed": 47.4,
+    "fbP10": 40.5,
+    "fbP90": 60.1,
+    "fbN": 600,
+    "fbSoraMed": 50,
+    "maxStreak": 3,
+    "streak3": 32.2,
+    "streakEq3": 32.2,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0.1,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 47,
+     "toma": 49,
+     "nata": 49,
+     "shiori": 37,
+     "kensei": 47
+    },
+    "dmgP90": {
+     "sora": 136,
+     "toma": 145,
+     "nata": 126,
+     "shiori": 125,
+     "kensei": 123
+    },
+    "soraMaxHp": 364,
+    "soraHpLeftMed": 317,
+    "soraHpLeftP10": 228,
+    "soraDead": 0,
+    "compKo": 0.2,
+    "single": {
+     "toma": 14.8,
+     "nata": 17.6,
+     "sora": 34,
+     "shiori": 15.5,
+     "kensei": 18.2
+    },
+    "singleN": 5123,
+    "single4": {},
+    "single4N": 0,
+    "rand": {
+     "sora": 33.4,
+     "nata": 17.1,
+     "toma": 15,
+     "shiori": 16.7,
+     "kensei": 17.9
+    },
+    "randN": 6123,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 6,
+     "companion": 3.2,
+     "brokenPush": 0.9
+    },
+    "dmgBy": {
+     "sora": 32,
+     "parry": 20.8,
+     "comp": 33.1,
+     "assist": 10,
+     "dot": 4.2
+    },
+    "assistsMed": 4,
+    "delayBlockedMean": 0.1,
+    "delayBlockedSoraMean": 0,
+    "compTurnsMed": 12,
+    "enemyHp": 7149,
+    "enemySpd": 121,
+    "slots": 3,
+    "maxBreak": 14,
+    "soraSpd": 142
+   },
+   "per": [
+    {
+     "party": "toma+nata",
+     "n": 100,
+     "win": 100,
+     "bossMed": 15,
+     "bossP10": 14,
+     "bossP90": 17,
+     "bossMean": 15.1,
+     "turnsMed": 8,
+     "turnsP10": 7,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      22,
+      78,
+      0
+     ],
+     "fbMed": 42.1,
+     "fbP10": 38.6,
+     "fbP90": 46.5,
+     "fbN": 100,
+     "fbSoraMed": 37.5,
+     "maxStreak": 3,
+     "streak3": 53,
+     "streakEq3": 53,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.3,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 44,
+      "toma": 54,
+      "nata": 34
+     },
+     "dmgP90": {
+      "sora": 104,
+      "toma": 138,
+      "nata": 101
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 320,
+     "soraHpLeftP10": 260,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "toma": 32.9,
+      "nata": 33.3,
+      "sora": 33.8
+     },
+     "singleN": 787,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "sora": 37.9,
+      "nata": 30.4,
+      "toma": 31.7
+     },
+     "randN": 894,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 8.4,
+      "companion": 5.2,
+      "brokenPush": 1.3
+     },
+     "dmgBy": {
+      "sora": 31.6,
+      "parry": 19.4,
+      "comp": 38.6,
+      "assist": 10.4
+     },
+     "assistsMed": 4,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 11,
+     "enemyHp": 7149,
+     "enemySpd": 121,
+     "slots": 3,
+     "maxBreak": 14,
+     "soraSpd": 142
+    },
+    {
+     "party": "toma+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 14,
+     "bossP10": 12,
+     "bossP90": 15,
+     "bossMean": 13.6,
+     "turnsMed": 6,
+     "turnsP10": 5,
+     "turnsP90": 7,
+     "brk": [
+      0,
+      89,
+      11,
+      0
+     ],
+     "fbMed": 49.3,
+     "fbP10": 42.8,
+     "fbP90": 58.7,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 46,
+     "streakEq3": 46,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 35,
+      "toma": 43,
+      "shiori": 34
+     },
+     "dmgP90": {
+      "sora": 99,
+      "toma": 109,
+      "shiori": 94
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 329,
+     "soraHpLeftP10": 266,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 33.4,
+      "toma": 31.6,
+      "shiori": 35
+     },
+     "singleN": 683,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "sora": 33.6,
+      "shiori": 32.4,
+      "toma": 34.1
+     },
+     "randN": 825,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 7.1,
+      "brokenPush": 1.1
+     },
+     "dmgBy": {
+      "sora": 27,
+      "parry": 17.9,
+      "comp": 39.2,
+      "assist": 8.8,
+      "dot": 7.1
+     },
+     "assistsMed": 3,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 11,
+     "enemyHp": 7149,
+     "enemySpd": 121,
+     "slots": 3,
+     "maxBreak": 14,
+     "soraSpd": 142
+    },
+    {
+     "party": "toma+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 17,
+     "bossP10": 15,
+     "bossP90": 18,
+     "bossMean": 16.8,
+     "turnsMed": 8,
+     "turnsP10": 7,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      85,
+      15,
+      0
+     ],
+     "fbMed": 45.8,
+     "fbP10": 41.5,
+     "fbP90": 50,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 57,
+     "streakEq3": 57,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 55,
+      "toma": 59,
+      "kensei": 35
+     },
+     "dmgP90": {
+      "sora": 135,
+      "toma": 146,
+      "kensei": 95
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 309,
+     "soraHpLeftP10": 229,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 33.6,
+      "kensei": 31.7,
+      "toma": 34.7
+     },
+     "singleN": 810,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "kensei": 32.8,
+      "sora": 31.8,
+      "toma": 35.3
+     },
+     "randN": 1002,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 5.8,
+      "brokenPush": 1
+     },
+     "dmgBy": {
+      "sora": 29.4,
+      "parry": 22.3,
+      "comp": 38,
+      "assist": 10.2
+     },
+     "assistsMed": 4,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 11,
+     "enemyHp": 7149,
+     "enemySpd": 121,
+     "slots": 3,
+     "maxBreak": 14,
+     "soraSpd": 142
+    },
+    {
+     "party": "nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 18,
+     "bossP10": 14.9,
+     "bossP90": 21,
+     "bossMean": 17.8,
+     "turnsMed": 8,
+     "turnsP10": 7,
+     "turnsP90": 10,
+     "brk": [
+      0,
+      95,
+      5,
+      0
+     ],
+     "fbMed": 53.2,
+     "fbP10": 44.1,
+     "fbP90": 60.2,
+     "fbN": 100,
+     "fbSoraMed": 62.5,
+     "maxStreak": 3,
+     "streak3": 13,
+     "streakEq3": 13,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 51,
+      "nata": 51,
+      "shiori": 52
+     },
+     "dmgP90": {
+      "sora": 152,
+      "nata": 105,
+      "shiori": 158
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 314,
+     "soraHpLeftP10": 212,
+     "soraDead": 0,
+     "compKo": 1,
+     "single": {
+      "nata": 33,
+      "shiori": 32.4,
+      "sora": 34.6
+     },
+     "singleN": 876,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "sora": 31.8,
+      "shiori": 36.8,
+      "nata": 31.4
+     },
+     "randN": 1044,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 5,
+      "companion": 6,
+      "brokenPush": 0.8
+     },
+     "dmgBy": {
+      "sora": 32.6,
+      "parry": 19.6,
+      "comp": 30.4,
+      "dot": 8.1,
+      "assist": 9.4
+     },
+     "assistsMed": 5,
+     "delayBlockedMean": 0.2,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 15,
+     "enemyHp": 7149,
+     "enemySpd": 121,
+     "slots": 3,
+     "maxBreak": 14,
+     "soraSpd": 142
+    },
+    {
+     "party": "nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 22,
+     "bossP10": 20,
+     "bossP90": 24,
+     "bossMean": 22.2,
+     "turnsMed": 10,
+     "turnsP10": 9.9,
+     "turnsP90": 11,
+     "brk": [
+      0,
+      53,
+      47,
+      0
+     ],
+     "fbMed": 43,
+     "fbP10": 39.3,
+     "fbP90": 47.5,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 3,
+     "streak3": 21,
+     "streakEq3": 21,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0.1,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 70,
+      "nata": 56,
+      "kensei": 55
+     },
+     "dmgP90": {
+      "sora": 162,
+      "nata": 133,
+      "kensei": 148
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 295,
+     "soraHpLeftP10": 202,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "nata": 31.4,
+      "sora": 34.5,
+      "kensei": 34.1
+     },
+     "singleN": 1119,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "kensei": 32.8,
+      "sora": 33.1,
+      "nata": 34.1
+     },
+     "randN": 1302,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 5.2,
+      "companion": 6,
+      "brokenPush": 0.8
+     },
+     "dmgBy": {
+      "sora": 39.9,
+      "parry": 25.6,
+      "comp": 23.2,
+      "assist": 11.3
+     },
+     "assistsMed": 6,
+     "delayBlockedMean": 0.3,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 14,
+     "enemyHp": 7149,
+     "enemySpd": 121,
+     "slots": 3,
+     "maxBreak": 14,
+     "soraSpd": 142
+    },
+    {
+     "party": "shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 17,
+     "bossP10": 15,
+     "bossP90": 21,
+     "bossMean": 17.8,
+     "turnsMed": 8,
+     "turnsP10": 6,
+     "turnsP90": 9,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 60.1,
+     "fbP10": 49.6,
+     "fbP90": 69.4,
+     "fbN": 100,
+     "fbSoraMed": 62.5,
+     "maxStreak": 3,
+     "streak3": 3,
+     "streakEq3": 3,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 44,
+      "shiori": 36,
+      "kensei": 47
+     },
+     "dmgP90": {
+      "sora": 105,
+      "shiori": 127,
+      "kensei": 112
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 320,
+     "soraHpLeftP10": 259,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 34.3,
+      "sora": 33.7,
+      "shiori": 32
+     },
+     "singleN": 848,
+     "single4": {},
+     "single4N": 0,
+     "rand": {
+      "sora": 32.9,
+      "shiori": 35,
+      "kensei": 32.1
+     },
+     "randN": 1056,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 5.3,
+      "brokenPush": 0.8
+     },
+     "dmgBy": {
+      "sora": 31.3,
+      "parry": 20,
+      "comp": 28.9,
+      "assist": 9.6,
+      "dot": 10.2
+     },
+     "assistsMed": 5,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 13,
+     "enemyHp": 7149,
+     "enemySpd": 121,
+     "slots": 3,
+     "maxBreak": 14,
+     "soraSpd": 142
+    }
+   ],
+   "enemy": "boss_l10",
+   "profile": "P-L10a",
+   "size": 3,
+   "tier": "LABYRINTH_BOSS"
+  },
+  "boss_l10|P-L10a|4": {
+   "all": {
+    "n": 400,
+    "win": 100,
+    "bossMed": 17,
+    "bossP10": 13,
+    "bossP90": 20,
+    "bossMean": 16.7,
+    "turnsMed": 8,
+    "turnsP10": 6,
+    "turnsP90": 9,
+    "brk": [
+     0,
+     91.3,
+     8.8,
+     0
+    ],
+    "fbMed": 52.8,
+    "fbP10": 43.9,
+    "fbP90": 70.2,
+    "fbN": 400,
+    "fbSoraMed": 55.6,
+    "maxStreak": 3,
+    "streak3": 8,
+    "streakEq3": 8,
+    "streak4": 0,
+    "capDelayMean": 0,
+    "pushBlockedMean": 0,
+    "capDelayGames": 0,
+    "dmgMed": {
+     "sora": 34,
+     "toma": 35,
+     "nata": 33,
+     "shiori": 39,
+     "kensei": 32
+    },
+    "dmgP90": {
+     "sora": 107,
+     "toma": 119,
+     "nata": 98,
+     "shiori": 125,
+     "kensei": 92
+    },
+    "soraMaxHp": 364,
+    "soraHpLeftMed": 331,
+    "soraHpLeftP10": 257,
+    "soraDead": 0,
+    "compKo": 0,
+    "single": {
+     "sora": 24.8,
+     "toma": 17.5,
+     "shiori": 19.6,
+     "nata": 19.3,
+     "kensei": 18.8
+    },
+    "singleN": 3293,
+    "single4": {
+     "sora": 24.8,
+     "toma": 17.5,
+     "shiori": 19.6,
+     "nata": 19.3,
+     "kensei": 18.8
+    },
+    "single4N": 3293,
+    "rand": {
+     "toma": 17.8,
+     "shiori": 19.3,
+     "sora": 23.7,
+     "nata": 19.3,
+     "kensei": 19.9
+    },
+    "randN": 4050,
+    "maxSameSingle": 2,
+    "lostPct": {
+     "brokenSkip": 5.5,
+     "companion": 4,
+     "brokenPush": 0.9
+    },
+    "dmgBy": {
+     "sora": 25.7,
+     "parry": 16.5,
+     "comp": 41.7,
+     "assist": 9.7,
+     "dot": 6.4
+    },
+    "assistsMed": 5,
+    "delayBlockedMean": 0.3,
+    "delayBlockedSoraMean": 0,
+    "compTurnsMed": 18,
+    "enemyHp": 8719,
+    "enemySpd": 121,
+    "slots": 3,
+    "maxBreak": 18,
+    "soraSpd": 142
+   },
+   "per": [
+    {
+     "party": "toma+nata+shiori",
+     "n": 100,
+     "win": 100,
+     "bossMed": 15.5,
+     "bossP10": 13,
+     "bossP90": 17,
+     "bossMean": 15.3,
+     "turnsMed": 8,
+     "turnsP10": 6,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      77,
+      23,
+      0
+     ],
+     "fbMed": 46.4,
+     "fbP10": 41.3,
+     "fbP90": 54.1,
+     "fbN": 100,
+     "fbSoraMed": 50,
+     "maxStreak": 2,
+     "streak3": 0,
+     "streakEq3": 0,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 32,
+      "toma": 33,
+      "nata": 34,
+      "shiori": 39
+     },
+     "dmgP90": {
+      "sora": 106,
+      "toma": 96,
+      "nata": 89,
+      "shiori": 125
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 332,
+     "soraHpLeftP10": 258,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 24.2,
+      "toma": 23.2,
+      "shiori": 27.9,
+      "nata": 24.7
+     },
+     "singleN": 770,
+     "single4": {
+      "sora": 24.2,
+      "toma": 23.2,
+      "shiori": 27.9,
+      "nata": 24.7
+     },
+     "single4N": 770,
+     "rand": {
+      "toma": 26.3,
+      "shiori": 27.1,
+      "sora": 24.1,
+      "nata": 22.5
+     },
+     "randN": 918,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6.1,
+      "companion": 5,
+      "brokenPush": 1.1
+     },
+     "dmgBy": {
+      "sora": 23.8,
+      "parry": 15.2,
+      "comp": 44.1,
+      "assist": 9.4,
+      "dot": 7.6
+     },
+     "assistsMed": 5,
+     "delayBlockedMean": 0.3,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 18,
+     "enemyHp": 8719,
+     "enemySpd": 121,
+     "slots": 3,
+     "maxBreak": 18,
+     "soraSpd": 142
+    },
+    {
+     "party": "toma+nata+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 18,
+     "bossP10": 16,
+     "bossP90": 19.10000000000001,
+     "bossMean": 17.7,
+     "turnsMed": 9,
+     "turnsP10": 7,
+     "turnsP90": 9,
+     "brk": [
+      0,
+      89,
+      11,
+      0
+     ],
+     "fbMed": 47.4,
+     "fbP10": 43,
+     "fbP90": 53.6,
+     "fbN": 100,
+     "fbSoraMed": 44.4,
+     "maxStreak": 3,
+     "streak3": 15,
+     "streakEq3": 15,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 43,
+      "toma": 39,
+      "nata": 33,
+      "kensei": 33
+     },
+     "dmgP90": {
+      "sora": 123,
+      "toma": 126,
+      "nata": 97,
+      "kensei": 94
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 321,
+     "soraHpLeftP10": 241,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "kensei": 25.7,
+      "sora": 24.3,
+      "toma": 25.8,
+      "nata": 24.1
+     },
+     "singleN": 859,
+     "single4": {
+      "kensei": 25.7,
+      "sora": 24.3,
+      "toma": 25.8,
+      "nata": 24.1
+     },
+     "single4N": 859,
+     "rand": {
+      "nata": 25.7,
+      "kensei": 25.7,
+      "toma": 24.4,
+      "sora": 24.3
+     },
+     "randN": 1083,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 5.4,
+      "companion": 5.1,
+      "brokenPush": 0.8
+     },
+     "dmgBy": {
+      "sora": 26.3,
+      "parry": 18.1,
+      "comp": 44.6,
+      "assist": 11
+     },
+     "assistsMed": 5,
+     "delayBlockedMean": 0.6,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 18,
+     "enemyHp": 8719,
+     "enemySpd": 121,
+     "slots": 3,
+     "maxBreak": 18,
+     "soraSpd": 142
+    },
+    {
+     "party": "toma+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 15,
+     "bossP10": 12,
+     "bossP90": 17,
+     "bossMean": 14.7,
+     "turnsMed": 6,
+     "turnsP10": 5,
+     "turnsP90": 8,
+     "brk": [
+      0,
+      100,
+      0,
+      0
+     ],
+     "fbMed": 65.1,
+     "fbP10": 55.7,
+     "fbP90": 76.9,
+     "fbN": 100,
+     "fbSoraMed": 66.7,
+     "maxStreak": 3,
+     "streak3": 13,
+     "streakEq3": 13,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 26,
+      "toma": 33,
+      "shiori": 34,
+      "kensei": 23
+     },
+     "dmgP90": {
+      "sora": 93,
+      "toma": 115,
+      "shiori": 109,
+      "kensei": 81
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 338,
+     "soraHpLeftP10": 271,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 25.5,
+      "kensei": 24.1,
+      "toma": 24.5,
+      "shiori": 25.8
+     },
+     "singleN": 717,
+     "single4": {
+      "sora": 25.5,
+      "kensei": 24.1,
+      "toma": 24.5,
+      "shiori": 25.8
+     },
+     "single4N": 717,
+     "rand": {
+      "kensei": 26.1,
+      "sora": 22.5,
+      "toma": 23.7,
+      "shiori": 27.7
+     },
+     "randN": 915,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 6.2,
+      "brokenPush": 0.9
+     },
+     "dmgBy": {
+      "sora": 24.8,
+      "parry": 15.1,
+      "comp": 44.5,
+      "assist": 8.8,
+      "dot": 6.8
+     },
+     "assistsMed": 5,
+     "delayBlockedMean": 0,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 17,
+     "enemyHp": 8719,
+     "enemySpd": 121,
+     "slots": 3,
+     "maxBreak": 18,
+     "soraSpd": 142
+    },
+    {
+     "party": "nata+shiori+kensei",
+     "n": 100,
+     "win": 100,
+     "bossMed": 19,
+     "bossP10": 16,
+     "bossP90": 23,
+     "bossMean": 19.2,
+     "turnsMed": 9,
+     "turnsP10": 7,
+     "turnsP90": 10,
+     "brk": [
+      0,
+      99,
+      1,
+      0
+     ],
+     "fbMed": 58,
+     "fbP10": 48,
+     "fbP90": 71.5,
+     "fbN": 100,
+     "fbSoraMed": 55.6,
+     "maxStreak": 3,
+     "streak3": 4,
+     "streakEq3": 4,
+     "streak4": 0,
+     "capDelayMean": 0,
+     "pushBlockedMean": 0,
+     "capDelayGames": 0,
+     "dmgMed": {
+      "sora": 33,
+      "nata": 28,
+      "shiori": 48,
+      "kensei": 41
+     },
+     "dmgP90": {
+      "sora": 122,
+      "nata": 114,
+      "shiori": 131,
+      "kensei": 85
+     },
+     "soraMaxHp": 364,
+     "soraHpLeftMed": 332,
+     "soraHpLeftP10": 242,
+     "soraDead": 0,
+     "compKo": 0,
+     "single": {
+      "sora": 25.2,
+      "shiori": 25.9,
+      "nata": 25.2,
+      "kensei": 23.7
+     },
+     "singleN": 947,
+     "single4": {
+      "sora": 25.2,
+      "shiori": 25.9,
+      "nata": 25.2,
+      "kensei": 23.7
+     },
+     "single4N": 947,
+     "rand": {
+      "kensei": 25.3,
+      "nata": 26.2,
+      "sora": 23.7,
+      "shiori": 24.8
+     },
+     "randN": 1134,
+     "maxSameSingle": 2,
+     "lostPct": {
+      "brokenSkip": 4.7,
+      "companion": 5.2,
+      "brokenPush": 0.7
+     },
+     "dmgBy": {
+      "sora": 27.9,
+      "parry": 17.7,
+      "comp": 33.7,
+      "dot": 11,
+      "assist": 9.6
+     },
+     "assistsMed": 6,
+     "delayBlockedMean": 0.4,
+     "delayBlockedSoraMean": 0,
+     "compTurnsMed": 21,
+     "enemyHp": 8719,
+     "enemySpd": 121,
+     "slots": 3,
+     "maxBreak": 18,
+     "soraSpd": 142
+    }
+   ],
+   "enemy": "boss_l10",
+   "profile": "P-L10a",
+   "size": 4,
+   "tier": "LABYRINTH_BOSS"
+  }
+ }
+}
