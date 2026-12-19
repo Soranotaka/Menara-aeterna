@@ -4898,6 +4898,9 @@
       "def": 1.0,
       "breakGauge": 2,
       "slots": 1,
+      "spdBase": 95,
+      "spdPerZone": 5,
+      "spdPerIndex": 3,
       "expPerZone": 40,
       "coinPerZone": 30
     },
@@ -4907,6 +4910,9 @@
       "def": 1.15,
       "breakGauge": 3,
       "slots": 1,
+      "spdBase": 95,
+      "spdPerZone": 5,
+      "spdPerIndex": 3,
       "expPerZone": 95,
       "coinPerZone": 65
     },
@@ -4916,6 +4922,9 @@
       "def": 1.2,
       "breakGauge": 6,
       "slots": 2,
+      "spdBase": 95,
+      "spdPerZone": 5,
+      "spdPerIndex": 3,
       "expPerZone": 220,
       "coinPerZone": 130
     },
@@ -4925,6 +4934,9 @@
       "def": 1.25,
       "breakGauge": 8,
       "slots": 2,
+      "spdBase": 95,
+      "spdPerZone": 5,
+      "spdPerIndex": 3,
       "expPerZone": 420,
       "coinPerZone": 240
     },
@@ -4934,6 +4946,9 @@
       "def": 1.3,
       "breakGauge": 10,
       "slots": 2,
+      "spdBase": 103,
+      "spdPerZone": 5,
+      "spdPerIndex": 3,
       "expPerZone": 750,
       "coinPerZone": 400
     }

@@ -940,6 +940,74 @@
     return Math.max(0, Math.floor(Number(charObj.skills[skillId]) || 0));
   }
 
+  // Efek skill selalu aktif milik karakter (aturan sama dengan Tempur forEachAlwaysOnEffect):
+  // PASSIVE / STANCE / KEYSTONE tanpa fpCost, pemilik = charId, activeWhenLeftHand dihormati.
+  function forEachOwnPassiveEffect(D, charId, charObj, fn) {
+    const table = (D && D.SKILLS) || {};
+    const skills = (charObj && charObj.skills) || {};
+    Object.keys(skills).forEach((sid) => {
+      const lv = getSkillLv(charObj, sid);
+      if (!(lv > 0)) return;
+      const def = table[sid];
+      if (!def || def.kind === "ACTIVE" || def.kind === "ULTIMATE" || typeof def.fpCost === "number") return;
+      if (def.owner && def.owner !== charId) return;
+      if (def.activeWhenLeftHand && def.activeWhenLeftHand !== charObj.leftHand) return;
+      (def.effects || []).forEach((e) => { if (e) fn(e, lv, def); });
+    });
+  }
+
+  // Nilai efek per level (sama dengan Tempur lvValue): key + keyPerLv x lv + keyByLv[lv-1].
+  function passiveLvValue(e, key, lv) {
+    let v = (Number(e[key]) || 0) + (Number(e[key + "PerLv"]) || 0) * lv;
+    const byLv = e[key + "ByLv"];
+    if (Array.isArray(byLv) && byLv.length) v += Number(byLv[clamp(lv, 1, byLv.length) - 1]) || 0;
+    return v;
+  }
+
+  // Nilai bertingkat ambang (sama dengan Tempur lvGateValue): key + "Lv<n>" berlaku bila lv >= n.
+  function passiveLvGateValue(e, key, lv) {
+    let v = 0;
+    const re = new RegExp("^" + key + "Lv(\\d+)$");
+    Object.keys(e).forEach((k) => {
+      const m = re.exec(k);
+      if (m && lv >= Number(m[1])) v += Number(e[k]) || 0;
+    });
+    return v;
+  }
+
+  // Pasif stat dan parry milik karakter dari SKILLS (P0 Bab 3.2, PE-8d): PASSIVE_HOOK STAT_MOD dan
+  // PARRY_MOD. PARTY_AURA tidak dibaca di sini: aura bergantung anggota hidup saat tempur, jadi hanya
+  // dihitung Tempur (getEffectiveStat). Pasif bersyarat (ON_LOW_HP_n, ON_HIT, dll.) juga hanya di Tempur.
+  function sumOwnPassiveMods(D, charId, charObj) {
+    const p = {
+      atkPct: 0, defPct: 0, maxHpPct: 0, spd: 0, crit: 0, eva: 0, res: 0, ins: 0,
+      ignoreDefPct: 0, bluntDmgPct: 0, dotDmgReducePct: 0, stressReducePct: 0,
+      windowMs: 0, ripostePct: 0, feintSlowPct: 0, reflectPct: 0
+    };
+    forEachOwnPassiveEffect(D, charId, charObj, (e, lv) => {
+      if (e.tag === "PASSIVE_HOOK" && e.trigger === "STAT_MOD") {
+        p.atkPct += passiveLvValue(e, "atkPct", lv);
+        p.defPct += passiveLvValue(e, "defPct", lv);
+        p.maxHpPct += passiveLvValue(e, "maxHpPct", lv);
+        p.spd += passiveLvValue(e, "spd", lv);
+        p.crit += passiveLvValue(e, "critPct", lv);
+        p.eva += passiveLvValue(e, "evaPct", lv);
+        p.res += passiveLvValue(e, "resPct", lv);
+        p.ins += passiveLvValue(e, "ins", lv);
+        p.ignoreDefPct += passiveLvValue(e, "ignoreDefPct", lv);
+        p.bluntDmgPct += passiveLvValue(e, "bluntDmgPct", lv);
+        p.dotDmgReducePct += passiveLvValue(e, "dotDmgReducePct", lv);
+        p.stressReducePct += passiveLvGateValue(e, "stressReducePct", lv);
+      } else if (e.tag === "PARRY_MOD") {
+        p.windowMs += passiveLvValue(e, "windowMs", lv);
+        p.ripostePct += passiveLvValue(e, "ripostePowerPct", lv);
+        p.feintSlowPct += passiveLvValue(e, "feintSlowPct", lv);
+        p.reflectPct += passiveLvValue(e, "reflectPct", lv);
+      }
+    });
+    return p;
+  }
+
   function getDerivedStats(charId) {
     const st = ensureState();
     const D = getData();
@@ -956,11 +1024,12 @@
     const lv = Math.max(1, Number(c.lv) || 1);
     const s = c.stats || { might: 5, agi: 5, end: 5, ins: 5, res: 5 };
 
-    // 1. Insight efektif (termasuk pasif Shiori Analis Celah)
-    let effIns = s.ins;
-    if (charId === "shiori") {
-      effIns += getSkillLv(c, "shiori_keen") * 2;
-    }
+    // Pasif skill pribadi (STAT_MOD, PARRY_MOD) dari SKILLS. Satu-satunya tempat pasif stat dihitung;
+    // Tempur memakai hasil fungsi ini sebagai stat dasar unit (PE-8d).
+    const pas = sumOwnPassiveMods(D, charId, c);
+
+    // 1. Insight efektif (termasuk pasif Shiori Analis Celah: STAT_MOD insPerLv)
+    let effIns = s.ins + pas.ins;
 
     // 2. Stat dasar dari Level & Atribut
     let baseHp = (tpl.baseHp || 80) + (lv - 1) * 14 + s.end * 7;
@@ -1033,37 +1102,37 @@
     });
 
     // 4. Pasif Skill Tree Pribadi (P2 Bab 2 & Bab 3)
+    // 4a. STAT_MOD dan PARRY_MOD dari SKILLS (Gaya Free-Hand/Perisai, Aliran Dua Bilah, Counter Mastery,
+    //     Deflect Impact, Mata Penjelajah, Bacaan Feint, Ketahanan Medan/Saraf Baja, Analis Celah,
+    //     Tempaan Murni, Kuda-Kuda Penjaga, Zirah Komandan, Langkah Medis, Kaki Sunyi, Tubuh Tangguh,
+    //     Lengan Pandai Besi). activeWhenLeftHand dihormati.
+    atkPct += pas.atkPct;
+    defPct += pas.defPct;
+    maxHpPct += pas.maxHpPct;
+    spd += pas.spd;
+    crit += pas.crit;
+    eva += pas.eva;
+    res += pas.res;
+    ignoreDefPct += pas.ignoreDefPct;
+    bluntDmgBonusPct += pas.bluntDmgPct;
+    dotDmgReducePct += pas.dotDmgReducePct;
+    stressReducePct += pas.stressReducePct;
+    parryWindowBonus += pas.windowMs;
+    riposteBonusPct += pas.ripostePct;
+    feintSlowPct += pas.feintSlowPct;
+    reflectPct += pas.reflectPct;
+
+    // 4b. Tingkat stance dan pasif lapangan (FIELD_MOD: lentera, sabuk, jeda item, kuota stimulan).
     let stanceTier = 1;
     if (charId === "sora") {
       if (getSkillLv(c, "sora_stance_3") > 0) stanceTier = 3;
       else if (getSkillLv(c, "sora_stance_2") > 0) stanceTier = 2;
 
-      if (c.leftHand === "FREE_HAND") {
-        const lvFree = getSkillLv(c, "sora_style_free");
-        parryWindowBonus += lvFree * 15;
-        spd += lvFree * 4;
-        riposteBonusPct += lvFree * 8;
-      } else if (c.leftHand === "SHIELD") {
-        const lvShield = getSkillLv(c, "sora_style_shield");
-        defPct += lvShield * 6;
-      } else if (c.leftHand === "DUAL") {
-        const lvFlow = getSkillLv(c, "sora_dw_flow");
-        spd += lvFlow * 4;
-      }
-
-      riposteBonusPct += getSkillLv(c, "sora_counter_mastery") * 20;
-      if (getSkillLv(c, "sora_deflect_impact") > 0) reflectPct += 25;
-
       const lvLantern = getSkillLv(c, "sora_lantern");
       if (lvLantern > 0) {
         lanternPct += lvLantern * 15;
-        crit += lvLantern * 2;
         detectSecret = true;
       }
-
-      const lvFeint = getSkillLv(c, "sora_feint_read");
-      feintSlowPct += lvFeint * 10;
-      ignoreDefPct += lvFeint * 4;
 
       const lvPouch = getSkillLv(c, "sora_pouch_exp");
       pouchPotMax = 6 + lvPouch * 2;
@@ -1075,49 +1144,17 @@
         medCd = 1;
         potEffMult = 1.15;
       }
-
-      const lvNerve = getSkillLv(c, "sora_iron_nerve");
-      res += lvNerve * 10;
-      dotDmgReducePct += lvNerve * 20;
-      if (lvNerve >= 3) stressReducePct += 20;
-    } else if (charId === "shiori") {
-      crit += getSkillLv(c, "shiori_keen") * 4;
-    } else if (charId === "toma") {
-      const lvM = getSkillLv(c, "toma_muscle");
-      atkPct += lvM * 6;
-      maxHpPct += lvM * 5;
-    } else if (charId === "nata") {
-      const lvS = getSkillLv(c, "nata_sturdy");
-      defPct += lvS * 6;
-      riposteBonusPct += lvS * 15;
-    } else if (charId === "kensei") {
-      const lvP = getSkillLv(c, "kensei_plate");
-      maxHpPct += lvP * 6;
-      defPct += lvP * 6;
     } else if (charId === "aoi") {
-      const lvN = getSkillLv(c, "aoi_nimble");
-      spd += lvN * 4;
-      res += lvN * 8;
       const lvKit = getSkillLv(c, "aoi_u_kit");
       if (lvKit > 0) {
         fieldStimQuota = [3, 4, 5][clamp(lvKit - 1, 0, 2)];
         healEffBonusPct += lvKit * 12;
       }
-    } else if (charId === "kite") {
-      const lvSc = getSkillLv(c, "kite_scout");
-      spd += lvSc * 5;
-      eva += lvSc * 4;
-    } else if (charId === "bento") {
-      const lvH = getSkillLv(c, "bento_hearty");
-      maxHpPct += lvH * 6;
-      res += lvH * 8;
-    } else if (charId === "akane") {
-      const lvA = getSkillLv(c, "akane_arm");
-      atkPct += lvA * 5;
-      bluntDmgBonusPct += lvA * 6;
     }
 
-    // 5. Aura Party dari Anggota activeParty yang hidup
+    // 5. Pasif lapangan party dari anggota activeParty yang hidup (FIELD_MOD Radar Bayangan, Ransum Hangat).
+    // Aura stat PARTY_AURA (Intip Jalur EVA, Disiplin Formasi ATK/DEF) TIDAK dihitung di sini: aura
+    // bergantung anggota yang hidup saat tempur dan hanya dihitung Tempur (getEffectiveStat), PE-8d.
     const activeIds = st.world.activeParty || ["sora"];
     const inParty = activeIds.includes(charId);
     if (inParty) {
@@ -1125,17 +1162,6 @@
         const ally = st.roster[allyId];
         if (!ally || !ally.alive || !ally.recruited) return;
 
-        if (allyId === "shiori") {
-          const lvPeek = getSkillLv(ally, "shiori_u_peek");
-          if (lvPeek > 0) eva += lvPeek * 4;
-        }
-        if (allyId === "kensei") {
-          const lvAura = getSkillLv(ally, "kensei_u_aura");
-          if (lvAura > 0) {
-            atkPct += lvAura * 4;
-            defPct += lvAura * 4;
-          }
-        }
         if (allyId === "kite") {
           const lvMap = getSkillLv(ally, "kite_u_map");
           if (lvMap > 0) {

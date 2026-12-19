@@ -10,6 +10,8 @@
  *        pengurang Break per aksi (BREAK_RULES, batas maxPerAction) sesuai P0 v3.9 Bab 10.12.
  * PE-8b-2: efek parry per ketukan (ON_PARRY_BEAT) dan parry penuh (ON_FULL_PARRY) dari SKILLS (Lampiran D),
  *        shift musuh (Bab 6.5), gerbang fase (HP ditahan, onPhaseGate sekali per gerbang), aturan bos dari data.
+ * PE-8d: stat dasar party = Sistem.getDerivedStats (pasif stat dihitung sekali di sana); di sini hanya
+ *        pengubah tempur. SPD musuh dari isian encounter > data bos/duelist > ENEMY_CLASS_MULTS[tier].
  * Ekspor global: window.Tempur
  * ========================================================================== */
 (function (global) {
@@ -40,11 +42,11 @@
   const FALLBACK_DYNAMIC_SCALING = { "1": 1.0, "2": 1.55, "3": 2.05, "4": 2.5 };
 
   const FALLBACK_CLASS_MULTS = {
-    MOB:            { hp: 1.0, atk: 1.0,  def: 1.0,  breakGauge: 2, slots: 1, expPerZone: 40,  coinPerZone: 30  },
-    ELITE:          { hp: 2.1, atk: 1.15, def: 1.15, breakGauge: 3, slots: 1, expPerZone: 95,  coinPerZone: 65  },
-    MINI_BOSS:      { hp: 4.2, atk: 1.25, def: 1.20, breakGauge: 6, slots: 2, expPerZone: 220, coinPerZone: 130 },
-    EXTRA_BOSS:     { hp: 6.5, atk: 1.35, def: 1.25, breakGauge: 8, slots: 2, expPerZone: 420, coinPerZone: 240 },
-    LABYRINTH_BOSS: { hp: 8.5, atk: 1.40, def: 1.30, breakGauge: 10, slots: 2, expPerZone: 750, coinPerZone: 400 }
+    MOB:            { hp: 1.0, atk: 1.0,  def: 1.0,  breakGauge: 2, slots: 1, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 40,  coinPerZone: 30  },
+    ELITE:          { hp: 2.1, atk: 1.15, def: 1.15, breakGauge: 3, slots: 1, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 95,  coinPerZone: 65  },
+    MINI_BOSS:      { hp: 4.2, atk: 1.25, def: 1.20, breakGauge: 6, slots: 2, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 220, coinPerZone: 130 },
+    EXTRA_BOSS:     { hp: 6.5, atk: 1.35, def: 1.25, breakGauge: 8, slots: 2, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 420, coinPerZone: 240 },
+    LABYRINTH_BOSS: { hp: 8.5, atk: 1.40, def: 1.30, breakGauge: 10, slots: 2, spdBase: 103, spdPerZone: 5, spdPerIndex: 3, expPerZone: 750, coinPerZone: 400 }
   };
 
   // Aturan pengurang Break (P0 v3.9 Bab 10.12), salinan AeternaData.BREAK_RULES.
@@ -471,6 +473,32 @@
     if (slots === null) { slots = pickNum(mult.slots); slotSrc = "TIER"; }
     if (slots === null) { reportMissing("Slot tingkat", tier); slots = 1; } // minimal satu token giliran
     return { breakGauge: breakGauge, slots: Math.floor(slots), breakSrc: breakSrc, slotSrc: slotSrc };
+  }
+
+  // SPD dasar musuh (PE-8d) dengan urutan sumber sama seperti Break (P0 Bab 10.12):
+  // (1) isian spd musuh di encounter, (2) data bos / duelist (spd), (3) tabel per tingkat
+  // ENEMY_CLASS_MULTS[tier]: spdBase + spdPerZone x zona (zona dari level: ceil(L / 10), 1..10).
+  // Sesudahnya (di buildEnemyUnit): + spdPerIndex x urutan musuh, lalu x statMod.spd spesies / duelist
+  // dan x elite.statMod.spd. Tanpa angka SPD sendiri di kode.
+  function resolveEnemySpd(spec, def, tier, levelZone) {
+    const pickNum = function (v) { return typeof v === "number" && v > 0 ? v : null; };
+    const mult = getClassMult(tier);
+    const perIndex = typeof mult.spdPerIndex === "number" ? mult.spdPerIndex : 0;
+    let spd = pickNum(spec && spec.spd);
+    let spdSrc = "ENCOUNTER";
+    if (spd === null && def) { spd = pickNum(def.spd); spdSrc = "DEF"; }
+    if (spd === null) {
+      spdSrc = "TIER";
+      const baseS = pickNum(mult.spdBase);
+      if (baseS !== null) {
+        const perZone = typeof mult.spdPerZone === "number" ? mult.spdPerZone : 0;
+        spd = baseS + perZone * Math.max(1, levelZone || 1);
+      } else {
+        reportMissing("SPD tingkat", tier);
+        spd = 0; // tanpa data: SPD minimum (lihat getEffectiveStat), tanda data hilang
+      }
+    }
+    return { spd: spd, spdPerIndex: perIndex, spdSrc: spdSrc };
   }
 
   function getBreakRules() {
@@ -900,37 +928,28 @@
     const skillsObj = raw.skills || {};
     const isSoloSora = (totalParty === 1 && charId === "sora");
 
-    // Kumpulkan pasif & modifikasi dari skill tree (P2)
-    let passiveSpdPct = isSoloSora ? getSoloTempoSpdPct() : 0; // Solo Tempo: SPD +spdPct% (bilangan bulat persen)
+    // Stat dasar (maxHp, ATK, DEF, SPD, CRIT, EVA, RES) = Sistem.getDerivedStats apa adanya: di sana
+    // level, atribut, gear, efek unik gear, dan pasif STAT_MOD dihitung tepat sekali (PE-8d). Di sini
+    // hanya pengubah yang berlaku selama tempur: Solo Tempo (di bawah); stance, buff/debuff, aura
+    // PARTY_AURA, ON_LOW_HP_n, Exposed, dll. di getEffectiveStat dan saat dipakai.
+    const soloSpdPct = isSoloSora ? getSoloTempoSpdPct() : 0; // Solo Tempo: SPD +spdPct% (bilangan bulat persen)
     // PE-8b-2: feintSlowPct, reflectPct, failMitigatePct, fpOnParry dan hook parry (ON_PARRY_BEAT /
     // ON_FULL_PARRY) dibaca dari SKILLS saat dipakai (getPassiveParryMod / getParryHooks), bukan di sini.
     let passiveWindowMs = 0;
     let passiveRipostePct = 0;
     let passiveIgnoreDef = 0;
-    let passiveAtkPct = 0;
-    let passiveDefPct = 0;
-    let passiveCritFlat = 0;
-    let passiveEvaFlat = 0;
-    let passiveResFlat = 0;
-    let passiveSpdFlat = 0;
     let stimQuota = 0;
     let passiveBluntPct = 0;
     let passiveDotReducePct = 0;
     let passiveHealEffPct = 0;
 
-    // Pasif dari SKILLS (Lv dari roster, activeWhenLeftHand dihormati), skill milik karakter ini:
-    // PASSIVE_HOOK STAT_MOD (atk/def %, spd/crit/eva/res datar, ignoreDef %) dan PARRY_MOD pasif
-    // (windowMs, ripostePowerPct), bluntDmgPct, dotDmgReducePct, FIELD_MOD (kuota stimulan, efektivitas Heal).
-    // maxHpPct / ins sudah di Sistem.getDerivedStats (tidak dibaca di sini).
+    // Pengubah tempur dari SKILLS milik karakter ini (Lv dari roster, activeWhenLeftHand dihormati), bukan
+    // stat: STAT_MOD ignoreDefPct / bluntDmgPct / dotDmgReducePct, PARRY_MOD pasif (windowMs,
+    // ripostePowerPct), FIELD_MOD (kuota stimulan, efektivitas Heal). Kunci stat STAT_MOD (atk/def/maxHp %,
+    // spd/crit/eva/res, ins) tidak dibaca di sini: sudah di Sistem.getDerivedStats.
     forEachAlwaysOnEffect({ side: "ALLY", skills: skillsObj, leftHand: raw.leftHand }, function (e, lv, def) {
       if (def.owner && def.owner !== charId) return;
       if (e.tag === "PASSIVE_HOOK" && e.trigger === "STAT_MOD") {
-        passiveAtkPct += lvValue(e, "atkPct", lv);
-        passiveDefPct += lvValue(e, "defPct", lv);
-        passiveSpdFlat += lvValue(e, "spd", lv);
-        passiveCritFlat += lvValue(e, "critPct", lv);
-        passiveEvaFlat += lvValue(e, "evaPct", lv);
-        passiveResFlat += lvValue(e, "resPct", lv);
         passiveIgnoreDef += lvValue(e, "ignoreDefPct", lv);
         passiveBluntPct += lvValue(e, "bluntDmgPct", lv);
         passiveDotReducePct += lvValue(e, "dotDmgReducePct", lv);
@@ -943,9 +962,12 @@
       }
     });
 
-    // Efek gear Parry Window: parryWindowBonus Sistem sudah memuat jendela pasif skill (Gaya Free-Hand),
-    // jadi bagian itu dikurangkan agar tidak terhitung dua kali.
+    // Efek unik gear (Parry Window, Riposte, ignoreDef): nilai Sistem = pasif skill + gear, dan pasif skill
+    // di atas dibaca dari SKILLS yang sama, jadi bagian skill dikurangkan agar gear dan skill masing-masing
+    // terhitung tepat sekali.
     const gearParryWindow = Math.max(0, (Number(d.parryWindowBonus) || 0) - passiveWindowMs);
+    const gearRipostePct = Math.max(0, (Number(d.riposteBonusPct) || 0) - passiveRipostePct);
+    const gearIgnoreDefPct = Math.max(0, (Number(d.ignoreDefPct) || 0) - passiveIgnoreDef);
 
     const stanceTier = skillsObj.sora_stance_3 ? 3 : (skillsObj.sora_stance_2 ? 2 : 1);
     const maxHp = Math.max(1, Math.round(d.maxHp));
@@ -972,12 +994,12 @@
       leftHand: raw.leftHand || "FREE_HAND",
       dmgType: getWeaponDmgType(charId),
       stats: raw.stats || { might: 5, agi: 5, end: 5, ins: 5, res: 5 },
-      baseAtk: Math.round(d.atk * (1 + passiveAtkPct / 100)),
-      baseDef: Math.round(d.def * (1 + passiveDefPct / 100)),
-      baseSpd: Math.round((d.spd + passiveSpdFlat) * (1 + passiveSpdPct / 100)),
-      baseCrit: d.crit + passiveCritFlat,
-      baseEva: d.eva + passiveEvaFlat,
-      baseRes: d.res + passiveResFlat,
+      baseAtk: Math.round(d.atk),
+      baseDef: Math.round(d.def),
+      baseSpd: Math.round(d.spd * (1 + soloSpdPct / 100)),
+      baseCrit: d.crit,
+      baseEva: d.eva,
+      baseRes: d.res,
       skills: skillsObj,
       // Jeda skill per karakter per skill, hanya di memori tempur ini (tidak ke state/save).
       // cooldowns[id] = sisa giliran milik unit ini yang masih terkunci.
@@ -1005,8 +1027,9 @@
       poseAct: null,
       passives: {
         windowMs: passiveWindowMs,
-        ripostePct: passiveRipostePct,
-        ignoreDef: passiveIgnoreDef,
+        // Riposte dan ignoreDef = pasif skill + efek unik gear (ue_wpn_riposte, ue_wpn_ignoredef).
+        ripostePct: passiveRipostePct + gearRipostePct,
+        ignoreDef: passiveIgnoreDef + gearIgnoreDefPct,
         bluntDmgPct: passiveBluntPct,
         dotReducePct: passiveDotReducePct,
         healEffPct: passiveHealEffPct
@@ -1077,7 +1100,7 @@
     const baseHp = 75 + L * 28 + Z * Z * 18;
     const baseAtk = 18 + L * 4.2;
     const baseDef = 10 + L * 2.6;
-    const baseSpd = 95 + Z * 5;
+    const spdInfo = resolveEnemySpd(spec, bossDef || duelist, tier, Z);
 
     // Stat = pengali ENEMY_CLASS_MULTS[tier] x statMod spesies / duelist (kosong = 1)
     // x elite.statMod (hanya tier ELITE, sama seperti elite.tempoMult).
@@ -1091,7 +1114,7 @@
     const maxHp = Math.round(baseHp * mult.hp * sm("hp") * scaleN);
     let atk = Math.round(baseAtk * mult.atk * sm("atk"));
     let def = Math.round(baseDef * mult.def * sm("def"));
-    let spd = Math.round((baseSpd + (isLabBoss ? 8 : 0) + (idx * 3)) * sm("spd"));
+    let spd = Math.round((spdInfo.spd + idx * spdInfo.spdPerIndex) * sm("spd"));
     const bs = resolveBreakAndSlots(spec, bossDef || duelist, tier, (bossDef && bossDef.zone) || B.zone || Z);
     let maxBreak = bs.breakGauge;
     const slots = bs.slots;
@@ -1177,6 +1200,7 @@
       baseAtk: atk,
       baseDef: def,
       baseSpd: spd,
+      spdSrc: spdInfo.spdSrc,
       baseCrit: isLabBoss ? 12 : 6,
       baseEva: 4 + (arch.evaBonusPct || 0),
       baseRes: isLabBoss ? 35 : 12,
@@ -5459,6 +5483,8 @@
       renderActions: renderActions,
       damage: function (u, dmg) { return dealDamageToUnit(u, dmg, {}); },
       getSoloTempoSpdPct: getSoloTempoSpdPct,
+      getEffectiveStat: getEffectiveStat,
+      resolveEnemySpd: resolveEnemySpd,
       worldToScreen: worldToScreen,
       rules: BEAT_RULES
     },
