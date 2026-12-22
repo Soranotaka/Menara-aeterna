@@ -211,6 +211,13 @@
     return null;
   }
 
+  // Salinan gear untuk masuk tas. Gear starter memakai uid = ID dasar, jadi diberi uid baru agar tidak kembar.
+  function toBagGear(gear) {
+    const g = deepClone(gear);
+    if (!g.uid || getData().STARTER_GEAR[g.uid]) g.uid = nextUid("gear");
+    return g;
+  }
+
   function getGearStats(gearRef) {
     const gear = resolveEquipObject(gearRef);
     if (!gear) return { atk: 0, def: 0, hp: 0, spd: 0, crit: 0, res: 0, uniqueEffects: [] };
@@ -626,6 +633,13 @@
       }, isPlainObject(raw.flags) ? raw.flags : {})
     };
 
+    const bagUids = new Set();
+    base.inventory.gearBag = base.inventory.gearBag.map((g) => {
+      const item = bagUids.has(g.uid) ? Object.assign({}, g, { uid: nextUid("gear") }) : toBagGear(g);
+      bagUids.add(item.uid);
+      return item;
+    });
+
     if (isPlainObject(rinv.storage)) {
       Object.keys(rinv.storage).forEach((k) => {
         const q = Math.max(0, Math.floor(Number(rinv.storage[k]) || 0));
@@ -667,6 +681,7 @@
         base.roster[cid] = freshRoster[cid];
       }
     });
+    base.roster.sora.name = "Sora";
 
     // v3.8 (D46): di Zona 1 companion tidak pernah gugur permanen. Companion alive:false dari save lama
     // dengan world.zone = 1 dihidupkan lagi dengan HP 1.
@@ -1187,7 +1202,7 @@
     const finalCrit = clamp(Math.round(crit * 10) / 10, 0, 95);
     const finalEva = clamp(Math.round(eva * 10) / 10, 0, 75);
     const finalRes = clamp(Math.round(res * 10) / 10, 0, 95);
-    const lanternRadius = Math.round(100 * (1 + lanternPct / 100));
+    const lanternRadius = Math.round((120 + effIns * 8) * (1 + lanternPct / 100));
     const soloTempoActive = charId === "sora" && activeIds.length === 1;
 
     return {
@@ -1280,6 +1295,22 @@
     return { expGained: gain, levelsGained, newLv: charObj.lv };
   }
 
+  // Khusus panel TES: tepat +1 level untuk Sora dan semua companion yang sudah direkrut dan hidup.
+  function devLevelUpParty() {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const names = [];
+    Object.keys(st.roster).forEach((cid) => {
+      const c = st.roster[cid];
+      if (!c || !c.recruited || !c.alive || c.lv >= MAX_LEVEL) return;
+      applyExpToChar(c, expToNextLevel(c.lv) - c.exp);
+      names.push(c.name);
+    });
+    save();
+    refreshHUD();
+    return { ok: true, names };
+  }
+
   function addExp(amount, isPartyBattle, refLevel) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -1324,10 +1355,11 @@
     const st = ensureState();
     if (!st) return noActiveRun();
     const c = st.roster[charId];
-    const pts = Math.max(1, Math.floor(Number(points) || 1));
+    const pts = points === undefined ? 1 : Math.floor(Number(points));
 
     if (!c || !c.recruited || !c.alive) return { ok: false, message: "Karakter tidak tersedia." };
     if (!validStats.includes(statKey)) return { ok: false, message: "Atribut tidak dikenali." };
+    if (!(pts > 0)) return { ok: false, message: "Jumlah Stat Point harus lebih dari 0." };
     if (c.statPoints < pts) return { ok: false, message: "Stat Point tidak mencukupi." };
 
     c.stats[statKey] += pts;
@@ -1773,7 +1805,7 @@
     if (!st) return noActiveRun();
     const D = getData();
     const c = st.roster[charId];
-    if (!c || !c.recruited) return { ok: false, message: "Karakter tidak tersedia." };
+    if (!c || !c.recruited || c.alive === false) return { ok: false, message: "Karakter tidak tersedia." };
 
     const bagIdx = st.inventory.gearBag.findIndex((g) => g.uid === gearUid);
     if (bagIdx === -1) return { ok: false, message: "Gear tidak ditemukan di tas." };
@@ -1794,7 +1826,7 @@
     // Kembalikan gear lama ke gearBag (jika bukan null)
     const oldEquip = resolveEquipObject(c.equip[gear.slot]);
     if (oldEquip) {
-      st.inventory.gearBag.push(deepClone(oldEquip));
+      st.inventory.gearBag.push(toBagGear(oldEquip));
     }
 
     st.inventory.gearBag.splice(bagIdx, 1);
@@ -1825,7 +1857,7 @@
 
     const oldEquip = resolveEquipObject(c.equip[slot]);
     if (oldEquip) {
-      st.inventory.gearBag.push(deepClone(oldEquip));
+      st.inventory.gearBag.push(toBagGear(oldEquip));
     }
     c.equip[slot] = null;
 
@@ -1869,6 +1901,10 @@
     }
     if (key === "DUAL" && !st.flags.DUAL_WIELDER) {
       return { ok: false, message: "Dual Wielder belum terbuka." };
+    }
+    if (key === "SHIELD") {
+      const off = resolveEquipObject(sora.equip.offhand);
+      if (!off || off.subtype === "off_sword") return { ok: false, message: "Tidak ada perisai terpasang." };
     }
     if (key === "FREE_HAND" && sora.equip.offhand) {
       const un = unequipGear("sora", "offhand");
@@ -2820,6 +2856,24 @@
     return "LOCKED";
   }
 
+  // Khusus panel TES: paksa gerbang Dungeon L5 ke "OPEN" atau "SEALED".
+  function devSetDungeonGate(floor, gate) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const bossId = "eboss_l" + floor;
+    const boss = (getData().EXTRA_BOSSES || {})[bossId];
+    if (!boss || !boss.questId) return { ok: false, message: "Dungeon tidak dikenal." };
+    const cleared = st.world.clearedDungeons.filter((id) => id !== bossId);
+    if (gate === "SEALED") cleared.push(bossId);
+    st.world.clearedDungeons = cleared;
+    if (gate === "OPEN") {
+      st.quests.completed = st.quests.completed.filter((id) => id !== boss.questId);
+      startQuest(boss.questId);
+    }
+    save();
+    return { ok: true, gate: getDungeonGateState(floor) };
+  }
+
   // completeQuest(questId, opts). opts.source:
   //   "SCRIPT" = naskah cerita (perintah quest COMPLETE): target tidak diperiksa, quest boleh belum aktif.
   //   "AUTO"   = autoComplete dari Sistem (target sudah dicek pemanggil): perlakuan target sama dengan SCRIPT.
@@ -2899,7 +2953,8 @@
     playSfx("levelup");
     save();
     refreshHUD();
-    notifyUI("Quest selesai: " + (def ? def.title : questId) + "!", "success");
+    // autoComplete tanpa toast: pemberitahuannya lewat adegan.
+    if (src !== "AUTO") notifyUI("Quest selesai: " + (def ? def.title : questId) + "!", "success");
     return { ok: true, questId, rewards: granted };
   }
 
@@ -4325,6 +4380,10 @@
     getAvailableBoardQuests,
     recordEvent,
     getDungeonGateState,
+
+    // Khusus panel TES
+    devSetDungeonGate,
+    devLevelUpParty,
 
     // Party, Kota & Hasil Tempur
     recruitCompanion,

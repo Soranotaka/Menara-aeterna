@@ -77,7 +77,7 @@
       },
       roster: {
         sora: {
-          id: "sora", name: "Soranotaka", alive: true, recruited: true,
+          id: "sora", name: "Sora", alive: true, recruited: true,
           lv: 1, exp: 40, statPoints: 3, sp: 2,
           hp: 120, maxHp: 120, fp: 8, maxFp: 8,
           stance: "BALANCED", leftHand: "FREE_HAND",
@@ -307,7 +307,7 @@
     if (!root) return;
     const kind = type || "info";
     const el = document.createElement("div");
-    el.className = "toast toast-" + kind;
+    el.className = "toast " + kind;
     el.dataset.type = kind;
     el.textContent = String(msg || "");
     root.appendChild(el);
@@ -1929,7 +1929,9 @@
       slotsEl.innerHTML = "";
       slotDefs.forEach((sd) => {
         const val = ch.equip && ch.equip[sd.key];
-        const label = typeof val === "object" && val ? val.name : (val || "Kosong");
+        const starter = typeof val === "string" && global.AeternaData && global.AeternaData.STARTER_GEAR
+          ? global.AeternaData.STARTER_GEAR[val] : null;
+        const label = typeof val === "object" && val ? val.name : (starter ? starter.name : (val || "Kosong"));
         slotsEl.appendChild(listRow(sd.label + " · " + ch.name, label, [val ? {
           label: "Lepas",
           cls: "ghost",
@@ -2148,6 +2150,31 @@
     });
   }
 
+  // Tombol uji (FIX-1): gerbang Dungeon L5, rekrut companion Zona 1, naik level.
+  // Companion Zona 1 = yang direkrut naskah Arc 1.
+  const ZONE1_COMPANIONS = ["toma", "nata", "shiori", "kensei"];
+  function devAction(run) {
+    return function () {
+      if (!global.Sistem || !global.Sistem.state) { toast("Mulai atau lanjutkan permainan dulu.", "warn"); return; }
+      run();
+      updateHUD();
+    };
+  }
+  ["OPEN", "SEALED"].forEach((gate) => {
+    registerDevAction("Gerbang Dungeon L5: " + gate, devAction(function () {
+      const res = global.Sistem.devSetDungeonGate(5, gate);
+      toast(res.ok ? "Gerbang Dungeon L5: " + res.gate : res.message, res.ok ? "info" : "warn");
+    }));
+  });
+  registerDevAction("Rekrut companion Zona 1", devAction(function () {
+    ZONE1_COMPANIONS.forEach((id) => global.Sistem.recruitCompanion(id));
+    toast("Companion Zona 1 direkrut.", "success");
+  }));
+  registerDevAction("Party +1 level", devAction(function () {
+    const res = global.Sistem.devLevelUpParty();
+    toast("Naik 1 level: " + res.names.join(", "), "success");
+  }));
+
   // --- Global Event Delegation & Control Wiring ---
   function bindGlobalEvents() {
     // Delegasi wajib: [data-go], [data-open], [data-close]
@@ -2227,7 +2254,12 @@
         }
       });
     }
-    if ($("btn-new-standard")) $("btn-new-standard").addEventListener("click", () => startFresh("STANDARD"));
+    if ($("btn-new-standard")) {
+      $("btn-new-standard").addEventListener("click", function () {
+        if (hasSavedGame() && !global.confirm("Permainan baru (Mode Standar) akan menimpa save lama. Lanjutkan?")) return;
+        startFresh("STANDARD");
+      });
+    }
     if ($("btn-new-ironman")) {
       $("btn-new-ironman").addEventListener("click", function () {
         if (hasSavedGame() && !global.confirm("Mode Aeterna (sekali mati tamat) akan menimpa save lama. Lanjutkan?")) return;

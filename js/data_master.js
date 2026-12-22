@@ -341,7 +341,7 @@
   "ROSTER_TEMPLATES": {
     "sora": {
       "id": "sora",
-      "name": "Soranotaka",
+      "name": "Sora",
       "role": "Solo Frontliner",
       "guild": "Independen",
       "guildFrontline": false,
