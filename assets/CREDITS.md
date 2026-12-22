@@ -5,7 +5,7 @@ Semua berkas di bawah berlisensi CC0, diunduh 22 Des 2026. Dikonversi ke Ogg Vor
 
 | ID | Nama file asli | Paket | Pembuat | Lisensi | Sumber | Diunduh |
 |----|----------------|-------|---------|---------|--------|---------|
-| ui_click | confirmation_002.ogg | Interface Sounds | Kenney | CC0 | https://kenney.nl/assets/interface-sounds | 22 Des 2026 |
+| ui_click | click_004.ogg | Interface Sounds | Kenney | CC0 | https://kenney.nl/assets/interface-sounds | 22 Des 2026 |
 | fail | error_007.ogg | Interface Sounds | Kenney | CC0 | https://kenney.nl/assets/interface-sounds | 22 Des 2026 |
 | glint | maximize_005.ogg | Interface Sounds | Kenney | CC0 | https://kenney.nl/assets/interface-sounds | 22 Des 2026 |
 | telegraph | maximize_001.ogg | Interface Sounds | Kenney | CC0 | https://kenney.nl/assets/interface-sounds | 22 Des 2026 |
