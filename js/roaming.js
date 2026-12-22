@@ -551,6 +551,7 @@
     if (!state.active) return;
     refreshObjects();
     resumeIfVisible();
+    if (!state.paused) checkHiddenNearby();
   }
 
   // Catatan urutan pemicu (hanya untuk uji): { t: jenis, ... } maks. 60 entri.
@@ -605,7 +606,7 @@
       visible: o._visible !== false, solid: solid,
       state: {
         isOpen: o.isOpen, switchOn: o.switchOn, defeated: o.defeated, triggered: o.triggered,
-        gateState: o.gateState, discovered: o.discovered
+        gateState: o.gateState, discovered: o.discovered, revealed: Boolean(o._revealed)
       }
     };
   }
@@ -784,7 +785,13 @@
     Roaming.resume();
   }
 
-  // NPC: TALK_NPC; tanpa adegan yang cocok, tampilkan fallbackText milik roaming (P0 Bab 4.3 poin 4).
+  // Baris bicara NPC tanpa adegan: isian talk [teks, ...], selain itu fallbackText.
+  function npcTalkLines(obj) {
+    const lines = Array.isArray(obj.talk) ? obj.talk.filter(function (t) { return typeof t === 'string' && t; }) : [];
+    return lines.length ? lines : [obj.fallbackText || '...'];
+  }
+
+  // NPC: TALK_NPC; tanpa adegan yang cocok, tampilkan talk / fallbackText milik roaming (P0 Bab 4.3 poin 4).
   // PE-6b: kendali ditahan selama adegan; lepas setelah done + checkQuestTriggers (B5).
   function talkToNpc(obj) {
     holdControl();
@@ -793,7 +800,7 @@
       if (stopIfRunEnded(info)) return;
       if ((info && info.relocated) || session !== state.sessionId) return;
       if (!info || !info.played) {
-        uiToast((obj.name ? obj.name + ': ' : '') + (obj.fallbackText || '...'), 'info');
+        npcTalkLines(obj).forEach(function (t) { uiToast((obj.name ? obj.name + ': ' : '') + t, 'info'); });
       }
       returnControl();
     });
@@ -1379,6 +1386,7 @@
     danger: 0,
     graceSteps: 0,
     stepAccum: 0,
+    lastCell: -1,     // sel terakhir di mesin lama (pemeriksaan rahasia per langkah)
     wasInVillage: false,
     flashAlpha: 0,
     flashColor: '#ffffff',
@@ -1597,9 +1605,10 @@
     }
 
     // Titik muncul bernama: default (alun-alun selatan), from_town (kembali dari lantai, depan gerbang),
-    // from_warp (di samping kristal warp).
+    // from_floor (turun lewat STAIRS_DOWN, titik yang sama), from_warp (di samping kristal warp).
     data.startTile = { c: 13, r: 21 };
     data.spawns = {
+      from_floor: { c: 13, r: 4, dir: 'DOWN' },
       from_town: { c: 13, r: 4, dir: 'DOWN' },
       from_warp: { c: 15, r: 16, dir: 'DOWN' }
     };
@@ -1665,6 +1674,24 @@
       }
     );
 
+    // Desa Lantai 2: dua pemain beristirahat, hanya antara malam di desa dan pagi hari ke-2.
+    if (floor === 2) {
+      data.objects.push(
+        {
+          id: 'npc_player_f2_1', type: 'NPC', charId: 'npc_player', name: 'Pemain Bertombak',
+          c: 8, r: 11, dir: 'RIGHT', reqFlag: 'SEEN_z1_f2_village_night', hideFlag: 'SEEN_z1_f2_day2_players',
+          talk: ['Bukit gersang ini ternyata lebih melelahkan dari bayanganku, aku mau istirahat sebentar.'],
+          label: 'Bicara: Pemain Bertombak'
+        },
+        {
+          id: 'npc_player_f2_2', type: 'NPC', charId: 'npc_player', name: 'Pemain Berpedang',
+          c: 9, r: 11, dir: 'LEFT', reqFlag: 'SEEN_z1_f2_village_night', hideFlag: 'SEEN_z1_f2_day2_players',
+          talk: ['Kalau sudah sampai desa ini, rasanya lega sekali bisa duduk tanpa khawatir ada monster.'],
+          label: 'Bicara: Pemain Berpedang'
+        }
+      );
+    }
+
     if (hasWarp) {
       data.objects.push({
         id: 'obj_warp_' + floor, type: 'WARP', warpFloor: floor,
@@ -1690,8 +1717,6 @@
     const cols = 48, rows = 48;
     const data = createEmptyMapData(cols, rows, TILE.FLOOR, rng);
     const grid = data.grid;
-    const sistem = getSistem();
-    const unlockedMDs = (sistem.state && sistem.state.world && sistem.state.world.unlockedMiniDungeons) || [];
 
     // Batas hutan / tebing alami di sekeliling peta (2 petak)
     for (let r = 0; r < rows; r++) {
@@ -1811,7 +1836,7 @@
 
     // Gerbang Naik Lantai / Pintu Dungeon Utama di Utara
     const nextFloor = Math.min(100, floor + 1);
-    const isNextL5 = (nextFloor % 10 === 5 && zone <= 9);
+    const isNextL5 = ascendGoesToDungeonL5(nextFloor);
     const isNextLab = (nextFloor % 10 === 0);
     data.objects.push({
       id: 'stairs_up', type: 'STAIRS',
@@ -1830,7 +1855,6 @@
     const officialMd = findMiniDungeonOnFloor(zone, floor);
     const hasMdGate = global.AeternaData ? !!officialMd : true;
     const mdId = officialMd ? officialMd.id : ('md_z' + zone + '_f' + floor);
-    const isUnlockedIntel = unlockedMDs.includes(mdId);
     if (floorMod === 5 && zone <= 9) {
       data.objects.push({
         id: 'gate_l5_dungeon', type: 'DUNGEON_GATE', targetMapType: 'DUNGEON_L5',
@@ -1844,14 +1868,12 @@
         discovered: true, label: 'Masuk Labirin L' + floor
       });
     } else if (hasMdGate) {
-      const alwaysOpen = (floorMod === 2 || floorMod === 4 || floorMod === 7) || isUnlockedIntel;
+      // Tampil atau tidaknya diputuskan refreshObjects (Sistem.isMiniDungeonVisible).
       data.objects.push({
         id: 'gate_md', type: 'MINI_DUNGEON_GATE',
         c: westGlade.cx, r: westGlade.cy,
         mdId: mdId,
-        unlockedByIntel: isUnlockedIntel,
-        insReq: officialMd ? officialMd.insightReq : 5 + Math.floor(zone * 1.1),
-        discovered: alwaysOpen,
+        discovered: false,
         label: officialMd ? 'Masuk ' + officialMd.name : 'Masuk Mini Dungeon'
       });
     }
@@ -2404,20 +2426,39 @@
         }
       }
     }
+  }
 
-    const ins = getSoraInsight();
+  // ---------- Rahasia peta (P0 v3.11): gerbang mini dungeon HIDDEN & jebakan ber-insightReq ----------
+  const REVEAL_RADIUS = 5; // sel
+  const REVEAL_TEXT = 'Ada yang ganjil di sekitar sini.';
+
+  // Rujukan Sistem.canReveal untuk objek yang masih tersembunyi, atau null (bukan rahasia / sudah tampil /
+  // tidak ada di peta karena showFlag/hideFlag).
+  function hiddenRefOf(o, mapId) {
+    if (!objectFlagsOk(o)) return null;
+    if (isMdGate(o)) return !o.discovered && o.mdId ? { mdId: o.mdId } : null;
+    if (o.type !== 'TRAP' || o.trapKind || o.triggered || o._revealed || o.visible === true) return null;
+    if (o.insightReq === undefined || o.insightReq === null) return null;
+    return { mapId: mapId, objectId: o.id, insightReq: o.insightReq };
+  }
+
+  // Dipanggil setiap selesai satu langkah dan setiap kendali kembali ke pemain.
+  function checkHiddenNearby() {
+    const S = getSistem();
+    if (!state.active || !S.state || typeof S.canReveal !== 'function' || typeof S.revealHidden !== 'function') return;
+    const here = currentPosition();
+    let found = false;
     for (let i = 0; i < state.objects.length; i++) {
-      const obj = state.objects[i];
-      if (obj.type === 'MINI_DUNGEON_GATE' && !obj.discovered) {
-        const dist = Math.hypot((obj.c + 0.5) * TILE_W - state.player.x, (obj.r + 0.5) * TILE_H - state.player.y);
-        if (dist <= radiusPx * 0.9 && (ins >= obj.insReq || obj.unlockedByIntel)) {
-          obj.discovered = true;
-          addFloatingText(obj.c, obj.r, 'Pintu Rahasia Terdeteksi!', '#c084fc');
-          uiToast('Insight tinggi mendeteksi pintu Mini Dungeon!', 'info');
-          playSFX('ui_click');
-        }
-      }
+      const o = state.objects[i];
+      const ref = hiddenRefOf(o, here.mapId);
+      if (!ref || Math.hypot(o.c - here.col, o.r - here.row) > REVEAL_RADIUS || !S.canReveal(ref)) continue;
+      const res = S.revealHidden(ref);
+      if (res && res.ok) found = true;
     }
+    if (!found) return;
+    refreshObjects();
+    playSFX('ui_click');
+    uiToast(REVEAL_TEXT, 'info');
   }
 
   // ==========================================================================
@@ -2458,6 +2499,16 @@
     });
   }
 
+  // Kumpulan musuh acak per lantai (hanya Zona Lantai Zona 1). Lantai yang tidak ditulis = semua spesies zona.
+  const FLOOR_ENCOUNTER_RULES = {
+    1: { species: ['mon_z1_wolf'], elite: false },
+    2: { species: ['mon_z1_wolf', 'mon_z1_raider', 'mon_z1_slime'], elite: true }
+  };
+
+  function getFloorEncounterRule() {
+    return (state.mapType === 'FLOOR' && state.zone === 1 && FLOOR_ENCOUNTER_RULES[state.floor]) || null;
+  }
+
   function poolEnemy(entry, level, extra) {
     const e = { level: level };
     if (entry.speciesId) e.speciesId = entry.speciesId;
@@ -2486,12 +2537,21 @@
   }
 
   function buildRandomEncounterPayload() {
-    const pool = getEncounterPool(state.zone);
+    const rule = getFloorEncounterRule();
+    let pool = getEncounterPool(state.zone);
+    if (rule) {
+      const allowed = pool.filter(function (e) { return rule.species.indexOf(e.speciesId) !== -1; });
+      if (allowed.length) pool = allowed;
+    }
     function pick() { return pool[Math.floor(Math.random() * pool.length)]; }
     const enemies = [];
 
     // Komposisi dari ENCOUNTER_WEIGHTS (MOB, MOB_ALT, ELITE)
-    const weights = getEncounterWeights();
+    let weights = getEncounterWeights();
+    if (rule && !rule.elite) {
+      const noElite = weights.filter(function (w) { return (w.composition || []).indexOf('ELITE') === -1; });
+      weights = noElite.length ? noElite : [{ id: 'LIGHT', weight: 1, composition: ['MOB', 'MOB'] }];
+    }
     const total = weights.reduce(function (acc, w) { return acc + (Number(w.weight) || 0); }, 0) || 1;
     let roll = Math.random() * total;
     let chosen = weights[weights.length - 1];
@@ -2806,11 +2866,33 @@
     return (t && speciesId && t[speciesId]) || null;
   }
 
+  // Gerbang mini dungeon. MINI_DUNGEON_GATE = nama lama MD_GATE.
+  function isMdGate(o) {
+    return o.type === 'MD_GATE' || o.type === 'MINI_DUNGEON_GATE';
+  }
+
+  // Jebakan (TRAP baru) yang tandanya tampil di lantai: visible true, atau tersembunyi yang sudah ditemukan.
+  function isTrapShown(o) {
+    return o.type === 'TRAP' && !o.trapKind && !o.triggered && o._visible !== false && (o.visible === true || Boolean(o._revealed));
+  }
+
+  // Teks konfirmasi sebelum menginjak jebakan yang tampil; null = langsung terpicu.
+  const TRAP_WAVE_CONFIRM = 'Kepungan monster menunggu di sini: beberapa gelombang berturut-turut, tanpa bisa kabur. Lanjutkan?';
+  function trapConfirmText(o) {
+    if (!isTrapShown(o)) return null;
+    if (o.visible === true) return o.confirmText || null;
+    return trapMode(o) === 'WAVE' ? TRAP_WAVE_CONFIRM : null;
+  }
+
+  function trapMode(o) {
+    return String(o.mode || 'WAVE').toUpperCase();
+  }
+
   // Objek yang bisa dipakai lewat tombol aksi / ketuk / Enter.
   function isObjectInteractable(obj, ins) {
     if (obj._visible === false) return false;
     if (obj.opened || obj.gathered || obj.defeated || obj.disarmed || obj.triggered) return false;
-    if (obj.type === 'MINI_DUNGEON_GATE' && !obj.discovered) return false;
+    if (isMdGate(obj) && !obj.discovered) return false;
     // TRAP lama: dijinakkan bila Insight cukup. TRAP baru (C6): hanya dipicu saat diinjak.
     if (obj.type === 'TRAP') return Boolean(obj.trapKind) && ins >= obj.insThreshold;
     if (obj.type === 'DOOR' && obj.isOpen) return false;
@@ -2819,14 +2901,17 @@
   }
 
   // ---------- Tampil / tidak (B1, B2, B3) ----------
+  // Syarat flag saja: NPC memakai reqFlag/hideFlag, objek lain showFlag/hideFlag.
+  function objectFlagsOk(o) {
+    const need = o.type === 'NPC' ? o.reqFlag : o.showFlag;
+    if (need && !sysHasFlag(need)) return false;
+    return !(o.hideFlag && sysHasFlag(o.hideFlag));
+  }
+
   function computeObjectVisible(o) {
-    if (o.type === 'NPC') {
-      if (o.reqFlag && !sysHasFlag(o.reqFlag)) return false;
-      if (o.hideFlag && sysHasFlag(o.hideFlag)) return false;
-      return true;
-    }
-    if (o.showFlag && !sysHasFlag(o.showFlag)) return false;
-    if (o.hideFlag && sysHasFlag(o.hideFlag)) return false;
+    if (!objectFlagsOk(o)) return false;
+    if (isMdGate(o) && !o.discovered) return false;
+    if (o.type === 'MATERIAL' && o.gathered) return false;
     if (o.type === 'BOSS' && o.defeated) return false;
     if (o.type === 'TRAP' && !o.trapKind && o.triggered) return false;
     return true;
@@ -2865,7 +2950,10 @@
         o.gateState = live && typeof S.getDungeonGateState === 'function'
           ? S.getDungeonGateState(o.floor || state.floor) : 'OPEN';
       }
-      if (isTiered && o.type === 'MINI_DUNGEON_GATE') {
+      if (o.type === 'TRAP' && !o.trapKind && !o._revealed) {
+        o._revealed = live && typeof S.isObjectRevealed === 'function' && S.isObjectRevealed(mapId, o.id);
+      }
+      if (isMdGate(o)) {
         o.discovered = live && typeof S.isMiniDungeonVisible === 'function' ? Boolean(S.isMiniDungeonVisible(o.mdId)) : true;
       }
       o._visible = computeObjectVisible(o);
@@ -3004,7 +3092,13 @@
     return cfg;
   }
 
-  // Naik lantai (tangga terbuka): sama dengan STAIRS lama.
+  // Lantai berakhiran 5: tangga naik menuju Zona Lantai floor_<F>; Dungeon L5 hanya lewat DUNGEON_GATE.
+  // Selama peta floor_<F> belum ada, alur generator lama dipertahankan (tangga langsung ke Dungeon L5).
+  function ascendGoesToDungeonL5(f) {
+    return f % 10 === 5 && f <= 90 && !getTieredSource('floor_' + f);
+  }
+
+  // Naik lantai (tangga terbuka): sama dengan STAIRS lama. Zona Lantai: titik from_below.
   function ascendStairs() {
     const sistem = getSistem();
     const nextFloor = Math.min(100, state.floor + 1);
@@ -3017,20 +3111,92 @@
 
     let nextMapType = 'FLOOR';
     if (nextFloor % 10 === 0) nextMapType = 'LABYRINTH';
-    else if (nextFloor % 10 === 5 && nextZone <= 9) nextMapType = 'DUNGEON_L5';
+    else if (ascendGoesToDungeonL5(nextFloor)) nextMapType = 'DUNGEON_L5';
 
     uiToast('Menaiki Lantai ' + nextFloor + ' (Zona ' + nextZone + ')...', 'success');
     if (typeof sistem.save === 'function') sistem.save();
     uiUpdateHUD();
 
     state.hold = false;
-    startWithDungeonParty({
+    startWithDungeonParty(nextMapType === 'FLOOR' ? floorStartCfg(nextFloor, 'from_below') : {
       floor: nextFloor,
       zone: nextZone,
       mapType: nextMapType,
       onExitTown: state.config.onExitTown
     });
     return HANDOFF;
+  }
+
+  // Turun lantai (STAIRS_DOWN), tanpa syarat: lantai berakhiran 1 -> kota zona, selain itu floor_<F-1>.
+  function descendStairs() {
+    const f = state.floor;
+    if (state.mapType !== 'FLOOR') {
+      uiToast('Tangga turun hanya ada di zona lantai.', 'info');
+      return undefined;
+    }
+    state.hold = false;
+    if (f % 10 === 1) {
+      const town = getSafeMapInfo('town_z' + state.zone);
+      uiToast('Turun ke ' + town.name + '...', 'info');
+      Roaming.start({ mapId: town.mapId, spawn: 'from_floor', onExitTown: state.config.onExitTown });
+    } else {
+      uiToast('Turun ke Lantai ' + (f - 1) + '...', 'info');
+      Roaming.start(floorStartCfg(f - 1, 'from_above'));
+    }
+    return HANDOFF;
+  }
+
+  // Gerbang desa di Zona Lantai: masuk village_<F> titik from_village.
+  function enterVillage() {
+    const v = getSafeMapInfo('village_' + state.floor);
+    if (!v) {
+      uiToast('Tidak ada desa di lantai ini.', 'info');
+      return undefined;
+    }
+    state.hold = false;
+    uiToast('Memasuki ' + v.name + '...', 'info');
+    Roaming.start({ mapId: v.mapId, spawn: 'from_village', onExitTown: state.config.onExitTown });
+    return HANDOFF;
+  }
+
+  // ---------- Isi peti & titik material ----------
+  function materialText(id) {
+    const m = /^mat_z(\d+)_([uel])$/i.exec(String(id || ''));
+    if (!m) return String(id || 'Material');
+    return 'Material ' + { u: 'Umum (U)', e: 'Elit (E)', l: 'Langka (L)' }[m[2].toLowerCase()] + ' Zona ' + m[1];
+  }
+
+  // Daftar teks dari isian granted Sistem.grantLoot (gear = uid di tas).
+  function grantedTexts(g) {
+    const S = getSistem();
+    const items = (global.AeternaData && global.AeternaData.CONSUMABLES) || {};
+    const bag = (S.state && S.state.inventory && S.state.inventory.gearBag) || [];
+    const out = [];
+    if (g.coins) out.push('+' + g.coins + ' Koin');
+    if (g.exp) out.push('+' + g.exp + ' EXP');
+    (g.items || []).forEach(function (it) { out.push('+' + it.qty + ' ' + ((items[it.id] && items[it.id].name) || it.id)); });
+    (g.materials || []).forEach(function (it) { out.push('+' + it.qty + ' ' + materialText(it.id)); });
+    (g.gear || []).forEach(function (uid) {
+      const found = bag.find(function (x) { return x.uid === uid; });
+      out.push('+ ' + ((found && found.name) || uid));
+    });
+    return out;
+  }
+
+  // Peti ber-isian loot (format Sistem.grantLoot). Tas penuh = tetap tertutup, tidak ada yang diambil.
+  function openLootChest(obj) {
+    const got = callSistem('grantLoot', obj.loot, 'CHEST');
+    if (!got || !got.ok) {
+      uiToast((got && got.message) || 'Peti tidak bisa dibuka.', 'warn');
+      return;
+    }
+    obj.opened = true;
+    callSistem('markObjectUsed', getMapKey(), obj.id);
+    const texts = grantedTexts(got.granted);
+    addFloatingText(obj.c, obj.r, texts[0] || 'Kosong', '#facc15');
+    uiToast(texts.length ? 'Peti dibuka: ' + texts.join(', ') : 'Peti ini kosong.', 'success');
+    callSistem('save');
+    uiUpdateHUD();
   }
 
   // Keluar dungeon lewat portal (EXIT_PORTAL lama & PORTAL_EXIT): ke floor_<F> titik from_dungeon (depan
@@ -3100,14 +3266,25 @@
       const targetFloor = obj.targetFloor || state.floor;
       uiToast('Memasuki Lantai ' + targetFloor + '...', 'info');
       state.hold = false;
-      Roaming.start({
-        floor: targetFloor,
-        zone: Math.ceil(targetFloor / 10),
-        mapType: 'FLOOR',
-        spawn: obj.type === 'TOWN_GATE' ? 'from_town' : 'from_village',
-        onExitTown: state.config.onExitTown
-      });
+      Roaming.start(floorStartCfg(targetFloor, obj.type === 'TOWN_GATE' ? 'from_town' : 'from_village'));
       return HANDOFF;
+    },
+
+    // Peta uji (test_*): seperti STAIRS_NEXT, pindah lantai dimatikan.
+    VILLAGE_GATE: function () {
+      if (isTestMapId(getMapKey())) {
+        uiToast('Uji: gerbang desa (masuk desa dinonaktifkan di peta uji).', 'success');
+        return;
+      }
+      return enterVillage();
+    },
+
+    STAIRS_DOWN: function () {
+      if (isTestMapId(getMapKey())) {
+        uiToast('Uji: tangga turun (turun lantai dinonaktifkan di peta uji).', 'success');
+        return;
+      }
+      return descendStairs();
     },
 
     CHEST: function (obj) {
@@ -3117,6 +3294,7 @@
         uiToast('Peti ini masih dijaga musuh kuat!', 'warn');
         return;
       }
+      if (obj.loot && typeof obj.loot === 'object') return openLootChest(obj);
       const coins = (obj.rarity === 'LEGEND_MAT' ? 140 : (obj.rarity === 'RARE' ? 85 : 45)) * z;
       const loot = { coins: coins };
 
@@ -3152,12 +3330,25 @@
       const sistem = getSistem();
       const z = state.zone;
       obj.gathered = true;
-      const matKey = 'mat_z' + z + '_' + obj.tier;
-      const qty = obj.tier === 'e' ? 1 : 2;
+      if (obj.materialId) {
+        const n = Math.max(1, Math.floor(Number(obj.qty) || 1));
+        callSistem('grantLoot', { materials: [{ id: obj.materialId, qty: n }] }, 'MATERIAL');
+        callSistem('markObjectUsed', getMapKey(), obj.id);
+        addFloatingText(obj.c, obj.r, '+' + n + ' ' + materialText(obj.materialId), '#38bdf8');
+        uiToast('Mendapat ' + n + '× ' + materialText(obj.materialId), 'info');
+        callSistem('save');
+        uiUpdateHUD();
+        return;
+      }
+      // Titik lama tanpa materialId: tingkat "u"/"e". Di peta bertingkat obj.tier = tinggi tanah, tingkat
+      // material dari data tersimpan di enemyTier.
+      const tier = (state.engine === 'TIERED' ? String(obj.enemyTier || 'u') : obj.tier).toLowerCase();
+      const matKey = 'mat_z' + z + '_' + tier;
+      const qty = tier === 'e' ? 1 : 2;
       // Kantong material tanpa batas: sumber MATERIAL selalu masuk.
       callSistem('grantLoot', { materials: [{ id: matKey, qty: qty }] }, 'MATERIAL');
       callSistem('markObjectUsed', getMapKey(), obj.id);
-      const labelTier = obj.tier === 'e' ? 'Elit (E)' : 'Umum (U)';
+      const labelTier = tier === 'e' ? 'Elit (E)' : 'Umum (U)';
       addFloatingText(obj.c, obj.r, '+' + qty + ' Mat ' + labelTier, '#38bdf8');
       uiToast('Mendapat ' + qty + '× Material ' + labelTier + ' Zona ' + z, 'info');
       if (typeof sistem.save === 'function') sistem.save();
@@ -3173,7 +3364,7 @@
         obj.disarmed = true;
         callSistem('markObjectUsed', getMapKey(), obj.id);
         addFloatingText(obj.c, obj.r, 'Jebakan Dijinakkan!', '#4ade80');
-        uiToast('Insight tinggi membantumu menjinakkan jebakan dengan aman.', 'success');
+        uiToast('Jebakan berhasil dijinakkan.', 'success');
         return;
       }
       if (!ctx.stepped) return;
@@ -3203,12 +3394,15 @@
     },
 
     // Pintu mini dungeon: OBJECT_USED dulu (adegan bila ada), baru masuk peta (ENTER_MAP dikirim Roaming.start).
-    MINI_DUNGEON_GATE: function (obj) {
-      uiToast('Memasuki MINI DUNGEON...', 'info');
+    // Lantai dan zona dari MINI_DUNGEONS (isian mdId). Mini dungeon selalu solo.
+    MD_GATE: function (obj) {
+      const D = global.AeternaData;
+      const md = (D && D.MINI_DUNGEONS && D.MINI_DUNGEONS[obj.mdId]) || null;
+      uiToast(md ? 'Memasuki ' + md.name + '...' : 'Memasuki MINI DUNGEON...', 'info');
       state.hold = false;
       startWithDungeonParty({
-        floor: state.floor,
-        zone: state.zone,
+        floor: (md && md.floor) || state.floor,
+        zone: (md && md.zone) || state.zone,
         mapType: 'MINI_DUNGEON',
         customMapId: obj.mdId || null,
         mapId: obj.mdId || null,
@@ -3316,6 +3510,7 @@
     }
   };
   OBJECT_BEHAVIORS.VILLAGE_EXIT = OBJECT_BEHAVIORS.TOWN_GATE;
+  OBJECT_BEHAVIORS.MINI_DUNGEON_GATE = OBJECT_BEHAVIORS.MD_GATE;
 
   // ---------- C3: Safe Spot (Labirin) ----------
   function safeSpotBehavior(obj) {
@@ -3516,7 +3711,7 @@
 
   // ---------- C6: TRAP baru (Trap Zone WAVE / jebakan HP), dipicu saat diinjak ----------
   function runTrapZone(obj) {
-    const mode = String(obj.mode || 'WAVE').toUpperCase();
+    const mode = trapMode(obj);
     playSFX('hit');
     state.flashColor = '#f97316';
     state.flashAlpha = 0.45;
@@ -4865,6 +5060,13 @@
       }
     }
 
+    // Satu langkah di mesin lama = pindah sel.
+    const cellKey = pr * state.cols + pc;
+    if (cellKey !== state.lastCell) {
+      state.lastCell = cellKey;
+      checkHiddenNearby();
+    }
+
     if (movedDist > 0.1 && !isSafeMapType(state.mapType)) {
       if (checkTrapStep()) return;
       // Danger Gauge bersama (C9): Dungeon L5 Zona 1 tanpa gauge; berhenti setelah checkpoint Safe Spot.
@@ -5196,6 +5398,7 @@
     z1_arch: { top: 'z1_arch_top', split: 62, fallbackH: 176, color: '#8d8270' },
     z1_house_a: { fallbackH: 176, color: '#6f5443' },
     z1_stairs_next: { fallbackH: 96, color: '#8d8270' },
+    z1_stairs_down: { fallbackH: 96, color: '#8d8270' },
     z1_bush: { fallbackH: 40, color: '#3c5a2c' },
     z1_rock_s: { fallbackH: 36, color: '#6b6b66' },
     torch: { light: true, lightY: 112, fallbackH: 110, color: '#6b4226' },
@@ -5330,8 +5533,16 @@
     return src && Array.isArray(src.tiles) && Array.isArray(src.heights) ? src : null;
   }
 
+  // ID peta resmi tanpa cfg.mapId/customMapId (goto naskah, panel Eksplorasi, Lanjutkan): dari jenis + lantai.
+  function impliedMapId(cfg) {
+    if (cfg.mapId || cfg.customMapId) return null;
+    const prefix = { FLOOR: 'floor_', DUNGEON_L5: 'dungeon_l', LABYRINTH: 'labyrinth_l' }[cfg.mapType || 'FLOOR'];
+    const w = getSistem().state && getSistem().state.world;
+    return prefix ? prefix + (cfg.floor || (w && w.floor) || 1) : null;
+  }
+
   function resolveTieredMapId(cfg) {
-    const ids = [cfg.mapId, cfg.customMapId];
+    const ids = [cfg.mapId, cfg.customMapId, impliedMapId(cfg)];
     for (let i = 0; i < ids.length; i++) {
       if (getTieredSource(ids[i])) return ids[i];
     }
@@ -5526,7 +5737,7 @@
       addEntity({
         id: String(npc.id), type: 'NPC', charId: npc.charId || 'npc_villager',
         dir: DIR_VEC[dir] ? dir : 'DOWN', name: npc.name || 'Warga',
-        fallbackText: npc.fallbackText || npc.text || '...',
+        fallbackText: npc.fallbackText || npc.text || '...', talk: npc.talk,
         reqFlag: npc.reqFlag || null, hideFlag: npc.hideFlag || null,
         label: 'Bicara: ' + (npc.name || 'Warga'), solid: true
       }, npc.col, npc.row);
@@ -5544,6 +5755,10 @@
         obj.label = o.label || 'Buka Peti';
       } else if (obj.type === 'TEST_BOSS') {
         obj.label = o.label || 'Periksa ' + (o.name || 'Mini Bos');
+      } else if (!obj.label && isMdGate(obj)) {
+        const D = global.AeternaData;
+        const md = D && D.MINI_DUNGEONS && D.MINI_DUNGEONS[obj.mdId];
+        obj.label = 'Masuk ' + ((md && md.name) || 'Mini Dungeon');
       } else if (!obj.label) {
         obj.label = TIERED_OBJECT_LABELS[obj.type] || 'Periksa';
       }
@@ -5587,12 +5802,14 @@
   const TIERED_OBJECT_LABELS = {
     DOOR: 'Periksa Pintu', SWITCH: 'Tarik Tuas', SAFE_SPOT: 'Istirahat (Safe Spot)', BLOCKER: 'Periksa',
     BOSS: 'Hadapi', STAIRS_NEXT: 'Naik Tangga', PORTAL_EXIT: 'Keluar', DUNGEON_GATE: 'Gerbang Dungeon',
-    INSCRIPTION: 'Baca Prasasti'
+    INSCRIPTION: 'Baca Prasasti', STAIRS_DOWN: 'Turun Tangga', VILLAGE_GATE: 'Masuk Desa', VILLAGE_EXIT: 'Keluar Desa',
+    TOWN_GATE: 'Keluar Kota', MATERIAL: 'Ambil Material'
   };
 
   // Sel solid = prop + NPC/objek yang tampil dan solid saat ini (B1: objek tak tampil tidak solid).
   function rebuildTieredBlock(tm) {
     if (!tm || !tm.staticBlock) return;
+    const before = tm.block.slice();
     tm.block.set(tm.staticBlock);
     for (let k = 0; k < tm.objects.length; k++) {
       const o = tm.objects[k];
@@ -5600,6 +5817,8 @@
       const i = tIdx(tm, o.c, o.r);
       if (i >= 0) tm.block[i] = 1;
     }
+    // Minimap menggambar sel solid: gambar ulang hanya bila ada yang berubah.
+    if (before.some(function (v, i) { return v !== tm.block[i]; })) tm.minimapDirty = true;
   }
 
   // ---------- Uji keterjangkauan ----------
@@ -5921,7 +6140,30 @@
     return null;
   }
 
-  function tieredTryStep(dir) {
+  // Jebakan TRAP baru yang masih aktif di sel ini (tampil maupun tersembunyi).
+  function tieredTrapAt(c, r) {
+    return tiered.map.entsByRow[r].find(function (o) {
+      return o.c === c && o.type === 'TRAP' && !o.trapKind && !o.triggered && o._visible !== false;
+    }) || null;
+  }
+
+  // Jebakan yang butuh konfirmasi: tanya SEBELUM pemain masuk ke selnya. Batal = tetap di sel sekarang,
+  // tanpa event. Ya = melangkah, lalu jebakan terpicu seperti biasa saat tiba (OBJECT_USED -> gelombang).
+  function askTrapStep(trap, text, dir) {
+    const session = state.sessionId;
+    holdControl();
+    logControl('TRAP_CONFIRM', { objectId: trap.id });
+    const answer = function (yes) {
+      if (session !== state.sessionId || !state.active) return;
+      releaseControl();
+      if (yes && !state.paused) tieredTryStep(dir, true);
+    };
+    const UI = global.UI;
+    if (UI && typeof UI.confirm === 'function') UI.confirm(text, answer);
+    else answer(global.confirm(text));
+  }
+
+  function tieredTryStep(dir, trapConfirmed) {
     const tm = tiered.map;
     const p = tiered.player;
     const v = DIR_VEC[dir];
@@ -5929,6 +6171,12 @@
     p.dir = dir;
     const nc = p.c + v[0], nr = p.r + v[1];
     if (tCanStep(tm, p.c, p.r, nc, nr)) {
+      const trap = trapConfirmed ? null : tieredTrapAt(nc, nr);
+      const confirmText = trap ? trapConfirmText(trap) : null;
+      if (confirmText) {
+        askTrapStep(trap, confirmText, dir);
+        return false;
+      }
       const ni = tIdx(tm, nc, nr);
       p.moving = true;
       p.fromC = p.c; p.fromR = p.r; p.fromT = p.tier;
@@ -5968,13 +6216,12 @@
     if (p.steps % 2 === 0) playSFX('step');
     if (tm.light === 'DUNGEON') markExploredAround(tm, p.c, p.r);
     // PE-6b: TRAP diinjak (C6) lalu Danger Gauge (C9). Satu sel = jarak gerak mesin lama (TILE_W / TILE_H).
-    const trap = tm.entsByRow[p.r].find(function (o) {
-      return o.c === p.c && o.type === 'TRAP' && !o.trapKind && !o.triggered && o._visible !== false;
-    });
+    const trap = tieredTrapAt(p.c, p.r);
     if (trap) {
       useObject(trap, { stepped: true });
       return true;
     }
+    checkHiddenNearby();
     if (!isSafeMapType(tm.mapType)) {
       const dist = p.fromR !== p.r ? TILE_H : TILE_W;
       if (addDanger(dist)) return true;
@@ -5997,6 +6244,11 @@
     const p = tiered.player;
     const n = tm.w * tm.h;
     const goal = new Uint8Array(n);
+    // Jebakan yang tampil dihindari, kecuali selnya sendiri yang diketuk.
+    const avoid = new Uint8Array(n);
+    tm.objects.forEach(function (o) {
+      if (isTrapShown(o) && (obj || o.c !== goalC || o.r !== goalR)) avoid[tIdx(tm, o.c, o.r)] = 1;
+    });
     if (obj) {
       const oi = tIdx(tm, obj.c, obj.r);
       [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (d) {
@@ -6022,7 +6274,7 @@
       const nbs = [[c, r - 1], [c, r + 1], [c - 1, r], [c + 1, r]];
       for (let k = 0; k < 4; k++) {
         const ni = tIdx(tm, nbs[k][0], nbs[k][1]);
-        if (ni < 0 || from[ni] !== -1 || !tCanStep(tm, c, r, nbs[k][0], nbs[k][1])) continue;
+        if (ni < 0 || from[ni] !== -1 || avoid[ni] || !tCanStep(tm, c, r, nbs[k][0], nbs[k][1])) continue;
         from[ni] = cur;
         q[tail++] = ni;
       }
@@ -6617,7 +6869,7 @@
       drawMonsterOrSilhouette(ctx, o, 0, size, elite ? '#e879f9' : '#f87171');
     },
     TRAP: function (ctx, o) {
-      if (o.visible !== true) return; // jebakan tersembunyi (bawaan)
+      if (!isTrapShown(o)) return; // tersembunyi dan belum ditemukan
       ctx.fillStyle = 'rgba(127,29,29,0.55)';
       ctx.fillRect(Math.round(o.x - 26), Math.round(o.footY - TT + 10), 52, TT - 20);
       ctx.strokeStyle = 'rgba(248,113,113,0.8)';
@@ -6627,6 +6879,26 @@
     STAIRS_NEXT: function (ctx, o) {
       drawShadow(ctx, o.x, o.footY, 30);
       drawPropOr(ctx, o, 'z1_stairs_next', 96, '#8d8270', o.reqFlag && !sysHasFlag(o.reqFlag) ? '#7f1d1d' : '#facc15');
+    },
+    STAIRS_DOWN: function (ctx, o) {
+      drawShadow(ctx, o.x, o.footY, 30);
+      drawPropOr(ctx, o, 'z1_stairs_down', 96, '#8d8270', '#38bdf8');
+    },
+    VILLAGE_GATE: function (ctx, o) {
+      drawShadow(ctx, o.x, o.footY, 34);
+      drawPropOr(ctx, o, 'z1_village_gate', 104, '#6b4a2e', '#4ade80');
+    },
+    TOWN_GATE: function (ctx, o) {
+      drawShadow(ctx, o.x, o.footY, 34);
+      drawPropOr(ctx, o, 'z1_town_gate', 104, '#8d8270', '#facc15');
+    },
+    MD_GATE: function (ctx, o) {
+      drawShadow(ctx, o.x, o.footY, 34);
+      drawPropOr(ctx, o, 'z1_md_gate', 96, '#3f2a4f', '#c084fc');
+    },
+    MATERIAL: function (ctx, o) {
+      drawShadow(ctx, o.x, o.footY, 18);
+      drawPropOr(ctx, o, 'material_node', 36, '#a16207', '#facc15');
     },
     PORTAL_EXIT: function (ctx, o) {
       const img = kindImage('prop', 'z1_portal_exit');
@@ -6652,6 +6924,9 @@
       else drawPropOr(ctx, o, 'z1_dungeon_gate', 104, '#3f3f46', '#f87171');
     }
   };
+
+  TIERED_ENTITY_DRAW.VILLAGE_EXIT = TIERED_ENTITY_DRAW.VILLAGE_GATE;
+  TIERED_ENTITY_DRAW.MINI_DUNGEON_GATE = TIERED_ENTITY_DRAW.MD_GATE;
 
   const rowItems = [];
   const topItems = [];
@@ -7304,12 +7579,45 @@
     document.body.appendChild(box);
   }
 
+  // PE-9a-1: flag yang kelak dinyalakan naskah Arc 1, untuk menguji peta sebelum naskahnya ada.
+  const STORY_TEST_FLAGS = ['SEEN_z1_f1_plains_adapt', 'SEEN_z1_f1_plains_rescue', 'SEEN_z1_f2_village_night',
+    'F2_PASS_CLEARED', 'F3_PATH_CLEARED', 'F4_GATE_CLEARED', 'L5_GATEKEEPER_CLEARED', 'L5_BOSS_CLEARED'];
+
+  // Tombol TES yang mengubah save lewat Sistem; peta yang sedang dibuka langsung menyesuaikan.
+  function storyDevAction(run) {
+    return function () {
+      const S = global.Sistem;
+      if (!S || !S.state) {
+        uiToast('Mulai game baru atau muat save dulu.', 'warn');
+        return;
+      }
+      const msg = run(S);
+      if (state.active) {
+        refreshObjects();
+        if (!state.hold && !state.paused) checkHiddenNearby();
+      }
+      uiUpdateHUD();
+      uiToast(msg, 'info');
+    };
+  }
+
   function registerTieredDevActions() {
     if (!global.UI || typeof global.UI.registerDevAction !== 'function') return;
     global.UI.registerDevAction('Peta uji test_f1', function () { openTieredTestMap('test_f1'); });
     global.UI.registerDevAction('Peta uji test_big', function () { openTieredTestMap('test_big'); });
     global.UI.registerDevAction('Buka peta uji objek', openObjectTestMap);
     global.UI.registerDevAction('Nyalakan/Matikan flag uji TEST_*', openTestFlagPanel);
+    global.UI.registerDevAction('Nyalakan flag cerita', storyDevAction(function (S) {
+      STORY_TEST_FLAGS.forEach(function (k) { S.setFlag(k, true); });
+      return STORY_TEST_FLAGS.length + ' flag cerita menyala.';
+    }));
+    global.UI.registerDevAction('Buka gerbang md_z1_1 (khusus tes)', storyDevAction(function (S) {
+      const res = S.devUnlockMiniDungeon('md_z1_1');
+      return res.ok ? 'Tes: gerbang ' + res.name + ' (Lantai ' + res.floor + ') terbuka.' : res.message;
+    }));
+    global.UI.registerDevAction('Sora Insight +10 (khusus tes)', storyDevAction(function (S) {
+      return 'Tes: Insight Sora sekarang ' + S.devAddInsight(10).ins + '.';
+    }));
     global.UI.registerDevAction('Tampilkan FPS', function () {
       const on = setShowFps(!tiered.showFps);
       uiToast('FPS: ' + (on ? 'tampil' : 'sembunyi'), 'info');
@@ -7422,6 +7730,7 @@
       state.autoInteractTarget = null;
       state.danger = 0;
       state.graceSteps = 1.6;
+      state.lastCell = -1;
       state.wasInVillage = (state.mapType === 'FLOOR');
       state.nearbyObj = null;
       state.floatingTexts = [];
@@ -7486,6 +7795,7 @@
       if (state.hold) return;
       if (!state.paused && state.rafId) return;
       refreshObjects();
+      checkHiddenNearby();
       state.paused = false;
       state.lastTime = 0;
       resizeCanvas();

@@ -465,7 +465,59 @@
       pendingPartyPick = null;
       cb({ ok: false, cancelled: true });
     }
+    // Konfirmasi yang ditutup tanpa memilih = batal.
+    if (pendingConfirm) {
+      const cb = pendingConfirm;
+      pendingConfirm = null;
+      cb(false);
+    }
     if (wasOpen && !(opts && opts.keepPaused === true)) resumeRoamingAfterPanel();
+  }
+
+  // --- Konfirmasi (PE-9a-1) ---
+  // UI.confirm(text, onDone): lembar dengan tombol Batal / Lanjutkan. onDone(true | false) dipanggil sekali;
+  // lembar yang ditutup = false. Roaming dijeda selama terbuka.
+  let pendingConfirm = null;
+
+  function confirmSheet(text, onDone) {
+    const done = typeof onDone === "function" ? onDone : function () {};
+    const body = $("sheet-body");
+    const root = $("modal-root");
+    if (!body || !root) {
+      done(global.confirm(text));
+      return;
+    }
+    if (pendingConfirm || pendingPartyPick) closeModal();
+
+    let panel = $("panel-confirm");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.className = "panel";
+      panel.id = "panel-confirm";
+      body.appendChild(panel);
+    }
+    document.querySelectorAll("#sheet-body .panel").forEach((p) => { p.hidden = true; });
+    panel.innerHTML = "";
+    panel.hidden = false;
+    root.hidden = false;
+    currentPanel = "confirm";
+    pauseRoamingForPanel();
+    if ($("sheet-title")) $("sheet-title").textContent = "Konfirmasi";
+
+    const p = document.createElement("p");
+    p.textContent = String(text || "");
+    panel.appendChild(p);
+    const row = document.createElement("div");
+    row.className = "row";
+    panel.appendChild(row);
+    quickMenuButton(row, "Batal", function () { closeModal(); }, "ghost");
+    quickMenuButton(row, "Lanjutkan", function () {
+      pendingConfirm = null;
+      closeModal();
+      done(true);
+    }, "primary");
+    pendingConfirm = done;
+    refreshBattleLock();
   }
 
   // --- Pilih Party (P0 v3.6 Bab 9.1) ---
@@ -740,7 +792,7 @@
       types.push({ id: "FLOOR", label: "Lantai Reguler" });
     }
 
-    // Mini dungeon tidak dipilih dari sini (D15): hanya lewat gerbang yang terlihat dengan Insight di peta.
+    // Mini dungeon tidak dipilih dari sini (D15): hanya lewat gerbangnya di peta.
 
     if (!types.some((t) => t.id === uiState.exploreMapType)) {
       uiState.exploreMapType = types[0].id;
@@ -2627,6 +2679,7 @@
     closeModal: closeModal,
     getScreen: function () { return currentScreen; },
     pickParty: pickParty,
+    confirm: confirmSheet,
     hasPanel: hasPanel,
     registerDevAction: registerDevAction
   };
