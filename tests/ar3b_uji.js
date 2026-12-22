@@ -18,7 +18,7 @@ const U = require("./ar3b_ukur.js");
 
 const OLD = { MINI_BOSS: 1.25, EXTRA_BOSS: 1.35 };
 const AR3B = { MINI_BOSS: 1.53, EXTRA_BOSS: 1.68 }; // angka AR-3b (Sora Lv 5); dipakai bagian 5
-const NEW = { MINI_BOSS: 2.75, EXTRA_BOSS: 4 };  // PE-10b (AR-3c: 1,58 dan 1,76)
+const NEW = { MINI_BOSS: 2.75, EXTRA_BOSS: 3.4 };  // PE-10b (AR-3c: 1,58 dan 1,76)
 const RUNS = Number(process.env.AR3B_RUNS || 40);
 
 const results = [];
@@ -46,7 +46,7 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b)", rows.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 95, coinPerZone: 65, matEDropPct: 25 }), rows.ELITE);
   check("LABYRINTH_BOSS: hanya atk berubah (1,4 -> 2,45 PE-10b)", rows.LABYRINTH_BOSS === row({ hp: 8.5, atk: 2.45, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), rows.LABYRINTH_BOSS);
   check("MINI_BOSS: hanya atk dan spdBase berubah (atk 1,25 -> 1,53 AR-3b -> 1,58 AR-3c -> 2,75 PE-10b; spdBase 108 AR-3c; matEDropPct 50 PE-10b)", rows.MINI_BOSS === row({ hp: 4.2, atk: 2.75, def: 1.2, spdBase: 108, expPerZone: 220, coinPerZone: 130, matEDropPct: 50 }), rows.MINI_BOSS);
-  check("EXTRA_BOSS: hanya atk dan spdBase berubah (atk 1,35 -> 1,68 AR-3b -> 1,76 AR-3c -> 4 PE-10b; spdBase 109 AR-3c)", rows.EXTRA_BOSS === row({ hp: 6.5, atk: 4, def: 1.25, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), rows.EXTRA_BOSS);
+  check("EXTRA_BOSS: hanya atk dan spdBase berubah (atk 1,35 -> 1,68 AR-3b -> 1,76 AR-3c -> 3,4 PE-10b; spdBase 109 AR-3c)", rows.EXTRA_BOSS === row({ hp: 6.5, atk: 3.4, def: 1.25, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), rows.EXTRA_BOSS);
 
   const now = await U.measureDamage(page, {});
   const old = await U.measureDamage(page, OLD);
@@ -89,8 +89,8 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   const chiefDmg = chief.moves.filter((m) => m.id !== "mv_z1_raider_smoke");
   check("Kepala Penjarah: jurus terlemah selain Bom Asap >= 10%", chiefDmg.every((m) => m.pct >= 10), chief.moves);
   console.log("  CATATAN Bom Asap (power 0,4, AOE + BLIND) " + smoke.pct + "%.");
-  check("eboss_l5: jurus terkuat 112-137% (PE-10b; dulu 40-50%) (" + e5.max + "%)", e5.max >= 112 && e5.max <= 137, e5.moves);
-  check("eboss_l5: rata-rata jurus 72-89% (PE-10b; dulu 25-35%) (" + e5.avg + "%)", e5.avg >= 72 && e5.avg <= 89, e5.moves);
+  check("eboss_l5: jurus terkuat 92-113% (PE-10b; dulu 40-50%) (" + e5.max + "%)", e5.max >= 92 && e5.max <= 113, e5.moves);
+  check("eboss_l5: rata-rata jurus 59-73% (PE-10b; dulu 25-35%) (" + e5.avg + "%)", e5.avg >= 59 && e5.avg <= 73, e5.moves);
 
   // ---------------------------------------------------------------- 5. Pengali terkecil
   console.log("5. Pengali terkecil");
@@ -100,14 +100,13 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   check("EXTRA_BOSS 1,67: eboss_l5 jurus terkuat < 40% (" + le.max + "%)", le.max < 40, le.moves);
 
   // ---------------------------------------------------------------- 6. Urutan kekuatan
-  console.log("6. Mini bos < eboss_l5; eboss_l5 dan boss_l10 setara (PE-10b)");
+  console.log("6. Mini bos < eboss_l5 < boss_l10");
   const l10 = pick(now, "boss_l10"), l10w = pick(now, "boss_l10@10");
   const bestTotal = (r) => Math.max.apply(null, r.moves.map((m) => m.total));
   check("Mini bos < eboss_l5 (ATK, jurus terkuat, rata-rata; Sora Lv5)",
     [chief, sent].every((r) => r.enemyAtk < e5.enemyAtk && r.max < e5.max && bestTotal(r) <= bestTotal(e5) && r.avg < e5.avg), { chief, sent, e5 });
-  // Dulu eboss_l5 < boss_l10 (jurus terkuat, rata-rata, ATK). Pengali PE-10b (4 dan 2,45) membalik ATK: 156 > 147.
-  check("eboss_l5 dan boss_l10 pada Sora Lv5: jurus terkuat dan rata-rata selisih <= 15%", Math.abs(e5.max / l10.max - 1) <= 0.15 && Math.abs(e5.avg / l10.avg - 1) <= 0.15, { e5: [e5.max, e5.avg], l10: [l10.max, l10.avg] });
-  check("ATK eboss_l5 Lv5 156, boss_l10 Lv10 147 (PE-10b; dulu eboss_l5 lebih rendah)", e5.enemyAtk === 156 && l10w.enemyAtk === 147, { e5: [e5.enemyAtk, bestTotal(e5), e5.avg], l10: [l10w.enemyAtk, bestTotal(l10w), l10w.avg] });
+  check("eboss_l5 < boss_l10 pada Sora Lv5 (jurus terkuat, rata-rata)", e5.max < l10.max && e5.avg < l10.avg, { e5: [e5.max, e5.avg], l10: [l10.max, l10.avg] });
+  check("eboss_l5 Lv5 < boss_l10 Lv10 (ATK 133 dan 147, damage jurus terkuat)", e5.enemyAtk === 133 && l10w.enemyAtk === 147 && bestTotal(e5) < bestTotal(l10w), { e5: [e5.enemyAtk, bestTotal(e5)], l10: [l10w.enemyAtk, bestTotal(l10w)] });
   console.log("  CATATAN persen jurus terkuat di Lv wajar masing-masing: eboss_l5 " + e5.max + "% vs boss_l10 " + l10w.max + "%.");
 
   // ---------------------------------------------------------------- 7. Duelist

@@ -4830,7 +4830,7 @@
     },
     "EXTRA_BOSS": {
       "hp": 6.5,
-      "atk": 4.0,
+      "atk": 3.4,
       "def": 1.25,
       "spdBase": 109,
       "spdPerZone": 5,

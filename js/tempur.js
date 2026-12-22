@@ -46,7 +46,7 @@
     MOB:            { hp: 1.0, atk: 2.00, def: 1.0,  spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 40,  coinPerZone: 30  },
     ELITE:          { hp: 2.1, atk: 2.30, def: 1.15, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 95,  coinPerZone: 65,  matEDropPct: 25 },
     MINI_BOSS:      { hp: 4.2, atk: 2.75, def: 1.20, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 220, coinPerZone: 130, matEDropPct: 50 },
-    EXTRA_BOSS:     { hp: 6.5, atk: 4.00, def: 1.25, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 420, coinPerZone: 240 },
+    EXTRA_BOSS:     { hp: 6.5, atk: 3.40, def: 1.25, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 420, coinPerZone: 240 },
     LABYRINTH_BOSS: { hp: 8.5, atk: 2.45, def: 1.30, spdBase: 103, spdPerZone: 5, spdPerIndex: 3, expPerZone: 750, coinPerZone: 400 }
   };
 
