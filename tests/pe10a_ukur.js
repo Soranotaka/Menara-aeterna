@@ -1,8 +1,9 @@
-/* PE-10a: alat ukur laga (dipakai tests/pe10a_uji.js). Menjalankan KODE ASLI: berkas game disajikan apa adanya,
+/* PE-10a / PE-10b: alat ukur laga (dipakai tests/pe10a_uji.js dan tests/pe10b_uji.js). Menjalankan KODE ASLI: berkas game disajikan apa adanya,
  * tanpa kait dan tanpa aturan tiruan. Skrip halaman hanya bermain (parry, QTE, pilih skill) lewat Tempur._test
  * dan membaca keadaan laga. Turunan alat simulasi RZ-18d (cabang claude/sim-rz18d).
  *
- *   node tests/pe10a_ukur.js [laga per susunan] [kelompok,...]   cetak tabel (kelompok: mini, eboss, labirin, mob)
+ *   node tests/pe10a_ukur.js [laga per susunan] [kelompok,...]   cetak tabel (kelompok: lihat GROUPS)
+ *   PARRY=0.7 JIMAT=1 node tests/pe10a_ukur.js 240 labirin    pemain kurang mahir, Sora memakai Jimat Gema Sunyi
  *   PE10A_ROOT=/folder/kode/lain node tests/pe10a_ukur.js 100 mob --simpan berkas.json   ukur kode di folder lain
  */
 "use strict";
@@ -45,26 +46,38 @@ function pageCode() {
     return a;
   };
 
-  // Profil "siap penuh": Tebasan Pembelah, Tusukan Presisi, Pengendali Jarak, Razor Timing.
+  // Profil PE-10b. Selalu ada: Tebasan Pembelah, Tusukan Presisi (skill awal), Pengendali Jarak (kecuali F1).
+  // M = tipe menengah, K = tipe kasual (level lebih rendah; Kg = juga gear lebih rendah: START = gear awal permainan), F = lantai biasa,
+  // A = profil PE-10a (Lv 8) untuk uji ulang. a = MIGHT/AGI seimbang, b = MIGHT saja. Level companion: Sora - 1 di
+  // lantai 5, Sora - 2 di lantai 9-10.
   const PROFILES = {
-    "P-L5a": { lv: 8, might: 11, agi: 10, rare: false, compLv: 7 },
-    "P-L5b": { lv: 8, might: 21, agi: 0, rare: false, compLv: 7 },
-    "P-L10a": { lv: 11, might: 15, agi: 15, rare: true, compLv: 9 }
+    "M-L5a": { lv: 7, might: 9, agi: 9, grade: "UNCOMMON", compLv: 6 },
+    "M-L5b": { lv: 7, might: 18, agi: 0, grade: "UNCOMMON", compLv: 6 },
+    "M-L10a": { lv: 11, might: 15, agi: 15, grade: "RARE", compLv: 9 },
+    "K-L5a": { lv: 6, might: 8, agi: 7, grade: "UNCOMMON", compLv: 5 },
+    "K-L5b": { lv: 6, might: 15, agi: 0, grade: "UNCOMMON", compLv: 5 },
+    "K-L10a": { lv: 10, might: 14, agi: 13, grade: "RARE", compLv: 8 },
+    "Kg-L5a": { lv: 6, might: 8, agi: 7, grade: "START", compLv: 5 },
+    "Kg-L10a": { lv: 10, might: 14, agi: 13, grade: "UNCOMMON", compLv: 8 },
+    "F1": { lv: 1, might: 0, agi: 0, grade: "START" },
+    "F3": { lv: 4, might: 5, agi: 4, grade: "START" },
+    "F7": { lv: 8, might: 11, agi: 10, grade: "UNCOMMON" },
+    "F9": { lv: 10, might: 14, agi: 13, grade: "UNCOMMON" },
+    "A-L5a": { lv: 8, might: 11, agi: 10, grade: "UNCOMMON", compLv: 7 },
+    "A-L5b": { lv: 8, might: 21, agi: 0, grade: "UNCOMMON", compLv: 7 }
   };
   const rep = (id, n) => Array(n).fill(id);
-  const SORA_SKILLS = {
-    8: [].concat(rep("sora_heavy", 2), ["sora_thrust", "sora_guardbreak", "sora_counter_mastery"], rep("sora_razor_timing", 3)),
-    11: [].concat(rep("sora_heavy", 5), ["sora_thrust", "sora_guardbreak", "sora_counter_mastery"], rep("sora_razor_timing", 3))
-  };
+  // Urutan belajar; diambil sebanyak SP (= level). Lv 8 dan 11 sama dengan set PE-10a.
+  const SORA_ORDER = ["sora_heavy", "sora_guardbreak", "sora_heavy", "sora_counter_mastery"].concat(rep("sora_razor_timing", 3), ["sora_thrust"], rep("sora_heavy", 3));
   const COMP = {
     toma: { weapon: "katana", alloc: { might: 2 / 3, agi: 1 / 3 },
-      skills: { 7: [].concat(rep("toma_kesa", 4), rep("toma_muscle", 2), ["toma_iai"]), 9: [].concat(rep("toma_kesa", 4), rep("toma_muscle", 3), ["toma_iai", "toma_sweep"]) } },
+      order: rep("toma_kesa", 4).concat(["toma_muscle", "toma_iai", "toma_muscle", "toma_muscle", "toma_sweep"]) },
     nata: { weapon: "sword", shield: true, alloc: { end: 1 / 2, might: 1 / 2 },
-      skills: { 7: [].concat(rep("nata_bash", 4), rep("nata_sturdy", 2), ["nata_twin"]), 9: [].concat(rep("nata_bash", 4), rep("nata_sturdy", 3), rep("nata_twin", 2)) } },
+      order: rep("nata_bash", 4).concat(["nata_sturdy", "nata_twin", "nata_sturdy", "nata_sturdy", "nata_twin"]) },
     shiori: { weapon: "rapier", alloc: { agi: 2 / 3, ins: 1 / 3 },
-      skills: { 7: [].concat(rep("shiori_feint", 5), rep("shiori_keen", 2)), 9: [].concat(rep("shiori_feint", 5), rep("shiori_keen", 3), ["shiori_flurry"]) } },
+      order: rep("shiori_feint", 5).concat(rep("shiori_keen", 3), ["shiori_flurry"]) },
     kensei: { weapon: "sword", shield: true, alloc: { might: 1 / 2, end: 1 / 2 },
-      skills: { 7: [].concat(rep("kensei_slam", 4), rep("kensei_plate", 3)), 9: [].concat(rep("kensei_slam", 5), rep("kensei_plate", 3), ["kensei_slash"]) } }
+      order: rep("kensei_slam", 4).concat(rep("kensei_plate", 3), ["kensei_slam", "kensei_slash"]) }
   };
   const RARE_UNIQUE = { weapon: "ue_wpn_bleed", offhand: "ue_wpn_bleed", armor: "ue_arm_immune1", acc: "ue_acc_lantern" };
 
@@ -92,18 +105,18 @@ function pageCode() {
   const built = {};
   function buildProfile(pk) {
     if (built[pk]) return built[pk];
-    const P = PROFILES[pk], grade = P.rare ? "RARE" : "UNCOMMON";
+    const P = PROFILES[pk], grade = P.grade;
     restoreFresh();
     st.world.activeParty = ["sora"];
     const c = st.roster.sora;
     let guard = 0;
-    while (c.lv < P.lv && guard++ < 50) S.addExp(S.expToNextLevel(c.lv) - c.exp + 1, false, c.lv);
+    while (c.lv < P.lv && guard++ < 50) S.addExp(S.expToNextLevel(c.lv) - c.exp + 1, false, 10);
     if (P.might) must(S.allocateStat("sora", "might", P.might), pk + " might");
     if (P.agi) must(S.allocateStat("sora", "agi", P.agi), pk + " agi");
-    [["weapon", "sword"], ["offhand", "shield"], ["armor", "armor"], ["acc", "acc"]].forEach((x) => forgeEquip("sora", grade, x[0], x[1], pk));
-    SORA_SKILLS[P.lv].forEach((id) => must(S.learnOrUpgradeSkill("sora", id), pk + " " + id));
+    if (grade !== "START") [["weapon", "sword"], ["offhand", "shield"], ["armor", "armor"], ["acc", "acc"]].forEach((x) => forgeEquip("sora", grade, x[0], x[1], pk));
+    SORA_ORDER.slice(0, P.lv).forEach((id) => must(S.learnOrUpgradeSkill("sora", id), pk + " " + id));
     // Companion dibangun sesudah Sora agar EXP Sora tidak membagi EXP cadangan.
-    Object.keys(COMP).forEach((id) => {
+    if (P.compLv) Object.keys(COMP).forEach((id) => {
       must(S.recruitCompanion(id), "rekrut " + id);
       const cc = st.roster[id], def = COMP[id], up = Math.max(0, P.compLv - cc.lv);
       cc.lv += up; cc.statPoints += 3 * up; cc.sp += up;
@@ -114,8 +127,8 @@ function pageCode() {
         left -= n;
         if (n > 0) must(S.allocateStat(id, k, n), id + " " + k);
       });
-      def.skills[P.compLv].forEach((sid) => must(S.learnOrUpgradeSkill(id, sid), id + " " + sid));
-      [["weapon", def.weapon], ["armor", "armor"], ["acc", "acc"]].concat(def.shield ? [["offhand", "shield"]] : []).forEach((x) => forgeEquip(id, grade, x[0], x[1], pk + "/" + id));
+      def.order.slice(0, P.compLv).forEach((sid) => must(S.learnOrUpgradeSkill(id, sid), id + " " + sid));
+      if (grade !== "START") [["weapon", def.weapon], ["armor", "armor"], ["acc", "acc"]].concat(def.shield ? [["offhand", "shield"]] : []).forEach((x) => forgeEquip(id, grade, x[0], x[1], pk + "/" + id));
     });
     const roster = JSON.parse(JSON.stringify(st.roster));
     Object.keys(roster).forEach((k) => { roster[k].hp = null; roster[k].fp = null; }); // mulai penuh
@@ -153,7 +166,7 @@ function pageCode() {
     const dm = ids.filter((id) => dmgEff(D.SKILLS[id])).sort(byDmg);
     return dm.length && estDmg(u, D.SKILLS[dm[0]], e) > 1 ? dm[0] : null;
   }
-  // Parry 85% per ketukan, ditekan di dalam jendela lewat masukan asli.
+  // Parry parryRate per ketukan (85% wajar, 70% kurang mahir), ditekan di dalam jendela lewat masukan asli.
   function playParry(rnd, parryRate) {
     const B = T.B, P = B.parry;
     let g = 0;
@@ -168,20 +181,45 @@ function pageCode() {
   }
 
   // ------------------------------------------------------------------ satu laga
-  // cond: { enemies: [isian musuh], profile, party: [companion], boss, sg }
+  // cond: { enemies: [isian musuh], profile, party: [companion], boss, sg, parry (0.85), focus: "LAST" = serang musuh
+  // terakhir dulu, floorEnc: lantai (komposisi acak ENCOUNTER_WEIGHTS seperti Roaming), jimat: simulasi Jimat Gema Sunyi }
+  const POOL = D.helpers.getZoneSpecies(1, "MOB");
+  function floorEncounter(floor, rnd) {
+    const pick = () => POOL[Math.floor(rnd() * POOL.length)], W = D.ENCOUNTER_WEIGHTS;
+    let roll = rnd() * W.reduce((a, w) => a + w.weight, 0), w = W[W.length - 1];
+    for (let i = 0; i < W.length; i++) { roll -= W[i].weight; if (roll < 0) { w = W[i]; break; } }
+    let m1 = null;
+    return { comp: w.id, enemies: w.composition.map((code) => {
+      if (code === "ELITE") return { speciesId: pick(), level: floor + 1, tier: "ELITE" };
+      if (!m1) m1 = pick();
+      let id = m1;
+      if (code === "MOB_ALT") while (id === m1) id = pick();
+      return { speciesId: id, level: floor };
+    }) };
+  }
+  // Jimat Gema Sunyi (hanya simulasi, belum ada di data): menggantikan aksesori Sora; SPD +12, RES +7, FP awal +2.
+  const realDerived = S.getDerivedStats;
+  function setJimat(on) {
+    S.getDerivedStats = !on ? realDerived : function (id) {
+      const d = realDerived.apply(S, arguments);
+      return id === "sora" ? Object.assign(d, { spd: d.spd + 12, res: d.res + 7, startFpBonus: d.startFpBonus + 2 }) : d;
+    };
+  }
   function runOne(cond, seed) {
     const roster = buildProfile(cond.profile);
     restoreFresh();
     st.roster = JSON.parse(JSON.stringify(roster));
     st.world.activeParty = ["sora"].concat(cond.party || []);
-    const floor = cond.enemies[0].level;
-    st.world.floor = floor;
     const g1 = xorshift(seed * 2654435761 + 97), rnd = () => g1() / 4294967296;
+    const fe = cond.floorEnc ? floorEncounter(cond.floorEnc, rnd) : null, enemies = fe ? fe.enemies : cond.enemies;
+    const floor = cond.floorEnc || enemies[0].level;
+    st.world.floor = floor;
+    if (cond.jimat) { st.roster.sora.equip.acc = null; setJimat(true); }
     engineGen = xorshift(seed);
     const enc = { devTest: true, zone: 1, floor, canFlee: false, isBoss: !!cond.boss, isDungeon: !!cond.boss,
-      enemies: cond.enemies.map((x) => Object.assign({}, x)), onPhaseGate: (ph, resume) => resume() };
+      enemies: enemies.map((x) => Object.assign({}, x)), onPhaseGate: (ph, resume) => resume() };
     if (cond.sg) { enc.supportGauge = true; enc.assists = S.getAvailableAssists(); }
-    const r = { acts: 0, soraTurns: 0, compTurns: 0, brokenAt: [], recover: 0, single: {}, singleN: 0, single4: {}, single4N: 0, maxSame: 0 };
+    const r = { comp: fe ? fe.comp : null, acts: 0, leadActs: 0, soraTurns: 0, compTurns: 0, brokenAt: [], recover: 0, single: {}, singleN: 0, single4: {}, single4N: 0, maxSame: 0 };
     let elapsed = 0, same = { id: null, n: 0 }, maxStreak = 0;
     const streak = {};
     try {
@@ -206,7 +244,7 @@ function pageCode() {
         if (u && u.side === "ENEMY") {
           if (brokenBefore[es.indexOf(u)] && !B.parry) { r.recover++; noteBroken(); continue; }
           if (!u.alive) continue; // tumbang oleh DoT
-          r.acts++;
+          r.acts++; if (u === lead) r.leadActs++;
           streak[u.uid] = (streak[u.uid] || 0) + 1;
           maxStreak = Math.max(maxStreak, streak[u.uid]);
           const P = B.parry;
@@ -218,7 +256,7 @@ function pageCode() {
               same = same.id === id ? { id, n: same.n + 1 } : { id, n: 1 };
               if (B.allies.filter((a) => a.alive).length > 1) r.maxSame = Math.max(r.maxSame, same.n);
             }
-            playParry(rnd, 0.85);
+            playParry(rnd, cond.parry || 0.85);
           }
         } else if (u && u.side === "ALLY" && B.phase === "PLAYER_INPUT") {
           Object.keys(streak).forEach((k) => { streak[k] = 0; });
@@ -227,7 +265,7 @@ function pageCode() {
             T.assist(B.assists[0]);
             if (!B.active || B.phase === "ENDED") break;
           }
-          const e = es.find((x) => x.alive);
+          const e = (cond.focus === "LAST" ? es.slice().reverse() : es).find((x) => x.alive);
           if (!e) break;
           B.selectedEnemyUid = e.uid;
           const id = chooseAction(u, e);
@@ -246,18 +284,31 @@ function pageCode() {
       r.soraHp = sora.alive ? sora.hp / sora.maxHp : 0;
       if (guard >= 2500) errors.push("laga tidak selesai: " + JSON.stringify(cond));
     } catch (err) {
-      errors.push(JSON.stringify(cond.enemies) + ": " + (err && err.stack || err));
+      errors.push(JSON.stringify(enemies) + ": " + (err && err.stack || err));
       r.error = String(err);
     } finally {
       engineGen = null;
+      if (cond.jimat) setJimat(false);
       try { Tempur.stop(); } catch (_) {}
       restoreFresh();
     }
     return r;
   }
   const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  // Isi profil untuk laporan: stat jadi, skill, dan gear Sora + stat companion.
+  function describe(pk) {
+    const roster = buildProfile(pk);
+    restoreFresh();
+    st.roster = JSON.parse(JSON.stringify(roster)); st.world.activeParty = ["sora"];
+    const one = (id) => { const d = S.getDerivedStats(id), c = st.roster[id]; return { lv: c.lv, stats: c.stats, hp: d.maxHp, atk: d.atk, def: d.def, spd: d.spd, crit: d.crit, eva: d.eva, fp: d.maxFp, skills: c.skills, sisaSp: c.sp, sisaPoin: c.statPoints }; };
+    const out = { sora: one("sora") };
+    if (PROFILES[pk].compLv) Object.keys(COMP).forEach((id) => { out[id] = one(id); });
+    out.grade = PROFILES[pk].grade;
+    restoreFresh();
+    return out;
+  }
   window.__pe10a = {
-    errors, buildProfile,
+    errors, buildProfile, describe,
     batch: (cond, runs) => { const h = hash(cond.tag), out = []; for (let i = 0; i < runs; i++) out.push(runOne(cond, (h + 1 + i * 7919) >>> 0)); return out; }
   };
 }
@@ -277,6 +328,11 @@ async function openPool(n) {
     await page.click("#btn-new-standard");
     await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
     await page.evaluate(pageCode);
+    // OV='{"ENEMY_CLASS_MULTS.EXTRA_BOSS.atk":3.8}': menimpa angka di memori halaman uji untuk mencoba pilihan setelan.
+    if (process.env.OV) await page.evaluate((ov) => Object.keys(ov).forEach((k) => {
+      const ks = k.split("."), last = ks.pop(), o = ks.reduce((x, y) => x[y], window.AeternaData);
+      o[last] = ov[k];
+    }), JSON.parse(process.env.OV));
     pages.push(page);
   }
   const free = pages.slice(), queue = [];
@@ -298,10 +354,13 @@ function summarize(res) {
   const single4 = {}; let s4 = 0;
   ok.forEach((r) => { Object.keys(r.single4).forEach((k) => { single4[k] = (single4[k] || 0) + r.single4[k]; }); s4 += r.single4N; });
   const fb = ok.filter((r) => r.brokenAt.length && r.elapsed > 0).map((r) => r.brokenAt[0] / r.elapsed * 100);
-  return { n: ok.length, win: r1(w.length / n * 100), acts: q(ok.map((r) => r.acts), 0.5), actsP10: q(ok.map((r) => r.acts), 0.1), actsP90: q(ok.map((r) => r.acts), 0.9),
+  return { n: ok.length, win: r1(w.length / n * 100), acts: q(ok.map((r) => r.acts), 0.5), actsP10: r1(q(ok.map((r) => r.acts), 0.1)), actsP90: r1(q(ok.map((r) => r.acts), 0.9)),
     sora: q(ok.map((r) => r.soraTurns), 0.5), fb: r1(q(fb, 0.5)), fbPct: r1(fb.length / n * 100), maxBroken: Math.max(...ok.map((r) => r.brokenAt.length)),
     maxStreak: Math.max(...ok.map((r) => r.maxStreak)), maxSame: Math.max(...ok.map((r) => r.maxSame)),
     soraShare: s4 ? r1((single4.sora || 0) / s4 * 100) : null, single4N: s4, soraHp: r1(q(ok.map((r) => r.soraHp * 100), 0.5)),
+    // Bahaya: sisa HP Sora (tumbang = 0; laga kalah ikut dihitung), laga kalah, Sora tumbang (termasuk saat party menang).
+    hpP10: r1(q(ok.map((r) => r.soraHp * 100), 0.1)), hpLoss: r1(ok.reduce((a, r) => a + 1 - r.soraHp, 0) / n * 100),
+    lose: r1((n - w.length) / n * 100), loseN: n - w.length, ko: r1(ok.filter((r) => r.soraHp <= 0).length / n * 100), leadActs: q(ok.map((r) => r.leadActs), 0.5),
     hp: ok[0].hp, brk: ok[0].maxBreak, slots: ok[0].slots, armor: ok[0].armor };
 }
 
@@ -322,6 +381,14 @@ const FOES = {
   eboss_l5: { label: "eboss_l5", enemies: [{ bossId: "eboss_l5", level: 5 }], boss: true },
   boss_l10: { label: "boss_l10", enemies: [{ bossId: "boss_l10", level: 10 }], boss: true, sg: true }
 };
+// PE-10b. Penjaga pintu Dungeon L5 (peta belum ada) dan halangan lantai 9 (Break dasar 4 dan 5).
+Object.assign(FOES, {
+  pintu_l5: { label: "Penjaga pintu Dungeon L5 (Lv6, Break 4)", enemies: mini("mon_z1_sentinel", 6, { breakGauge: 4 }) },
+  block_f9_b4: { label: "obj_block_f9 (Break 4)", enemies: mini("mon_z1_raider_chief", 9, { breakGauge: 4 }).concat([{ speciesId: "mon_z1_raider", level: 8 }, { speciesId: "mon_z1_raider", level: 8 }]) },
+  block_f9_b5: { label: "obj_block_f9 (Break 5)", enemies: mini("mon_z1_raider_chief", 9, { breakGauge: 5 }).concat([{ speciesId: "mon_z1_raider", level: 8 }, { speciesId: "mon_z1_raider", level: 8 }]) }
+});
+["block_f9_b4", "block_f9_b5"].forEach((k) => { FOES[k + "_mob"] = Object.assign({}, FOES[k], { label: FOES[k].label + ", anak buah dulu", focus: "LAST" }); });
+[1, 3, 5, 7, 9].forEach((f) => { FOES["lantai" + f] = { label: "Pertemuan acak lantai " + f, enemies: [], floorEnc: f }; });
 ["wolf", "raider", "slime", "sentinel"].forEach((sp) => [5, 10].forEach((lv) => {
   FOES[sp + "_mob" + lv] = { label: sp + " MOB Lv" + lv, enemies: [{ speciesId: "mon_z1_" + sp, level: lv }] };
   FOES[sp + "_elite" + lv] = { label: sp + " ELITE Lv" + lv, enemies: [{ speciesId: "mon_z1_" + sp, tier: "ELITE", level: lv }] };
@@ -332,13 +399,17 @@ const FOES = {
 
 const group = (foe, profile, size) => ({ key: foe + "|" + profile + "|" + size, foe, profile, size });
 const bySize = (foe, profiles, sizes) => [].concat(...profiles.map((p) => sizes.map((s) => group(foe, p, s))));
-const L5 = ["P-L5a", "P-L5b"], L10 = ["P-L10a"];
+const L5 = ["M-L5a", "M-L5b"], L10 = ["M-L10a"], F9 = ["F9"], R = [2, 3, 4];
 const GROUPS = {
-  mini: [].concat(bySize("sentinel5", L5, [2, 3, 4]), bySize("gate10", L10, [2, 3, 4]), bySize("chief5", L5, [1]), bySize("chief9", L5, [1]), bySize("sentinel9", L5, [1])),
-  miniObjek: [].concat(bySize("gate10_b5", L10, [2, 3, 4]), bySize("chief9_b5", L5, [1]), bySize("sentinel9_b5", L5, [1])),
-  eboss: bySize("eboss_l5", L5, [2, 3, 4]),
-  labirin: bySize("boss_l10", L10, [2, 3, 4]),
-  mob: Object.keys(FOES).filter((k) => /_mob|_elite|kawanan/.test(k)).map((k) => group(k, /10$/.test(k) ? "P-L10a" : "P-L5a", 1))
+  mini: [].concat(bySize("pintu_l5", L5, R), bySize("gate10_b5", L10, R), bySize("chief5", L5, [1]), bySize("chief9", F9, [1]), bySize("chief9_b5", F9, [1]), bySize("sentinel9_b5", F9, [1])),
+  eboss: bySize("eboss_l5", L5, R),
+  labirin: bySize("boss_l10", L10, R),
+  kasual: [].concat(bySize("eboss_l5", ["K-L5a", "K-L5b", "Kg-L5a"], R), bySize("boss_l10", ["K-L10a", "Kg-L10a"], R)),
+  mob: Object.keys(FOES).filter((k) => /_mob\d|_elite|kawanan/.test(k)).map((k) => group(k, /10$/.test(k) ? "M-L10a" : "M-L5a", 1)),
+  lantai: [["lantai1", "F1"], ["lantai3", "F3"], ["lantai5", "M-L5a"], ["lantai7", "F7"], ["lantai9", "F9"]].map((x) => group(x[0], x[1], 1)),
+  // Uji ulang butir D: sisa PE-10a dengan profil PE-10a (Lv 8), dan halangan lantai 9.
+  sisa: [].concat(bySize("chief5", ["A-L5a", "A-L5b"], [1]), bySize("chief9", ["A-L5a"], [1]), bySize("chief9_b5", ["A-L5a"], [1]), bySize("sentinel5", ["A-L5b", "M-L5b"], [3])),
+  blok: ["block_f9_b4", "block_f9_b4_mob", "block_f9_b5", "block_f9_b5_mob"].map((k) => group(k, "F9", 1))
 };
 
 // Sasaran kartu PE-10a: [aksi min, aksi maks]; regu 2 minimal 75% batas bawah; Kepala Penjarah Lv5 solo hanya dilaporkan
@@ -349,28 +420,33 @@ function targetOf(foe, size) {
   return size === 1 ? [6, 9] : size === 2 ? [8 * 0.75, Infinity] : [8, 11];
 }
 
-async function measure(pool, groups, runs) {
+// opts: { parry, jimat }
+async function measure(pool, groups, runs, opts) {
   const out = {};
   await Promise.all(groups.map(async (g) => {
     const F = FOES[g.foe], parties = g.size === 1 ? [[]] : combos(g.size - 1);
     const parts = await Promise.all(parties.map((party) => pool.run((a) => window.__pe10a.batch(a.cond, a.runs),
-      { cond: { tag: g.key + "|" + party.join("+"), enemies: F.enemies, boss: F.boss, sg: F.sg, profile: g.profile, party }, runs })));
-    out[g.key] = Object.assign({ label: F.label, foe: g.foe, profile: g.profile, size: g.size }, summarize([].concat(...parts)));
+      { cond: Object.assign({ tag: g.key + "|" + party.join("+"), enemies: F.enemies, boss: F.boss, sg: F.sg, focus: F.focus, floorEnc: F.floorEnc, profile: g.profile, party }, opts || {}), runs })));
+    const all = [].concat(...parts);
+    out[g.key] = Object.assign({ label: F.label, foe: g.foe, profile: g.profile, size: g.size }, summarize(all));
+    out[g.key].perParty = parts.map((p, i) => ({ party: parties[i].join("+") || "solo", lose: r1(p.filter((r) => !r.win).length / p.length * 100), hp: r1(q(p.map((r) => r.soraHp * 100), 0.5)) }));
+    if (F.floorEnc) out[g.key].perComp = ["LIGHT", "MIXED", "HEAVY"].map((c) => Object.assign({ comp: c }, summarize(all.filter((r) => r.comp === c))));
   }));
   return out;
 }
 const line = (s) => s.label.padEnd(42) + s.profile.padEnd(7) + " regu " + s.size + " | aksi " + s.acts + " (" + s.actsP10 + "-" + s.actsP90 + ") | Sora " + s.sora + " | Broken1 " + s.fb + "% (" + s.fbPct + "% laga) maks " + s.maxBroken +
-  " | beruntun " + s.maxStreak + " | SINGLE sama " + s.maxSame + (s.soraShare !== null ? ", Sora " + s.soraShare + "% dari " + s.single4N : "") + " | menang " + s.win + "% HP Sora " + s.soraHp + "% | HP " + s.hp + " Break " + s.brk + " slot " + s.slots + " zirah " + s.armor;
+  " | beruntun " + s.maxStreak + " | SINGLE sama " + s.maxSame + (s.soraShare !== null ? ", Sora " + s.soraShare + "% dari " + s.single4N : "") + " | menang " + s.win + "% (kalah " + s.lose + "%, Sora tumbang " + s.ko + "%) HP Sora " + s.soraHp + "% p10 " + s.hpP10 + "% rata hilang " + s.hpLoss + "% | HP " + s.hp + " Break " + s.brk + " slot " + s.slots + " zirah " + s.armor;
 
 module.exports = { openPool, measure, summarize, targetOf, GROUPS, FOES, line };
 
 if (require.main === module) {
   (async () => {
     const runs = Number(process.argv[2]) || 40, names = (process.argv[3] || Object.keys(GROUPS).join(",")).split(",");
+    const opts = { parry: Number(process.env.PARRY) || 0.85, jimat: process.env.JIMAT === "1" };
     const pool = await openPool(Number(process.env.PE10A_PAGES) || 3);
     const all = {};
     for (const nm of names) {
-      const r = await measure(pool, GROUPS[nm], runs);
+      const r = await measure(pool, GROUPS[nm], runs, opts);
       GROUPS[nm].forEach((g) => console.log(line(r[g.key])));
       Object.assign(all, r);
     }

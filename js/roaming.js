@@ -3572,6 +3572,7 @@
   function runTrapWave(obj, waves, idx, session, run) {
     const enc = {
       retry: run.snap ? 'CALLER' : 'NONE', holdResult: true,
+      skipStartFp: idx > 0, // FP Awal gear hanya di gelombang pertama
       isBoss: false, isRaid: false, isDungeon: isDungeonScale(state.mapType), canFlee: false,
       supportGauge: mapHasSupportGauge(), zone: state.zone, floor: state.floor,
       arenaId: pickEncounterArena(null, false),

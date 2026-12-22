@@ -18,7 +18,7 @@ const U = require("./ar3b_ukur.js");
 
 const OLD = { MINI_BOSS: 1.25, EXTRA_BOSS: 1.35 };
 const AR3B = { MINI_BOSS: 1.53, EXTRA_BOSS: 1.68 }; // angka AR-3b (Sora Lv 5); dipakai bagian 5
-const NEW = { MINI_BOSS: 1.58, EXTRA_BOSS: 1.76 };  // AR-3c (profil patokan P-L5a, tests/ar3c_uji.js)
+const NEW = { MINI_BOSS: 2.75, EXTRA_BOSS: 4 };  // PE-10b (AR-3c: 1,58 dan 1,76)
 const RUNS = Number(process.env.AR3B_RUNS || 40);
 
 const results = [];
@@ -42,31 +42,31 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   });
   // PE-10a: Break dan slot pindah ke ENEMY_TIER_DEFAULTS (diuji di tests/pe8b_break_uji.js).
   const row = (o) => JSON.stringify(Object.assign({ hp: 0, atk: 0, def: 0, spdBase: 0, spdPerZone: 5, spdPerIndex: 3, expPerZone: 0, coinPerZone: 0 }, o));
-  check("MOB utuh", rows.MOB === row({ hp: 1, atk: 1, def: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), rows.MOB);
-  check("ELITE utuh", rows.ELITE === row({ hp: 2.1, atk: 1.15, def: 1.15, spdBase: 95, expPerZone: 95, coinPerZone: 65 }), rows.ELITE);
-  check("LABYRINTH_BOSS utuh", rows.LABYRINTH_BOSS === row({ hp: 8.5, atk: 1.4, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), rows.LABYRINTH_BOSS);
-  check("MINI_BOSS: hanya atk dan spdBase berubah (atk 1,25 -> 1,53 AR-3b -> 1,58 AR-3c; spdBase 108 AR-3c)", rows.MINI_BOSS === row({ hp: 4.2, atk: 1.58, def: 1.2, spdBase: 108, expPerZone: 220, coinPerZone: 130 }), rows.MINI_BOSS);
-  check("EXTRA_BOSS: hanya atk dan spdBase berubah (atk 1,35 -> 1,68 AR-3b -> 1,76 AR-3c; spdBase 109 AR-3c)", rows.EXTRA_BOSS === row({ hp: 6.5, atk: 1.76, def: 1.25, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), rows.EXTRA_BOSS);
+  check("MOB: hanya atk berubah (1 -> 2 PE-10b)", rows.MOB === row({ hp: 1, atk: 2, def: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), rows.MOB);
+  check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b)", rows.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 95, coinPerZone: 65, matEDropPct: 25 }), rows.ELITE);
+  check("LABYRINTH_BOSS: hanya atk berubah (1,4 -> 2,45 PE-10b)", rows.LABYRINTH_BOSS === row({ hp: 8.5, atk: 2.45, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), rows.LABYRINTH_BOSS);
+  check("MINI_BOSS: hanya atk dan spdBase berubah (atk 1,25 -> 1,53 AR-3b -> 1,58 AR-3c -> 2,75 PE-10b; spdBase 108 AR-3c; matEDropPct 50 PE-10b)", rows.MINI_BOSS === row({ hp: 4.2, atk: 2.75, def: 1.2, spdBase: 108, expPerZone: 220, coinPerZone: 130, matEDropPct: 50 }), rows.MINI_BOSS);
+  check("EXTRA_BOSS: hanya atk dan spdBase berubah (atk 1,35 -> 1,68 AR-3b -> 1,76 AR-3c -> 4 PE-10b; spdBase 109 AR-3c)", rows.EXTRA_BOSS === row({ hp: 6.5, atk: 4, def: 1.25, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), rows.EXTRA_BOSS);
 
   const now = await U.measureDamage(page, {});
   const old = await U.measureDamage(page, OLD);
   U.print(now);
 
   // ---------------------------------------------------------------- 2. MOB/ELITE/LABYRINTH_BOSS
-  console.log("2. MOB, ELITE, LABYRINTH_BOSS tidak berubah di tempur");
-  // Angka sebelum AR-3b (main dd2d5d8, diukur dengan tests/ar3b_ukur.js).
+  console.log("2. MOB, ELITE, LABYRINTH_BOSS di tempur");
+  // Angka PE-10b (atk 2 / 2,3 / 2,45), diukur dengan tests/ar3b_ukur.js. Sebelum PE-10b: ATK 39 / 45 / 84.
   const BEFORE = {
-    wolf: { atk: 39, moves: "mv_z1_wolf_bite=18,mv_z1_wolf_claw=22" },
-    wolf_elite: { atk: 45 },
-    boss_l10: { atk: 84, moves: "mv_boss_l10_rend=86,mv_boss_l10_feint=81,mv_boss_l10_storm=114,mv_boss_l10_roar=54,mv_boss_l10_hollow=128" },
-    "boss_l10@10": { atk: 84, moves: "mv_boss_l10_rend=80,mv_boss_l10_feint=75,mv_boss_l10_storm=105,mv_boss_l10_roar=50,mv_boss_l10_hollow=120" }
+    wolf: { atk: 78, moves: "mv_z1_wolf_bite=49,mv_z1_wolf_claw=58" },
+    wolf_elite: { atk: 90 },
+    boss_l10: { atk: 147, moves: "mv_boss_l10_rend=178,mv_boss_l10_feint=167,mv_boss_l10_storm=234,mv_boss_l10_roar=111,mv_boss_l10_hollow=268" },
+    "boss_l10@10": { atk: 147, moves: "mv_boss_l10_rend=168,mv_boss_l10_feint=158,mv_boss_l10_storm=222,mv_boss_l10_roar=105,mv_boss_l10_hollow=252" }
   };
   ["wolf", "wolf_elite", "boss_l10", "boss_l10@10"].forEach((k) => {
     const a = pick(now, k), b = pick(old, k);
     const same = ["enemyAtk", "enemyHp", "enemyDef", "enemySpd", "slots", "breakGauge"].every((f) => a[f] === b[f]) && moveTotals(a) === moveTotals(b);
     check(k + ": stat dan damage per jurus sama dengan pengali lama", same, { now: a, old: b });
-    check(k + ": ATK " + BEFORE[k].atk + " (angka sebelum AR-3b)", a.enemyAtk === BEFORE[k].atk, a.enemyAtk);
-    if (BEFORE[k].moves) check(k + ": damage per jurus = angka sebelum AR-3b", moveTotals(a) === BEFORE[k].moves, moveTotals(a));
+    check(k + ": ATK " + BEFORE[k].atk + " (PE-10b)", a.enemyAtk === BEFORE[k].atk, a.enemyAtk);
+    if (BEFORE[k].moves) check(k + ": damage per jurus = angka PE-10b", moveTotals(a) === BEFORE[k].moves, moveTotals(a));
   });
 
   // ---------------------------------------------------------------- 3. Stat lain mini bos / eboss
@@ -78,17 +78,19 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   });
 
   // ---------------------------------------------------------------- 4. Sasaran
-  console.log("4. Sasaran (Sora Lv5 solo)");
+  // Batas persen PE-10b = angka terukur dengan atk baru (±10%). Sasaran bahaya yang berlaku diukur per laga di
+  // tests/pe10b_ukur.js; persen per jurus di sini hanya penjaga agar ATK tidak berubah tanpa sengaja.
+  console.log("4. Damage per jurus tanpa parry (Sora Lv5 solo)");
   const chief = pick(now, "raider_chief"), sent = pick(now, "sentinel"), e5 = pick(now, "eboss_l5");
   check("Sora Lv5: HP maks 231, DEF 47", chief.soraHp === 231 && chief.soraDef === 47, { hp: chief.soraHp, def: chief.soraDef });
-  [chief, sent].forEach((r) => check(r.label + ": jurus terkuat 30-40% (" + r.max + "%)", r.max >= 30 && r.max <= 40, r.moves));
+  [chief, sent].forEach((r) => check(r.label + ": jurus terkuat 60-85% (PE-10b; dulu 30-40%) (" + r.max + "%)", r.max >= 60 && r.max <= 85, r.moves));
   check("Penjaga Batu Lonceng: jurus terlemah >= 10% (" + sent.min + "%)", sent.min >= 10, sent.moves);
   const smoke = chief.moves.find((m) => m.id === "mv_z1_raider_smoke");
   const chiefDmg = chief.moves.filter((m) => m.id !== "mv_z1_raider_smoke");
   check("Kepala Penjarah: jurus terlemah selain Bom Asap >= 10%", chiefDmg.every((m) => m.pct >= 10), chief.moves);
-  console.log("  CATATAN Bom Asap (power 0,4, AOE + BLIND) " + smoke.pct + "%: >= 10% butuh ATK ~89 (pengali ~2,28), membuat Dentang Lonceng ~60%. Pengecualian dilaporkan.");
-  check("eboss_l5: jurus terkuat 40-50% (" + e5.max + "%)", e5.max >= 40 && e5.max <= 50, e5.moves);
-  check("eboss_l5: rata-rata jurus 25-35% (" + e5.avg + "%)", e5.avg >= 25 && e5.avg <= 35, e5.moves);
+  console.log("  CATATAN Bom Asap (power 0,4, AOE + BLIND) " + smoke.pct + "%.");
+  check("eboss_l5: jurus terkuat 112-137% (PE-10b; dulu 40-50%) (" + e5.max + "%)", e5.max >= 112 && e5.max <= 137, e5.moves);
+  check("eboss_l5: rata-rata jurus 72-89% (PE-10b; dulu 25-35%) (" + e5.avg + "%)", e5.avg >= 72 && e5.avg <= 89, e5.moves);
 
   // ---------------------------------------------------------------- 5. Pengali terkecil
   console.log("5. Pengali terkecil");
@@ -98,22 +100,22 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   check("EXTRA_BOSS 1,67: eboss_l5 jurus terkuat < 40% (" + le.max + "%)", le.max < 40, le.moves);
 
   // ---------------------------------------------------------------- 6. Urutan kekuatan
-  console.log("6. Mini bos < eboss_l5 < boss_l10");
+  console.log("6. Mini bos < eboss_l5; eboss_l5 dan boss_l10 setara (PE-10b)");
   const l10 = pick(now, "boss_l10"), l10w = pick(now, "boss_l10@10");
   const bestTotal = (r) => Math.max.apply(null, r.moves.map((m) => m.total));
   check("Mini bos < eboss_l5 (ATK, jurus terkuat, rata-rata; Sora Lv5)",
     [chief, sent].every((r) => r.enemyAtk < e5.enemyAtk && r.max < e5.max && bestTotal(r) <= bestTotal(e5) && r.avg < e5.avg), { chief, sent, e5 });
-  check("eboss_l5 < boss_l10 pada Sora Lv5 (jurus terkuat, rata-rata)", e5.max < l10.max && e5.avg < l10.avg, { e5: [e5.max, e5.avg], l10: [l10.max, l10.avg] });
-  check("eboss_l5 (Sora Lv5) < boss_l10 (Sora Lv10): ATK, damage jurus terkuat, rata-rata %",
-    e5.enemyAtk < l10w.enemyAtk && bestTotal(e5) < bestTotal(l10w) && e5.avg < l10w.avg, { e5: [e5.enemyAtk, bestTotal(e5), e5.avg], l10: [l10w.enemyAtk, bestTotal(l10w), l10w.avg] });
-  console.log("  CATATAN persen jurus terkuat di Lv wajar masing-masing: eboss_l5 " + e5.max + "% vs boss_l10 " + l10w.max + "% (hampir sama; lihat laporan).");
+  // Dulu eboss_l5 < boss_l10 (jurus terkuat, rata-rata, ATK). Pengali PE-10b (4 dan 2,45) membalik ATK: 156 > 147.
+  check("eboss_l5 dan boss_l10 pada Sora Lv5: jurus terkuat dan rata-rata selisih <= 15%", Math.abs(e5.max / l10.max - 1) <= 0.15 && Math.abs(e5.avg / l10.avg - 1) <= 0.15, { e5: [e5.max, e5.avg], l10: [l10.max, l10.avg] });
+  check("ATK eboss_l5 Lv5 156, boss_l10 Lv10 147 (PE-10b; dulu eboss_l5 lebih rendah)", e5.enemyAtk === 156 && l10w.enemyAtk === 147, { e5: [e5.enemyAtk, bestTotal(e5), e5.avg], l10: [l10w.enemyAtk, bestTotal(l10w), l10w.avg] });
+  console.log("  CATATAN persen jurus terkuat di Lv wajar masing-masing: eboss_l5 " + e5.max + "% vs boss_l10 " + l10w.max + "%.");
 
   // ---------------------------------------------------------------- 7. Duelist
   console.log("7. Duelist (tingkat MINI_BOSS)");
   ["duel_uji@3", "duel_uji@5"].forEach((k) => {
     const a = pick(now, k), b = pick(old, k);
     console.log("  " + k + ": ATK " + b.enemyAtk + " -> " + a.enemyAtk + ", Tusukan Karat " + b.max + "% -> " + a.max + "% HP Sora");
-    check(k + ": tier MINI_BOSS, damage naik, satu jurus < 20% HP Sora", a.tier === "MINI_BOSS" && a.max > b.max && a.max < 20, { now: a.max, old: b.max });
+    check(k + ": tier MINI_BOSS, damage naik, satu jurus < 35% HP Sora (PE-10b; dulu < 20%)", a.tier === "MINI_BOSS" && a.max > b.max && a.max < 35, { now: a.max, old: b.max });
   });
 
   // ---------------------------------------------------------------- 8. Ukur ulang AR-3a
