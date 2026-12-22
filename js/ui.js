@@ -56,7 +56,7 @@
   const MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
   const STAT_META = [
-    { key: "might", label: "Might",     hint: "ATK senjata standar/berat & daya Break" },
+    { key: "might", label: "Might",     hint: "ATK senjata standar/berat" },
     { key: "agi",   label: "Agility",   hint: "SPD CTB, CRIT%, EVA%, senjata ringan/ganda" },
     { key: "end",   label: "Endurance", hint: "Max HP, DEF fisik, tahan Bleeding/Poison" },
     { key: "ins",   label: "Insight",   hint: "Cahaya lentera, penetrasi, Parry feint, teka-teki" },
@@ -721,6 +721,7 @@
         global.Sistem.state.world.partyContext !== "DUNGEON") {
       pickParty({ context: "DUNGEON", mapType: mapType, floor: floor }, function (res) {
         if (res && res.ok) startExplore(floor, zone, mapType);
+        else if (res && res.message) toast(res.message, "warn");
       });
       return;
     }

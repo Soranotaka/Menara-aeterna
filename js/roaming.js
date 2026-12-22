@@ -456,9 +456,25 @@
     }
     Roaming.pause();
     global.UI.pickParty({ context: 'DUNGEON', mapType: cfg.mapType, floor: cfg.floor }, function (res) {
-      if (res && res.ok) Roaming.start(cfg);
-      else resumeIfVisible(); // batal: tetap di peta sekarang
+      if (res && res.ok) { Roaming.start(cfg); return; }
+      partyRejectedToast(res);
+      resumeIfVisible(); // batal atau ditolak: tetap di peta sekarang
     });
+  }
+
+  // Party dungeon ditolak Sistem (mis. tanpa companion): tampilkan alasannya. Batal biasa tanpa pesan.
+  function partyRejectedToast(res) {
+    if (res && !res.ok && res.message) uiToast(res.message, 'warn');
+  }
+
+  // Isian musuh per objek peta / gelombang yang diteruskan apa adanya ke Tempur (urutan sumber: isian ini,
+  // data bos, ENEMY_TIER_DEFAULTS).
+  const ENEMY_OVERRIDE_KEYS = ['breakGauge', 'slotsByParty', 'hpMult', 'armorPct'];
+  function copyEnemyOverrides(src, enemy) {
+    ENEMY_OVERRIDE_KEYS.forEach(function (k) {
+      if (src && src[k] !== undefined && src[k] !== null) enemy[k] = src[k];
+    });
+    return enemy;
   }
 
   function uiToast(msg, type) {
@@ -3054,7 +3070,8 @@
         uiToast('Memasuki Dungeon L' + f + '...', 'info');
         Roaming.start(cfg);
       } else {
-        resumeIfVisible(); // batal: party tidak berubah, tetap di depan gerbang
+        partyRejectedToast(res);
+        resumeIfVisible(); // batal atau ditolak: party tidak berubah, tetap di depan gerbang
       }
     });
   }
@@ -3256,7 +3273,7 @@
         encounter = {
           isBoss: false, isRaid: false, isDungeon: isDungeonScale(state.mapType), canFlee: false, supportGauge: false,
           zone: state.zone, floor: state.floor, arenaId: pickEncounterArena(obj, false),
-          enemies: [{ archetypeId: obj.archId, tier: 'MINI_BOSS', level: obj.level || state.floor + 2, isMiniBoss: true, customName: obj.bossName }]
+          enemies: [copyEnemyOverrides(obj, { archetypeId: obj.archId, tier: 'MINI_BOSS', level: obj.level || state.floor + 2, isMiniBoss: true, customName: obj.customName || obj.bossName })]
         };
       }
       playBGM('boss');
@@ -3331,6 +3348,7 @@
     UI.pickParty({ context: 'DUNGEON', mapType: state.mapType, floor: state.floor }, function (res) {
       if (session !== state.sessionId) return;
       if (res && res.ok) uiToast('Party diperbarui.', 'info');
+      else partyRejectedToast(res);
       returnControl();
     });
     return HANDOFF;
@@ -3372,6 +3390,7 @@
       const isLab = bossId.indexOf('boss_') === 0;
       const enemy = { bossId: bossId, level: obj.level || f };
       if (obj.customName || obj.bossName) enemy.customName = obj.customName || obj.bossName;
+      copyEnemyOverrides(obj, enemy);
       // Extra Boss (eboss_*) true/false/true/false/true; Bos Labirin (boss_*) true/true/true/false/true.
       const enc = {
         isBoss: true, isRaid: isLab, isDungeon: true, canFlee: false, supportGauge: true,
@@ -3406,6 +3425,7 @@
     };
     if (sp && sp.archetypeId) enemy.archetypeId = sp.archetypeId;
     else if (obj.archId) enemy.archetypeId = obj.archId;
+    copyEnemyOverrides(obj, enemy);
     return {
       isBoss: false, isRaid: false, isDungeon: isDungeonScale(state.mapType), canFlee: false, supportGauge: false,
       zone: state.zone, floor: f, arenaId: pickEncounterArena(obj, false), enemies: [enemy]
@@ -3433,7 +3453,7 @@
       assists: Array.isArray(enc.assists) ? enc.assists.slice() : null, arenaId: enc.arenaId || null,
       hasPhaseGate: typeof enc.onPhaseGate === 'function',
       enemies: (enc.enemies || []).map(function (e) {
-        return { speciesId: e.speciesId, bossId: e.bossId, tier: e.tier, level: e.level, customName: e.customName, archetypeId: e.archetypeId };
+        return copyEnemyOverrides(e, { speciesId: e.speciesId, bossId: e.bossId, tier: e.tier, level: e.level, customName: e.customName, archetypeId: e.archetypeId });
       })
     };
   }
@@ -3537,7 +3557,7 @@
     const out = { speciesId: e.speciesId, level: e.level || state.floor, customName: e.customName || (sp && sp.name) || e.speciesId };
     if (e.tier) out.tier = String(e.tier).toUpperCase();
     if (sp && sp.archetypeId) out.archetypeId = sp.archetypeId;
-    return out;
+    return copyEnemyOverrides(e, out);
   }
 
   // Gelombang berurutan: satu Tempur.start per gelombang; HP, FP, dan pouch terbawa (tanpa pemulihan).
@@ -7545,7 +7565,8 @@
      * PE-8a (uji): pemicu internal tanpa harus berjalan di peta. Tidak dipakai permainan.
      * triggerEncounter = encounter Danger Gauge; useObject(id, ctx?) = pakai objek peta (alur OBJECT_USED biasa;
      * ctx { stepped: true } = diinjak, untuk Trap Zone);
-     * buildEncounter() = isian encounter Danger Gauge tanpa tempur; bossEncounter(id) = isian objek BOSS.
+     * buildEncounter() = isian encounter Danger Gauge tanpa tempur; bossEncounter(id, extra?) = isian objek BOSS
+     * (extra = isian objek tambahan); miniBossEncounter(obj) dan waveEnemy(e) = isian mini bos dan musuh gelombang.
      */
     _test: {
       triggerEncounter: function () { triggerRandomEncounter(); },
@@ -7556,11 +7577,13 @@
         return true;
       },
       buildEncounter: function () { return encounterSummary(buildRandomEncounterPayload()); },
-      bossEncounter: function (id) {
+      bossEncounter: function (id, extra) {
         const obj = state.objects.find(function (o) { return o.id === id; });
-        const enc = obj ? buildBossEncounter(obj) : null;
+        const enc = obj ? buildBossEncounter(extra ? Object.assign({}, obj, extra) : obj) : null;
         return enc ? encounterSummary(enc) : null;
       },
+      miniBossEncounter: function (obj) { return encounterSummary(buildMiniBossEncounter(obj, obj.speciesId, 'MINI_BOSS')); },
+      waveEnemy: function (e) { return trapWaveEnemy(e); },
       validArenaId: validArenaId,
       defeatText: DEFEAT_WAKE_TEXT
     },

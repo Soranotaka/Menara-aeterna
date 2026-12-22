@@ -6,12 +6,13 @@
  * PE-7b: fase maju (PARRY_CONFIG.approachMs/approachPct) sebelum ketukan pertama; tempo & jendela dari data.
  * PE-8b: assist hanya dari encounter (D16), serangan balik AOE satu pelaku (D49), FP serangan dasar (D50),
  *        pose baris 5 (D51a), duel, mini bos dari spesies, fase mulai 1, jalur damage tunggal.
- * PE-8b susulan: Break Gauge/slot dari isian encounter > data bos/duelist > ENEMY_CLASS_MULTS[tier];
- *        pengurang Break per aksi (BREAK_RULES, batas maxPerAction) sesuai P0 v3.9 Bab 10.12.
  * PE-8b-2: efek parry per ketukan (ON_PARRY_BEAT) dan parry penuh (ON_FULL_PARRY) dari SKILLS (Lampiran D),
  *        shift musuh (Bab 6.5), gerbang fase (HP ditahan, onPhaseGate sekali per gerbang), aturan bos dari data.
  * PE-8d: stat dasar party = Sistem.getDerivedStats (pasif stat dihitung sekali di sana); di sini hanya
  *        pengubah tempur. SPD musuh dari isian encounter > data bos/duelist > ENEMY_CLASS_MULTS[tier].
+ * PE-10a (P0 v3.10): Break Gauge, slot, hpMult, zirah dari isian encounter > data bos/duelist >
+ *        ENEMY_TIER_DEFAULTS[tier]. Break hanya dikurangi skill ber-efek BREAK (-1, +1 bila kelemahan),
+ *        maks 2 Broken per laga per musuh, kunci mundur, batas aksi beruntun, undian target rata.
  * Ekspor global: window.Tempur
  * ========================================================================== */
 (function (global) {
@@ -42,39 +43,40 @@
   const FALLBACK_DYNAMIC_SCALING = { "1": 1.0, "2": 1.55, "3": 2.05, "4": 2.5 };
 
   const FALLBACK_CLASS_MULTS = {
-    MOB:            { hp: 1.0, atk: 1.0,  def: 1.0,  breakGauge: 2, slots: 1, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 40,  coinPerZone: 30  },
-    ELITE:          { hp: 2.1, atk: 1.15, def: 1.15, breakGauge: 3, slots: 1, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 95,  coinPerZone: 65  },
-    MINI_BOSS:      { hp: 4.2, atk: 1.25, def: 1.20, breakGauge: 6, slots: 2, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 220, coinPerZone: 130 },
-    EXTRA_BOSS:     { hp: 6.5, atk: 1.35, def: 1.25, breakGauge: 8, slots: 2, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 420, coinPerZone: 240 },
-    LABYRINTH_BOSS: { hp: 8.5, atk: 1.40, def: 1.30, breakGauge: 10, slots: 2, spdBase: 103, spdPerZone: 5, spdPerIndex: 3, expPerZone: 750, coinPerZone: 400 }
+    MOB:            { hp: 1.0, atk: 1.0,  def: 1.0,  spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 40,  coinPerZone: 30  },
+    ELITE:          { hp: 2.1, atk: 1.15, def: 1.15, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 95,  coinPerZone: 65  },
+    MINI_BOSS:      { hp: 4.2, atk: 1.25, def: 1.20, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 220, coinPerZone: 130 },
+    EXTRA_BOSS:     { hp: 6.5, atk: 1.35, def: 1.25, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 420, coinPerZone: 240 },
+    LABYRINTH_BOSS: { hp: 8.5, atk: 1.40, def: 1.30, spdBase: 103, spdPerZone: 5, spdPerIndex: 3, expPerZone: 750, coinPerZone: 400 }
   };
 
-  // Aturan pengurang Break (P0 v3.9 Bab 10.12), salinan AeternaData.BREAK_RULES.
-  const FALLBACK_BREAK_RULES = { maxPerAction: 3, weakBonus: 1, exposedBonus: 1, basicAttackPerfect: 1 };
+  // Aturan Break, dorongan, dan giliran beruntun (P0 v3.10), salinan AeternaData.BREAK_RULES. Angka per tingkat
+  // (ENEMY_TIER_DEFAULTS) sengaja TIDAK disalin ke sini: tanpa data = tanpa Break Gauge, 1 slot, tanpa zirah.
+  const FALLBACK_BREAK_RULES = { maxPerAction: 2, weakBonus: 1, maxBrokenPerBattle: 2, brokenPushPct: 15, brokenDamagePct: 40, maxEnemyStreak: 3, maxSingleTargetStreak: 2 };
 
   const FALLBACK_ARCHETYPES = {
     arch_beast:      { id: "arch_beast",      name: "Serigala Liar",     weak: ["SLASH"],                 resist: ["BLUNT"],           aiTags: ["AGGRO_HIGH", "BLEED"] },
     arch_skirmisher: { id: "arch_skirmisher", name: "Penjarah Goblin",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLIND"] },
     arch_ooze:       { id: "arch_ooze",       name: "Lendir Rawa",       weak: ["BLUNT"],                 resist: ["PIERCE"],          aiTags: ["AOE_3T", "POISON"] },
-    arch_armored:    { id: "arch_armored",    name: "Penjaga Berzirah",  weak: ["BLUNT", "GUARD_BREAK"],  resist: ["SLASH", "PIERCE"], aiTags: ["AGGRO_HIGH", "DEF_PLUS_25"], defBonusPct: 25 },
+    arch_armored:    { id: "arch_armored",    name: "Penjaga Berzirah",  weak: ["BLUNT"],  resist: ["SLASH", "PIERCE"], aiTags: ["AGGRO_HIGH", "DEF_PLUS_25"], defBonusPct: 25 },
     arch_insect:     { id: "arch_insect",     name: "Kalajengking",      weak: ["BLUNT"],                 resist: ["SLASH"],           aiTags: ["HP_LOW", "POISON"] },
     arch_undead:     { id: "arch_undead",     name: "Penjaga Makam",     weak: ["BLUNT"],                 resist: ["PIERCE"],          aiTags: ["AGGRO_HIGH", "WOUNDED"] },
     arch_avian:      { id: "arch_avian",      name: "Harpy Langit",      weak: ["PIERCE"],                resist: ["BLUNT"],           aiTags: ["EVA_PLUS_15", "AOE_3T"],     evaBonusPct: 15 },
     arch_brute:      { id: "arch_brute",      name: "Raksasa Batu",      weak: ["PIERCE"],                resist: ["BLUNT"],           aiTags: ["TELEGRAPH_3T", "WOUNDED"] },
-    arch_mech:       { id: "arch_mech",       name: "Automaton",         weak: ["BLUNT", "GUARD_BREAK"],  resist: ["SLASH"],           aiTags: ["ADAPT_DEF", "AOE_3T"] },
+    arch_mech:       { id: "arch_mech",       name: "Automaton",         weak: ["BLUNT"],  resist: ["SLASH"],           aiTags: ["ADAPT_DEF", "AOE_3T"] },
     arch_phantom:    { id: "arch_phantom",    name: "Bayangan Rekaman",  weak: ["SLASH", "PIERCE"],       resist: ["BLUNT"],           aiTags: ["HP_LOW", "DRAIN_FP"] },
     arch_pk:         { id: "arch_pk",         name: "Pemburu Crimson",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLEED", "POISON"] },
-    arch_colossus:   { id: "arch_colossus",   name: "Wyvern Darat",      weak: ["PIERCE", "GUARD_BREAK"], resist: ["SLASH"],           aiTags: ["TELEGRAPH_3T", "AOE_3T"] }
+    arch_colossus:   { id: "arch_colossus",   name: "Wyvern Darat",      weak: ["PIERCE"], resist: ["SLASH"],           aiTags: ["TELEGRAPH_3T", "AOE_3T"] }
   };
 
   const FALLBACK_BOSSES = {
-    boss_l10:  { id: "boss_l10",  name: "Alpha Padang",       zone: 1,  archetypeId: "arch_beast",    weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [50],         specialRules: ["PHASE_CUTSCENE_50_HOLLOW"],     slots: 2 },
+    boss_l10:  { id: "boss_l10",  name: "Alpha Padang",       zone: 1,  archetypeId: "arch_beast",    weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [50],         specialRules: ["PHASE_CUTSCENE_50_HOLLOW"] },
     boss_l20:  { id: "boss_l20",  name: "Ratu Rawa",          zone: 2,  archetypeId: "arch_ooze",     weak: ["SLASH", "BLUNT"],       resist: ["PIERCE"], phaseGates: [50],        specialRules: ["POISON_MIST_AOE_3T"],           breakGauge: 4, slots: 2 },
-    boss_l30:  { id: "boss_l30",  name: "Penjaga Reruntuhan", zone: 3,  archetypeId: "arch_armored",  weak: ["BLUNT", "GUARD_BREAK"], resist: ["SLASH"],  phaseGates: [50],       specialRules: ["MONOLITH_SEALS_3"],             breakGauge: 5, slots: 2 },
+    boss_l30:  { id: "boss_l30",  name: "Penjaga Reruntuhan", zone: 3,  archetypeId: "arch_armored",  weak: ["BLUNT"], resist: ["SLASH"],  phaseGates: [50],       specialRules: ["MONOLITH_SEALS_3"],             breakGauge: 5, slots: 2 },
     boss_l40:  { id: "boss_l40",  name: "Arsitek Terbalik",   zone: 4,  archetypeId: "arch_phantom",  weak: ["PIERCE"],               resist: ["BLUNT"],  phaseGates: [50],        specialRules: ["ARENA_FLIP_AV_3T"],             breakGauge: 5, slots: 2 },
     boss_l50:  { id: "boss_l50",  name: "Leviathan Langit",   zone: 5,  archetypeId: "arch_colossus", weak: ["PIERCE"],               resist: ["SLASH"],  phaseGates: [66, 33],         specialRules: ["RAID_PRESSURE_DIVE"],           breakGauge: 5, slots: 2 },
     boss_l60:  { id: "boss_l60",  name: "Raja Beku",          zone: 6,  archetypeId: "arch_brute",    weak: ["BLUNT", "SLASH"],       resist: ["PIERCE"], phaseGates: [66, 33],        specialRules: ["BLIZZARD_DMG_PLUS_10"],         breakGauge: 5, slots: 2 },
-    boss_l70:  { id: "boss_l70",  name: "Mesin Pembelajar",   zone: 7,  archetypeId: "arch_mech",     weak: ["BLUNT", "GUARD_BREAK"], resist: ["SLASH"],  phaseGates: [66, 33],       specialRules: ["ADAPTIVE_DEF_REPEAT_SKILL"],    breakGauge: 5, slots: 2 },
+    boss_l70:  { id: "boss_l70",  name: "Mesin Pembelajar",   zone: 7,  archetypeId: "arch_mech",     weak: ["BLUNT"], resist: ["SLASH"],  phaseGates: [66, 33],       specialRules: ["ADAPTIVE_DEF_REPEAT_SKILL"],    breakGauge: 5, slots: 2 },
     boss_l80:  { id: "boss_l80",  name: "Rekaman Kagerou",    zone: 8,  archetypeId: "arch_phantom",  weak: ["SLASH", "PIERCE"],      resist: ["BLUNT"],  phaseGates: [66, 33], specialRules: ["MIMIC_COPY"],                   breakGauge: 5, slots: 2 },
     boss_l90:  { id: "boss_l90",  name: "Penjaga Sunyi",      zone: 9,  archetypeId: "arch_pk",       weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [66, 33],    specialRules: ["ISOLATION_1V1_AT_50"],          breakGauge: 6, slots: 2 },
     boss_l100: { id: "boss_l100", name: "Penguasa Tower",     zone: 10, archetypeId: "arch_colossus", weak: ["SLASH"],                resist: [],         phaseGates: [66, 33], specialRules: ["WEAKNESS_ROTATION_PER_PHASE"],  breakGauge: 6, slots: 3 }
@@ -86,7 +88,7 @@
       id: "sora_heavy", owner: "sora", name: "Tebasan Pembelah", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.35 }, { tag: "BREAK", val: 1 }],
       milestoneLv5: { extraEffects: [{ tag: "DEBUFF", stat: "DEF", pct: -15, turns: 2, target: "ENEMY" }] },
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [] }
     },
     sora_cleave: {
       id: "sora_cleave", owner: "sora", name: "Tebasan Sapuan", kind: "ACTIVE", fpCost: 2, cd: 1,
@@ -96,26 +98,25 @@
     },
     sora_parry_skill: {
       id: "sora_parry_skill", owner: "sora", name: "Tangkisan Balas", kind: "ACTIVE", fpCost: 2, cd: 1,
-      effects: [{ tag: "COUNTER", turns: 1, power: 1.30, dmgType: "SLASH", breakVal: 1 }, { tag: "PARRY_MOD", windowMs: 60, turns: 1 }],
-      milestoneLv5: { extraEffects: [{ tag: "RESOURCE", type: "FP", delta: 1 }] },
+      effects: [{ tag: "COUNTER", turns: 1, power: 1.30, dmgType: "SLASH" }, { tag: "PARRY_MOD", windowMs: 60, turns: 1 }],
+      milestoneLv5: { extraEffects: [{ tag: "BREAK", val: 1 }, { tag: "RESOURCE", type: "FP", delta: 1 }] },
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 100, turns: 1, target: "SELF" }] }
     },
     sora_thrust: {
       id: "sora_thrust", owner: "sora", name: "Tusukan Presisi", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.30, ignoreDefPct: 15, critBonusPct: 15 }],
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.30, ignoreDefPct: 15, critBonusPct: 15 }, { tag: "BREAK", val: 1 }],
       milestoneLv5: { extraEffects: [{ tag: "AILMENT", type: "BLEED", chance: 70, turns: 3, target: "ENEMY" }] },
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "BLEED", chance: 100, turns: 3, target: "ENEMY" }] }
     },
     sora_guardbreak: {
       id: "sora_guardbreak", owner: "sora", name: "Pengendali Jarak", kind: "ACTIVE", fpCost: 2, cd: 1,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.20, flags: ["GUARD_BREAK"] }, { tag: "BREAK", val: 2, bonusVsArmored: 1 }, { tag: "DISPEL", target: "ENEMY", count: 1 }],
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.20, flags: ["GUARD_BREAK"] }, { tag: "BREAK", val: 1 }, { tag: "DISPEL", target: "ENEMY", count: 1 }],
       milestoneLv5: { extraEffects: [{ tag: "BREAK", val: 1, target: "ALL_ENEMIES" }] },
       qte: { hits: 1, pattern: "HOLD_RELEASE", perfectBonus: [{ tag: "AV_SHIFT", target: "ENEMY", pct: 25 }] }
     },
     sora_apex: {
       id: "sora_apex", owner: "sora", name: "Teknik Puncak Pedang", kind: "ACTIVE", fpCost: 3, cd: 2,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.95 }, { tag: "BREAK", val: 2 }],
-      milestoneLv5: { extraEffects: [{ tag: "BREAK", val: 1 }] },
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.95 }, { tag: "BREAK", val: 1 }],
       qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "RESOURCE", type: "FP", delta: 1 }] }
     },
     // --- SORA: Ranting 4 (Dual Wielder) ---
@@ -123,22 +124,22 @@
       id: "sora_dw_cross", owner: "sora", name: "Tebasan Silang", kind: "ACTIVE", fpCost: 2, cd: 1, activeWhenLeftHand: "DUAL",
       effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 2, power: 0.80 }, { tag: "RESOURCE", type: "CHAIN", delta: 2 }],
       milestoneLv5: { extraEffects: [{ tag: "AV_SHIFT", target: "SELF", pct: -15 }] },
-      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
+      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [] }
     },
     sora_dw_connect: {
       id: "sora_dw_connect", owner: "sora", name: "Double Connect", kind: "ACTIVE", fpCost: 3, cd: 2, activeWhenLeftHand: "DUAL", reqChain: 3, consumeChain: true,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 2, power: 1.25 }, { tag: "BREAK", val: 2 }],
-      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "BREAK", val: 1, cancelNonUltTelegraph: true }] }
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 2, power: 1.25 }, { tag: "BREAK", val: 1 }],
+      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "CANCEL_TELEGRAPH", cancelNonUltTelegraph: true }] }
     },
     sora_dw_deflect: {
       id: "sora_dw_deflect", owner: "sora", name: "Tangkis Bilah Ganda", kind: "ACTIVE", fpCost: 2, cd: 2, activeWhenLeftHand: "DUAL",
-      effects: [{ tag: "COUNTER", turns: 1, power: 1.35, dmgType: "SLASH", breakVal: 1 }, { tag: "RESOURCE", type: "CHAIN", delta: 1 }, { tag: "PARRY_MOD", windowMs: 70, turns: 1 }],
+      effects: [{ tag: "COUNTER", turns: 1, power: 1.35, dmgType: "SLASH" }, { tag: "RESOURCE", type: "CHAIN", delta: 1 }, { tag: "PARRY_MOD", windowMs: 70, turns: 1 }],
       qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "RESOURCE", type: "FP", delta: 1 }] }
     },
     sora_dw_storm: {
       id: "sora_dw_storm", owner: "sora", name: "Tebasan Badai", kind: "ULTIMATE", fpCost: 6, cd: 99, activeWhenLeftHand: "DUAL", reqChain: 3, consumeChain: true,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 4, power: 0.95 }, { tag: "BREAK", val: 3 }, { tag: "DISPEL", target: "ENEMY", count: 9 }],
-      qte: { hits: 3, pattern: "TRIPLE", perfectBonus: [{ tag: "BREAK", val: 1, cancelAllTelegraph: true }] }
+      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 4, power: 0.95 }, { tag: "BREAK", val: 1 }, { tag: "DISPEL", target: "ENEMY", count: 9 }],
+      qte: { hits: 3, pattern: "TRIPLE", perfectBonus: [{ tag: "CANCEL_TELEGRAPH", cancelAllTelegraph: true }] }
     },
     // --- COMPANION (perwakilan, mode uji mandiri) ---
     shiori_lunge: {
@@ -159,7 +160,7 @@
     toma_kesa: {
       id: "toma_kesa", owner: "toma", name: "Tebasan Kesa", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.40 }, { tag: "BREAK", val: 1 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [] }
     },
     toma_sweep: {
       id: "toma_sweep", owner: "toma", name: "Sapuan Lebar", kind: "ACTIVE", fpCost: 2, cd: 1,
@@ -168,7 +169,7 @@
     },
     nata_bash: {
       id: "nata_bash", owner: "nata", name: "Hantam Perisai", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.20 }, { tag: "BREAK", val: 2 }],
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.20 }, { tag: "BREAK", val: 1 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AV_SHIFT", target: "ENEMY", pct: 15 }] }
     },
     nata_taunt: {
@@ -179,7 +180,7 @@
     kensei_slash: {
       id: "kensei_slash", owner: "kensei", name: "Tebasan Barisan", kind: "ACTIVE", fpCost: 2, cd: 0,
       effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "RESOURCE", type: "SUPPORT_GAUGE", delta: 12 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
+      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [] }
     },
     kensei_u_formguard: {
       id: "kensei_u_formguard", owner: "kensei", name: "Formasi Tahan Gempur", kind: "ACTIVE", fpCost: 3, cd: 3,
@@ -203,13 +204,13 @@
     },
     bento_bonk: {
       id: "bento_bonk", owner: "bento", name: "Hantaman Gada", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "BREAK", val: 2 }],
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "BREAK", val: 1 }],
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "WOUNDED", chance: 60, turns: 2, target: "ENEMY" }] }
     },
     akane_strike: {
       id: "akane_strike", owner: "akane", name: "Pukulan Landasan", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.40, flags: ["GUARD_BREAK"] }, { tag: "BREAK", val: 2, bonusVsArmored: 1 }],
-      qte: { hits: 1, pattern: "HOLD_RELEASE", perfectBonus: [{ tag: "BREAK", val: 1 }] }
+      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.40, flags: ["GUARD_BREAK"] }, { tag: "BREAK", val: 1 }],
+      qte: { hits: 1, pattern: "HOLD_RELEASE", perfectBonus: [] }
     }
   };
 
@@ -446,33 +447,46 @@
     return table.MOB || { hp: 1, atk: 1, def: 1, expPerZone: 0, coinPerZone: 0 };
   }
 
-  // Break Gauge & slot (P0 v3.9 Bab 10.12) dengan urutan sumber:
-  // (1) isian breakGauge / slots musuh di encounter, (2) data bos / duelist, (3) tabel per tingkat
-  // ENEMY_CLASS_MULTS[tier] (+ breakPerZone x (zona - 1) bila diisi; kosong di Zona 1).
-  // Tidak bergantung level. Phase Gate tidak menambah slot. Tanpa angka sendiri di kode.
-  function resolveBreakAndSlots(spec, def, tier, zone) {
-    const pickNum = function (v) { return typeof v === "number" && v > 0 ? v : null; };
-    const mult = getClassMult(tier);
-    let breakGauge = pickNum(spec && spec.breakGauge);
-    let breakSrc = "ENCOUNTER";
-    if (breakGauge === null && def) { breakGauge = pickNum(def.breakGauge); breakSrc = "DEF"; }
-    if (breakGauge === null) {
-      breakSrc = "TIER";
-      const baseG = pickNum(mult.breakGauge);
-      if (baseG !== null) {
-        const perZone = typeof mult.breakPerZone === "number" ? mult.breakPerZone : 0;
-        breakGauge = baseG + perZone * Math.max(0, (zone || 1) - 1);
-      } else {
-        reportMissing("Break Gauge tingkat", tier);
-        breakGauge = 0; // tanpa data = tanpa Break Gauge (tidak bisa Broken)
+  // Break Gauge, slot, hpMult, zirah (P0 v3.10) dengan urutan sumber per nilai:
+  // (1) isian musuh di encounter / objek peta, (2) data bos / duelist, (3) ENEMY_TIER_DEFAULTS[tier].
+  // n = jumlah anggota party saat laga mulai, k = DYNAMIC_SCALING[n]. Break MINI_BOSS / EXTRA_BOSS /
+  // LABYRINTH_BOSS = round(dasar x k); MOB dan ELITE tidak diskalakan. Slot = slotsByParty[n - 1]; isian lama
+  // `slots` (satu angka, data bos Zona 2+) dibaca sebagai angka yang sama untuk semua ukuran party.
+  // Tanpa angka sendiri di kode.
+  const SCALED_BREAK_TIERS = { MINI_BOSS: 1, EXTRA_BOSS: 1, LABYRINTH_BOSS: 1 };
+  function resolveBreakAndSlots(spec, def, tier, partySize) {
+    const n = clamp(Math.floor(numOr(partySize, 1)), 1, 4);
+    const tierDef = dataTable("ENEMY_TIER_DEFAULTS", {})[tier] || null;
+    if (!tierDef) reportMissing("Bawaan tingkat (ENEMY_TIER_DEFAULTS)", tier);
+    const sources = [["ENCOUNTER", spec], ["DEF", def], ["TIER", tierDef]];
+    const pick = function (read, none) {
+      for (let i = 0; i < sources.length; i++) {
+        const v = sources[i][1] ? read(sources[i][1]) : null;
+        if (v !== null) return { v: v, src: sources[i][0] };
       }
-    }
-    let slots = pickNum(spec && spec.slots);
-    let slotSrc = "ENCOUNTER";
-    if (slots === null && def) { slots = pickNum(def.slots); slotSrc = "DEF"; }
-    if (slots === null) { slots = pickNum(mult.slots); slotSrc = "TIER"; }
-    if (slots === null) { reportMissing("Slot tingkat", tier); slots = 1; } // minimal satu token giliran
-    return { breakGauge: breakGauge, slots: Math.floor(slots), breakSrc: breakSrc, slotSrc: slotSrc };
+      return { v: none, src: "NONE" };
+    };
+    const num = function (key, min) {
+      return function (o) { return typeof o[key] === "number" && isFinite(o[key]) && o[key] >= min ? o[key] : null; };
+    };
+    const g = pick(num("breakGauge", 1), 0); // tanpa data = tanpa Break Gauge (tidak bisa Broken)
+    const s = pick(function (o) {
+      const a = o.slotsByParty;
+      if (Array.isArray(a) && a.length) {
+        const v = a[Math.min(n, a.length) - 1];
+        if (typeof v === "number" && v >= 1) return Math.floor(v);
+      }
+      return typeof o.slots === "number" && o.slots >= 1 ? Math.floor(o.slots) : null;
+    }, 1);
+    const hp = pick(function (o) { return typeof o.hpMult === "number" && o.hpMult > 0 ? o.hpMult : null; }, 1);
+    const ar = pick(num("armorPct", 0), 0);
+    return {
+      breakGauge: SCALED_BREAK_TIERS[tier] ? Math.round(g.v * getDynamicScale(n)) : g.v,
+      slots: s.v,
+      hpMult: hp.v,
+      armorPct: clamp(ar.v, 0, 100),
+      breakSrc: g.src, slotSrc: s.src, hpMultSrc: hp.src, armorSrc: ar.src
+    };
   }
 
   // SPD dasar musuh (PE-8d) dengan urutan sumber sama seperti Break (P0 Bab 10.12):
@@ -715,7 +729,8 @@
     // Parry ketukan (serangan musuh yang sedang berjalan) & hasil terakhir (uji)
     parry: null,
     lastParry: null,
-    breakAction: null, // pencatat Break per aksi (Bab 10.12)
+    breakAction: null, // pencatat Break per aksi
+    singleStreak: { uid: null, count: 0 }, // serangan SINGLE beruntun ke satu anggota (semua musuh)
     actionSeq: 0,      // nomor aksi berjalan (gerbang fase: sisa damage aksi yang sama hangus)
     phaseGateLog: [],  // gerbang fase yang terlewati (uji & laporan)
     shiftLog: [],      // shift musuh yang terpicu
@@ -846,6 +861,7 @@
     B.parry = null;
     B.lastParry = null;
     B.breakAction = null;
+    B.singleStreak = { uid: null, count: 0 };
     B.actionSeq = 0;
     B.phaseGateLog = [];
     B.shiftLog = [];
@@ -1032,7 +1048,9 @@
         ignoreDef: passiveIgnoreDef + gearIgnoreDefPct,
         bluntDmgPct: passiveBluntPct,
         dotReducePct: passiveDotReducePct,
-        healEffPct: passiveHealEffPct
+        healEffPct: passiveHealEffPct,
+        // Efek unik gear ue_wpn_break1 (Sistem.getDerivedStats uniqueMods): damage ke musuh Broken.
+        dmgVsBrokenPct: Math.max(0, Number(d.uniqueMods && d.uniqueMods.dmgVsBrokenPct) || 0)
       },
       // Biaya stimulan (stimCost) per laga: kuota dari FIELD_MOD fieldStimQuota pasif milik unit ini.
       stimLeft: Math.max(0, Math.round(stimQuota)),
@@ -1111,11 +1129,11 @@
       return (typeof v === "number" && v > 0 ? v : 1) * (typeof ev === "number" && ev > 0 ? ev : 1);
     };
     const scaleN = getDynamicScale(partySize);
-    const maxHp = Math.round(baseHp * mult.hp * sm("hp") * scaleN);
+    const bs = resolveBreakAndSlots(spec, bossDef || duelist, tier, partySize);
+    const maxHp = Math.round(baseHp * mult.hp * scaleN * bs.hpMult * sm("hp"));
     let atk = Math.round(baseAtk * mult.atk * sm("atk"));
     let def = Math.round(baseDef * mult.def * sm("def"));
     let spd = Math.round((spdInfo.spd + idx * spdInfo.spdPerIndex) * sm("spd"));
-    const bs = resolveBreakAndSlots(spec, bossDef || duelist, tier, (bossDef && bossDef.zone) || B.zone || Z);
     let maxBreak = bs.breakGauge;
     const slots = bs.slots;
 
@@ -1163,7 +1181,8 @@
       tier: tier,
       isBoss: !!bossDef || isLabBoss || tier === "EXTRA_BOSS",
       unique: isUniqueSpec(spec),
-      armored: (arch.defBonusPct || 0) > 0,
+      hpMult: bs.hpMult,
+      armorPct: bs.armorPct, // damage diterima berkurang sekian persen selama tidak Broken
       alive: true,
       lv: L,
       zone: Z,
@@ -1176,6 +1195,9 @@
       slotSrc: bs.slotSrc,
       broken: false,
       brokenTurns: 0,
+      brokenCount: 0,      // berapa kali Broken di laga ini (batas BREAK_RULES.maxBrokenPerBattle)
+      pushLocked: false,   // sudah dimundurkan sejak aksi terakhirnya
+      actionStreak: 0,     // aksi beruntun sejak anggota party terakhir beraksi
       slots: slots,
       weak: weak.slice(),
       resist: resist.slice(),
@@ -1206,8 +1228,7 @@
       baseRes: isLabBoss ? 35 : 12,
       buffs: dossierDefDown ? [{ stat: "DEF", pct: -15, turns: 99, tag: "dossier" }] : [],
       ailments: [],
-      exposedTurns: 0,
-      telegraph: null, // { name, pattern, isAoe, power }
+      telegraph: null, // { name, move, target }
       turnCounter: 0,
       phaseGates: gates,
       phaseTriggered: [],
@@ -1325,30 +1346,26 @@
     target.buffs.push({ stat: stat, pct: pct, turns: turns, tag: tag || ("std_" + (pct >= 0 ? "p" : "n")) });
   }
 
-  // Status EXPOSED (DEBUFF stat EXPOSED dari SKILLS): { breakBonus, critBonusPct, turns } dari data efek.
+  // Status EXPOSED (DEBUFF stat EXPOSED dari SKILLS): { critBonusPct, turns } dari data efek. Tidak mengubah Break.
   // Durasi turun di awal giliran target (tickStatusOnTurnStart, sama seperti buff lain).
   function applyExposed(target, ef) {
     if (!target || !target.alive) return null;
     const turns = Math.max(1, Math.round(numOr(ef.turns, 2))); // bawaan sama dengan DEBUFF lain
-    const bb = typeof ef.breakBonus === "number" ? Math.max(0, ef.breakBonus) : null;
     const cc = Math.max(0, numOr(ef.critBonusPct, 0));
     let entry = target.buffs.find(function (b) { return b.stat === "EXPOSED" && b.tag === "exposed"; });
     if (entry) {
       entry.turns = Math.max(entry.turns, turns);
-      if (bb !== null) entry.breakBonus = Math.max(numOr(entry.breakBonus, 0), bb);
       entry.critBonusPct = Math.max(numOr(entry.critBonusPct, 0), cc);
     } else {
-      entry = { stat: "EXPOSED", pct: 0, turns: turns, tag: "exposed", breakBonus: bb, critBonusPct: cc };
+      entry = { stat: "EXPOSED", pct: 0, turns: turns, tag: "exposed", critBonusPct: cc };
       target.buffs.push(entry);
     }
     return entry;
   }
 
-  // Teks melayang EXPOSED (tanpa angka kosong): "EXPOSED BREAK +1 CRIT +20% (3t)".
+  // Teks melayang EXPOSED (tanpa angka kosong): "EXPOSED CRIT +20% (3t)".
   function exposedLabel(entry) {
     const parts = ["EXPOSED"];
-    const bb = typeof entry.breakBonus === "number" ? entry.breakBonus : numOr(getBreakRules().exposedBonus, 0);
-    if (bb > 0) parts.push("BREAK +" + bb);
     if (numOr(entry.critBonusPct, 0) > 0) parts.push("CRIT +" + entry.critBonusPct + "%");
     parts.push("(" + entry.turns + "t)");
     return parts.join(" ");
@@ -1373,8 +1390,19 @@
     return true;
   }
 
-  function shiftAV(target, pct) {
-    if (!target || !target.alive) return;
+  // Geser antrean giliran: SEMUA token milik target bergeser sama jauh (pct dari satu giliran penuh).
+  // Musuh hanya bisa dimundurkan sekali di antara dua aksinya (pushLocked, dibuka di runEnemyTurn);
+  // bangkit dari Broken bukan aksi. opts.noLock: pergeseran aturan arena, bukan efek mundur.
+  // Memajukan giliran tidak dikunci. Mengembalikan true bila pergeseran terjadi.
+  function shiftAV(target, pct, opts) {
+    if (!target || !target.alive) return false;
+    if (target.side === "ENEMY" && pct > 0 && !(opts && opts.noLock)) {
+      if (target.pushLocked) {
+        spawnFloat(target, "TAK TERGESER", "#adb5bd", 12);
+        return false;
+      }
+      target.pushLocked = true;
+    }
     // Anti-loop: cap maju maks -50% per giliran (P2 Bab 1.2)
     const clampedPct = Math.max(-50, pct);
     const spd = Math.max(10, getEffectiveStat(target, "SPD"));
@@ -1387,13 +1415,16 @@
     }
     spawnFloat(target, (clampedPct < 0 ? "AV " : "DELAY +") + Math.round(clampedPct) + "%", clampedPct < 0 ? "#7de0ff" : "#ffb969", 12);
     renderTimeline();
+    return true;
   }
 
   function computeDamage(attacker, defender, opts) {
     const power = opts.power || 1.0;
     const dmgType = opts.dmgType || attacker.dmgType || "SLASH";
     const flags = opts.flags || [];
-    const ignoreDefPct = clamp((opts.ignoreDefPct || 0) + (attacker.passives ? attacker.passives.ignoreDef : 0), 0, 85);
+    const stTier = getStanceTierDef(attacker); // Assault II: ignoreDefPct dari STANCES
+    const ignoreDefPct = clamp((opts.ignoreDefPct || 0) + (attacker.passives ? attacker.passives.ignoreDef : 0) +
+      numOr(stTier && stTier.ignoreDefPct, 0), 0, 85);
 
     // Cek akurasi / EVA (Blind mengurangi akurasi -25%)
     if (flags.indexOf("IGNORE_EVA") < 0 && !opts.noMiss && !defender.broken) {
@@ -1433,8 +1464,13 @@
       }
     }
 
-    // Broken state: +40% dmg (1.40x)
-    if (defender.broken) raw *= 1.40;
+    // Broken: damage diterima +brokenDamagePct% (BREAK_RULES), ditambah efek gear dmgVsBrokenPct.
+    if (defender.broken) {
+      raw *= 1 + numOr(getBreakRules().brokenDamagePct, 0) / 100;
+      if (attacker.side === "ALLY" && attacker.passives && attacker.passives.dmgVsBrokenPct > 0) {
+        raw *= 1 + attacker.passives.dmgVsBrokenPct / 100;
+      }
+    }
 
     // Bonus damage bersyarat efek skill (bonusVs..., ON_BROKEN_TARGET), persen dari data efek.
     if (opts.bonusPct) raw *= 1 + opts.bonusPct / 100;
@@ -1509,12 +1545,12 @@
     };
   }
 
-  // ---- Pengurang Break (P0 v3.9 Bab 10.12) ----
-  // Satu aksi = satu serangan dasar, satu skill, satu assist, atau satu hasil parry penuh.
-  // Selama aksi berjalan, B.breakAction mencatat Break yang sudah dikurangi per target agar batas
-  // BREAK_RULES.maxPerAction berlaku setelah semua bonus; bonus kelemahan & Exposed sekali per target.
+  // ---- Pengurang Break (P0 v3.10) ----
+  // Hanya efek BREAK pada skill (effects, atau milestoneLv5 sesuai level) yang sampai ke sini. Selama satu
+  // aksi, B.breakAction mencatat Break per target: dasar -1 sekali (nilai n pada BREAK[n] = 1), +weakBonus
+  // sekali bila dmgType skill termasuk kelemahan, dan batas BREAK_RULES.maxPerAction.
   function beginBreakAction(kind) {
-    B.breakAction = { kind: kind, spent: {}, weakUsed: {}, exposedUsed: {} };
+    B.breakAction = { kind: kind, spent: {}, baseUsed: {}, weakUsed: {}, immuneShown: {} };
     return B.breakAction;
   }
 
@@ -1522,20 +1558,16 @@
     B.breakAction = null;
   }
 
-  // Exposed: debuff stat EXPOSED dari data skill (breakBonus & critBonusPct efek itu; tanpa breakBonus =
-  // BREAK_RULES.exposedBonus) atau penanda lama exposedTurns (BREAK_RULES.exposedBonus, tanpa CRIT).
-  // null = tidak Exposed. Beberapa sumber: nilai terbesar.
+  // Exposed: debuff stat EXPOSED dari data skill (critBonusPct terbesar). null = tidak Exposed.
   function getExposedInfo(u) {
     if (!u) return null;
-    const rb = Math.max(0, numOr(getBreakRules().exposedBonus, 0));
-    let info = u.exposedTurns > 0 ? { breakBonus: rb, critBonusPct: 0 } : null;
+    let info = null;
     const list = Array.isArray(u.buffs) ? u.buffs : [];
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
       if (b.stat !== "EXPOSED" || !(b.turns > 0)) continue;
-      const bb = typeof b.breakBonus === "number" ? Math.max(0, b.breakBonus) : rb;
       const cc = Math.max(0, numOr(b.critBonusPct, 0));
-      info = info ? { breakBonus: Math.max(info.breakBonus, bb), critBonusPct: Math.max(info.critBonusPct, cc) } : { breakBonus: bb, critBonusPct: cc };
+      info = { critBonusPct: info ? Math.max(info.critBonusPct, cc) : cc };
     }
     return info;
   }
@@ -1544,38 +1576,39 @@
     return !!getExposedInfo(u);
   }
 
-  // Break serangan dasar: hanya QTE Perfect (bukan autoTiming). Serangan dasar di tempur.js tidak
-  // punya QTE, jadi doBasicAttack memanggil ini dengan grade null (= 0).
-  function getBasicAttackBreak(grade, autoTiming) {
-    if (grade !== "PERFECT" || autoTiming) return 0;
-    return Math.max(0, numOr(getBreakRules().basicAttackPerfect, 0));
+  // Musuh yang sudah Broken maxBrokenPerBattle kali kebal Break sampai laga selesai.
+  function isBreakImmune(u) {
+    const max = getBreakRules().maxBrokenPerBattle;
+    return !!u && typeof max === "number" && numOr(u.brokenCount, 0) >= max;
   }
 
-  // opts.weak: dmgType skill termasuk kelemahan target (hanya jalur skill BREAK[n]).
-  // Mengembalikan Break yang benar-benar dikurangi.
+  // opts.weak: dmgType skill termasuk kelemahan target. Mengembalikan Break yang benar-benar dikurangi.
   function applyBreakDamage(enemy, amount, opts) {
     opts = opts || {};
     if (!enemy || !enemy.alive || enemy.broken || !(enemy.maxBreak > 0)) return 0;
-    const base = numOr(amount, 0);
-    if (!(base > 0)) return 0; // aksi yang tidak mengurangi Break tidak mendapat bonus apa pun
+    if (!(numOr(amount, 0) > 0)) return 0;
     const R = getBreakRules();
     const own = !B.breakAction;
     const A = own ? beginBreakAction("SINGLE") : B.breakAction;
+    if (own) endBreakAction();
     const key = enemy.uid;
-    let total = base;
+    if (isBreakImmune(enemy)) {
+      if (!A.immuneShown[key]) spawnFloat(enemy, "KEBAL BREAK", "#adb5bd", 12);
+      A.immuneShown[key] = true;
+      return 0;
+    }
+    let total = 0;
+    if (!A.baseUsed[key]) {
+      A.baseUsed[key] = true;
+      total = 1;
+    }
     if (opts.weak && !A.weakUsed[key]) {
       A.weakUsed[key] = true;
       total += Math.max(0, numOr(R.weakBonus, 0));
     }
-    const exInfo = getExposedInfo(enemy);
-    if (exInfo && !A.exposedUsed[key]) {
-      A.exposedUsed[key] = true;
-      total += exInfo.breakBonus;
-    }
     const cap = typeof R.maxPerAction === "number" ? R.maxPerAction : Infinity;
     const spent = A.spent[key] || 0;
-    total = Math.min(total, Math.max(0, cap - spent));
-    if (own) endBreakAction();
+    total = Math.min(total, Math.max(0, cap - spent), enemy.breakGauge);
     if (total <= 0) return 0;
     A.spent[key] = spent + total;
 
@@ -1583,14 +1616,17 @@
     if (enemy.breakGauge === 0) {
       enemy.broken = true;
       enemy.brokenTurns = 1;
+      enemy.brokenCount = numOr(enemy.brokenCount, 0) + 1;
       enemy.telegraph = null; // Batal Telegraph!
-      shiftAV(enemy, 30);     // AV +30%
+      // Dorongan Broken memakai kunci yang sama; bila terkunci hanya dorongannya yang dilewati.
+      const push = numOr(R.brokenPushPct, 0);
+      if (push > 0) shiftAV(enemy, push);
       addSupportGauge(15);
       playSFX("break");
       triggerHitStop(75);
       triggerShake(10, 260);
       spawnFloat(enemy, "BROKEN!", "#ffd166", 20);
-      setLog(enemy.name + " HANCUR (BROKEN)! Damage +40% & Telegraph batal!");
+      setLog(enemy.name + " HANCUR (BROKEN)! Damage +" + numOr(R.brokenDamagePct, 0) + "% & Telegraph batal!");
 
       // Boss L30: Segel Monolit
       if (enemy.monolithSeals > 0) {
@@ -1634,7 +1670,7 @@
   }
 
   // Jalur damage tunggal (PE-8b): SEMUA pengurangan HP unit lewat sini (serangan, DoT, pantulan,
-  // tekanan raid, efek bos). Urutan: Bond Cover -> Shield -> batas fase bos -> batas duel ->
+  // tekanan raid, efek bos). Urutan: zirah musuh -> Bond Cover -> Shield -> batas fase bos -> batas duel ->
   // revive / deathSave -> cek HP 0.
   function dealDamageToUnit(target, dmg, opts) {
     if (!target || !target.alive) return 0;
@@ -1646,6 +1682,11 @@
     // Gerbang fase baru terlewati: sisa damage aksi yang sama (sisa hit, pantulan, serangan balik) hangus.
     if (target.side === "ENEMY" && target.gateLockAction === B.actionSeq) return 0;
     let remain = dmg;
+    // Zirah (armorPct): selama musuh tidak Broken, damage diterima x (1 - armorPct / 100), sesudah semua
+    // pengali lain. Berlaku juga setelah bangkit dan setelah kebal Break. opts.ignoreArmor: hanya kait uji.
+    if (target.side === "ENEMY" && !target.broken && target.armorPct > 0 && remain > 0 && !opts.ignoreArmor) {
+      remain = Math.max(1, Math.round(remain * (1 - target.armorPct / 100)));
+    }
 
     // Perisai Ikatan (GUARD_COVER COVER_LOW_HP pasif, SKILLS): serangan mematikan ke rekan ber-HP di bawah
     // hpThresholdPct dialihkan ke pemilik, dikurangi mitigatePct per Lv.
@@ -1925,12 +1966,20 @@
     }
   }
 
+  // Assault III: tiap crit Sora (skill, serangan dasar, serangan balik) memajukan gilirannya sendiri
+  // (STANCES.ASSAULT.tiers[3].avShiftSelfOnCritPct).
+  function applyStanceCrit(actor) {
+    const td = getStanceTierDef(actor);
+    const pct = numOr(td && td.avShiftSelfOnCritPct, 0);
+    if (pct !== 0) shiftAV(actor, pct);
+  }
+
   function executeModularEffects(actor, effects, primaryTarget, ctx) {
     ctx = ctx || {};
     const qteMult = ctx.qteMult || 1.0;
-    // dmgType skill untuk bonus kelemahan Break = dmgType efek DMG pertama (cadangan dmgType pelaku).
+    // dmgType skill untuk bonus kelemahan Break = dmgType efek DMG / COUNTER pertama (cadangan dmgType pelaku).
     if (ctx.breakDmgType === undefined) {
-      const dmgEf = effects.find(function (e) { return e && e.tag === "DMG"; });
+      const dmgEf = effects.find(function (e) { return e && (e.tag === "DMG" || e.tag === "COUNTER"); });
       ctx.breakDmgType = dmgEf ? (dmgEf.dmgType || actor.dmgType || null) : null;
     }
 
@@ -1957,11 +2006,9 @@
             const avgHp = B.allies.reduce(function (acc, a) { return acc + (a.alive ? a.hp / a.maxHp : 0); }, 0) / Math.max(1, B.allies.length);
             if (avgHp < 0.5) extraMult += ef.bonusIfPartyAvgHpBelow50Pct / 100;
           }
-          const guardBreakFlag = Array.isArray(ef.flags) && ef.flags.indexOf("GUARD_BREAK") >= 0;
           for (let tIdx = 0; tIdx < targets.length; tIdx++) {
             const tgt = targets[tIdx];
             if (!tgt.alive) continue;
-            let guardBreakDone = false;
             for (let h = 0; h < hits; h++) {
               if (!tgt.alive) break;
               const bonusPct = conditionalDmgBonusPct(ef, tgt, skillHooks);
@@ -1986,28 +2033,16 @@
                 spawnFloat(tgt, "MISS", "#adb5bd", 14);
               } else {
                 dealDamageToUnit(tgt, res.dmg, res);
-                // Kelemahan menambah damage saja; Break hanya dari efek BREAK (Bab 10.12).
+                // Kelemahan menambah damage saja; Break hanya dari efek BREAK.
                 if (res.isCrit && actor.side === "ALLY") {
                   // Passive hooks ON_CRIT
-                  if (actor.id === "sora" && actor.stance === "ASSAULT" && tgt.side === "ENEMY") {
-                    // Assault II/III: Crit -critBreakBonus (STANCES.ASSAULT.tiers[n]); dalam aksi skill yang sama.
-                    const atd = getStanceTierDef(actor);
-                    const cb = Math.max(0, numOr(atd && atd.critBreakBonus, 0));
-                    if (cb > 0) applyBreakDamage(tgt, cb);
-                  }
+                  applyStanceCrit(actor);
                   if (actor.id === "sora" && actor.stance === "TEMPEST") {
                     actor.chain = clamp(actor.chain + 2, 0, 3);
                   }
                   // PASSIVE_HOOK ON_CRIT (Aliran Dua Bilah): AV diri avShiftSelfPct per Lv dari SKILLS.
                   const avCrit = sumAlwaysOn(actor, "PASSIVE_HOOK", "ON_CRIT", "avShiftSelfPct");
                   if (avCrit !== 0) shiftAV(actor, avCrit);
-                }
-                // PASSIVE_HOOK ON_GUARD_BREAK (Gaya Perisai): hit ber-flag GUARD_BREAK yang kena mengurangi
-                // Break tambahan breakBonus, sekali per target per efek, lewat applyBreakDamage (batas per aksi).
-                if (guardBreakFlag && !guardBreakDone && actor.side === "ALLY" && tgt.side === "ENEMY" && tgt.alive) {
-                  guardBreakDone = true;
-                  const gb = Math.max(0, sumAlwaysOn(actor, "PASSIVE_HOOK", "ON_GUARD_BREAK", "breakBonus"));
-                  if (gb > 0) applyBreakDamage(tgt, gb);
                 }
                 if (actor.side === "ALLY") addSupportGauge(6);
               }
@@ -2016,20 +2051,26 @@
           break;
         }
         case "BREAK": {
-          const targets = resolveTargets(actor, ef.target || "ENEMY", primaryTarget);
+          if (ctx.isAssist) break; // assist tidak pernah mengurangi Break
+          // Skill tanpa target musuh (Tangkisan Balas Lv5): musuh yang sedang dipilih pemain.
+          const primary = primaryTarget && primaryTarget.side === "ENEMY" ? primaryTarget
+            : B.enemies.find(function (e) { return e.alive && e.uid === B.selectedEnemyUid; }) || primaryTarget;
+          const targets = resolveTargets(actor, ef.target || "ENEMY", primary);
           for (let t = 0; t < targets.length; t++) {
             const tgt = targets[t];
             if (tgt.side !== "ENEMY" || !tgt.alive) continue;
-            let val = numOr(ef.val, 0);
-            if (ef.bonusVsArmored && (tgt.armored || tgt.ironBulwark)) val += ef.bonusVsArmored;
-            if (ef.bonusVsBroken && tgt.broken) val += ef.bonusVsBroken;
-            if ((ef.cancelNonUltTelegraph || ef.cancelAllTelegraph) && tgt.telegraph) {
-              tgt.telegraph = null;
-              spawnFloat(tgt, "TELEGRAPH BATAL!", "#74c0fc", 13);
-            }
-            // Bonus kelemahan: dmgType skill termasuk kelemahan target (satu-satunya jalur; bukan assist).
-            const weakHit = !!ctx.breakDmgType && !ctx.isAssist && Array.isArray(tgt.weak) && tgt.weak.indexOf(ctx.breakDmgType) >= 0;
-            applyBreakDamage(tgt, val, { weak: weakHit });
+            const weakHit = !!ctx.breakDmgType && Array.isArray(tgt.weak) && tgt.weak.indexOf(ctx.breakDmgType) >= 0;
+            applyBreakDamage(tgt, ef.val, { weak: weakHit });
+          }
+          break;
+        }
+        case "CANCEL_TELEGRAPH": {
+          // Pembawa cancelNonUltTelegraph / cancelAllTelegraph (perfectBonus Double Connect & Tebasan Badai).
+          const targets = resolveTargets(actor, ef.target || "ENEMY", primaryTarget);
+          for (let t = 0; t < targets.length; t++) {
+            if (!targets[t].alive || !targets[t].telegraph) continue;
+            targets[t].telegraph = null;
+            spawnFloat(targets[t], "TELEGRAPH BATAL!", "#74c0fc", 13);
           }
           break;
         }
@@ -2170,8 +2211,7 @@
             turns: ef.turns || 1,
             power: ef.power || 1.30,
             scale: ef.scale || null,
-            dmgType: ef.dmgType || actor.dmgType,
-            breakVal: ef.breakVal || 1
+            dmgType: ef.dmgType || actor.dmgType
           };
           spawnFloat(actor, "KUDA-KUDA BALAS", "#a8e6cf", 13);
           break;
@@ -2349,8 +2389,12 @@
   // =========================================================================
   // 9. ANTREAN CTB (AV = 10000 / SPD) & SIKLUS GILIRAN
   // =========================================================================
+  // Token awal: setengah giliran + sebaran slot. Anggota party ke-k dari n (Sora k = 1, lalu urutan party)
+  // mulai dengan tambahan k / n giliran penuh.
   function initCTB() {
     B.ctbTokens = [];
+    const order = B.allies.filter(function (a) { return a.id === "sora"; })
+      .concat(B.allies.filter(function (a) { return a.id !== "sora"; }));
     const all = B.allies.concat(B.enemies);
     for (let i = 0; i < all.length; i++) {
       const u = all[i];
@@ -2360,7 +2404,8 @@
       const slots = u.slots || 1;
       for (let s = 0; s < slots; s++) {
         // Sedikit jitter awal untuk menghindari tie identik
-        const offset = (s * (baseAv / slots)) + trueRandom() * 3;
+        const offset = (s * (baseAv / slots)) + trueRandom() * 3 +
+          (u.side === "ALLY" ? baseAv * (order.indexOf(u) + 1) / order.length : 0);
         B.ctbTokens.push({ uid: u.uid + "_s" + s, unit: u, av: baseAv * 0.5 + offset, slotIndex: s });
       }
     }
@@ -2388,6 +2433,8 @@
 
     // Turunkan durasi buff / shield / guard / cooldown
     for (let i = unit.buffs.length - 1; i >= 0; i--) {
+      // Buff yang didapat di giliran musuh (Razor Timing): dihitung mulai giliran ini, tidak hangus sebelum dipakai.
+      if (unit.buffs[i].fresh) { unit.buffs[i].fresh = false; continue; }
       unit.buffs[i].turns--;
       if (unit.buffs[i].turns <= 0) unit.buffs.splice(i, 1);
     }
@@ -2419,8 +2466,6 @@
         if (B.potCd > 0) B.potCd--;
         if (B.medCd > 0) B.medCd--;
       }
-    } else {
-      if (unit.exposedTurns > 0) unit.exposedTurns--;
     }
   }
 
@@ -2457,7 +2502,12 @@
     if (B.ctbTokens.length === 0) return;
 
     B.ctbTokens.sort(function (a, b) { return a.av - b.av; });
-    const nextToken = B.ctbTokens[0];
+    // Satu musuh maksimal maxEnemyStreak aksi beruntun: token aksi berikutnya menunggu sampai satu anggota
+    // party beraksi. Bangkit dari Broken bukan aksi, jadi tidak ditahan.
+    const maxStreak = numOr(getBreakRules().maxEnemyStreak, Infinity);
+    const nextToken = B.ctbTokens.find(function (t) {
+      return t.unit.side !== "ENEMY" || t.unit.broken || t.unit.actionStreak < maxStreak;
+    }) || B.ctbTokens[0];
     const dtAv = nextToken.av;
     for (let i = 0; i < B.ctbTokens.length; i++) {
       B.ctbTokens[i].av = Math.max(0, B.ctbTokens[i].av - dtAv);
@@ -2495,7 +2545,7 @@
         u.broken = false;
         u.breakGauge = u.maxBreak;
         spawnFloat(u, "PULIH", "#ced4da", 14);
-        setLog(u.name + " bangkit dari kondisi Broken.");
+        setLog(u.name + " bangkit dari kondisi Broken" + (isBreakImmune(u) ? " dan kini kebal Break!" : "."));
         // Shift AFTER_BROKEN: terpicu saat bangkit dari Broken pertama.
         if (u.shift && !u.shiftDone && u.shift.on === "AFTER_BROKEN") applyEnemyShift(u);
       } else {
@@ -2517,6 +2567,7 @@
         const firstAlive = B.enemies.find(function (e) { return e.alive; });
         B.selectedEnemyUid = firstAlive ? firstAlive.uid : null;
       }
+      B.enemies.forEach(function (e) { e.actionStreak = 0; });
       B.phase = "PLAYER_INPUT";
       B.submenu = "ROOT";
       setLog("Giliran " + u.name + " (HP " + u.hp + "/" + u.maxHp + " · FP " + u.fp + "/" + u.maxFp + ")");
@@ -2775,25 +2826,52 @@
     return Math.max(0, Math.round(numOr(td && td.basicFpBonus, 0)));
   }
 
-  function chooseEnemyTarget(enemy) {
-    const aliveAllies = B.allies.filter(function (a) { return a.alive; });
-    if (!aliveAllies.length) return null;
-
-    // Taunt wajib dipatuhi
-    const taunter = aliveAllies.find(function (a) { return a.tauntTurns > 0; });
-    if (taunter) return taunter;
-
-    if (enemy.aiTags.indexOf("HP_LOW") >= 0) {
-      return aliveAllies.slice().sort(function (a, b) { return (a.hp / a.maxHp) - (b.hp / b.maxHp); })[0];
-    }
-    if (enemy.aiTags.indexOf("AGGRO_HIGH") >= 0) {
-      const sora = aliveAllies.find(function (a) { return a.id === "sora"; });
-      if (sora && trueRandom() < 0.65) return sora;
-    }
-    return aliveAllies[Math.floor(trueRandom() * aliveAllies.length)];
+  // Jumlah serangan SINGLE yang akan menimpa anggota ini bila dipilih sekarang: beruntun terakhir + jurus
+  // Telegraph SINGLE yang sudah diumumkan ke dia (targetnya terkunci) + serangan ini.
+  function singleLoadIfChosen(ally, enemy) {
+    let n = B.singleStreak.uid === ally.uid ? B.singleStreak.count : 0;
+    B.enemies.forEach(function (e) {
+      if (e !== enemy && e.alive && e.telegraph && e.telegraph.target === ally) n++;
+    });
+    return n + 1;
   }
 
-  // Target RANDOM: acak per ketukan (Taunt tetap dipatuhi).
+  // Target jurus SINGLE. Taunt tetap dipatuhi lebih dulu. move.targetRule:
+  //  EVEN (bawaan)  undian rata; satu anggota maksimal maxSingleTargetStreak serangan SINGLE beruntun dari semua
+  //                 musuh selama ada anggota lain yang hidup.
+  //  LOWEST_HP      persen HP terendah (seri diundi), tanpa pengaman beruntun.
+  //  SORA           Sora, tanpa pengaman beruntun; bila tumbang = EVEN.
+  function chooseEnemyTarget(enemy, move) {
+    const alive = B.allies.filter(function (a) { return a.alive; });
+    if (!alive.length) return null;
+    const draw = function (list) { return list[Math.floor(trueRandom() * list.length)]; };
+
+    const taunter = alive.find(function (a) { return a.tauntTurns > 0; });
+    if (taunter) return taunter;
+
+    const rule = String((move && move.targetRule) || "EVEN").toUpperCase();
+    if (rule === "LOWEST_HP") {
+      const low = Math.min.apply(null, alive.map(function (a) { return a.hp / a.maxHp; }));
+      return draw(alive.filter(function (a) { return a.hp / a.maxHp <= low; }));
+    }
+    if (rule === "SORA") {
+      const sora = alive.find(function (a) { return a.id === "sora"; });
+      if (sora) return sora;
+    }
+    const max = numOr(getBreakRules().maxSingleTargetStreak, Infinity);
+    const free = alive.filter(function (a) { return singleLoadIfChosen(a, enemy) <= max; });
+    if (free.length) return draw(free);
+    // Semua anggota terikat Telegraph lain: minimal jangan menambah beruntun yang sudah penuh.
+    const notLast = alive.filter(function (a) { return !(B.singleStreak.uid === a.uid && B.singleStreak.count >= max); });
+    return draw(notLast.length ? notLast : alive);
+  }
+
+  function moveMode(move) {
+    const t = String((move && move.target) || "SINGLE").toUpperCase();
+    return t === "AOE" || t === "RANDOM" ? t : "SINGLE";
+  }
+
+  // Target RANDOM: undian rata per ketukan (Taunt tetap dipatuhi).
   function chooseRandomTarget() {
     const aliveAllies = B.allies.filter(function (a) { return a.alive; });
     if (!aliveAllies.length) return null;
@@ -2824,18 +2902,24 @@
     return pool[Math.floor(trueRandom() * pool.length)];
   }
 
+  // Target jurus SINGLE ditentukan saat Telegraph diumumkan dan terkunci sampai dilepas.
   function announceTelegraph(enemy, move) {
-    enemy.telegraph = { name: move.name, move: move };
+    const target = moveMode(move) === "SINGLE" ? chooseEnemyTarget(enemy, move) : null;
+    enemy.telegraph = { name: move.name, move: move, target: target };
     spawnFloat(enemy, "TELEGRAPH!", "#ff8787", 16);
     setCameraFocus(enemy.homeX, enemy.homeY);
-    setLog(enemy.name + " mengisi serangan besar (" + move.name + ")! Hancurkan Break Gauge untuk membatalkan!");
+    setLog(enemy.name + " mengisi serangan besar (" + move.name + ")" + (target ? " ke " + target.name : "") + "! " +
+      (isBreakImmune(enemy) ? "Bersiap menangkis!" : "Hancurkan Break Gauge untuk membatalkan!"));
     scheduleNextTurn(780);
   }
 
+  // Aksi musuh: jurus dipilih dulu, baru target.
   function runEnemyTurn(enemy) {
     enemy.turnCounter++;
-    const target = chooseEnemyTarget(enemy);
-    if (!target) { advanceTurn(); return; }
+    enemy.actionStreak++;
+    enemy.pushLocked = false; // aksi musuh ini membuka kunci mundur
+    if (!B.allies.some(function (a) { return a.alive; })) { advanceTurn(); return; }
+    const attack = function (move) { launchEnemyAttack(enemy, chooseEnemyTarget(enemy, move), move); };
 
     // Boss khusus: Arsitek Terbalik AV Scramble tiap 3t
     if (hasRule(enemy, "ARENA_FLIP_AV_3T") && enemy.turnCounter % 3 === 0) {
@@ -2843,7 +2927,7 @@
       B.allies.concat(B.enemies).forEach(function (u) {
         if (!u.alive) return;
         const delta = Math.round((trueRandom() * 30) - 15);
-        shiftAV(u, delta);
+        shiftAV(u, delta, { noLock: true });
       });
     }
 
@@ -2851,7 +2935,8 @@
     if (enemy.telegraph) {
       const tel = enemy.telegraph;
       enemy.telegraph = null;
-      launchEnemyAttack(enemy, target, tel.move);
+      // Target diundi ulang hanya bila sudah KO.
+      launchEnemyAttack(enemy, tel.target && tel.target.alive ? tel.target : chooseEnemyTarget(enemy, tel.move), tel.move);
       return;
     }
 
@@ -2863,7 +2948,7 @@
         announceTelegraph(enemy, move);
         return;
       }
-      launchEnemyAttack(enemy, target, move);
+      attack(move);
       return;
     }
 
@@ -2883,7 +2968,7 @@
     // Boss L80: Kagerou MIMIC_COPY (P2 Bab 4.1)
     if ((hasRule(enemy, "MIMIC_COPY") || enemy.special === "MIMIC_COPY") && B.lastSoraSkillId) {
       const copied = getSkillDef(B.lastSoraSkillId);
-      launchEnemyAttack(enemy, target, makeGenericMove("Mimic: " + (copied ? copied.name : "Tebasan"), 1.25, false, null));
+      attack(makeGenericMove("Mimic: " + (copied ? copied.name : "Tebasan"), 1.25, false, null));
       return;
     }
 
@@ -2901,15 +2986,19 @@
       return;
     }
 
-    launchEnemyAttack(enemy, target, makeGenericMove(isAoe ? "Serangan Area" : "Serangan", isAoe ? 0.95 : 1.05, isAoe, ailment));
+    attack(makeGenericMove(isAoe ? "Serangan Area" : "Serangan", isAoe ? 0.95 : 1.05, isAoe, ailment));
   }
 
   // Mulai satu serangan musuh berketukan. move = jurus MONSTER_MOVES atau jurus generik.
   function launchEnemyAttack(enemy, primaryTarget, move) {
     B.actionSeq++; // satu serangan musuh (semua ketukan, pantulan, serangan balik) = satu aksi
     const cfg = getParryConfig();
-    const mode = String(move.target || "SINGLE").toUpperCase() === "AOE" ? "AOE"
-      : String(move.target || "SINGLE").toUpperCase() === "RANDOM" ? "RANDOM" : "SINGLE";
+    const mode = moveMode(move);
+    // Serangan SINGLE beruntun ke satu anggota, hitungan bersama semua musuh; AOE dan RANDOM tidak mengubahnya.
+    if (mode === "SINGLE" && primaryTarget) {
+      if (B.singleStreak.uid === primaryTarget.uid) B.singleStreak.count++;
+      else B.singleStreak = { uid: primaryTarget.uid, count: 1 };
+    }
     // beats: [] (kosong) = jurus tidak bisa ditangkis; tanpa beats = 1 ketukan NORMAL sementara.
     const explicitNone = Array.isArray(move.beats) && move.beats.length === 0;
     // Fase maju hanya untuk jurus berketukan (beats: [] kosong = tanpa fase maju).
@@ -3093,11 +3182,13 @@
   }
 
   // ON_PARRY_BEAT (tiap ketukan sukses): pantulan PARRY_MOD.reflectPct (Deflect Impact 25%, BLUNT)
+  // ditambah reflectPct stance (Vanguard III, STANCES)
   // = persen damage ketukan itu ke penyerang, lewat jalur damage tunggal.
   function applyParryBeatHooks(t, atk, P, beat) {
     if (!atk.alive) return;
     const pm = getPassiveParryMod(t);
-    const reflPct = pm.reflectPct + (t.tempParryMod ? numOr(t.tempParryMod.reflectPct, 0) : 0);
+    const std = getStanceTierDef(t);
+    const reflPct = pm.reflectPct + (t.tempParryMod ? numOr(t.tempParryMod.reflectPct, 0) : 0) + numOr(std && std.reflectPct, 0);
     if (reflPct > 0) {
       const rawPot = computeDamage(atk, t, { power: P.power, dmgType: P.dmgType, noMiss: true });
       const refDmg = Math.max(1, Math.round(rawPot.dmg * (reflPct / 100)));
@@ -3303,35 +3394,30 @@
     return out.filter(function (u) { return u && u.alive; });
   }
 
-  // ON_FULL_PARRY milik peserta parry penuh (semua dalam SATU aksi Break "FULL_PARRY", batas maxPerAction):
-  //  - PASSIVE_HOOK ON_FULL_PARRY: breakChanceByLv + breakVal (Razor Timing), guaranteedNextCritAtLv3,
-  //    avShiftSelfPct (Deflect Impact), breakBonus (bentuk umum).
-  //  - Vanguard III: STANCES.VANGUARD.tiers[3].breakOnFullParry.
+  // ON_FULL_PARRY milik peserta parry penuh (tidak ada yang mengurangi Break):
+  //  - atkPct per Lv selama atkTurns giliran (Razor Timing), guaranteedNextCritAtLv3,
+  //    avShiftSelfPct (Deflect Impact).
   //  - Ikatan Balasan Nata: PASSIVE_HOOK ON_SORA_FULL_PARRY bila Sora ikut menangkis penuh.
-  // Mengembalikan Break tambahan (sebelum batas) dan mencatat rincian di P.fullParryFx.
-  function applyFullParryHooks(P, atk) {
-    const fx = { breakExtra: 0, razorRolls: [], critNext: [], avSelf: [], vanguard: 0, nataLink: null };
+  // Rincian dicatat di P.fullParryFx.
+  function applyFullParryHooks(P) {
+    const fx = { atkBuffs: [], critNext: [], avSelf: [], nataLink: null };
     const units = parryParticipants(P);
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       const hooks = getParryHooks(u, "ON_FULL_PARRY");
       for (let h = 0; h < hooks.length; h++) {
         const e = hooks[h].e, lv = hooks[h].lv;
-        if (Array.isArray(e.breakChanceByLv) && e.breakChanceByLv.length) {
-          const chance = numOr(e.breakChanceByLv[clamp(lv, 1, e.breakChanceByLv.length) - 1], 0);
-          const hit = trueRandom() * 100 < chance;
-          if (hit) fx.breakExtra += Math.max(0, numOr(e.breakVal, 0));
-          fx.razorRolls.push({ id: u.id, lv: lv, chance: chance, hit: hit });
-          if (e.guaranteedNextCritAtLv3 && lv >= 3) { u.critNextTurn = true; fx.critNext.push(u.id); }
-        } else if (numOr(e.breakBonus, 0) > 0) {
-          fx.breakExtra += numOr(e.breakBonus, 0);
+        const atkPct = lvValue(e, "atkPct", lv);
+        if (atkPct > 0) {
+          // fresh: durasi mulai dihitung di giliran unit itu berikutnya (buff didapat di giliran musuh).
+          const turns = Math.max(1, Math.round(numOr(e.atkTurns, 1)));
+          applyBuff(u, "ATK", atkPct, turns, "full_parry");
+          u.buffs.forEach(function (b) { if (b.stat === "ATK" && b.tag === "full_parry") { b.fresh = true; b.turns = turns; } });
+          spawnFloat(u, "ATK +" + atkPct + "%", "#74c0fc", 12);
+          fx.atkBuffs.push({ id: u.id, lv: lv, pct: atkPct, turns: turns });
         }
+        if (e.guaranteedNextCritAtLv3 && lv >= 3) { u.critNextTurn = true; fx.critNext.push(u.id); }
         if (numOr(e.avShiftSelfPct, 0) !== 0) { shiftAV(u, e.avShiftSelfPct); fx.avSelf.push({ id: u.id, pct: e.avShiftSelfPct }); }
-      }
-      if (u.stance === "VANGUARD") {
-        const td = getStanceTierDef(u);
-        const v = Math.max(0, numOr(td && td.breakOnFullParry, 0));
-        if (v > 0) { fx.breakExtra += v; fx.vanguard += v; }
       }
     }
     P.fullParryFx = fx;
@@ -3352,9 +3438,8 @@
       if (!(pw > 0)) continue;
       const fRes = computeDamage(nata, atk, { power: pw, dmgType: e.dmgType || nata.dmgType, noMiss: true });
       const dealt = dealDamageToUnit(atk, fRes.dmg, fRes);
-      const brk = applyBreakDamage(atk, numOr(e.breakVal, 0));
       spawnFloat(nata, "IKATAN BALASAN!", "#80ed99", 13);
-      if (P.fullParryFx) P.fullParryFx.nataLink = { lv: lv, power: pw, dmg: dealt, breakDealt: brk };
+      if (P.fullParryFx) P.fullParryFx.nataLink = { lv: lv, power: pw, dmg: dealt };
     }
   }
 
@@ -3409,7 +3494,7 @@
     P.fullParry = fullParry;
 
     if (fullParry && atk.alive) {
-      // Semua ketukan sukses: Break -breakOnFull (+ ON_FULL_PARRY), lalu serangan balik gratis.
+      // Semua ketukan sukses: serangan balik gratis, lalu efek ON_FULL_PARRY. Tidak mengurangi Break.
       // Tetap SATU serangan balik (satu animasi), juga untuk AOE.
       const actor = pickRiposteActor(P);
       if (actor) {
@@ -3419,19 +3504,13 @@
         setPoseAct(actor, 1, 0.45); // frame 2: menyerang
         spawnSlash(atk.x, atk.y - unitHeight(atk) * 0.45, actor.dmgType);
         spawnFloat(actor, "SERANGAN BALIK!", "#ffd166", 17);
-        dealDamageToUnit(atk, rRes.dmg, rRes);
-        P.riposte = { actorId: actor.id, power: power, dmg: rRes.dmg, dmgType: actor.dmgType, count: 1 };
-        setLog(actor.name + " menangkis seluruh ketukan dan membalas (" + rRes.dmg + " dmg)!");
+        const rDealt = dealDamageToUnit(atk, rRes.dmg, rRes);
+        if (rRes.isCrit) applyStanceCrit(actor);
+        P.riposte = { actorId: actor.id, power: power, dmg: rRes.dmg, dealt: rDealt, dmgType: actor.dmgType, count: 1 };
+        setLog(actor.name + " menangkis seluruh ketukan dan membalas (" + rDealt + " dmg)!");
       }
-      // Serangan balik di atas tidak mengurangi Break. Parry penuh = satu aksi (batas maxPerAction),
-      // tanpa bonus kelemahan: breakOnFull + efek ON_FULL_PARRY + follow-up Ikatan Balasan.
-      beginBreakAction("FULL_PARRY");
-      try {
-        const fx = applyFullParryHooks(P, atk);
-        const breakVal = numOr(P.cfg.breakOnFull, 0) + fx.breakExtra;
-        P.breakDealt = (breakVal > 0 && atk.alive) ? applyBreakDamage(atk, breakVal) : 0;
-        applyNataLink(P, atk);
-      } finally { endBreakAction(); }
+      applyFullParryHooks(P);
+      applyNataLink(P, atk);
     } else if (!fullParry && P.mode === "SINGLE" && P.primary && P.primary.counter && P.primary.alive && atk.alive) {
       // Skill Counter lama (Tangkisan Balas / Tangkis Bilah Ganda) — pemetaan ulang di PE-8.
       const def = P.primary;
@@ -3441,10 +3520,7 @@
       spawnSlash(atk.x, atk.y - unitHeight(atk) * 0.45, c.dmgType);
       spawnFloat(def, "TANGKISAN BALAS!", "#a8e6cf", 15);
       dealDamageToUnit(atk, cRes.dmg, cRes);
-      // Efek skill COUNTER (breakVal) = jalur skill: bonus kelemahan bila dmgType skill kelemahan target.
-      beginBreakAction("SKILL_COUNTER");
-      applyBreakDamage(atk, numOr(c.breakVal, 0), { weak: Array.isArray(atk.weak) && atk.weak.indexOf(c.dmgType) >= 0 });
-      endBreakAction();
+      // Serangan balik (juga dari skill COUNTER) tidak mengurangi Break.
       def.counter = null;
     }
 
@@ -3655,7 +3731,8 @@
     const effs = buildSkillEffects(skillDef, skillLv);
     if (triggerPerfectBonus && skillDef.qte && skillDef.qte.perfectBonus) {
       const pb = Array.isArray(skillDef.qte.perfectBonus) ? skillDef.qte.perfectBonus : [skillDef.qte.perfectBonus];
-      for (let i = 0; i < pb.length; i++) effs.push(pb[i]);
+      // Bonus QTE Perfect tidak pernah mengurangi Break.
+      for (let i = 0; i < pb.length; i++) if (pb[i] && pb[i].tag !== "BREAK") effs.push(pb[i]);
     }
 
     beginBreakAction("SKILL");
@@ -3713,17 +3790,15 @@
       // FP serangan dasar yang kena: PARRY_CONFIG.fpOnBasicAttack + Balanced II/III (basicFpBonus).
       const fpGain = getBasicAttackFp() + getStanceBasicFpBonus(actor);
       actor.fp = clamp(actor.fp + fpGain, 0, actor.maxFp);
-      dealDamageToUnit(target, res.dmg, res);
+      const dealt = dealDamageToUnit(target, res.dmg, res);
       if (B.phase === "ENDED") return; // duel berakhir pada serangan ini
-      // Break serangan dasar hanya dari QTE Perfect; serangan dasar tidak punya QTE (grade null = 0).
-      beginBreakAction("BASIC");
-      applyBreakDamage(target, getBasicAttackBreak(null, false));
-      endBreakAction();
+      // Serangan dasar tidak mengurangi Break.
+      if (res.isCrit) applyStanceCrit(actor);
       if (actor.id === "sora" && actor.stance === "TEMPEST") {
         actor.chain = clamp(actor.chain + (res.isCrit ? 2 : 1), 0, 3);
       }
       addSupportGauge(6);
-      setLog(actor.name + " menyerang " + target.name + " sebesar " + res.dmg + " dmg (+" + fpGain + " FP).");
+      setLog(actor.name + " menyerang " + target.name + " sebesar " + dealt + " dmg (+" + fpGain + " FP).");
     }
     updateHostHUD();
     scheduleNextTurn(520);
@@ -3841,8 +3916,7 @@
 
     // Raid Assist = 0 FP, instan, tidak memakan giliran! (P2 Bab 4.2)
     // Efek dibaca dari RAID_ASSISTS apa adanya. Tidak memberi FP; gauge tetap 0 sesudahnya.
-    beginBreakAction("ASSIST");
-    try { executeModularEffects(proxy, def.effects, target, { qteMult: 1.0, skillLv: 1, isAssist: true }); } finally { endBreakAction(); }
+    executeModularEffects(proxy, def.effects, target, { qteMult: 1.0, skillLv: 1, isAssist: true });
     B.supportGauge = 0;
     B.lastAssist = { id: assistId };
     if (B.phase === "ENDED") return;
@@ -5394,7 +5468,7 @@
         duel: B.duel ? { limitPct: B.duel.limitPct } : null,
         isSolo: B.isSolo,
         allies: B.allies.map(function (a) { return { id: a.id, hp: a.hp, maxHp: a.maxHp, fp: a.fp }; }),
-        enemies: B.enemies.map(function (e) { return { id: e.id, speciesId: e.speciesId || null, duelistId: e.duelistId || null, tier: e.tier, name: e.name, hp: e.hp, maxHp: e.maxHp, breakGauge: e.breakGauge, broken: e.broken }; }),
+        enemies: B.enemies.map(function (e) { return { id: e.id, speciesId: e.speciesId || null, duelistId: e.duelistId || null, tier: e.tier, name: e.name, hp: e.hp, maxHp: e.maxHp, breakGauge: e.breakGauge, maxBreak: e.maxBreak, broken: e.broken, brokenCount: e.brokenCount }; }),
         arenaId: B.arena ? B.arena.activeId : null
       };
     },
@@ -5426,14 +5500,14 @@
       attack: function (enemyIndex, move, targetId) {
         const e = B.enemies[enemyIndex || 0];
         const m = typeof move === "string" ? getMoveDef(move) : move;
-        const t = targetId ? B.allies.find(function (a) { return a.id === targetId; }) : chooseEnemyTarget(e);
+        const t = targetId ? B.allies.find(function (a) { return a.id === targetId; }) : chooseEnemyTarget(e, m);
         B.manualPendingTurn = 0;
         launchEnemyAttack(e, t, m);
         return B.parry;
       },
       nextTurn: function () { B.manualPendingTurn = 0; advanceTurn(); },
       killEnemies: function () {
-        B.enemies.forEach(function (e) { if (e.alive) dealDamageToUnit(e, e.hp + (e.shield || 0) + 1, {}); });
+        B.enemies.forEach(function (e) { if (e.alive) dealDamageToUnit(e, e.hp + (e.shield || 0) + 1, { ignoreArmor: true }); });
         return checkBattleEnd();
       },
       buildBeatSchedule: buildBeatSchedule,
@@ -5448,8 +5522,17 @@
       resolveEnemyTier: resolveEnemyTier,
       resolveBreakAndSlots: resolveBreakAndSlots,
       getBreakRules: getBreakRules,
-      getBasicAttackBreak: getBasicAttackBreak,
       applyBreakDamage: applyBreakDamage,
+      isBreakImmune: isBreakImmune,
+      shiftAV: shiftAV,
+      chooseEnemyTarget: chooseEnemyTarget,
+      runEnemyTurn: runEnemyTurn,
+      // Hancurkan Break sekarang juga (satu aksi per pengurangan).
+      forceBroken: function (u) {
+        let guard = 0;
+        while (u && u.alive && !u.broken && u.breakGauge > 0 && !isBreakImmune(u) && guard++ < 200) applyBreakDamage(u, 1);
+        return !!u && u.broken;
+      },
       applyEnemyShift: applyEnemyShift,
       getPassiveParryMod: getPassiveParryMod,
       getParryModValue: getParryModValue,
@@ -5481,7 +5564,8 @@
       assist: function (id) { doRaidAssist(id); },
       flee: function () { doFlee(B.activeUnit || B.allies[0]); },
       renderActions: renderActions,
-      damage: function (u, dmg) { return dealDamageToUnit(u, dmg, {}); },
+      // Damage langsung tanpa zirah; opts.armor = true untuk ikut menghitung zirah.
+      damage: function (u, dmg, opts) { return dealDamageToUnit(u, dmg, { ignoreArmor: !(opts && opts.armor) }); },
       getSoloTempoSpdPct: getSoloTempoSpdPct,
       getEffectiveStat: getEffectiveStat,
       resolveEnemySpd: resolveEnemySpd,

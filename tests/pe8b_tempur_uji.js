@@ -141,8 +141,8 @@ function check(name, cond, info) {
   check("Hanya ID RAID_ASSISTS dari encounter: [assist_squad]", as.on.on === true && JSON.stringify(as.on.assists) === '["assist_squad"]', as.on);
   check("Gauge terisi lewat serangan dan ketukan parry sukses", as.on.gaugeAfterAttack > 0 && as.on.gaugeFromParry > 0, as.on);
   check("Assist: 0 FP, tidak memakan giliran, gauge kembali 0", as.on.after.gauge === 0 && as.on.after.fpDelta === 0 && !as.on.after.turnUsed, as.on.after);
-  check("assist_squad dari data: DMG SLASH AoE 1.40 + BREAK 1 ke semua musuh", as.def === '[{"tag":"DMG","scale":"MIGHT","dmgType":"SLASH","target":"AOE","hits":1,"power":1.4},{"tag":"BREAK","val":1,"target":"AOE"}]' &&
-    as.on.after.dmg.every((d) => d > 0) && as.on.after.brk.every((b) => b === 1), as.on.after);
+  check("assist_squad dari data: DMG SLASH AoE 1.40 ke semua musuh, tanpa BREAK (PE-10a)", as.def === '[{"tag":"DMG","scale":"MIGHT","dmgType":"SLASH","target":"AOE","hits":1,"power":1.4}]' &&
+    as.on.after.dmg.every((d) => d > 0) && as.on.after.brk.every((b) => b === 0), as.on.after);
 
   // ---------------------------------------------------------------- 2. Serangan balik AOE (D49)
   console.log("2. Serangan balik setelah AOE");
@@ -175,7 +175,7 @@ function check(name, cond, info) {
   check("PARRY_CONFIG: riposteAoeBonusPct 0, fpOnBasicAttack 1", rp.cfg.aoe === 0 && rp.cfg.fp === 1, rp.cfg);
   check("AOE semua sukses, Sora hidup: SATU serangan balik oleh Sora, power dasar (bonus 0)",
     rp.sora.full && rp.sora.riposte && rp.sora.riposte.actorId === "sora" && rp.sora.riposte.count === 1 && Math.abs(rp.sora.riposte.power - rp.sora.baseP) < 1e-9 && rp.sora.enemyDmg > 0, rp.sora);
-  check("AOE: Break -breakOnFull (1), FP per ketukan ke setiap penangkis", rp.sora.breakDrop === 1 && rp.sora.fp.every((f) => f === 1), rp.sora);
+  check("AOE: Break utuh (PE-10a; dulu -1), FP per ketukan ke setiap penangkis", rp.sora.breakDrop === 0 && rp.sora.fp.every((f) => f === 1), rp.sora);
   check("AOE, Sora tumbang: pelaku = anggota hidup pertama urutan party (toma)", rp.soraDown.full && rp.soraDown.riposte && rp.soraDown.riposte.actorId === "toma", rp.soraDown);
   check("AOE, semua tumbang: tidak ada serangan balik, tanpa galat", !rp.allDown.riposte && rp.allDown.enemyDmg === 0, rp.allDown);
   check("riposteAoeBonusPct 50, 3 kena: power x (1 + 0,5 x 2 lainnya) = x2",
@@ -424,7 +424,8 @@ function check(name, cond, info) {
     const D = AeternaData;
     const out = {};
     const L = 4, Z = 1;
-    const M = D.ENEMY_CLASS_MULTS.MINI_BOSS;
+    const M = Object.assign({}, D.ENEMY_CLASS_MULTS.MINI_BOSS);
+    M.hp *= D.ENEMY_TIER_DEFAULTS.MINI_BOSS.hpMult; // PE-10a: HP tingkat x hpMult
     const baseHp = 75 + L * 28 + Z * Z * 18, baseAtk = 18 + L * 4.2, baseDef = 10 + L * 2.6;
     let B = __pe8b.start([{ speciesId: "mon_z1_wolf", tier: "MINI_BOSS", level: L }], ["sora"], { supportGauge: true, assists: ["assist_squad"] });
     let e = B.enemies[0];
@@ -458,7 +459,7 @@ function check(name, cond, info) {
     out.eliteName = sp.elite.name;
     return out;
   });
-  check("Mini bos MOB: stat = ENEMY_CLASS_MULTS.MINI_BOSS x statMod (kosong = 1)", mb.wolf.hp === mb.wolf.expHp && mb.wolf.atk === mb.wolf.expAtk && mb.wolf.def === mb.wolf.expDef && mb.wolf.tier === "MINI_BOSS", mb.wolf);
+  check("Mini bos MOB: stat = ENEMY_CLASS_MULTS.MINI_BOSS x hpMult tingkat (PE-10a) x statMod (kosong = 1)", mb.wolf.hp === mb.wolf.expHp && mb.wolf.atk === mb.wolf.expAtk && mb.wolf.def === mb.wolf.expDef && mb.wolf.tier === "MINI_BOSS", mb.wolf);
   check("Mini bos: statMod spesies ikut dikalikan", mb.mod.hp === mb.mod.expHp && mb.mod.atk === mb.mod.expAtk, mb.mod);
   check("Mini bos: jurus = jurus spesies + elite.addMoves", JSON.stringify(mb.wolf.moves) === JSON.stringify(mb.expectedMoves), mb.wolf.moves);
   check("Mini bos: nama = elite.name bila customName kosong; customName menang", mb.wolf.name === mb.eliteName && mb.custom === "Serigala Penjaga", [mb.wolf.name, mb.custom]);
