@@ -50,10 +50,10 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   const a5 = prof["P-L5a"].razor, a10 = prof["P-L10a"].razor;
   check("P-L5a: Lv 8, MIGHT 16 / AGI 15, HP 309, ATK 135, DEF 69, SPD 129 (148 Solo Tempo)",
     a5.lv === 8 && a5.might === 16 && a5.agi === 15 && a5.hp === 309 && a5.atk === 135 && a5.def === 69 && a5.spd === 129 && a5.tempo === 148, a5);
-  check("P-L5a: Uncommon Tempaan Z1 di semua slot", a5.equip.every((n) => /Tempaan Z1$/.test(n)), a5.equip);
+  check("P-L5a: Uncommon Tempaan di semua slot, nama tanpa akhiran zona (FIX-3)", a5.equip.every((n) => /Tempaan$/.test(n)), a5.equip);
   check("P-L10a: Lv 11, MIGHT 20 / AGI 20, HP 364, ATK 168, DEF 80, SPD 142 (163 Solo Tempo)",
     a10.lv === 11 && a10.might === 20 && a10.agi === 20 && a10.hp === 364 && a10.atk === 168 && a10.def === 80 && a10.spd === 142 && a10.tempo === 163, a10);
-  check("P-L10a: Rare Perintis Z1 hasil tempa di semua slot", a10.equip.every((n) => /Perintis Z1/.test(n)), a10.equip);
+  check("P-L10a: Rare Perintis hasil tempa di semua slot, nama tanpa akhiran zona (FIX-3)", a10.equip.every((n) => /Perintis/.test(n) && !/ Z\d/.test(n)), a10.equip);
   check("P-L5b SPD 123 Solo Tempo, P-L10b SPD 125 Solo Tempo", prof["P-L5b"].razor.tempo === 123 && prof["P-L10b"].razor.tempo === 125, [prof["P-L5b"].razor, prof["P-L10b"].razor]);
   check("Set skill Lv 8: Pembelah 3, Tusukan 2, Counter Mastery 1, Razor Timing 3; SP 8 habis",
     JSON.stringify(a5.skills) === JSON.stringify({ sora_thrust: 2, sora_heavy: 3, sora_counter_mastery: 1, sora_razor_timing: 3 }) && a5.sp === 0 && a5.statPoints === 0, a5.skills);
@@ -78,8 +78,8 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   });
   // PE-10a: Break dan slot pindah ke ENEMY_TIER_DEFAULTS (diuji di tests/pe8b_break_uji.js).
   const row = (o) => JSON.stringify(Object.assign({ hp: 0, atk: 0, def: 0, spdBase: 0, spdPerZone: 5, spdPerIndex: 3, expPerZone: 0, coinPerZone: 0 }, o));
-  check("MOB: hanya atk berubah (1 -> 2 PE-10b)", data.MOB === row({ hp: 1, atk: 2, def: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), data.MOB);
-  check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b)", data.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 95, coinPerZone: 65, matEDropPct: 25 }), data.ELITE);
+  check("MOB: atk 1 -> 2 (PE-10b), expPerZone 40 -> 75 (FIX-3)", data.MOB === row({ hp: 1, atk: 2, def: 1, spdBase: 95, expPerZone: 75, coinPerZone: 30 }), data.MOB);
+  check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b), expPerZone 95 -> 180 (FIX-3)", data.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 180, coinPerZone: 65, matEDropPct: 25 }), data.ELITE);
   check("LABYRINTH_BOSS: hanya atk berubah (1,4 -> 2,45 PE-10b)", data.LABYRINTH_BOSS === row({ hp: 8.5, atk: 2.45, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), data.LABYRINTH_BOSS);
   check("MINI_BOSS: hanya atk (1,53 -> 1,58 -> 2,75 PE-10b), spdBase 114 -> 108, matEDropPct 50 (HP, DEF tetap)",
     data.MINI_BOSS === row({ hp: 4.2, atk: 2.75, def: 1.2, spdBase: 108, expPerZone: 220, coinPerZone: 130, matEDropPct: 50 }), data.MINI_BOSS);

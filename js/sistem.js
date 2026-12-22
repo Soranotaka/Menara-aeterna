@@ -71,6 +71,18 @@
     }
   }
 
+  // FIX-3: "quest baru" / "quest selesai" tampil sebagai kotak di tengah layar (antrean di UI), bukan toast.
+  function notifyQuest(kind, questId) {
+    if (global.UI && typeof global.UI.questNotice === "function") {
+      global.UI.questNotice(kind, questId);
+    }
+  }
+
+  // FIX-3: nama gear tampil tanpa akhiran zona (" Z1" dst.). ID tidak berubah.
+  function cleanGearName(name) {
+    return typeof name === "string" ? name.replace(/\s+Z(?:10|[1-9])$/, "") : name;
+  }
+
   function refreshHUD() {
     if (global.UI && typeof global.UI.updateHUD === "function") {
       global.UI.updateHUD();
@@ -179,7 +191,7 @@
     }
 
     const baseId = o.baseId || (slot.slice(0, 3) + "_z" + zone + "_" + grade.toLowerCase().slice(0, 1) + "_" + subtype);
-    const name = o.name || (subInfo.name + " " + prefix + " Z" + zone);
+    const name = cleanGearName(o.name || (subInfo.name + " " + prefix));
 
     return {
       uid: o.uid || nextUid("gear"),
@@ -721,6 +733,17 @@
       }
       base.world.activeParty = party;
     }
+
+    // FIX-3: barang di save lama kehilangan akhiran zona pada namanya (terpasang, tas, belum dinilai).
+    const stripName = (g) => {
+      if (g && typeof g === "object" && typeof g.name === "string") g.name = cleanGearName(g.name);
+    };
+    Object.keys(base.roster).forEach((cid) => {
+      const equip = base.roster[cid] && base.roster[cid].equip;
+      if (equip && typeof equip === "object") Object.keys(equip).forEach((slot) => stripName(equip[slot]));
+    });
+    base.inventory.gearBag.forEach(stripName);
+    base.inventory.unappraised.forEach(stripName);
 
     return base;
   }
@@ -2162,7 +2185,7 @@
           zone: z,
           grade,
           price,
-          previewName: (D.GEAR_SUBTYPES[tpl.subtype].name) + " " + D.GEAR_NAME_PREFIXES[grade] + " Z" + z
+          previewName: (D.GEAR_SUBTYPES[tpl.subtype].name) + " " + D.GEAR_NAME_PREFIXES[grade]
         });
       });
     });
@@ -2318,7 +2341,7 @@
     const grade = String(minGrade || "RARE").toUpperCase();
     const entry = {
       uid: nextUid("unapp"),
-      name: customName || ("Relik [Belum Dinilai] Z" + z),
+      name: cleanGearName(customName || "Relik [Belum Dinilai]"),
       zone: z,
       minGrade: D.GEAR_GRADES[grade] ? grade : "RARE"
     };
@@ -2794,6 +2817,7 @@
       const fallback = { id: questId, type: "MAIN", progress: 0, target: 1 };
       st.quests.active.push(fallback);
       save();
+      notifyQuest("new", questId);
       return { ok: true, quest: fallback };
     }
 
@@ -2815,7 +2839,7 @@
     st.quests.active.push(entry);
     playSfx("ui_click");
     save();
-    notifyUI("Quest baru: " + entry.title, "info");
+    notifyQuest("new", entry.id);
     if (entry.progress >= entry.target && def.autoComplete === true) {
       completeQuest(entry.id, { source: "AUTO" });
     }
@@ -3044,8 +3068,8 @@
     playSfx("levelup");
     save();
     refreshHUD();
-    // autoComplete tanpa toast: pemberitahuannya lewat adegan.
-    if (src !== "AUTO") notifyUI("Quest selesai: " + (def ? def.title : questId) + "!", "success");
+    // Semua sumber, termasuk autoComplete (FIX-3).
+    notifyQuest("done", questId);
     return { ok: true, questId, rewards: granted };
   }
 
@@ -3139,7 +3163,7 @@
           subtype,
           zone: targetZone,
           grade: "UNCOMMON",
-          name: (D.GEAR_SUBTYPES[subtype].name) + " Guild Z" + targetZone,
+          name: (D.GEAR_SUBTYPES[subtype].name) + " Guild",
           rollUnique: false
         });
         upgraded = true;
@@ -3197,7 +3221,7 @@
     const zInfo = D.ZONES[String(z)];
     if (upgradedNames.length) {
       notifyUI(
-        "Memasuki " + (zInfo ? zInfo.name : "Zona " + z) + " — Gear Guild diperbarui (Uncommon Z" + z + ").",
+        "Memasuki " + (zInfo ? zInfo.name : "Zona " + z) + " — Gear Guild diperbarui (Uncommon).",
         "success"
       );
     }
