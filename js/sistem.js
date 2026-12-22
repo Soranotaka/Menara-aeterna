@@ -3467,6 +3467,31 @@
     return out;
   }
 
+  // PE-10a (Ulangi pertarungan): keadaan party sebelum laga. Hanya HP, FP, KO, dan ailment anggota activeParty
+  // serta isi pouch. Tidak menulis save.
+  function takeBattleSnapshot() {
+    const st = ensureState();
+    if (!st) return null;
+    const members = {};
+    (st.world.activeParty || []).forEach((cid) => {
+      const c = st.roster[cid];
+      if (c) members[cid] = { hp: c.hp, fp: c.fp, alive: c.alive, ailments: Array.isArray(c.ailments) ? JSON.parse(JSON.stringify(c.ailments)) : c.ailments };
+    });
+    return { members, pouch: Object.assign({}, st.inventory.pouch) };
+  }
+
+  function restoreBattleSnapshot(snap) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (!snap || !snap.members || !snap.pouch) return { ok: false, message: "Snapshot tempur tidak sah." };
+    Object.keys(snap.members).forEach((cid) => {
+      if (st.roster[cid]) Object.assign(st.roster[cid], JSON.parse(JSON.stringify(snap.members[cid])));
+    });
+    st.inventory.pouch = Object.assign({}, snap.pouch);
+    refreshHUD();
+    return { ok: true };
+  }
+
   function applyBattleResult(result) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -4416,6 +4441,8 @@
     markCompanionFallen,
     adjustStress,
     applyBattleResult,
+    takeBattleSnapshot,
+    restoreBattleSnapshot,
     getDateString,
 
     // PE-1: satu pintu penulisan state (loot, tas, HP, objek peta, lokasi, adegan)

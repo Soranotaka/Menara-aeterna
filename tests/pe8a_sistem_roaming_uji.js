@@ -492,6 +492,9 @@ function check(name, cond, info) {
     }
     return { phase: B.phase, arenaId: enc.arenaId, arena: B.arena && B.arena.requested, species: enc.enemies.map((e) => e.speciesId), unitSpecies: B.enemies.map((e) => e.speciesId) };
   });
+  // PE-10a bagian B: kalah menawarkan Ulangi / Mundur; Mundur yang memindahkan pemain.
+  await page.waitForFunction(() => document.getElementById("battle-withdraw"), null, { timeout: 8000 });
+  await page.evaluate(() => document.getElementById("battle-withdraw").click());
   await page.waitForFunction(() => Roaming.getState().mapId === "village_2", null, { timeout: 10000 }).catch(async (e) => {
     console.log("  (debug)", JSON.stringify(await page.evaluate(() => ({ st: Roaming.getState(), phase: Tempur._test.B.phase, allies: Tempur._test.B.allies.map((a) => [a.id, a.hp, a.alive]), screen: UI.getScreen(), log: Roaming.getControlLog().events.slice(-6) }))));
     throw e;

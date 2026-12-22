@@ -1185,6 +1185,10 @@
     // Kalah lunak: ada nextLose (aturan baku) atau isian softLose lama.
     if (cmd.nextLose || cmd.softLose) encounter.softLose = true;
 
+    // Kalah tanpa nextLose: Tempur menawarkan Ulangi / Mundur sendiri dan adegan menunggu; hasil baru datang
+    // ke onBattleResult saat menang, kabur, atau Mundur. Cerita tidak bisa mengulang laga atas nama Tempur.
+    if (String(encounter.retry || "").toUpperCase() === "CALLER") encounter.retry = "SELF";
+
     // Assist: hanya untuk tempur supportGauge dengan assists kosong, dan hanya bila Sistem punya
     // getAvailableAssists. Tanpa fungsi itu encounter dibiarkan; Tempur memakai daftar bawaannya.
     if (encounter.supportGauge === true && !(Array.isArray(encounter.assists) && encounter.assists.length)) {

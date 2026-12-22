@@ -693,7 +693,8 @@
       // Hasil sudah diterapkan oleh Tempur lewat Sistem.applyBattleResult (K2); di sini hanya diteruskan.
       global.Tempur.start(encounter, function (result, applied) {
         if (global.UI && typeof global.UI.switchScreen === 'function') {
-          if (!result || result.outcome !== 'DEFEAT') {
+          // DEFEAT: pemanggil yang memindahkan. RETRY: pemanggil langsung memulai laga lagi.
+          if (!result || (result.outcome !== 'DEFEAT' && result.outcome !== 'RETRY')) {
             global.UI.switchScreen('ROAMING');
           }
         }
@@ -3538,7 +3539,7 @@
       waves = [buildRandomEncounterPayload().enemies];
     }
     uiToast('Trap Zone! ' + waves.length + ' gelombang musuh.', 'danger');
-    runTrapWave(obj, waves, 0, state.sessionId);
+    startTrapWaves(obj, waves, state.sessionId, callSistem('takeBattleSnapshot') || null);
     return HANDOFF;
   }
 
@@ -3560,10 +3561,17 @@
     return copyEnemyOverrides(e, out);
   }
 
+  // Satu percobaan Trap Zone dari gelombang pertama. snap = keadaan party saat jebakan dipicu; held = hasil gelombang
+  // yang sudah menang, baru diterapkan (berurutan) setelah semua gelombang menang.
+  function startTrapWaves(obj, waves, session, snap) {
+    runTrapWave(obj, waves, 0, session, { snap: snap, held: [] });
+  }
+
   // Gelombang berurutan: satu Tempur.start per gelombang; HP, FP, dan pouch terbawa (tanpa pemulihan).
   // Gelombang Trap Zone: false/false/ikut peta/false/ikut peta (Support Gauge hanya Dungeon L5 & Labirin).
-  function runTrapWave(obj, waves, idx, session) {
+  function runTrapWave(obj, waves, idx, session, run) {
     const enc = {
+      retry: run.snap ? 'CALLER' : 'NONE', holdResult: true,
       isBoss: false, isRaid: false, isDungeon: isDungeonScale(state.mapType), canFlee: false,
       supportGauge: mapHasSupportGauge(), zone: state.zone, floor: state.floor,
       arenaId: pickEncounterArena(null, false),
@@ -3580,12 +3588,22 @@
       }
       if (session !== state.sessionId) return;
       const outcome = (result && result.outcome) || 'WIN';
+      if (outcome === 'RETRY') {
+        callSistem('restoreBattleSnapshot', run.snap);
+        startTrapWaves(obj, waves, session, run.snap);
+        return;
+      }
+      if (outcome === 'WIN' && result && result.held) run.held.push(result);
       if (outcome === 'WIN' && idx + 1 < waves.length) {
         uiToast('Gelombang ' + (idx + 2) + '/' + waves.length + '!', 'warn');
-        runTrapWave(obj, waves, idx + 1, session);
+        runTrapWave(obj, waves, idx + 1, session, run);
         return;
       }
       if (outcome === 'WIN') {
+        run.held.forEach(function (r) {
+          const done = callSistem('applyBattleResult', r);
+          if (done && done.message) uiToast(done.message, 'success');
+        });
         obj.triggered = true;
         callSistem('markObjectUsed', getMapKey(), obj.id);
         if (obj.setFlag) callSistem('setFlag', obj.setFlag, true);

@@ -723,6 +723,8 @@
     heldTurn: false,
     heldTurnUnit: null,
     devPouch: null,
+    retrySnapshot: null, // Sistem.takeBattleSnapshot sebelum laga (encounter.retry SELF)
+    retryChoice: null,   // { mode, payload, shown }: menunggu Ulangi / Mundur
     submenu: "ROOT", // ROOT | SKILL | ITEM | TARGET_ENEMY | TARGET_ALLY | STANCE | ASSIST
     pendingAction: null,
 
@@ -856,6 +858,8 @@
     B.heldTurn = false;
     B.heldTurnUnit = null;
     B.devPouch = null;
+    B.retrySnapshot = null;
+    B.retryChoice = null;
     B.submenu = "ROOT";
     B.pendingAction = null;
     B.parry = null;
@@ -4008,6 +4012,10 @@
     if (!B.elActions) return;
     B.elActions.innerHTML = "";
 
+    if (B.retryChoice) {
+      renderRetryChoice();
+      return;
+    }
     if (B.phase !== "PLAYER_INPUT" || !B.activeUnit) {
       return;
     }
@@ -5271,9 +5279,79 @@
     // Kalah lunak (encounter.softLose): Sistem hanya menaikkan HP 0 menjadi 1, tanpa akibat kalah lain.
     if (outcome === "DEFEAT" && B.encounter && B.encounter.softLose) payload.softLose = true;
 
-    // Terapkan hasil ke Sistem TEPAT SATU KALI (finishBattle dijaga phase ENDED)
+    // Kalah biasa: tawarkan Ulangi / Mundur. Sampai pemain memilih Mundur, tidak ada hasil yang diterapkan.
+    const retry = outcome === "DEFEAT" ? getRetryMode() : "NONE";
+    if (retry !== "NONE") {
+      setLog("KALAH! Seluruh party tumbang. Ulangi pertarungan, atau mundur ke tempat aman?");
+      B.retryChoice = { mode: retry, payload: payload, shown: false };
+      B.finishTimerId = setTimeout(function () {
+        B.finishTimerId = 0;
+        if (!B.retryChoice) return;
+        B.retryChoice.shown = true;
+        renderActions();
+      }, 950);
+      return;
+    }
+    completeBattle(payload, 950);
+  }
+
+  // encounter.retry saat DEFEAT: "SELF" (bawaan, laga diulang di sini) | "CALLER" (pemanggil yang mengulang) | "NONE".
+  // Tanpa pilihan: duel, kalah lunak, aturan gugur permanen aktif, dan tempur uji (kecuali isian retry ditulis).
+  function getRetryMode() {
+    const enc = B.encounter || {};
+    const sis = getSistemBridge();
+    // Dibaca lagi di sini: flag bisa menyala di tengah laga (adegan fase bos).
+    const permadeath = B.ironman || (typeof sis.isCompanionPermadeathActive === "function" && sis.isCompanionPermadeathActive());
+    if (B.duel || permadeath || enc.softLose || !B.elActions || !B.allies.length) return "NONE";
+    if (isDevTest() && !enc.retry) return "NONE";
+    const mode = String(enc.retry || "SELF").toUpperCase();
+    if (mode === "CALLER") return "CALLER";
+    return mode === "SELF" && (isDevTest() || B.retrySnapshot) ? "SELF" : "NONE";
+  }
+
+  function renderRetryChoice() {
+    if (!B.retryChoice.shown) return;
+    B.elActions.hidden = false;
+    B.elActions.style.display = "";
+    const again = makeBtn("Ulangi pertarungan", "primary", retryBattle);
+    const leave = makeBtn("Mundur", "ghost", withdrawBattle);
+    again.id = "battle-retry";
+    leave.id = "battle-withdraw";
+    B.elActions.appendChild(again);
+    B.elActions.appendChild(leave);
+  }
+
+  // Ulangi: keadaan party sebelum laga dikembalikan, laga yang sama dibangun ulang dari awal. Percobaan yang gagal
+  // tidak pernah sampai ke Sistem.applyBattleResult atau onFinish.
+  function retryBattle() {
+    const choice = B.retryChoice;
+    if (!choice || !choice.shown) return;
+    const enc = B.encounter, cb = B.onFinish, snap = B.retrySnapshot;
+    B.retryChoice = null;
+    if (choice.mode === "CALLER") {
+      Tempur.stop();
+      if (typeof cb === "function") cb({ outcome: "RETRY" }, null);
+      return;
+    }
+    if (snap) getSistemBridge().restoreBattleSnapshot(snap);
+    Tempur.start(enc, cb);
+  }
+
+  function withdrawBattle() {
+    const choice = B.retryChoice;
+    if (!choice || !choice.shown) return;
+    B.retryChoice = null;
+    renderActions();
+    completeBattle(choice.payload, 0);
+  }
+
+  // Terapkan hasil ke Sistem TEPAT SATU KALI (finishBattle dijaga phase ENDED), lalu beri tahu pemanggil.
+  // encounter.holdResult (Trap Zone): hasil WIN tidak diterapkan di sini; pemanggil yang menerapkannya nanti.
+  function completeBattle(payload, delayMs) {
     let applied = null;
-    if (isDevTest()) {
+    if (payload.outcome === "WIN" && B.encounter && B.encounter.holdResult) {
+      payload.held = true;
+    } else if (isDevTest()) {
       applied = { ok: true, devTest: true, message: "Tempur uji: hasil tidak disimpan." };
     } else if (global.Sistem && global.Sistem.state && typeof global.Sistem.applyBattleResult === "function") {
       try {
@@ -5291,7 +5369,7 @@
       if (B.sessionId !== capturedSession) return;
       Tempur.stop();
       if (typeof cb === "function") cb(payload, applied);
-    }, 950);
+    }, delayMs);
   }
 
   const Tempur = {
@@ -5327,6 +5405,7 @@
       B.pendingAction = null;
       B.encounter = enc;
       B.onFinish = onFinish || null;
+      if (!isDevTest() && typeof sis.takeBattleSnapshot === "function") B.retrySnapshot = sis.takeBattleSnapshot();
       // Sora gugur = tempur berakhir hanya bila aturan gugur permanen aktif (Aeterna + PERMADEATH_ANNOUNCED).
       // Sebelum flag, Mode Aeterna bertempur persis seperti Standar (PE-1 bagian B).
       B.ironman = typeof sis.isCompanionPermadeathActive === "function"
