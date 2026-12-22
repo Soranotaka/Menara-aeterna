@@ -40,12 +40,13 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
     Object.keys(M).forEach((k) => { out[k] = JSON.stringify(M[k]); });
     return out;
   });
-  const row = (o) => JSON.stringify(Object.assign({ hp: 0, atk: 0, def: 0, breakGauge: 0, slots: 0, spdBase: 0, spdPerZone: 5, spdPerIndex: 3, expPerZone: 0, coinPerZone: 0 }, o));
-  check("MOB utuh", rows.MOB === row({ hp: 1, atk: 1, def: 1, breakGauge: 2, slots: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), rows.MOB);
-  check("ELITE utuh", rows.ELITE === row({ hp: 2.1, atk: 1.15, def: 1.15, breakGauge: 3, slots: 1, spdBase: 95, expPerZone: 95, coinPerZone: 65 }), rows.ELITE);
-  check("LABYRINTH_BOSS utuh", rows.LABYRINTH_BOSS === row({ hp: 8.5, atk: 1.4, def: 1.3, breakGauge: 10, slots: 2, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), rows.LABYRINTH_BOSS);
-  check("MINI_BOSS: hanya atk dan spdBase berubah (atk 1,25 -> 1,53 AR-3b -> 1,58 AR-3c; spdBase 108 AR-3c)", rows.MINI_BOSS === row({ hp: 4.2, atk: 1.58, def: 1.2, breakGauge: 6, slots: 2, spdBase: 108, expPerZone: 220, coinPerZone: 130 }), rows.MINI_BOSS);
-  check("EXTRA_BOSS: hanya atk dan spdBase berubah (atk 1,35 -> 1,68 AR-3b -> 1,76 AR-3c; spdBase 109 AR-3c)", rows.EXTRA_BOSS === row({ hp: 6.5, atk: 1.76, def: 1.25, breakGauge: 8, slots: 2, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), rows.EXTRA_BOSS);
+  // PE-10a: Break dan slot pindah ke ENEMY_TIER_DEFAULTS (diuji di tests/pe8b_break_uji.js).
+  const row = (o) => JSON.stringify(Object.assign({ hp: 0, atk: 0, def: 0, spdBase: 0, spdPerZone: 5, spdPerIndex: 3, expPerZone: 0, coinPerZone: 0 }, o));
+  check("MOB utuh", rows.MOB === row({ hp: 1, atk: 1, def: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), rows.MOB);
+  check("ELITE utuh", rows.ELITE === row({ hp: 2.1, atk: 1.15, def: 1.15, spdBase: 95, expPerZone: 95, coinPerZone: 65 }), rows.ELITE);
+  check("LABYRINTH_BOSS utuh", rows.LABYRINTH_BOSS === row({ hp: 8.5, atk: 1.4, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), rows.LABYRINTH_BOSS);
+  check("MINI_BOSS: hanya atk dan spdBase berubah (atk 1,25 -> 1,53 AR-3b -> 1,58 AR-3c; spdBase 108 AR-3c)", rows.MINI_BOSS === row({ hp: 4.2, atk: 1.58, def: 1.2, spdBase: 108, expPerZone: 220, coinPerZone: 130 }), rows.MINI_BOSS);
+  check("EXTRA_BOSS: hanya atk dan spdBase berubah (atk 1,35 -> 1,68 AR-3b -> 1,76 AR-3c; spdBase 109 AR-3c)", rows.EXTRA_BOSS === row({ hp: 6.5, atk: 1.76, def: 1.25, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), rows.EXTRA_BOSS);
 
   const now = await U.measureDamage(page, {});
   const old = await U.measureDamage(page, OLD);

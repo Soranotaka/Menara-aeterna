@@ -110,18 +110,23 @@ function check(name, cond, info) {
   console.log("1. getDerivedStats: snapshot sebelum PE-8d (tanpa aura party)");
   const snapD = await page.evaluate((snap) => {
     const bad = [];
+    let shield = 0;
     const keys = Object.keys(snap.derived);
     keys.forEach((k) => {
       const cid = __d.setupKey(k);
       const d = Sistem.getDerivedStats(cid);
       const now = snap.fields.map((f) => d[f]).join(" ");
-      if (now !== snap.derived[k]) bad.push({ k, before: snap.derived[k], now });
+      // PE-10a: Gaya Perisai mendapat RES +6 per Lv (hanya tangan kiri SHIELD); selain itu harus sama persis dengan snapshot.
+      const p = k.split("|"), lv = p[2] !== "SHIELD" || cid !== "sora" ? 0 : p[3] === "ALL" ? AeternaData.SKILLS.sora_style_shield.maxLv || 3 : /^sora_style_shield@/.test(p[3]) ? Number(p[3].split("@")[1]) : 0;
+      const exp = snap.derived[k].split(" ");
+      if (lv) { const i = snap.fields.indexOf("res"); exp[i] = String(Math.round((Number(exp[i]) + 6 * lv) * 100) / 100); shield++; }
+      if (now !== exp.join(" ")) bad.push({ k, before: exp.join(" "), now });
     });
     __d.reset();
-    return { n: keys.length, bad: bad.slice(0, 8), nBad: bad.length };
+    return { n: keys.length, bad: bad.slice(0, 8), nBad: bad.length, shield };
   }, { derived: SNAP.derived, fields: SNAP.fields });
-  check("Semua " + snapD.n + " susunan (9 karakter, Lv 1/5/10, tangan kiri, tiap pasif tiap Lv, semua pasif, 14 efek unik gear) sama persis",
-    snapD.n > 600 && snapD.nBad === 0, snapD);
+  check("Semua " + snapD.n + " susunan (9 karakter, Lv 1/5/10, tangan kiri, tiap pasif tiap Lv, semua pasif, 14 efek unik gear) sama persis (PE-10a: Gaya Perisai RES +6/Lv, " + snapD.shield + " susunan)",
+    snapD.n > 600 && snapD.nBad === 0 && snapD.shield > 0, snapD);
 
   // ---------------------------------------------------------------- 2. Aura tidak di getDerivedStats
   console.log("2. Aura PARTY_AURA hanya di Tempur");

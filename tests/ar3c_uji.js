@@ -77,19 +77,20 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
     out.sentinel = JSON.stringify(D.MONSTER_SPECIES.mon_z1_sentinel);
     return out;
   });
-  const row = (o) => JSON.stringify(Object.assign({ hp: 0, atk: 0, def: 0, breakGauge: 0, slots: 0, spdBase: 0, spdPerZone: 5, spdPerIndex: 3, expPerZone: 0, coinPerZone: 0 }, o));
-  check("MOB utuh", data.MOB === row({ hp: 1, atk: 1, def: 1, breakGauge: 2, slots: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), data.MOB);
-  check("ELITE utuh", data.ELITE === row({ hp: 2.1, atk: 1.15, def: 1.15, breakGauge: 3, slots: 1, spdBase: 95, expPerZone: 95, coinPerZone: 65 }), data.ELITE);
-  check("LABYRINTH_BOSS utuh", data.LABYRINTH_BOSS === row({ hp: 8.5, atk: 1.4, def: 1.3, breakGauge: 10, slots: 2, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), data.LABYRINTH_BOSS);
-  check("MINI_BOSS: hanya atk 1,53 -> 1,58 dan spdBase 114 -> 108 (HP, DEF, Break, slot tetap)",
-    data.MINI_BOSS === row({ hp: 4.2, atk: 1.58, def: 1.2, breakGauge: 6, slots: 2, spdBase: 108, expPerZone: 220, coinPerZone: 130 }), data.MINI_BOSS);
-  check("EXTRA_BOSS: hanya atk 1,68 -> 1,76 dan spdBase 113 -> 109 (HP, DEF, Break, slot tetap)",
-    data.EXTRA_BOSS === row({ hp: 6.5, atk: 1.76, def: 1.25, breakGauge: 8, slots: 2, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), data.EXTRA_BOSS);
+  // PE-10a: Break dan slot pindah ke ENEMY_TIER_DEFAULTS (diuji di tests/pe8b_break_uji.js).
+  const row = (o) => JSON.stringify(Object.assign({ hp: 0, atk: 0, def: 0, spdBase: 0, spdPerZone: 5, spdPerIndex: 3, expPerZone: 0, coinPerZone: 0 }, o));
+  check("MOB utuh", data.MOB === row({ hp: 1, atk: 1, def: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), data.MOB);
+  check("ELITE utuh", data.ELITE === row({ hp: 2.1, atk: 1.15, def: 1.15, spdBase: 95, expPerZone: 95, coinPerZone: 65 }), data.ELITE);
+  check("LABYRINTH_BOSS utuh", data.LABYRINTH_BOSS === row({ hp: 8.5, atk: 1.4, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), data.LABYRINTH_BOSS);
+  check("MINI_BOSS: hanya atk 1,53 -> 1,58 dan spdBase 114 -> 108 (HP, DEF tetap)",
+    data.MINI_BOSS === row({ hp: 4.2, atk: 1.58, def: 1.2, spdBase: 108, expPerZone: 220, coinPerZone: 130 }), data.MINI_BOSS);
+  check("EXTRA_BOSS: hanya atk 1,68 -> 1,76 dan spdBase 113 -> 109 (HP, DEF tetap)",
+    data.EXTRA_BOSS === row({ hp: 6.5, atk: 1.76, def: 1.25, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), data.EXTRA_BOSS);
   const l10 = JSON.parse(data.l10), e5d = JSON.parse(data.e5);
-  check("boss_l10 data utuh (slot 3, Phase Gate 50, jurus sama, tanpa spd/hp/breakGauge/atk sendiri)",
-    l10.slots === 3 && JSON.stringify(l10.phaseGates) === "[50]" && JSON.stringify(l10.moves) === JSON.stringify(["mv_boss_l10_rend", "mv_boss_l10_feint", "mv_boss_l10_storm", "mv_boss_l10_roar"]) &&
+  check("boss_l10 data utuh (tanpa slot sendiri sejak PE-10a, Phase Gate 50, jurus sama, tanpa spd/hp/breakGauge/atk sendiri)",
+    l10.slots === undefined && JSON.stringify(l10.phaseGates) === "[50]" && JSON.stringify(l10.moves) === JSON.stringify(["mv_boss_l10_rend", "mv_boss_l10_feint", "mv_boss_l10_storm", "mv_boss_l10_roar"]) &&
     ["spd", "hp", "breakGauge", "atk"].every((k) => l10[k] === undefined), l10);
-  check("eboss_l5 tanpa penimpa per bos (slot 3 dari AR-3a; tanpa spd/hp/breakGauge/atk)", e5d.slots === 3 && ["spd", "hp", "breakGauge", "atk"].every((k) => e5d[k] === undefined), e5d);
+  check("eboss_l5 tanpa penimpa per bos (slot 3 AR-3a dihapus PE-10a; tanpa spd/hp/breakGauge/atk)", e5d.slots === undefined && ["spd", "hp", "breakGauge", "atk"].every((k) => e5d[k] === undefined), e5d);
   const mobElite = await page.evaluate((enemySnap) => {
     const T = Tempur._test, bad = [];
     let n = 0;
@@ -140,19 +141,25 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   console.log("  sesudah (spdBase 109, atk 1,76): SPD " + e5New[0].bossSpd + ", ATK " + e5dNew.enemyAtk); e5New.forEach((r) => console.log(lineT(r)));
   console.log("  gabungan sebelum: median " + E0.median + ", rata " + E0.mean + ", rasio " + E0.ratio + ", P3 " + E0.p3 + "% | damage maks " + e5dOld.max + "% rata " + e5dOld.avg + "%");
   console.log("  gabungan sesudah: median " + E.median + ", rata " + E.mean + ", rasio " + E.ratio + ", P3 " + E.p3 + "% | damage maks " + e5dNew.max + "% rata " + e5dNew.avg + "%");
-  check("eboss_l5: SPD 114 (109 + 5), ATK 69, slot 3", e5New[0].bossSpd === 114 && e5dNew.enemyAtk === 69 && e5New[0].slots === 3, [e5New[0].bossSpd, e5dNew.enemyAtk]);
+  check("eboss_l5: SPD 114 (109 + 5), ATK 69, slot solo 2 (PE-10a)", e5New[0].bossSpd === 114 && e5dNew.enemyAtk === 69 && e5New[0].slots === 2, [e5New[0].bossSpd, e5dNew.enemyAtk]);
   check("eboss_l5: jurus terkuat dalam ±15% jangkar (" + e5dNew.max + "% vs " + ancD.max + "%)", within(e5dNew.max, ancD.max, TOL), e5dNew.moves);
   check("eboss_l5: rata-rata jurus dalam ±15% jangkar (" + e5dNew.avg + "% vs " + ancD.avg + "%)", within(e5dNew.avg, ancD.avg, TOL), e5dNew.moves);
-  check("eboss_l5: giliran bos per giliran Sora dalam ±15% jangkar (" + E.ratio + " vs " + A.ratio + ")", within(E.ratio, A.ratio, TOL), [E, A]);
+  // PE-10a: rasio diukur pada 20 giliran Sora. Rasio sampai Broken pertama (2-4 giliran Sora) ditentukan oleh siapa yang
+  // mulai lebih dulu, bukan oleh SPD (Sora k = 0, P0 10.13 butir 2), jadi hanya dicatat.
+  const longRatio = async (ek, pk) => U.pool(await U.measureTurns(page, ek, pk, 40, {}, Object.assign({ sets: ["razor"], run: { soraTurns: 20 } }, SEED))).ratio;
+  const AL = await longRatio("boss_l10", "P-L10a"), EL = await longRatio("eboss_l5", "P-L5a");
+  console.log("  CATATAN rasio sampai Broken pertama: eboss_l5 " + E.ratio + ", jangkar " + A.ratio);
+  check("eboss_l5: giliran bos per giliran Sora dalam ±15% jangkar, 20 giliran Sora (" + EL + " vs " + AL + ")", within(EL, AL, TOL), [EL, AL]);
   check("eboss_l5: beruntun maks <= 3 dan = jangkar (" + E.maxStreak + "), tanpa 4 beruntun", E.maxStreak <= 3 && E.maxStreak === A.maxStreak && E.p4 === 0, E);
   check("eboss_l5: peluang 3 beruntun per laga dalam ±15 poin jangkar (" + E.p3 + "% vs " + A.p3 + "%)", Math.abs(E.p3 - A.p3) <= 15, [E.p3, A.p3]);
   check("eboss_l5: semua jalan Broken", e5New.every((r) => r.broken), e5New);
   console.log("  CATATAN median serangan sebelum Broken: eboss_l5 " + E.median + " (rata " + E.mean + ") vs jangkar " + A.median + " (rata " + A.mean + "): " +
-    "tidak tercapai lewat spdBase/atk (Break 8 vs 10, tiap parry penuh -1 Break; jenuh ~2,8 rata-rata di SPD berapa pun).");
+    "Break solo 5 vs 7 (PE-10a).");
   check("eboss_l5: median gabungan >= 2 (dilaporkan; sasaran jangkar tidak tercapai dengan SPD/ATK)", E.median >= 2, E);
   // Nilai terkecil: satu langkah di bawah tidak memenuhi.
   const e5Low = U.pool(await U.measureTurns(page, "eboss_l5", "P-L5a", RUNS * 2, { EXTRA_BOSS: { spdBase: 108 } }, SEED));
-  check("Terkecil: EXTRA_BOSS spdBase 108 -> rasio di bawah toleransi (" + e5Low.ratio + " < " + Math.round(A.ratio * (1 - TOL) * 100) / 100 + ")", e5Low.ratio < A.ratio * (1 - TOL), e5Low);
+  // PE-10a: dulu "spdBase 108 -> rasio di bawah toleransi" (3 slot, urutan awal lama). Slot solo 2 mengubah rasionya; jadi catatan.
+  console.log("  CATATAN EXTRA_BOSS spdBase 108: rasio " + e5Low.ratio + " (jangkar " + A.ratio + "); syarat 'nilai terkecil' AR-3c tidak berlaku sejak PE-10a.");
   const e5dLow = await U.measureDamage(page, "eboss_l5", "P-L5a", { EXTRA_BOSS: { atk: 1.75 } });
   check("Terkecil: EXTRA_BOSS atk 1,75 -> rata-rata jurus di bawah toleransi (" + e5dLow.avg + "%)", !within(e5dLow.avg, ancD.avg, TOL), e5dLow);
 
@@ -169,23 +176,25 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
       " beruntun " + P1.maxStreak + " tewas<Broken " + Math.max.apply(null, m.now.map((r) => r.killedPct)) + "% | maks " + m.dNow.max + "% (" + pctOf(m.dNow.bestTotal, e5dNew.bestTotal) + "% eboss) rata " + m.dNow.avg + "% KO " + m.dNow.toKo + "x");
   }
   console.log("  eboss_l5 per kombinasi (PERFECT-, PERFECT Razor, GOOD-, GOOD Razor): " + e5New.map((r) => r.median).join("/"));
-  ["chief5", "sentinel5"].forEach((ek) => {
+  for (const ek of ["chief5", "sentinel5"]) {
+    const ratio = await longRatio(ek, "P-L5a");
     const m = minis[ek], P1 = U.pool(m.now), share = m.dNow.bestTotal / e5dNew.bestTotal;
     check(U.ENEMIES[ek].label + ": jurus terkuat 75-85% eboss_l5 (" + pctOf(m.dNow.bestTotal, e5dNew.bestTotal) + "%)", share >= 0.75 - 1e-9 && share <= 0.85 + 1e-9, [m.dNow.bestTotal, e5dNew.bestTotal]);
-    check(U.ENEMIES[ek].label + ": median tiap kombinasi <= eboss_l5, minimal satu kombinasi 1 lebih rendah",
-      m.now.every((r, i) => r.median <= e5New[i].median) && m.now.some((r, i) => r.median <= e5New[i].median - 1), [m.now.map((r) => r.median), e5New.map((r) => r.median)]);
-    check(U.ENEMIES[ek].label + ": lebih ringan dari eboss_l5 (rata serangan sebelum Broken, rasio giliran)", P1.mean < E.mean && P1.ratio < E.ratio, [P1, E]);
+    // PE-10a: serangan sebelum Broken bukan lagi ukuran ringan/berat (Break hanya turun lewat skill, eboss_l5 lemah SLASH,
+    // mini bos tidak), jadi dilaporkan saja. Ukuran penggantinya, panjang laga, ada di tests/pe10a_uji.js.
+    console.log("  CATATAN " + U.ENEMIES[ek].label + ": serangan sebelum Broken rata " + P1.mean + " (eboss_l5 " + E.mean + "), rasio " + P1.ratio + " (eboss_l5 " + E.ratio + ")");
+    check(U.ENEMIES[ek].label + ": giliran bos per giliran Sora tidak lebih dari eboss_l5, 20 giliran Sora (" + ratio + " vs " + EL + ")", ratio <= EL, [ratio, EL]);
     check(U.ENEMIES[ek].label + ": beruntun tidak lebih dari 3 (" + P1.maxStreak + "), semua jalan Broken (atau bos tewas lebih dulu)", P1.maxStreak <= 3 && m.now.every((r) => r.broken), P1);
-  });
+  }
   console.log("  CATATAN median gabungan mini bos " + U.pool(minis.chief5.now).median + "/" + U.pool(minis.sentinel5.now).median + " vs eboss_l5 " + E.median +
     ": '1 lebih rendah' di median gabungan hanya tercapai di spdBase <= 50-60 (bos lebih lambat dari setengah Sora); spdBase 95-112 datar.");
   const lowMini = await U.measureDamage(page, "chief5", "P-L5a", { MINI_BOSS: { atk: 1.57 } });
   check("Terkecil: MINI_BOSS atk 1,57 -> Kepala Penjarah < 75% eboss_l5 (" + pctOf(lowMini.bestTotal, e5dNew.bestTotal) + "%)", lowMini.bestTotal / e5dNew.bestTotal < 0.75, lowMini);
 
   // ---------------------------------------------------------------- 6. Parry dan telegraph
-  console.log("6. Parry penuh mengurangi Break; telegraph");
-  const parryOk = (rows) => rows.every((r) => r.parryBreakPerRun > 0 && r.parryBreakPerRun === r.fullPerRun);
-  check("Parry penuh tetap mengurangi Break (tiap parry penuh = -Break) pada eboss_l5 dan mini bos dengan SPD baru",
+  console.log("6. Parry penuh tidak mengurangi Break (PE-10a); telegraph");
+  const parryOk = (rows) => rows.every((r) => r.fullPerRun > 0 && r.parryBreakPerRun === 0);
+  check("Parry penuh tidak pernah mengurangi Break pada eboss_l5 dan mini bos (PE-10a; dulu -1 tiap parry penuh)",
     parryOk(e5New) && parryOk(minis.chief5.now) && parryOk(minis.sentinel5.now), e5New.map((r) => [r.fullPerRun, r.parryBreakPerRun]));
   const win = { soraTurns: 20 };
   const telA = await U.measureTurns(page, "boss_l10", "P-L10a", 40, {}, Object.assign({ sets: ["razor"], run: win }, SEED));
@@ -213,7 +222,7 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   console.log("8. Skill pemundur giliran musuh (jendela 20 giliran Sora)");
   console.log("  Skill Sora: Pengendali Jarak (sora_guardbreak, QTE PERFECT: AV musuh +25%). Tanpa DEBUFF SPD di skill Sora.");
   console.log("  Majukan diri (bukan pemundur musuh): Tebasan Sapuan (PERFECT AV diri -15%), Keystone Deflect Impact (parry penuh AV diri -15%),");
-  console.log("  Tebasan Silang Tahap II (AV diri -15%), Aliran Dua Bilah (crit AV diri -6%/Lv); Break sendiri: AV musuh +30%.");
+  console.log("  Tebasan Silang Tahap II (AV diri -15%), Aliran Dua Bilah (crit AV diri -6%/Lv); Break sendiri: AV musuh +15% (PE-10a).");
   for (const [ek, pk] of [["eboss_l5", "P-L5a"], ["boss_l10", "P-L10a"]]) {
     const rows = await U.measureTurns(page, ek, pk, 40, {}, Object.assign({ sets: ["razor", "gb"], run: win }, SEED));
     rows.forEach((r) => console.log("  " + (ek + " " + r.grade + " " + (r.set === "gb" ? "GB" : "Razor")).padEnd(26) + " rasio " + r.ratio + " beruntun maks " + r.maxStreak + " P3 " + r.p3 + "% GB dipakai " + r.gbPerRun + "/20"));

@@ -18,9 +18,9 @@
   const validStats = ["might", "agi", "end", "ins", "res"];
 
   // Skema save P0 v3.6 (Bab 2.1). Kunci localStorage tetap SAVE_KEY.
-  const SAVE_VERSION = "3.8";
+  const SAVE_VERSION = "3.10";
   // Migrasi v3.4/v3.5 (quest ber-ID lama, PERMADEATH_ANNOUNCED pemain lama) hanya untuk save di bawah 3.6.
-  const LEGACY_MIGRATION_BELOW = 3.6;
+  const LEGACY_MIGRATION_BELOW = "3.6";
   // Pengaturan PWA (bukan bagian save): { visualFx, parryAid, mute, volume }.
   const PWA_SETTINGS_KEY = "aeterna_pwa_settings";
   // Lantai warp Zona 1 (Bab 2.2 butir 9), dipakai migrasi save lama tanpa world.warps.
@@ -396,10 +396,11 @@
   /* --------------------------------------------------------------------------
    * Save / Load localStorage & Export / Import Base64 (P0 Bab 3.2)
    * -------------------------------------------------------------------------- */
-  // Versi save sebagai angka ("3.4" -> 3.4). Tanpa versi = save sangat lama (0).
+  // Versi save sebagai angka yang bisa dibandingkan: mayor x 1000 + minor ("3.8" -> 3008, "3.10" -> 3010).
+  // Bukan desimal: 3.10 lebih baru daripada 3.9. Tanpa versi = save sangat lama (0).
   function parseSaveVersion(v) {
-    const n = parseFloat(String(v === undefined || v === null ? "" : v));
-    return Number.isFinite(n) ? n : 0;
+    const m = /^\s*(\d+)(?:\.(\d+))?/.exec(String(v === undefined || v === null ? "" : v));
+    return m ? Number(m[1]) * 1000 + Math.min(999, Number(m[2] || 0)) : 0;
   }
 
   function isPlainObject(v) {
@@ -576,7 +577,7 @@
     const D = getData();
     const rawMeta = isPlainObject(raw.meta) ? raw.meta : {};
     const fromVersion = parseSaveVersion(rawMeta.version);
-    const isLegacy = fromVersion < LEGACY_MIGRATION_BELOW;
+    const isLegacy = fromVersion < parseSaveVersion(LEGACY_MIGRATION_BELOW);
     const rw = raw.world;
     const rinv = raw.inventory || {};
     const consumableDefaults = { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 };
@@ -842,8 +843,8 @@
     if (!isPlainObject(raw.meta)) return wrongType("meta bukan objek");
     const v = raw.meta.version;
     if (v === undefined || v === null || v === "") return missing("meta.version");
-    const vNum = typeof v === "number" ? v : (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim()) ? parseFloat(v) : NaN);
-    if (!Number.isFinite(vNum) || vNum < 3 || vNum > parseSaveVersion(SAVE_VERSION)) {
+    const vNum = (typeof v === "number" || typeof v === "string") && /^\d+(\.\d+)?$/.test(String(v).trim()) ? parseSaveVersion(v) : NaN;
+    if (!Number.isFinite(vNum) || vNum < parseSaveVersion("3.0") || vNum > parseSaveVersion(SAVE_VERSION)) {
       return "Versi kode cadangan \"" + String(v).slice(0, 12) + "\" tidak dikenali (game ini memakai save " + SAVE_VERSION + ").";
     }
     if (raw.meta.mode !== undefined && typeof raw.meta.mode !== "string") return wrongType("meta.mode bukan teks");
@@ -1110,7 +1111,7 @@
         if (m.lanternRadiusPct) lanternPct += m.lanternRadiusPct;
         if (m.coinDropPct) coinDropPct += m.coinDropPct;
         if (m.bleedChancePct) uniqueMods.bleedChancePct = (uniqueMods.bleedChancePct || 0) + m.bleedChancePct;
-        if (m.firstHitBreak) uniqueMods.firstHitBreak = (uniqueMods.firstHitBreak || 0) + m.firstHitBreak;
+        if (m.dmgVsBrokenPct) uniqueMods.dmgVsBrokenPct = (uniqueMods.dmgVsBrokenPct || 0) + m.dmgVsBrokenPct;
         if (m.regenPct2t) uniqueMods.regenPct2t = (uniqueMods.regenPct2t || 0) + m.regenPct2t;
         if (m.immuneFirstDot) uniqueMods.immuneFirstDot = true;
       });
@@ -3167,6 +3168,8 @@
   // setActiveParty(charIds, context): context wajib "SCENE" atau "DUNGEON". Tanpa context hanya
   // ["sora"] yang diterima. Hanya companion yang sudah direkrut DAN hidup yang diterima; sisanya
   // dilewati tanpa error. Sora selalu ikut, maksimal 4 orang.
+  // "DUNGEON" (Dungeon L5 dan Labirin) wajib minimal 1 companion: tanpa companion ditolak
+  // ({ ok:false, needCompanion:true, message }) dan party tidak berubah.
   function setActiveParty(charIds, context) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -3192,6 +3195,13 @@
     if (!unique.includes("sora")) {
       unique.unshift("sora");
       if (unique.length > 4) skipped.push(unique.pop());
+    }
+    if (ctx === "DUNGEON" && unique.length < 2) {
+      return {
+        ok: false, needCompanion: true, skipped,
+        activeParty: (st.world.activeParty || ["sora"]).slice(), partyContext: st.world.partyContext,
+        message: "Dungeon ini terlalu berbahaya sendirian. Bawa minimal satu companion."
+      };
     }
     if (ctx === "SCENE" && st.world.partyContext === "DUNGEON" && !scenePartyBackup) {
       scenePartyBackup = (st.world.activeParty || ["sora"]).slice();
@@ -3230,7 +3240,13 @@
     const backup = scenePartyBackup;
     scenePartyBackup = null;
     if (backup && PARTY_DUNGEON_MAP_TYPES.includes(st.world.locationType)) {
-      return setActiveParty(backup, "DUNGEON");
+      const res = setActiveParty(backup, "DUNGEON");
+      if (!res.needCompanion) return res;
+      // Semua companion party itu sudah tidak ada: Sora tetap di dalam dungeon sendirian.
+      applyParty(st, ["sora"], "DUNGEON");
+      save();
+      refreshHUD();
+      return { ok: true, activeParty: ["sora"], partyContext: "DUNGEON", skipped: res.skipped };
     }
     return resetParty();
   }
@@ -3449,6 +3465,31 @@
       out.push(cid);
     });
     return out;
+  }
+
+  // PE-10a (Ulangi pertarungan): keadaan party sebelum laga. Hanya HP, FP, KO, dan ailment anggota activeParty
+  // serta isi pouch. Tidak menulis save.
+  function takeBattleSnapshot() {
+    const st = ensureState();
+    if (!st) return null;
+    const members = {};
+    (st.world.activeParty || []).forEach((cid) => {
+      const c = st.roster[cid];
+      if (c) members[cid] = { hp: c.hp, fp: c.fp, alive: c.alive, ailments: Array.isArray(c.ailments) ? JSON.parse(JSON.stringify(c.ailments)) : c.ailments };
+    });
+    return { members, pouch: Object.assign({}, st.inventory.pouch) };
+  }
+
+  function restoreBattleSnapshot(snap) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (!snap || !snap.members || !snap.pouch) return { ok: false, message: "Snapshot tempur tidak sah." };
+    Object.keys(snap.members).forEach((cid) => {
+      if (st.roster[cid]) Object.assign(st.roster[cid], JSON.parse(JSON.stringify(snap.members[cid])));
+    });
+    st.inventory.pouch = Object.assign({}, snap.pouch);
+    refreshHUD();
+    return { ok: true };
   }
 
   function applyBattleResult(result) {
@@ -4400,6 +4441,8 @@
     markCompanionFallen,
     adjustStress,
     applyBattleResult,
+    takeBattleSnapshot,
+    restoreBattleSnapshot,
     getDateString,
 
     // PE-1: satu pintu penulisan state (loot, tas, HP, objek peta, lokasi, adegan)

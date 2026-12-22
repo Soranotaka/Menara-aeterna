@@ -56,15 +56,16 @@
       "id": "BROKEN",
       "name": "Pertahanan Hancur",
       "turns": 1,
-      "avShiftPct": 30,
+      "avShiftPct": 15,
       "dmgTakenMult": 1.4,
       "cancelTelegraph": true,
-      "desc": "Break Gauge = 0: 1t, AV +30%, batal Telegraph, terima damage 1.40x."
+      "desc": "Break Gauge = 0: 1t, AV +15%, batal Telegraph, terima damage 1.40x."
     }
   },
   "EFFECT_PRIMITIVES": [
     "DMG",
     "BREAK",
+    "CANCEL_TELEGRAPH",
     "AV_SHIFT",
     "BUFF",
     "DEBUFF",
@@ -147,8 +148,8 @@
           "dmgMult": 0.95,
           "dmgTakenMult": 0.75,
           "riposteBonusPct": 0.2,
-          "breakOnFullParry": 1,
-          "desc": "Damage masuk -25%, parry penuh menambah -1 Break."
+          "reflectPct": 15,
+          "desc": "Damage masuk -25%, Riposte +20%, pantulkan 15% damage tangkisan."
         }
       }
     },
@@ -164,15 +165,15 @@
         "2": {
           "dmgMult": 1.3,
           "dmgTakenMult": 1.15,
-          "critBreakBonus": 1,
-          "desc": "Damage keluar +30%, Crit menambah -1 Break."
+          "ignoreDefPct": 10,
+          "desc": "Damage keluar +30%, abaikan 10% DEF."
         },
         "3": {
           "dmgMult": 1.4,
           "dmgTakenMult": 1.15,
-          "critBreakBonus": 1,
+          "avShiftSelfOnCritPct": -10,
           "ignoreFlank": true,
-          "desc": "Damage keluar +40%, Crit -1 Break, abaikan Flank."
+          "desc": "Damage keluar +40%, Crit memajukan giliran 10%, abaikan Flank."
         }
       }
     },
@@ -656,12 +657,7 @@
       "qte": {
         "hits": 1,
         "pattern": "SINGLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "sora_cleave": {
@@ -739,12 +735,12 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: COUNTER 1.65 + BREAK[2] + +1 FP.",
+        "desc": "Tahap II: COUNTER 1.65 + BREAK[1] + +1 FP.",
         "overridePower": 1.65,
         "extraEffects": [
           {
             "tag": "BREAK",
-            "val": 2
+            "val": 1
           },
           {
             "tag": "RESOURCE",
@@ -790,6 +786,10 @@
           "power": 1.3,
           "ignoreDefPct": 15,
           "critBonusPct": 15
+        },
+        {
+          "tag": "BREAK",
+          "val": 1
         }
       ],
       "milestoneLv5": {
@@ -845,8 +845,7 @@
         },
         {
           "tag": "BREAK",
-          "val": 2,
-          "bonusVsArmored": 1
+          "val": 1
         },
         {
           "tag": "DISPEL",
@@ -855,11 +854,11 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: BREAK[3] ke semua musuh ber-Break.",
+        "desc": "Tahap II: BREAK[1] ke semua musuh ber-Break.",
         "extraEffects": [
           {
             "tag": "BREAK",
-            "val": 3,
+            "val": 1,
             "target": "ALL_BREAKABLE"
           }
         ]
@@ -901,17 +900,13 @@
         },
         {
           "tag": "BREAK",
-          "val": 2
+          "val": 1
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: Power 2.50 + BREAK[3] + bonus +25% vs Broken.",
+        "desc": "Tahap II: Power 2.50 + bonus +25% vs Broken.",
         "overridePower": 2.5,
         "extraEffects": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          },
           {
             "tag": "PASSIVE_HOOK",
             "trigger": "ON_BROKEN_TARGET",
@@ -1022,8 +1017,8 @@
         },
         {
           "tag": "PASSIVE_HOOK",
-          "trigger": "ON_GUARD_BREAK",
-          "breakBonus": 1
+          "trigger": "STAT_MOD",
+          "resPctPerLv": 6
         }
       ]
     },
@@ -1061,12 +1056,12 @@
         {
           "tag": "PASSIVE_HOOK",
           "trigger": "ON_FULL_PARRY",
-          "breakChanceByLv": [
-            35,
-            70,
-            100
+          "atkPctByLv": [
+            8,
+            14,
+            20
           ],
-          "breakVal": 1,
+          "atkTurns": 1,
           "guaranteedNextCritAtLv3": true
         }
       ]
@@ -1277,12 +1272,7 @@
       "qte": {
         "hits": 2,
         "pattern": "DOUBLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "sora_dw_connect": {
@@ -1313,7 +1303,7 @@
         },
         {
           "tag": "BREAK",
-          "val": 2
+          "val": 1
         }
       ],
       "milestoneLv5": {
@@ -1325,8 +1315,7 @@
         "pattern": "DOUBLE",
         "perfectBonus": [
           {
-            "tag": "BREAK",
-            "val": 1,
+            "tag": "CANCEL_TELEGRAPH",
             "cancelNonUltTelegraph": true
           }
         ]
@@ -1443,7 +1432,7 @@
         },
         {
           "tag": "BREAK",
-          "val": 3
+          "val": 1
         },
         {
           "tag": "DISPEL",
@@ -1456,8 +1445,7 @@
         "pattern": "TRIPLE",
         "perfectBonus": [
           {
-            "tag": "BREAK",
-            "val": 1,
+            "tag": "CANCEL_TELEGRAPH",
             "cancelAllTelegraph": true
           }
         ]
@@ -1577,12 +1565,7 @@
       "qte": {
         "hits": 3,
         "pattern": "TRIPLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "shiori_keen": {
@@ -1696,12 +1679,7 @@
       "qte": {
         "hits": 1,
         "pattern": "SINGLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 2
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "shiori_u_key": {
@@ -1774,12 +1752,7 @@
       "qte": {
         "hits": 1,
         "pattern": "SINGLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "toma_sweep": {
@@ -1922,8 +1895,7 @@
         },
         {
           "tag": "BREAK",
-          "val": 3,
-          "bonusVsArmored": 1
+          "val": 1
         }
       ],
       "qte": {
@@ -2017,18 +1989,13 @@
         },
         {
           "tag": "BREAK",
-          "val": 3
+          "val": 1
         }
       ],
       "qte": {
         "hits": 1,
         "pattern": "HOLD_RELEASE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "nata_bash": {
@@ -2054,7 +2021,7 @@
         },
         {
           "tag": "BREAK",
-          "val": 2
+          "val": 1
         }
       ],
       "qte": {
@@ -2214,8 +2181,7 @@
             0.8,
             0.95
           ],
-          "dmgType": "SLASH",
-          "breakVal": 1
+          "dmgType": "SLASH"
         }
       ]
     },
@@ -2297,12 +2263,7 @@
       "qte": {
         "hits": 2,
         "pattern": "DOUBLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "kensei_slash": {
@@ -2335,12 +2296,7 @@
       "qte": {
         "hits": 1,
         "pattern": "SINGLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "kensei_wall": {
@@ -2410,7 +2366,7 @@
         },
         {
           "tag": "BREAK",
-          "val": 2,
+          "val": 1,
           "target": "AOE"
         }
       ],
@@ -2571,7 +2527,7 @@
         },
         {
           "tag": "BREAK",
-          "val": 3
+          "val": 1
         },
         {
           "tag": "RESOURCE",
@@ -2950,12 +2906,7 @@
       "qte": {
         "hits": 2,
         "pattern": "DOUBLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "kite_snare": {
@@ -3054,7 +3005,6 @@
         {
           "tag": "DEBUFF",
           "stat": "EXPOSED",
-          "breakBonus": 1,
           "critBonusPct": 20,
           "turns": 3,
           "target": "ENEMY"
@@ -3100,12 +3050,7 @@
       "qte": {
         "hits": 2,
         "pattern": "DOUBLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 2
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "kite_u_key": {
@@ -3133,7 +3078,6 @@
         {
           "tag": "DEBUFF",
           "stat": "EXPOSED",
-          "breakBonus": 1,
           "critBonusPct": 20,
           "turns": 2,
           "target": "ALL_ENEMIES"
@@ -3179,7 +3123,7 @@
         },
         {
           "tag": "BREAK",
-          "val": 2
+          "val": 1
         }
       ],
       "qte": {
@@ -3231,12 +3175,7 @@
       "qte": {
         "hits": 1,
         "pattern": "SINGLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "bento_snack": {
@@ -3408,12 +3347,7 @@
       "qte": {
         "hits": 2,
         "pattern": "DOUBLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "bento_u_key": {
@@ -3502,18 +3436,13 @@
         },
         {
           "tag": "BREAK",
-          "val": 2
+          "val": 1
         }
       ],
       "qte": {
         "hits": 1,
         "pattern": "HOLD_RELEASE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "akane_quake": {
@@ -3675,18 +3604,13 @@
         },
         {
           "tag": "BREAK",
-          "val": 2
+          "val": 1
         }
       ],
       "qte": {
         "hits": 2,
         "pattern": "DOUBLE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 2
-          }
-        ]
+        "perfectBonus": []
       }
     },
     "akane_u_whet": {
@@ -3755,7 +3679,7 @@
         },
         {
           "tag": "BREAK",
-          "val": 4
+          "val": 1
         },
         {
           "tag": "DEBUFF",
@@ -3768,12 +3692,7 @@
       "qte": {
         "hits": 1,
         "pattern": "HOLD_RELEASE",
-        "perfectBonus": [
-          {
-            "tag": "BREAK",
-            "val": 1
-          }
-        ]
+        "perfectBonus": []
       }
     }
   },
@@ -4028,11 +3947,6 @@
           "target": "AOE",
           "hits": 1,
           "power": 1.4
-        },
-        {
-          "tag": "BREAK",
-          "val": 1,
-          "target": "AOE"
         }
       ]
     },
@@ -4055,10 +3969,6 @@
           "hits": 1,
           "power": 2.6,
           "scaleByZone": true
-        },
-        {
-          "tag": "BREAK",
-          "val": 2
         }
       ]
     },
@@ -4080,11 +3990,6 @@
           "hits": 1,
           "power": 1.9,
           "bonusIfPartyAvgHpBelow50Pct": 40
-        },
-        {
-          "tag": "BREAK",
-          "val": 2,
-          "target": "AOE"
         }
       ]
     },
@@ -4275,7 +4180,7 @@
       "swing": 170
     }
   },
-  "PARRY_CONFIG": {"windowBeforeMs":140,"windowAfterMs":70,"fpPerBeat":1,"riposteBasePower":1.2,"breakOnFull":1,"approachMs":400,"approachPct":45,"riposteAoeBonusPct":0,"fpOnBasicAttack":1},
+  "PARRY_CONFIG": {"windowBeforeMs":140,"windowAfterMs":70,"fpPerBeat":1,"riposteBasePower":1.2,"breakOnFull":0,"approachMs":400,"approachPct":45,"riposteAoeBonusPct":0,"fpOnBasicAttack":1},
   "MONSTER_SPECIES": {
     "mon_z1_wolf": {
       "id": "mon_z1_wolf",
@@ -4376,8 +4281,7 @@
       "name": "Penjaga Batu Lonceng",
       "desc": "Penjaga Batu Lonceng — spesies Zona 1.",
       "weak": [
-        "BLUNT",
-        "GUARD_BREAK"
+        "BLUNT"
       ],
       "resist": [
         "SLASH",
@@ -4415,7 +4319,7 @@
       "tags": [
         "LEADER"
       ],
-      "statMod": {},
+      "statMod": {"hp":1.25},
       "moves": [
         "mv_z1_raider_stab",
         "mv_z1_chief_combo",
@@ -4896,8 +4800,6 @@
       "hp": 1.0,
       "atk": 1.0,
       "def": 1.0,
-      "breakGauge": 2,
-      "slots": 1,
       "spdBase": 95,
       "spdPerZone": 5,
       "spdPerIndex": 3,
@@ -4908,8 +4810,6 @@
       "hp": 2.1,
       "atk": 1.15,
       "def": 1.15,
-      "breakGauge": 3,
-      "slots": 1,
       "spdBase": 95,
       "spdPerZone": 5,
       "spdPerIndex": 3,
@@ -4920,8 +4820,6 @@
       "hp": 4.2,
       "atk": 1.58,
       "def": 1.2,
-      "breakGauge": 6,
-      "slots": 2,
       "spdBase": 108,
       "spdPerZone": 5,
       "spdPerIndex": 3,
@@ -4932,8 +4830,6 @@
       "hp": 6.5,
       "atk": 1.76,
       "def": 1.25,
-      "breakGauge": 8,
-      "slots": 2,
       "spdBase": 109,
       "spdPerZone": 5,
       "spdPerIndex": 3,
@@ -4944,8 +4840,6 @@
       "hp": 8.5,
       "atk": 1.4,
       "def": 1.3,
-      "breakGauge": 10,
-      "slots": 2,
       "spdBase": 116,
       "spdPerZone": 5,
       "spdPerIndex": 3,
@@ -4953,7 +4847,14 @@
       "coinPerZone": 400
     }
   },
-  "BREAK_RULES": {"maxPerAction":3,"weakBonus":1,"exposedBonus":1,"basicAttackPerfect":1},
+  "ENEMY_TIER_DEFAULTS": {
+    "MOB": {"breakGauge":2,"slotsByParty":[1,1,1,1],"hpMult":1.0,"armorPct":0},
+    "ELITE": {"breakGauge":3,"slotsByParty":[1,1,1,1],"hpMult":1.0,"armorPct":0},
+    "MINI_BOSS": {"breakGauge":4,"slotsByParty":[2,2,3,3],"hpMult":1.3,"armorPct":20},
+    "EXTRA_BOSS": {"breakGauge":5,"slotsByParty":[2,2,3,3],"hpMult":1.2,"armorPct":30},
+    "LABYRINTH_BOSS": {"breakGauge":7,"slotsByParty":[2,2,3,3],"hpMult":1.1,"armorPct":30}
+  },
+  "BREAK_RULES": {"maxPerAction":2,"weakBonus":1,"maxBrokenPerBattle":2,"brokenPushPct":15,"brokenDamagePct":40,"maxEnemyStreak":3,"maxSingleTargetStreak":2},
   "ENCOUNTER_WEIGHTS": [
     {
       "id": "LIGHT",
@@ -5108,8 +5009,7 @@
       "name": "Penjaga Berzirah",
       "sprite": "mon_arch_armored",
       "weak": [
-        "BLUNT",
-        "GUARD_BREAK"
+        "BLUNT"
       ],
       "resist": [
         "SLASH",
@@ -5305,8 +5205,7 @@
       "name": "Automaton / Mesin",
       "sprite": "mon_arch_mech",
       "weak": [
-        "BLUNT",
-        "GUARD_BREAK"
+        "BLUNT"
       ],
       "resist": [
         "SLASH"
@@ -5427,8 +5326,7 @@
       "name": "Naga Darat / Wyvern",
       "sprite": "mon_arch_colossus",
       "weak": [
-        "PIERCE",
-        "GUARD_BREAK"
+        "PIERCE"
       ],
       "resist": [
         "SLASH"
@@ -5477,7 +5375,6 @@
       "resist": [
         "BLUNT"
       ],
-      "slots": 3,
       "phaseGates": [
         50
       ],
@@ -5522,8 +5419,7 @@
       "name": "Penjaga Reruntuhan",
       "archetypeId": "arch_armored",
       "weak": [
-        "BLUNT",
-        "GUARD_BREAK"
+        "BLUNT"
       ],
       "resist": [
         "SLASH",
@@ -5620,8 +5516,7 @@
       "name": "Mesin Pembelajar",
       "archetypeId": "arch_mech",
       "weak": [
-        "BLUNT",
-        "GUARD_BREAK"
+        "BLUNT"
       ],
       "resist": [
         "SLASH"
@@ -5730,7 +5625,6 @@
       "resist": [
         "BLUNT"
       ],
-      "slots": 3,
       "bonusSp": 1,
       "questId": "mq_z1_dungeon_l5",
       "sprite": "mon_eboss_l5",
@@ -5816,8 +5710,7 @@
       "name": "Golem Inti Roda Gigi",
       "archetypeId": "arch_mech",
       "weak": [
-        "BLUNT",
-        "GUARD_BREAK"
+        "BLUNT"
       ],
       "breakGauge": 4,
       "slots": 2,
@@ -5846,8 +5739,7 @@
       "name": "Wyvern Cakrawala",
       "archetypeId": "arch_colossus",
       "weak": [
-        "PIERCE",
-        "GUARD_BREAK"
+        "PIERCE"
       ],
       "breakGauge": 5,
       "slots": 2,
@@ -6212,9 +6104,9 @@
       },
       {
         "id": "ue_wpn_break1",
-        "label": "BREAK +1 (Serangan ke-1)",
+        "label": "Dmg ke Broken +15%",
         "mod": {
-          "firstHitBreak": 1
+          "dmgVsBrokenPct": 15
         }
       },
       {
@@ -7206,9 +7098,13 @@
       defVal = Math.round(defVal * (1 + arch.defBonusPct / 100));
     }
 
-    const maxHp = Math.round(base.hp * mult.hp * dynMult);
-    const breakGauge = (bossDef && typeof bossDef.breakGauge === "number") ? bossDef.breakGauge
-      : mult.breakGauge + (typeof mult.breakPerZone === "number" ? mult.breakPerZone * (zone - 1) : 0);
+    // Tingkat: isian pemanggil, lalu data bos, lalu ENEMY_TIER_DEFAULTS (sama dengan tempur.js).
+    const tierDef = DATA.ENEMY_TIER_DEFAULTS[classKey] || DATA.ENEMY_TIER_DEFAULTS.MOB;
+    const pick = (k) => (options[k] !== undefined ? options[k]
+      : (bossDef && bossDef[k] !== undefined ? bossDef[k] : tierDef[k]));
+    const scaled = classKey === "MINI_BOSS" || classKey === "EXTRA_BOSS" || classKey === "LABYRINTH_BOSS";
+    const maxHp = Math.round(base.hp * mult.hp * dynMult * pick("hpMult"));
+    const breakGauge = scaled ? Math.round(pick("breakGauge") * dynMult) : pick("breakGauge");
 
     return {
       id: options.bossId || arch.id,
@@ -7230,7 +7126,9 @@
       resist: (bossDef && bossDef.resist) ? bossDef.resist.slice() : arch.resist.slice(),
       breakGauge,
       maxBreakGauge: breakGauge,
-      slots: (bossDef && bossDef.slots) || mult.slots,
+      slots: options.slotsByParty ? options.slotsByParty[partySize - 1]
+        : ((bossDef && bossDef.slots) || pick("slotsByParty")[partySize - 1]),
+      armorPct: pick("armorPct"),
       phaseGates: bossDef && bossDef.phaseGates ? bossDef.phaseGates.slice() : [],
       specialRules: bossDef && bossDef.specialRules ? bossDef.specialRules.slice() : [],
       aiTags: arch.aiTags.slice(),

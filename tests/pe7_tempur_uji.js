@@ -160,7 +160,7 @@ function check(name, cond, info) {
       noBeats: one([], null, { name: "Tanpa Ketukan", target: "SINGLE", power: 1, dmgType: "BLUNT", beats: [] })
     };
   });
-  check("PARRY_CONFIG dibaca dari data (140/70/1/1.2/1, approach 400 ms / 45%)", win.cfg.windowBeforeMs === 140 && win.cfg.windowAfterMs === 70 && win.cfg.fpPerBeat === 1 && win.cfg.riposteBasePower === 1.2 && win.cfg.breakOnFull === 1 && win.cfg.approachMs === 400 && win.cfg.approachPct === 45, win.cfg);
+  check("PARRY_CONFIG dibaca dari data (140/70/1/1.2/breakOnFull 0, approach 400 ms / 45%)", win.cfg.windowBeforeMs === 140 && win.cfg.windowAfterMs === 70 && win.cfg.fpPerBeat === 1 && win.cfg.riposteBasePower === 1.2 && win.cfg.breakOnFull === 0 && win.cfg.approachMs === 400 && win.cfg.approachPct === 45, win.cfg);
   check("Masukan 140 ms sebelum kena = SUKSES (0 damage, +1 FP)", win.early.ok && win.early.dmg === 0 && win.early.fp === 1, win.early);
   check("Masukan 141 ms sebelum kena = GAGAL (damage penuh)", !win.tooEarly.ok && win.tooEarly.dmg > 0 && win.tooEarly.fp === 0, win.tooEarly);
   check("Masukan 70 ms sesudah kena = SUKSES", win.late.ok && win.late.dmg === 0, win.late);
@@ -239,7 +239,7 @@ function check(name, cond, info) {
     return { all: run(true), one: run(false) };
   });
   check("Semua sukses: serangan balik (power 1.2 x (1+ripostePct), tipe senjata)", rp.all.full && rp.all.riposte && Math.abs(rp.all.riposte.power - rp.all.expectPower) < 1e-9 && rp.all.riposte.dmgType === rp.all.dmgType && rp.all.enemyDmg > 0, rp.all);
-  check("Semua sukses: Break -breakOnFull (1), tidak memakan giliran", rp.all.breakDrop === 1 && !rp.all.turnUsed && rp.all.fp === 2, rp.all);
+  check("Semua sukses: Break utuh (PE-10a; dulu -1), tidak memakan giliran", rp.all.breakDrop === 0 && !rp.all.turnUsed && rp.all.fp === 2, rp.all);
   check("Satu gagal: tanpa serangan balik, Break utuh, FP ketukan sukses tetap", !rp.one.full && !rp.one.riposte && rp.one.breakDrop === 0 && rp.one.enemyDmg === 0 && rp.one.fp === 1, rp.one);
 
   // ---------------------------------------------------------------- 5. Batas keadilan

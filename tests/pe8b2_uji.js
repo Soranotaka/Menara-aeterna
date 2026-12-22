@@ -112,14 +112,14 @@ function check(name, cond, info) {
     const bossEnc = { isBoss: true, canFlee: false };
     const big = (B) => { B.enemies.forEach((e) => { e.maxBreak = 99; e.breakGauge = 99; }); };
 
-    // Razor Timing per level: hanya saat parry penuh; peluang 35/70/100 dari breakChanceByLv (rng 0,5 -> Lv1 gagal)
+    // Razor Timing per level (PE-10a): parry penuh = ATK +8/14/20% selama 1 giliran Sora, tanpa Break
     out.razor = [1, 2, 3].map((lv) => {
       const B = __u.start(boss, ["sora"], bossEnc, (B) => { big(B); B.allies[0].skills = { sora_razor_timing: lv }; });
       const e = B.enemies[0], s = B.allies[0];
       const g0 = e.breakGauge;
       T.attack(0, __u.move(1), "sora");
       const P = __u.parry();
-      const r = { lv, full: P.fullParry, d: g0 - e.breakGauge, crit: s.critNextTurn, rolls: P.fullParryFx.razorRolls };
+      const r = { lv, full: P.fullParry, d: g0 - e.breakGauge, crit: s.critNextTurn, fx: P.fullParryFx.atkBuffs, buff: s.buffs.filter((b) => b.stat === "ATK").map((b) => [b.pct, b.turns]) };
       Tempur.stop();
       return r;
     });
@@ -130,11 +130,11 @@ function check(name, cond, info) {
     let g0 = e.breakGauge;
     T.attack(0, __u.move(2), "sora");
     let P = __u.parry([true, false]);
-    out.razorPartial = { full: P.fullParry, d: g0 - e.breakGauge, crit: B.allies[0].critNextTurn };
+    out.razorPartial = { full: P.fullParry, d: g0 - e.breakGauge, crit: B.allies[0].critNextTurn, buffs: B.allies[0].buffs.length };
     g0 = e.breakGauge;
     T.attack(0, __u.move(3), "sora");
     P = __u.parry();
-    out.razor3beats = { full: P.fullParry, d: g0 - e.breakGauge };
+    out.razor3beats = { full: P.fullParry, d: g0 - e.breakGauge, buff: B.allies[0].buffs.filter((b) => b.stat === "ATK").map((b) => b.pct) };
     Tempur.stop();
 
     // Crit pasti di giliran Sora berikutnya (Lv 3), lalu habis
@@ -157,36 +157,38 @@ function check(name, cond, info) {
     __u.rng(0.99); // tanpa crit alami
     toSoraTurn();
     const armed = s.guaranteedCritTurn === B.turnCount;
+    const buffTurn1 = s.buffs.filter((b) => b.stat === "ATK").length;
+    s.buffs = []; // ukur crit saja, tanpa ATK dari Razor
     let hp0 = e.hp; T.basicAttack("sora", 0); const dCrit = hp0 - e.hp;
     toSoraTurn();
     hp0 = e.hp; T.basicAttack("sora", 0); const dNorm = hp0 - e.hp;
-    out.critNext = { flagAfter, armed, used: s.guaranteedCritTurn === -1, ratio: dCrit / dNorm };
+    out.critNext = { flagAfter, armed, buffTurn1, used: s.guaranteedCritTurn === -1, ratio: dCrit / dNorm };
     Tempur.stop();
     __u.rng(0.5);
 
-    // Batas -3 per aksi: parry penuh 1 + Razor 1 + Vanguard III 1 + Exposed 1 (+ Nata 1) -> 3
+    // PE-10a: parry penuh + Razor + Vanguard III + Exposed + Ikatan Balasan = Break tetap
     B = __u.start(boss, ["sora", "nata"], bossEnc, (B) => {
       big(B);
       const so = B.allies[0], na = B.allies[1];
       so.skills = { sora_razor_timing: 3 }; so.stance = "VANGUARD"; so.stanceTier = 3;
       na.skills = { nata_u_link: 1 };
-      B.enemies[0].exposedTurns = 2;
+      B.enemies[0].buffs.push({ stat: "EXPOSED", pct: 0, turns: 2, tag: "exposed", critBonusPct: 20 });
     });
     e = B.enemies[0];
     g0 = e.breakGauge;
     T.attack(0, __u.move(1), "sora");
     P = __u.parry();
-    out.cap = { full: P.fullParry, d: g0 - e.breakGauge, dealt: P.breakDealt, fx: { extra: P.fullParryFx.breakExtra, vanguard: P.fullParryFx.vanguard, nata: P.fullParryFx.nataLink } };
+    out.cap = { full: P.fullParry, d: g0 - e.breakGauge, nata: P.fullParryFx.nataLink };
     Tempur.stop();
 
-    // Vanguard III sendiri: parry penuh -2 (breakOnFullParry dari STANCES); Vanguard II tidak
+    // Vanguard III (PE-10a): pantulkan 15% damage ketukan yang ditangkis (BLUNT), Break tetap; Vanguard II tidak
     const vg = (tier) => {
       const B = __u.start(boss, ["sora"], bossEnc, (B) => { big(B); B.allies[0].stance = "VANGUARD"; B.allies[0].stanceTier = tier; });
       const e = B.enemies[0]; const g = e.breakGauge;
-      T.attack(0, __u.move(1), "sora"); __u.parry();
-      const d = g - e.breakGauge; Tempur.stop(); return d;
+      T.attack(0, __u.move(2), "sora"); const P = __u.parry([true, false]);
+      const r = { d: g - e.breakGauge, refl: (P.reflects || []).map((x) => [x.pct, x.dmg === Math.max(1, Math.round(x.beatDmg * x.pct / 100))]) }; Tempur.stop(); return r;
     };
-    out.vanguard = { t3: vg(3), t2: vg(2), data: D.STANCES.VANGUARD.tiers["3"].breakOnFullParry };
+    out.vanguard = { t3: vg(3), t2: vg(2), data: D.STANCES.VANGUARD.tiers["3"] };
 
     // Deflect Impact: pantul 25% per ketukan sukses (BLUNT), AV diri -15% hanya saat parry penuh
     const dfl = (mask, skills) => {
@@ -306,20 +308,19 @@ function check(name, cond, info) {
     __u.rng(null);
     return out;
   });
-  const exp35 = [false, true, true];
-  check("Razor Timing: peluang dari breakChanceByLv (35/70/100), trigger ON_FULL_PARRY di data",
-    px.razorData.trigger === "ON_FULL_PARRY" && JSON.stringify(px.razorData.breakChanceByLv) === "[35,70,100]" &&
-    px.razor.every((r, i) => r.full && r.rolls.length === 1 && r.rolls[0].chance === [35, 70, 100][i] && r.rolls[0].hit === exp35[i]), px.razor);
-  check("Razor Timing: parry penuh -1 tambahan bila peluang kena (Lv1 rng 50 = -1 saja; Lv2/Lv3 = -2)",
-    px.razor[0].d === 1 && px.razor[1].d === 2 && px.razor[2].d === 2, px.razor.map((r) => r.d));
+  check("Razor Timing (PE-10a): atkPctByLv 8/14/20 di data, trigger ON_FULL_PARRY, breakChanceByLv dan breakVal terhapus",
+    px.razorData.trigger === "ON_FULL_PARRY" && JSON.stringify(px.razorData.atkPctByLv) === "[8,14,20]" && px.razorData.breakChanceByLv === undefined && px.razorData.breakVal === undefined, px.razorData);
+  check("Razor Timing (PE-10a): parry penuh = ATK +8/14/20% 1 giliran, Break tetap",
+    px.razor.every((r, i) => r.full && r.d === 0 && r.fx.length === 1 && JSON.stringify(r.buff) === JSON.stringify([[[8, 14, 20][i], 1]])), px.razor);
   check("Razor Timing Lv 3: crit pasti di giliran Sora berikutnya (Lv 1/2 tidak)", px.razor[2].crit === true && px.razor[0].crit === false && px.razor[1].crit === false, px.razor.map((r) => r.crit));
-  check("Razor Timing: parry tidak penuh = tanpa efek; 3 ketukan penuh = satu kali (-2)",
-    !px.razorPartial.full && px.razorPartial.d === 0 && !px.razorPartial.crit && px.razor3beats.full && px.razor3beats.d === 2, [px.razorPartial, px.razor3beats]);
+  check("Razor Timing: parry tidak penuh = tanpa efek; 3 ketukan penuh = satu kali (+20%)",
+    !px.razorPartial.full && px.razorPartial.d === 0 && !px.razorPartial.crit && px.razorPartial.buffs === 0 && px.razor3beats.full && px.razor3beats.d === 0 && JSON.stringify(px.razor3beats.buff) === "[20]", [px.razorPartial, px.razor3beats]);
   check("Crit pasti terpakai di giliran Sora berikutnya (x1,5), lalu habis",
-    px.critNext.flagAfter && px.critNext.armed && px.critNext.used && Math.abs(px.critNext.ratio - 1.5) < 0.03, px.critNext);
-  check("Batas -3 per aksi: parry penuh 1 + Razor 1 + Vanguard III 1 + Exposed 1 + Nata 1 -> 3",
-    px.cap.full && px.cap.d === 3 && px.cap.dealt === 3 && px.cap.fx.vanguard === 1 && px.cap.fx.nata && px.cap.fx.nata.breakDealt === 0, px.cap);
-  check("Vanguard III: parry penuh -1 tambahan (breakOnFullParry); Vanguard II tidak", px.vanguard.t3 === 2 && px.vanguard.t2 === 1 && px.vanguard.data === 1, px.vanguard);
+    px.critNext.flagAfter && px.critNext.armed && px.critNext.buffTurn1 === 1 && px.critNext.used && Math.abs(px.critNext.ratio - 1.5) < 0.03, px.critNext);
+  check("PE-10a: parry penuh + Razor + Vanguard III + Exposed + Ikatan Balasan = Break tetap, follow-up Nata tetap memberi damage",
+    px.cap.full && px.cap.d === 0 && px.cap.nata && px.cap.nata.dmg > 0, px.cap);
+  check("Vanguard III (PE-10a): pantul 15% tiap ketukan yang ditangkis, Break tetap; Vanguard II tidak; breakOnFullParry terhapus",
+    JSON.stringify(px.vanguard.t3) === '{"d":0,"refl":[[15,true]]}' && JSON.stringify(px.vanguard.t2) === '{"d":0,"refl":[]}' && px.vanguard.data.breakOnFullParry === undefined && px.vanguard.data.reflectPct === 15, px.vanguard);
   check("Deflect Impact: pantul 25% per ketukan sukses (ON_PARRY_BEAT), AV tidak bergeser bila tidak penuh",
     px.deflectPartial.reflects.length === 1 && px.deflectPartial.reflects[0].pct === 25 && px.deflectPartial.reflects[0].ok && px.deflectPartial.avDelta === 0 && px.deflectPartial.enemyDmg > 0, px.deflectPartial);
   check("Deflect Impact: parry penuh = 2 pantulan + AV diri -15% (avShiftSelfPct, ON_FULL_PARRY)",
@@ -440,7 +441,7 @@ function check(name, cond, info) {
     const sm = { moves: B.enemies[0].moveIds.slice() };
     Tempur.stop();
     B = __u.start([{ speciesId: "mon_z1_slime", tier: "MINI_BOSS", level: L }], ["sora"]);
-    const smb = { hp: B.enemies[0].maxHp, exp: Math.round(baseHp * D.ENEMY_CLASS_MULTS.MINI_BOSS.hp * sc) };
+    const smb = { hp: B.enemies[0].maxHp, exp: Math.round(baseHp * D.ENEMY_CLASS_MULTS.MINI_BOSS.hp * D.ENEMY_TIER_DEFAULTS.MINI_BOSS.hpMult * sc) }; // PE-10a: x hpMult tingkat
     Tempur.stop();
     out.eliteMod = { hp: se.hp, exp: Math.round(baseHp * M.hp * 1.2 * sc), data: D.MONSTER_SPECIES.mon_z1_slime.elite,
       eliteHasBurst: se.moves.indexOf("mv_z1_slime_burst") >= 0, mobHasBurst: sm.moves.indexOf("mv_z1_slime_burst") >= 0, smb };

@@ -150,8 +150,8 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
     return { tags, prims: AeternaData.EFFECT_PRIMITIVES, kiteScan: S.kite_u_scan.effects[0], aoiKey: S.aoi_u_key.effects[0], triage: S.aoi_u_triage.effects[1] };
   });
   check("Semua tag efek SKILLS termasuk EFFECT_PRIMITIVES", Object.keys(inv.tags).every((t) => inv.prims.indexOf(t) >= 0), inv.tags);
-  check("Data efek yang diuji ada: EXPOSED (breakBonus/critBonusPct/turns), reviveStandardPct/ironmanDeathSavePct, CLEANSE.types",
-    inv.kiteScan.stat === "EXPOSED" && inv.kiteScan.breakBonus === 1 && inv.kiteScan.critBonusPct === 20 && inv.kiteScan.turns === 3 &&
+  check("Data efek yang diuji ada: EXPOSED (critBonusPct/turns; tanpa breakBonus sejak PE-10a), reviveStandardPct/ironmanDeathSavePct, CLEANSE.types",
+    inv.kiteScan.stat === "EXPOSED" && inv.kiteScan.breakBonus === undefined && inv.kiteScan.critBonusPct === 20 && inv.kiteScan.turns === 3 &&
     inv.aoiKey.reviveStandardPct === 40 && inv.aoiKey.ironmanDeathSavePct === 25 && JSON.stringify(inv.triage.types) === '["BLEED","POISON"]', inv);
 
   // ---------------------------------------------------------------- 1. Bonus damage bersyarat
@@ -195,7 +195,7 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
     const exp = (prep) => hit(mob, ["sora", "kite"], "kite", "kite_u_exploit", 2, "MISS", prep)[0].bonusPct;
     out.exploit = {
       plain: exp(),
-      exposed: exp((B) => { B.enemies[0].buffs.push({ stat: "EXPOSED", pct: 0, turns: 2, tag: "exposed", breakBonus: 1, critBonusPct: 20 }); }),
+      exposed: exp((B) => { B.enemies[0].buffs.push({ stat: "EXPOSED", pct: 0, turns: 2, tag: "exposed", critBonusPct: 20 }); }),
       poison: exp((B) => { B.enemies[0].ailments.push({ type: "POISON", turns: 2 }); }),
       bleed: exp((B) => { B.enemies[0].ailments.push({ type: "BLEED", turns: 2 }); }),
       blind: exp((B) => { B.enemies[0].ailments.push({ type: "BLIND", turns: 2 }); })
@@ -448,7 +448,7 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
     T.skillGraded("kite", "kite_u_scan", 0, "MISS");
     out.floats = B.floats.map((f) => f.text);
     out.info = T.getExposedInfo(e);
-    out.entry = e.buffs.filter((b) => b.stat === "EXPOSED").map((b) => ({ turns: b.turns, bb: b.breakBonus, cc: b.critBonusPct }));
+    out.entry = e.buffs.filter((b) => b.stat === "EXPOSED").map((b) => ({ turns: b.turns, cc: b.critBonusPct }));
     // Durasi: turun 1 tiap giliran musuh itu
     const turns = [];
     let guard = 0;
@@ -466,7 +466,7 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
     out.keyFloats = B.floats.map((f) => f.text);
     out.keyInfo = B.enemies.map((x) => (T.getExposedInfo(x) || {}).critBonusPct || 0);
     Tempur.stop();
-    // Break +1 (hanya aksi yang mengurangi Break), batas -3 per aksi
+    // Exposed tidak menambah Break (PE-10a)
     const brk = (exposed, fn) => {
       const B = __u.start([{ archetypeId: "arch_beast", level: 3 }], ["sora", "kite"], {}, (B) => { const e = B.enemies[0]; e.maxBreak = 99; e.breakGauge = 99; e.weak = []; e.resist = []; });
       const e = B.enemies[0];
@@ -499,13 +499,13 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
   const allFloats = ex.floats.concat(ex.keyFloats);
   check("Tampilan EXPOSED tanpa 'undefined' (Pindai Titik Lemah & Keystone Kite)",
     allFloats.some((t) => /^EXPOSED/.test(t)) && !allFloats.some((t) => /undefined|NaN/.test(t)), allFloats);
-  check("Teks EXPOSED memuat nilai data: BREAK +1, CRIT +20%, 3t", ex.floats.indexOf("EXPOSED BREAK +1 CRIT +20% (3t)") >= 0, ex.floats);
-  check("Status EXPOSED dari data: breakBonus 1, critBonusPct 20, 3 giliran", ex.info && ex.info.breakBonus === 1 && ex.info.critBonusPct === 20 &&
-    JSON.stringify(ex.entry) === '[{"turns":3,"bb":1,"cc":20}]', ex);
+  check("Teks EXPOSED memuat nilai data: CRIT +20%, 3t (tanpa BREAK sejak PE-10a)", ex.floats.indexOf("EXPOSED CRIT +20% (3t)") >= 0, ex.floats);
+  check("Status EXPOSED dari data: critBonusPct 20, 3 giliran", ex.info && ex.info.breakBonus === undefined && ex.info.critBonusPct === 20 &&
+    JSON.stringify(ex.entry) === '[{"turns":3,"cc":20}]', ex);
   check("Durasi EXPOSED turun 1 tiap giliran musuh itu (3 -> 2 -> 1 -> habis)", JSON.stringify(ex.turns.slice(0, 3)) === "[2,1,0]", ex.turns);
   check("Keystone Kite: semua musuh Exposed (CRIT +20)", JSON.stringify(ex.keyInfo) === "[20,20]", ex.keyInfo);
-  check("Break: Exposed +1 pada skill BREAK (1 -> 2); serangan dasar tanpa Break tetap 0; batas -3 per aksi",
-    ex.heavyPlain === 1 && ex.heavyExposed === 2 && ex.basicExposed === 0 && ex.capExposed === 3, ex);
+  check("Break: Exposed tidak menambah Break (PE-10a): skill BREAK tetap 1, serangan dasar 0, Perfect tetap 1",
+    ex.heavyPlain === 1 && ex.heavyExposed === 1 && ex.basicExposed === 0 && ex.capExposed === 1, ex);
   check("CRIT: serangan party ke target Exposed +20% (rng 10: crit), tanpa Exposed tidak; serangan musuh tidak", !ex.critPlain && ex.critExposed && !ex.enemyCrit, ex);
 
   // ---------------------------------------------------------------- 8. Pasif dari SKILLS & menu
