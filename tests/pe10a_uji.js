@@ -102,7 +102,7 @@ async function rules(pool) {
     out.wolf = [1, 2, 3, 4].map((n) => hp(wolf, n)); out.boss = [1, 2, 3, 4].map((n) => hp(boss, n));
     const M = AeternaData.ENEMY_CLASS_MULTS, base = 75 + 5 * 28 + 18;
     out.expBoss = [1, 1.55, 2.05, 2.5].map((k) => Math.round(base * M.EXTRA_BOSS.hp * k * 1.2));
-    out.expWolf = [1, 1.55, 2.05, 2.5].map((k) => Math.round(base * k));
+    out.expWolf = [1, 1.55, 2.05, 2.5].map((k) => Math.round(base * k * 1.5)); // FIX-4: hpMult MOB 1,5
     out.chief = [hp(__t.chief, 1), Math.round(base * M.MINI_BOSS.hp * 1.3 * 1.8)];
     let B = __t.start([Object.assign({}, __t.chief, { breakGauge: 5, slotsByParty: [1, 2, 2, 4], hpMult: 2, armorPct: 50, customName: "Uji" })], team);
     const e = B.enemies[0];

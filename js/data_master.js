@@ -4890,7 +4890,7 @@
       "spdBase": 95,
       "spdPerZone": 5,
       "spdPerIndex": 3,
-      "expPerZone": 75,
+      "expPerZone": 55,
       "coinPerZone": 30
     },
     "ELITE": {
@@ -4900,7 +4900,7 @@
       "spdBase": 95,
       "spdPerZone": 5,
       "spdPerIndex": 3,
-      "expPerZone": 180,
+      "expPerZone": 130,
       "coinPerZone": 65,
       "matEDropPct": 25
     },
@@ -4937,7 +4937,7 @@
     }
   },
   "ENEMY_TIER_DEFAULTS": {
-    "MOB": {"breakGauge":2,"slotsByParty":[1,1,1,1],"hpMult":1.0,"armorPct":0},
+    "MOB": {"breakGauge":2,"slotsByParty":[1,1,1,1],"hpMult":1.5,"armorPct":0},
     "ELITE": {"breakGauge":3,"slotsByParty":[1,1,1,1],"hpMult":1.0,"armorPct":0},
     "MINI_BOSS": {"breakGauge":4,"slotsByParty":[2,2,3,3],"hpMult":1.3,"armorPct":20},
     "EXTRA_BOSS": {"breakGauge":5,"slotsByParty":[2,2,3,3],"hpMult":1.2,"armorPct":30},

@@ -190,11 +190,11 @@ textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;
 .toast.out{opacity:0}
 
 /* FIX-3: baris tujuan quest (di bawah minimap), balon obrolan NPC, kotak quest */
-#quest-line{position:absolute;top:112px;left:8px;right:8px;z-index:4;display:block;min-height:24px;margin:0;padding:3px 8px;
+#quest-line{position:absolute;top:112px;left:8px;right:8px;z-index:4;display:-webkit-box;margin:0;padding:3px 8px;
   border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:5px;background:rgba(12,10,16,.82);
   color:var(--gold-hi);font:inherit;font-size:12px;line-height:1.35;text-align:left;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-#quest-line.open{white-space:normal}
+  -webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;cursor:pointer}
+#quest-line.open{-webkit-line-clamp:unset}
 #quest-line[hidden]{display:none}
 #talk-layer{position:absolute;inset:0;z-index:20;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
 #talk-balloon{position:absolute;width:max-content;min-width:150px;max-width:min(300px,calc(100% - 16px));padding:8px 12px;
