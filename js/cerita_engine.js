@@ -191,7 +191,7 @@
     const st = getState();
     const sora = st.roster && st.roster.sora;
     return String(raw == null ? "" : raw)
-      .replace(/\{name\}/g, (sora && sora.name) || "Soranotaka")
+      .replace(/\{name\}/g, (sora && sora.name) || "Sora")
       .replace(/\{floor\}/g, String((st.world && st.world.floor) || 1))
       .replace(/\{zone\}/g, String((st.world && st.world.zone) || 1))
       .replace(/\{coins\}/g, String((st.world && st.world.coins) || 0));
@@ -310,11 +310,15 @@
     return id === normalId ? [id] : [id, normalId];
   }
 
+  // Anti-flicker potret: status per nama file selama sesi ("loaded" | "failed").
+  const _portraitStatus = Object.create(null);
+
   function setPortrait(portraitId, speakerName) {
     const d = getDOM();
     if (!d.portrait) return;
     if (!portraitId) {
       d.portrait.hidden = true;
+      d.portrait.onload = null;
       d.portrait.onerror = null;
       d.portrait.removeAttribute("src");
       d.portrait.removeAttribute("data-want");
@@ -329,18 +333,22 @@
     img.dataset.want = want;
     img.alt = speakerName || want;
     img.hidden = false;
+    const queue = candidates.filter((name) => _portraitStatus[name] !== "failed");
     let i = 0;
-    img.onerror = function () {
-      if (img.dataset.want !== want) return; // potret sudah diganti
-      i += 1;
-      if (i < candidates.length) {
-        img.src = "assets/portraits/" + candidates[i] + ".webp";
-        return;
-      }
-      img.onerror = null;
-      img.src = fallbackSrc;
+    // src hanya ditulis bila berubah, agar potret yang sama tidak dimuat ulang.
+    const show = function () {
+      const name = queue[i];
+      const src = name ? "assets/portraits/" + name + ".webp" : fallbackSrc;
+      img.onload = name ? function () { _portraitStatus[name] = "loaded"; } : null;
+      img.onerror = name ? function () {
+        if (img.dataset.want !== want) return; // potret sudah diganti
+        _portraitStatus[name] = "failed";
+        i += 1;
+        show();
+      } : null;
+      if (img.getAttribute("src") !== src) img.src = src;
     };
-    img.src = "assets/portraits/" + candidates[0] + ".webp";
+    show();
   }
 
   // --- Typewriter Engine ---

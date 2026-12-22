@@ -279,7 +279,7 @@
         },
         roster: {
           sora: {
-            id: 'sora', name: 'Soranotaka', alive: true, recruited: true,
+            id: 'sora', name: 'Sora', alive: true, recruited: true,
             lv: 3, exp: 0, hp: 140, maxHp: 140, fp: 8, maxFp: 8,
             stats: { might: 6, agi: 6, end: 5, ins: 8, res: 5 }
           },
@@ -5153,6 +5153,8 @@
   // Prop yang dikenal: berkas _top (selalu di atas tokoh), cahaya, dan ukuran siluet cadangan.
   const PROP_DEFS = {
     z1_tree_a: { top: 'z1_tree_a_top', split: 112, fallbackH: 176, color: '#2c4526' },
+    z1_tree_b: { top: 'z1_tree_b_top', split: 124, fallbackH: 176, color: '#2c4526' },
+    z1_arch: { top: 'z1_arch_top', split: 62, fallbackH: 176, color: '#8d8270' },
     z1_house_a: { fallbackH: 176, color: '#6f5443' },
     z1_stairs_next: { fallbackH: 96, color: '#8d8270' },
     z1_bush: { fallbackH: 40, color: '#3c5a2c' },
@@ -6402,7 +6404,7 @@
       const dw = Math.round(cw * SPRITE_SCALE), dh = Math.round(ch * SPRITE_SCALE);
       const row = SPRITE_DIR_ROW[dir] || 0;
       ctx.drawImage(img, Math.floor(frame * cw), Math.floor(row * ch), Math.floor(cw), Math.floor(ch),
-        Math.round(x - dw / 2), Math.round(footY - 4 - dh * (124 / 128)), dw, dh);
+        Math.round(x - dw / 2), Math.round(footY - 4 - dh * (120 / 128)), dw, dh);
       return;
     }
     ctx.save();

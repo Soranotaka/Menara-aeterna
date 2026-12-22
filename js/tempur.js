@@ -324,7 +324,7 @@
         },
         roster: {
           sora: {
-            id: "sora", name: "Soranotaka", alive: true, recruited: true,
+            id: "sora", name: "Sora", alive: true, recruited: true,
             lv: 5, exp: 0, statPoints: 0, sp: 2, hp: 165, maxHp: 165, fp: 8, maxFp: 8,
             stance: "BALANCED", leftHand: "FREE_HAND",
             stats: { might: 9, agi: 10, end: 8, ins: 7, res: 6 },
