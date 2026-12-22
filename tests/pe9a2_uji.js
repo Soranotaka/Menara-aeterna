@@ -48,6 +48,19 @@ function installTools() {
   const toast0 = UI.toast;
   UI.toast = (m, t) => { P.toasts.push(String(m)); toast0(m, t); };
   P.clear = () => { P.events.length = 0; P.toasts.length = 0; P.encs.length = 0; };
+  // FIX-3: kotak quest ditutup seperti pemain mengetuk "Lanjut".
+  setInterval(() => { const b = document.getElementById("btn-quest-ok"); if (b) b.click(); }, 50);
+  // FIX-3: balon obrolan diketuk sampai tertutup; kembalikan baris "Nama: teks".
+  P.balloon = async () => {
+    const out = [];
+    while (Roaming.getTalkBalloon()) {
+      const b = Roaming.getTalkBalloon();
+      out.push(b.name + ": " + b.text);
+      await new Promise((r) => setTimeout(r, 270));
+      document.getElementById("talk-layer").click();
+    }
+    return out;
+  };
   P.free = () => wait(() => { const s = Roaming.getState(); return s.active && !s.hold && !s.paused; }, "kendali peta");
   P.at = () => { const p = Roaming.getPosition(); return p && [p.mapId, p.col, p.row].join("|"); };
   P.go = async (cfg) => { UI.switchScreen("ROAMING"); Roaming.start(cfg); await P.free(); };
@@ -376,7 +389,7 @@ function installTools() {
   };
   const talk = await ev(async (list) => {
     const P = __p, out = { t: {}, vil: [] }; P.fresh();
-    const say = async (map, id) => { const o = P.obj(id); await P.go({ mapId: map, spawn: { col: o.c, row: o.r } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); await P.free(); return P.toasts.slice(); };
+    const say = async (map, id) => { const o = P.obj(id); await P.go({ mapId: map, spawn: { col: o.c, row: o.r } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); const lines = await P.balloon(); await P.free(); return lines; };
     for (const map of Object.keys(list)) { await P.go({ mapId: map }); if (Roaming.getMapInfo().objects.some((o) => /^npc_villager/.test(o.id))) out.vil.push(map); for (const id of Object.keys(list[map])) out.t[id] = await say(map, id); }
     await P.go({ mapId: "village_12" }); out.z2 = [P.obj("npc_villager_f12") !== undefined, await say("village_12", "npc_elder_f12")];
     return out;
@@ -390,7 +403,7 @@ function installTools() {
   const src = (f) => fs.readFileSync(path.join(ROOT, "js", f + ".js"), "utf8");
   check("Glass Ledger tidak lagi menjual koordinat mini dungeon", !/Koordinat Mini Dungeon|MD_COORDS|buyMiniDungeonCoords/.test(src("ui")));
   check("PORTAL_EXIT memakai z1_portal; nama lama z1_portal_exit hilang", !/z1_portal_exit/.test(src("roaming")) && fs.existsSync(path.join(ROOT, "assets/props/z1_portal.webp")));
-  const f9 = await ev(async () => { const P = __p, out = []; P.fresh(); for (const f of [6, 7, 8, 9]) { await P.go({ mapType: "FLOOR", floor: f, zone: 1 }); const o = P.obj("village_scout"); if (!o) continue; await P.go({ mapType: "FLOOR", floor: f, zone: 1, spawn: { col: o.c, row: o.r } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); await P.free(); out.push(P.toasts.join(" ")); } return out; });
+  const f9 = await ev(async () => { const P = __p, out = []; P.fresh(); for (const f of [6, 7, 8, 9]) { await P.go({ mapType: "FLOOR", floor: f, zone: 1 }); const o = P.obj("village_scout"); if (!o) continue; await P.go({ mapType: "FLOOR", floor: f, zone: 1, spawn: { col: o.c, row: o.r } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); out.push((await P.balloon()).join(" ")); await P.free(); } return out; });
   check("Pemandu lantai lama Zona 1 tidak menyebut pintu dungeon", f9.length > 0 && f9.every((t) => /Jalur utara menuju tangga naik\.$/.test(t)), f9);
 
   // zone2_tiles.png (desa Zona 2, hanya dibuka untuk pembanding di bagian G) memang belum ada di repo.

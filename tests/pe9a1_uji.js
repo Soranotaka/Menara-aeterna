@@ -49,6 +49,19 @@ function installTools() {
   const toast0 = UI.toast;
   UI.toast = (m, t) => { P.toasts.push(String(m)); toast0(m, t); };
   P.clear = () => { P.events.length = 0; P.toasts.length = 0; P.encs.length = 0; };
+  // FIX-3: kotak quest ditutup seperti pemain mengetuk "Lanjut".
+  setInterval(() => { const b = document.getElementById("btn-quest-ok"); if (b) b.click(); }, 50);
+  // FIX-3: balon obrolan diketuk sampai tertutup; kembalikan baris "Nama: teks".
+  P.balloon = async () => {
+    const out = [];
+    while (Roaming.getTalkBalloon()) {
+      const b = Roaming.getTalkBalloon();
+      out.push(b.name + ": " + b.text);
+      await new Promise((r) => setTimeout(r, 270));
+      document.getElementById("talk-layer").click();
+    }
+    return out;
+  };
   P.free = () => wait(() => { const s = Roaming.getState(); return s.active && !s.hold && !s.paused; }, "kendali peta");
   P.at = () => { const p = Roaming.getPosition(); return p && [p.mapId, p.col, p.row].join("|"); };
   P.go = async (cfg) => { UI.switchScreen("ROAMING"); Roaming.start(cfg); await P.free(); };
@@ -176,9 +189,9 @@ function installTools() {
     P.clear(); await P.use("md"); out.md = [Roaming.getState().mapId, st().world.activeParty.join(), P.events[0].type + ":" + P.events[0].objectId];
     await P.go({ mapId: "floor_3" }); await P.use("old"); out.old = Roaming.getState().mapId;
     // talk
-    await P.go({ mapId: "floor_3", spawn: { col: 3, row: 10 } }); await P.step("UP"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); await P.free(); out.talk = P.toasts.slice();
-    P.played = "TALK_NPC"; P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); await P.free(); out.talkScene = P.toasts.slice(); P.played = null;
-    await P.go({ mapId: "floor_3", spawn: { col: 5, row: 10 } }); await P.step("UP"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); await P.free(); out.talkOld = P.toasts.slice();
+    await P.go({ mapId: "floor_3", spawn: { col: 3, row: 10 } }); await P.step("UP"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); out.talk = await P.balloon(); await P.free();
+    P.played = "TALK_NPC"; P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); out.talkScene = await P.balloon(); await P.free(); P.played = null;
+    await P.go({ mapId: "floor_3", spawn: { col: 5, row: 10 } }); await P.step("UP"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); out.talkOld = await P.balloon(); await P.free();
     // STAIRS_DOWN di luar FLOOR
     P.map("labyrinth_l10", "LABYRINTH", 10, [{ id: "down", type: "STAIRS_DOWN", col: 9, row: 2 }]); await P.go({ mapId: "labyrinth_l10" }); await P.use("down"); out.downLab = Roaming.getState().mapId;
     return out;
@@ -345,7 +358,7 @@ function installTools() {
     const vis = async (m) => { await P.go({ mapId: m || "village_2" }); return ids.map((i) => { const o = P.obj(i); return o ? o.visible : null; }); };
     out.before = await vis(); const cell = Roaming.getMapInfo().objects.filter((o) => ids.includes(o.id)).map((o) => [o.c, o.r]), w = Roaming.getMapInfo().walkable;
     out.near = Math.abs(cell[0][0] - cell[1][0]) + Math.abs(cell[0][1] - cell[1][1]); out.open = cell.every(([c, r]) => w[r][c] === ".");
-    const talk = async (i) => { await P.go({ mapId: "village_2", spawn: { col: cell[i][0], row: cell[i][1] } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); await P.free(); return [P.events.filter((e) => e.type === "TALK_NPC").map((e) => e.npcId).join(), P.toasts[0]]; };
+    const talk = async (i) => { await P.go({ mapId: "village_2", spawn: { col: cell[i][0], row: cell[i][1] } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); const lines = await P.balloon(); await P.free(); return [P.events.filter((e) => e.type === "TALK_NPC").map((e) => e.npcId).join(), lines[0]]; };
     await P.go({ mapId: "village_2", spawn: { col: cell[0][0], row: cell[0][1] } }); await new Promise((r) => setTimeout(r, 80)); const lbl = document.getElementById("btn-roam-act").textContent; out.hiddenTalk = /Pemain/.test(lbl);
     Sistem.setFlag("SEEN_z1_f2_village_night", true); out.night = await vis(); out.t = [await talk(0), await talk(1)];
     Sistem.setFlag("SEEN_z1_f2_day2_players", true); out.day2 = await vis(); out.v3 = await vis("village_3");

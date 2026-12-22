@@ -4,7 +4,7 @@
  * Mode Aeterna sebelum pengumuman, serta tutup dan muat ulang. Cerita, Tempur, dan Roaming asli; hanya hasil
  * laga yang dipaksa lewat Tempur._test.
  * Jalankan dari akar repo:  node tests/tu5_uji.js   (Playwright + Chromium)
- * D4 (FIX-2): adegan menginap dari bangunan penginapan, tombol Ke kota di Dungeon L5.
+ * D4 (FIX-2): adegan menginap dari bangunan penginapan, Ke kota dari Dungeon L5 (FIX-3: lewat panel TES).
  *   TU5_BAGIAN=D1,D2,D3,D4   hanya bagian tertentu
  */
 "use strict";
@@ -235,6 +235,10 @@ function installTools() {
     while (Date.now() - t0 < (o.ms || 90000)) {
       await sleep(25);
       if (o.stopAt && P.scenes.includes(o.stopAt)) return "stop";
+      // FIX-3: kotak quest dan balon obrolan diketuk seperti pemain.
+      const okQuest = document.getElementById("btn-quest-ok");
+      if (okQuest) { calm = 0; okQuest.click(); continue; }
+      if (Roaming.getTalkBalloon()) { calm = 0; document.getElementById("talk-layer").click(); continue; }
       const scr = P.screen(), m = modal();
       if (m) {
         calm = 0;
@@ -259,7 +263,7 @@ function installTools() {
       if (scr === "ROAMING") {
         const s = Roaming.getState(), still = s.engine !== "TIERED" || !Roaming.getRenderStats().player.moving;
         const pos = Roaming.getPosition(), key = pos ? pos.mapId + pos.col + "," + pos.row : "-";
-        if (s.active && !s.hold && !s.paused && still && key === P.lastKey) { if (++calm > 14) return "map"; } else calm = 0;
+        if (s.active && !s.hold && !s.paused && !UI.isQuestBoxBlocking() && still && key === P.lastKey) { if (++calm > 14) return "map"; } else calm = 0;
         P.lastKey = key;
         continue;
       }
@@ -639,8 +643,13 @@ async function partD4(browser, base) {
     check("Lantai " + f + ": tidak terputar lagi lewat Pemilik Penginapan maupun bangunan", again.every((x) => !x.scenes.includes(scene)) && again[1].panel && !again[1].days, again);
   }
   await g.run(stepIndex("keluar desa L4"), stepIndex("masuk Dungeon L5"));
-  const s = await g.ev(async () => { document.getElementById("btn-roam-exit").click(); await __p.settle(); return Object.assign(__p.snap(), { type: Roaming.getState().mapType }); });
-  check("Dungeon L5 tanpa portal pintu masuk: tombol Ke kota masih bisa dipakai, party kembali solo", s.map !== "dungeon_l5" && J(s.party) === '["sora"]', s);
+  const s = await g.ev(async () => {
+    const toggle = document.getElementById("dev-toggle");
+    toggle.click();
+    Array.from(document.querySelectorAll("#dev-panel button")).find((b) => b.textContent === "Ke kota").click();
+    toggle.click();
+    await __p.settle(); return Object.assign(__p.snap(), { type: Roaming.getState().mapType }); });
+  check("Dungeon L5 tanpa portal pintu masuk: Ke kota di panel TES masih bisa dipakai, party kembali solo", s.map !== "dungeon_l5" && J(s.party) === '["sora"]', s);
   check("Penginapan dan Ke kota: tidak ada error konsol", !errors.length, errors.slice(0, 5));
   await g.close();
 }

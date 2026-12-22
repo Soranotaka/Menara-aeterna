@@ -306,6 +306,7 @@
 
   // --- Internal UI State ---
   let currentScreen = "TITLE";
+  const TOAST_MS = 4000; // FIX-3
   let prevScreen = "TOWN";
   let currentPanel = null;
 
@@ -386,12 +387,214 @@
     setTimeout(function () {
       el.classList.add("fade-out");
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
-    }, 2600);
+    }, TOAST_MS);
+  }
+
+  // --- Kotak quest (FIX-3): "Quest selesai" / "Quest baru" di tengah layar, satu per satu ---
+  // Dipanggil Sistem (UI.questNotice). Ditunda selama adegan, tempur, atau layar judul; hanya tertutup lewat
+  // tombol "Lanjut". Roaming membaca UI.isQuestBoxBlocking() untuk menahan gerak dan Danger Gauge.
+  const questBox = { queue: [], current: null, el: null, timer: 0, calm: 0, shownAt: 0, skipped: {}, state: null };
+  const QUEST_POLL_MS = 100;
+  const QUEST_TAP_GUARD_MS = 300;
+
+  function questKey(kind, id) { return kind + ":" + id; }
+
+  function questEntryIsValid(entry) {
+    const st = Sis.state;
+    if (!st || !st.quests) return false;
+    const done = (st.quests.completed || []).indexOf(entry.id) !== -1;
+    if (entry.kind === "done") return done;
+    return done || (st.quests.active || []).some((q) => q.id === entry.id);
+  }
+
+  function clearQuestBox() {
+    questBox.queue = [];
+    questBox.current = null;
+    questBox.skipped = {};
+    questBox.calm = 0;
+    hideQuestBox();
+    if (questBox.timer) { clearInterval(questBox.timer); questBox.timer = 0; }
+  }
+
+  function questNotice(kind, questId) {
+    if (!questId || (kind !== "new" && kind !== "done")) return;
+    const st = Sis.state;
+    if (!st) return;
+    // Permainan lain (baru / dimuat): antrean lama tidak berlaku.
+    if (questBox.state !== st) { clearQuestBox(); questBox.state = st; }
+    renderQuestLine();
+    const key = questKey(kind, questId);
+    if (questBox.skipped[key]) { delete questBox.skipped[key]; return; }
+    const same = (e) => e && e.kind === kind && e.id === questId;
+    if (same(questBox.current) || questBox.queue.some(same)) return;
+    const entry = { kind: kind, id: questId };
+    if (kind === "done") {
+      // Quest yang selesai sebelum kotak "baru"-nya sempat tampil: cukup "selesai".
+      questBox.queue = questBox.queue.filter((e) => !(e.kind === "new" && e.id === questId));
+      // "Selesai" selalu mendahului "baru" yang masih antre.
+      const at = questBox.queue.findIndex((e) => e.kind === "new");
+      if (at === -1) questBox.queue.push(entry);
+      else questBox.queue.splice(at, 0, entry);
+    } else {
+      questBox.queue.push(entry);
+    }
+    if (!questBox.timer) questBox.timer = setInterval(pumpQuestBox, QUEST_POLL_MS);
+  }
+
+  // Layar lain sudah memberitakan quest ini (notice adegan): jangan tampilkan kotaknya.
+  function skipQuestBox(kind, questId) {
+    const before = questBox.queue.length;
+    questBox.queue = questBox.queue.filter((e) => !(e.kind === kind && e.id === questId));
+    if (questBox.queue.length === before) questBox.skipped[questKey(kind, questId)] = true;
+  }
+
+  function questBoxAllowed() {
+    if (!Sis.state || currentScreen === "STORY" || currentScreen === "BATTLE" || currentScreen === "TITLE") return false;
+    return !(global.Cerita && typeof global.Cerita.isPlaying === "function" && global.Cerita.isPlaying());
+  }
+
+  function isQuestBoxBlocking() {
+    if (questBox.el) return true;
+    return questBox.queue.length > 0 && questBox.state === Sis.state && questBoxAllowed();
+  }
+
+  function hideQuestBox() {
+    if (questBox.el && questBox.el.parentNode) questBox.el.parentNode.removeChild(questBox.el);
+    questBox.el = null;
+  }
+
+  function pumpQuestBox() {
+    if (questBox.state !== Sis.state) { clearQuestBox(); return; }
+    if (!questBoxAllowed()) {
+      // Adegan / tempur menyela: sembunyikan dulu, tampil lagi sesudahnya.
+      questBox.calm = 0;
+      hideQuestBox();
+      return;
+    }
+    if (questBox.el) return;
+    if (!questBox.current) {
+      while (questBox.queue.length && !questEntryIsValid(questBox.queue[0])) questBox.queue.shift();
+      if (!questBox.queue.length) { clearInterval(questBox.timer); questBox.timer = 0; questBox.calm = 0; return; }
+    }
+    // Dua kali berturut-turut tenang: tidak berkedip di antara dua adegan yang beruntun.
+    questBox.calm += 1;
+    if (questBox.calm < 2) return;
+    if (!questBox.current) questBox.current = questBox.queue.shift();
+    showQuestBox(questBox.current);
+  }
+
+  function questRewardTexts(def) {
+    const r = (def && def.rewards) || {};
+    const list = [];
+    const entries = (spec) => {
+      if (Array.isArray(spec)) {
+        return spec.map((it) => typeof it === "string" ? { id: it, qty: 1 } : { id: it.id, qty: it.qty || it.count || 1 });
+      }
+      return Object.keys(spec || {}).map((k) => ({ id: k, qty: spec[k] }));
+    };
+    if (r.coins) list.push(r.coins + " Koin");
+    if (r.exp) list.push(r.exp + " EXP");
+    if (r.sp) list.push(r.sp + " SP");
+    entries(r.items).forEach((it) => list.push(consumableName(it.id) + " x" + it.qty));
+    entries(r.materials).forEach((it) => list.push(materialLabel(it.id) + " x" + it.qty));
+    (r.gear ? [].concat(r.gear) : []).forEach((g) => {
+      const label = typeof g === "string" ? g : (g && g.name);
+      list.push(label || "Perlengkapan baru");
+    });
+    if (r.trust) list.push("Kepercayaan +" + r.trust);
+    return list;
+  }
+
+  function showQuestBox(entry) {
+    const app = $("app") || document.body;
+    const def = questCatalog()[entry.id];
+    const active = ((Sis.state.quests && Sis.state.quests.active) || []).find((q) => q.id === entry.id);
+    const make = (tag, cls, text) => {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text) el.textContent = text;
+      return el;
+    };
+    const root = make("div");
+    root.id = "quest-box";
+    root.dataset.kind = entry.kind;
+    root.dataset.quest = entry.id;
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    const card = make("div", "quest-card");
+    card.appendChild(make("h3", "", entry.kind === "done" ? "Quest selesai" : "Quest baru"));
+    card.appendChild(make("h2", "", (def && def.title) || (active && active.title) || entry.id));
+    if (entry.kind === "done") {
+      const rewards = questRewardTexts(def);
+      if (rewards.length) {
+        card.appendChild(make("small", "", "Hadiah"));
+        const ul = make("ul");
+        rewards.forEach((t) => ul.appendChild(make("li", "", t)));
+        card.appendChild(ul);
+      }
+    } else if (def && def.desc) {
+      card.appendChild(make("small", "", "Tujuan"));
+      card.appendChild(make("p", "", def.desc));
+    }
+    const btn = make("button", "btn primary", "Lanjut");
+    btn.type = "button";
+    btn.id = "btn-quest-ok";
+    btn.addEventListener("click", function () {
+      if (performance.now() - questBox.shownAt < QUEST_TAP_GUARD_MS) return;
+      playClick();
+      questBox.current = null;
+      hideQuestBox();
+      // Kotak berikutnya langsung tampil (tanpa jeda yang membiarkan pemain bergerak).
+      questBox.calm = 2;
+      pumpQuestBox();
+    });
+    card.appendChild(btn);
+    root.appendChild(card);
+    app.appendChild(root);
+    questBox.el = root;
+    questBox.shownAt = performance.now();
+  }
+
+  // --- Baris tujuan quest MAIN di layar peta (FIX-3) ---
+  function renderQuestLine() {
+    const screen = $("screen-roaming");
+    if (!screen) return;
+    let el = $("quest-line");
+    const st = Sis.state;
+    const catalog = questCatalog();
+    const mains = ((st && st.quests && st.quests.active) || [])
+      .filter((q) => catalog[q.id] && String(catalog[q.id].type || "").toUpperCase() === "MAIN");
+    if (!mains.length) {
+      if (el) el.hidden = true;
+      return;
+    }
+    if (!el) {
+      el = document.createElement("button");
+      el.type = "button";
+      el.id = "quest-line";
+      el.setAttribute("aria-expanded", "false");
+      el.addEventListener("click", function () {
+        playClick();
+        el.setAttribute("aria-expanded", el.classList.toggle("open") ? "true" : "false");
+      });
+      screen.appendChild(el);
+    }
+    const q = mains[mains.length - 1]; // quest MAIN yang paling baru diambil
+    const def = catalog[q.id];
+    const text = (def.title || q.id) + (def.desc ? ": " + def.desc : "");
+    if (el.textContent !== text) {
+      el.textContent = text;
+      el.dataset.quest = q.id;
+      el.classList.remove("open");
+      el.setAttribute("aria-expanded", "false");
+    }
+    el.hidden = false;
   }
 
   function updateHUD() {
     ensureSistemFallback();
     const st = Sis.state;
+    renderQuestLine();
     if (!st || !st.world || !st.roster) {
       clearHUD();
       refreshContinueButton();
@@ -421,10 +624,6 @@
     if ($("town-stress-fill")) $("town-stress-fill").style.width = Math.min(100, Math.max(0, st.world.stress || 0)) + "%";
     if ($("town-pop")) $("town-pop").textContent = Number(st.world.population || 10000).toLocaleString("id-ID");
     if ($("town-mode")) $("town-mode").textContent = st.meta && st.meta.mode === "IRONMAN" ? "Aeterna" : "Standar";
-
-    // TODO AR5-1: tunggu keputusan Arsitek. "Ke kota" dipertahankan sementara (memanggil switchScreen("TOWN")
-    // = peta kota). Di peta kota sendiri tombol itu tidak berguna (hub lama sudah tidak ada), jadi disembunyikan.
-    if ($("btn-roam-exit")) $("btn-roam-exit").hidden = st.world.locationType === "TOWN";
 
     refreshServiceButtons();
     refreshContinueButton();
@@ -639,6 +838,7 @@
     if (runEnded) {
       prevScreen = "TOWN";
     }
+    if (key === "TITLE") clearQuestBox();
 
     closeModal({ keepPaused: true });
     currentScreen = key;
@@ -1838,15 +2038,6 @@
     return Math.max(0, Math.floor(Number(ch && ch.skills && ch.skills[skillId]) || 0));
   }
 
-  function formatSkillEffects(effects) {
-    return (Array.isArray(effects) ? effects : []).map((e) => {
-      const parts = Object.keys(e || {})
-        .filter((k) => k !== "tag" && e[k] !== null && typeof e[k] !== "object")
-        .map((k) => k + " " + e[k]);
-      return (e && e.tag ? e.tag : "?") + (parts.length ? " (" + parts.join(", ") + ")" : "");
-    }).join(" · ");
-  }
-
   function addDetailLine(det, text, cls) {
     const p = document.createElement("div");
     if (cls) p.className = cls;
@@ -1985,8 +2176,7 @@
         addDetailLine(det, "Power" + (pwNow ? " Lv " + curLv + ": " + pwNow : "")
           + (pwNext ? (pwNow ? " · " : " ") + "Lv " + (curLv + 1) + ": " + pwNext : ""));
       }
-      const eff = formatSkillEffects(sk.effects);
-      if (eff) addDetailLine(det, "Efek: " + eff);
+      if (sk.desc) addDetailLine(det, sk.desc);
       if (sk.milestoneLv5 && sk.milestoneLv5.desc) {
         addDetailLine(det, "Lv5 — " + sk.milestoneLv5.desc + (curLv >= 5 ? " (aktif)" : ""));
       }
@@ -2285,6 +2475,14 @@
     ZONE1_COMPANIONS.forEach((id) => Sis.recruitCompanion(id));
     toast("Companion Zona 1 direkrut.", "success");
   }));
+  // FIX-3: "Ke kota" hanya ada di panel TES (P0 Bab 3.1).
+  registerDevAction("Ke kota", devAction(function () {
+    if (currentScreen === "ROAMING" && global.Roaming && typeof global.Roaming.exitToTown === "function" &&
+        global.Roaming.exitToTown()) return;
+    if (currentScreen === "BATTLE" || currentScreen === "STORY") { toast("Selesaikan dulu adegan atau tempur.", "warn"); return; }
+    if (typeof Sis.setLocation === "function") Sis.setLocation({ locationType: "TOWN" });
+    switchScreen("TOWN");
+  }));
   registerDevAction("Party +1 level", devAction(function () {
     const res = Sis.devLevelUpParty();
     toast("Naik 1 level: " + res.names.join(", "), "success");
@@ -2413,16 +2611,6 @@
       $("btn-menu-back").addEventListener("click", function () {
         playClick();
         switchScreen(prevScreen || "TOWN");
-      });
-    }
-
-    // Fallback tombol keluar roaming bila roaming.js belum dimuat
-    if ($("btn-roam-exit")) {
-      $("btn-roam-exit").addEventListener("click", function () {
-        if (global.Roaming && typeof global.Roaming.start === "function") return;
-        playClick();
-        if (typeof Sis.setLocation === "function") Sis.setLocation({ locationType: "TOWN" });
-        switchScreen("TOWN");
       });
     }
 
@@ -2667,7 +2855,10 @@
     pickParty: pickParty,
     confirm: confirmSheet,
     hasPanel: hasPanel,
-    registerDevAction: registerDevAction
+    registerDevAction: registerDevAction,
+    questNotice: questNotice,
+    skipQuestBox: skipQuestBox,
+    isQuestBoxBlocking: isQuestBoxBlocking
   };
 
   global.UI = UI;

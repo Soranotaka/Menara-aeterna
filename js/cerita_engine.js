@@ -469,6 +469,19 @@
     return null;
   }
 
+  // Naskahnya ada? Tanpa membaca isinya (dipakai tanda "!", yang tidak boleh terlihat sebagai adegan diambil).
+  function hasScene(arcId, sceneId) {
+    let targetArc = arcId;
+    let targetScene = sceneId;
+    if (typeof sceneId === "string" && sceneId.indexOf(":") !== -1) {
+      const split = sceneId.split(":");
+      targetArc = split[0];
+      targetScene = split[1];
+    }
+    const arcObj = (global.AeternaStory || {})[targetArc];
+    return Boolean(arcObj && Object.prototype.hasOwnProperty.call(arcObj, targetScene));
+  }
+
   // Lompat ke adegan lain di rangkaian yang sama (jump, choice/puzzle next, nextWin, nextLose).
   // Adegan tujuan tidak ada (#18): console.warn, adegan berakhir rapi sebagai galat, SEEN tidak dicatat.
   function jumpToScene(s, sceneId, explicitArcId) {
@@ -797,6 +810,7 @@
   }
 
   // Quest dari naskah: START/COMPLETE/PROGRESS lewat Sistem. Penolakan (sudah aktif/selesai) bukan galat.
+  // FIX-3: "quest baru" dan "quest selesai" diberitakan Sistem lewat kotak quest (UI.questNotice), bukan toast.
   function execQuest(cmd) {
     const action = String(cmd.action || "START").toUpperCase();
     const qid = cmd.questId;
@@ -804,14 +818,12 @@
     if (!qid || !sis) return;
 
     if (action === "START" && typeof sis.startQuest === "function") {
-      const res = sis.startQuest(qid);
-      if (res && res.ok && !res.ignored) toast("Quest dimulai: " + (cmd.title || qid), "info");
+      sis.startQuest(qid);
       return;
     }
     if (action === "COMPLETE" && typeof sis.completeQuest === "function") {
       // Dari naskah: target tidak diperiksa; quest yang sudah selesai ditolak Sistem tanpa error.
-      const res = sis.completeQuest(qid, { source: "SCRIPT" });
-      if (res && res.ok) toast("Quest selesai: " + (cmd.title || qid), "success");
+      sis.completeQuest(qid, { source: "SCRIPT" });
       return;
     }
     if (action === "PROGRESS" && typeof sis.updateQuestProgress === "function") {
@@ -977,6 +989,8 @@
     if (cmd.title) el.appendChild(noticeLine("h2", formatText(cmd.title), "font-size:1.3rem;letter-spacing:.06em;color:#e3c98a"));
     if (cmd.text) el.appendChild(noticeLine("p", formatText(cmd.text), "font-size:1rem;line-height:1.6;white-space:pre-line"));
     if (cmd.questId) {
+      // Layar ini sudah memberitakan selesainya quest: kotak quest "selesai" untuknya tidak diulang.
+      if (global.UI && typeof global.UI.skipQuestBox === "function") global.UI.skipQuestBox("done", cmd.questId);
       const def = getQuestDef(cmd.questId);
       if (!def) console.warn("[Cerita] notice: quest tidak ada di QUEST_CATALOG:", cmd.questId);
       el.appendChild(noticeLine("p", "Main Quest selesai: " + ((def && def.title) || cmd.questId), "font-size:1.05rem;font-weight:700;color:#e3c98a"));
@@ -1926,6 +1940,14 @@
 
     isPlaying: function () {
       return Boolean(cur);
+    },
+
+    // FIX-3 (hanya membaca): apakah Cerita.trigger(event) akan memutar adegan sekarang? Dipakai tanda "!"
+    // di peta. Tidak mencatat SEEN dan tidak mengubah antrean.
+    hasReadyTrigger: function (event) {
+      let entry = null;
+      try { entry = findTrigger(event); } catch (_) { return false; }
+      return Boolean(entry && hasScene(entry.arc || "arc1", entry.sceneId));
     },
 
     createPortraitFallback: createPortraitFallback,

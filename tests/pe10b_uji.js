@@ -131,6 +131,7 @@ const ATK = { MOB: 2, ELITE: 2.3, MINI_BOSS: 2.75, EXTRA_BOSS: 3.4, LABYRINTH_BO
     const free = () => H.wait(() => { const s = Roaming.getState(); return s.active && !s.hold && !T.B.active; }, "kendali peta");
     const battle = (n) => H.wait(() => T.B.active && T.B.phase !== "ENDED" && (n === undefined || T.B.sessionId !== n), "laga mulai");
     H.fresh(); H.acc(); UI.switchScreen("ROAMING"); Roaming.start({ zone: 1, mapId: "test_obj", spawn: "default" }); await free();
+    st().roster.sora.lv = 5; // FIX-3: EXP laga naik; hindari naik level di tengah uji (naik level mengisi penuh FP)
     st().roster.sora.fp = 3;
     Roaming._test.useObject("trap_test_obj_wave", { stepped: true }); await battle(); T.manual(true); out.w1 = H.fp();
     let sid = T.B.sessionId; H.win(); await battle(sid); T.manual(true); out.w2 = H.fp();

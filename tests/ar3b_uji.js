@@ -42,8 +42,8 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   });
   // PE-10a: Break dan slot pindah ke ENEMY_TIER_DEFAULTS (diuji di tests/pe8b_break_uji.js).
   const row = (o) => JSON.stringify(Object.assign({ hp: 0, atk: 0, def: 0, spdBase: 0, spdPerZone: 5, spdPerIndex: 3, expPerZone: 0, coinPerZone: 0 }, o));
-  check("MOB: hanya atk berubah (1 -> 2 PE-10b)", rows.MOB === row({ hp: 1, atk: 2, def: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), rows.MOB);
-  check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b)", rows.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 95, coinPerZone: 65, matEDropPct: 25 }), rows.ELITE);
+  check("MOB: atk 1 -> 2 (PE-10b), expPerZone 40 -> 75 (FIX-3)", rows.MOB === row({ hp: 1, atk: 2, def: 1, spdBase: 95, expPerZone: 75, coinPerZone: 30 }), rows.MOB);
+  check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b), expPerZone 95 -> 180 (FIX-3)", rows.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 180, coinPerZone: 65, matEDropPct: 25 }), rows.ELITE);
   check("LABYRINTH_BOSS: hanya atk berubah (1,4 -> 2,45 PE-10b)", rows.LABYRINTH_BOSS === row({ hp: 8.5, atk: 2.45, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), rows.LABYRINTH_BOSS);
   check("MINI_BOSS: hanya atk dan spdBase berubah (atk 1,25 -> 1,53 AR-3b -> 1,58 AR-3c -> 2,75 PE-10b; spdBase 108 AR-3c; matEDropPct 50 PE-10b)", rows.MINI_BOSS === row({ hp: 4.2, atk: 2.75, def: 1.2, spdBase: 108, expPerZone: 220, coinPerZone: 130, matEDropPct: 50 }), rows.MINI_BOSS);
   check("EXTRA_BOSS: hanya atk dan spdBase berubah (atk 1,35 -> 1,68 AR-3b -> 1,76 AR-3c -> 3,4 PE-10b; spdBase 109 AR-3c)", rows.EXTRA_BOSS === row({ hp: 6.5, atk: 3.4, def: 1.25, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), rows.EXTRA_BOSS);

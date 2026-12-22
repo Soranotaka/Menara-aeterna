@@ -603,7 +603,7 @@
   function objectInfo(o, solid) {
     return {
       id: o.id, type: o.type, c: o.c, r: o.r, opened: Boolean(o.opened),
-      visible: o._visible !== false, solid: solid,
+      visible: o._visible !== false, solid: solid, story: Boolean(o._story),
       state: {
         isOpen: o.isOpen, switchOn: o.switchOn, defeated: o.defeated, triggered: o.triggered,
         gateState: o.gateState, discovered: o.discovered, revealed: Boolean(o._revealed)
@@ -676,6 +676,7 @@
   }
 
   function stopForRunEnd() {
+    closeTalkBalloon();
     state.hold = false;
     Roaming.pause();
     state.active = false;
@@ -791,8 +792,139 @@
     return lines.length ? lines : [obj.fallbackText || '...'];
   }
 
+  // ---------- Balon obrolan NPC (FIX-3) ----------
+  // Balon di atas NPC yang bicara: satu baris per ketukan (atau Spasi/Enter). Lapisannya menutupi seluruh
+  // layar peta, dan kendali tetap ditahan (holdControl) sampai baris terakhir ditutup. Balon dijepit di antara
+  // bagian atas layar (minimap & baris tujuan) dan D-pad.
+  const TALK_GUARD_MS = 250; // ketukan yang membuka balon tidak sekaligus melewati baris pertama
+  const talk = { layer: null, obj: null, lines: [], index: 0, done: null, openedAt: 0 };
+
+  function nowMs() {
+    return (global.performance && performance.now) ? performance.now() : Date.now();
+  }
+
+  // Titik NPC di layar (piksel CSS kanvas): x tengah, puncak kepala, dan kaki.
+  function screenPointOf(o) {
+    if (state.engine === 'TIERED' && tiered.map) {
+      const k = Math.max(1, state.dom.canvas.clientWidth || 360) / LOGICAL_W;
+      const x = (o.c + 0.5) * TT;
+      const foot = (o.r + 1) * TT - (o.tier || 0) * TL;
+      return { x: (x - tiered.cam.x) * k, head: (foot - 100 - tiered.cam.y) * k, foot: (foot - tiered.cam.y) * k };
+    }
+    const foot = (o.r + 0.5) * TILE_H - state.camera.y + 8;
+    return { x: (o.c + 0.5) * TILE_W - state.camera.x, head: foot - 52, foot: foot };
+  }
+
+  // Batas atas dan bawah balon di dalam layar peta.
+  function talkBounds(host) {
+    const h = host.getBoundingClientRect();
+    let top = 6;
+    let bottom = h.height - 6;
+    ['minimap', 'quest-line'].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el && !el.hidden && el.offsetParent) top = Math.max(top, el.getBoundingClientRect().bottom - h.top + 6);
+    });
+    ['dpad', 'btn-roam-act'].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el && el.offsetParent) bottom = Math.min(bottom, el.getBoundingClientRect().top - h.top - 6);
+    });
+    return { w: h.width, top: top, bottom: bottom };
+  }
+
+  function placeTalkBalloon() {
+    if (!talk.layer || !talk.obj) return;
+    const box = talk.layer.firstChild;
+    const b = talkBounds(talk.layer);
+    const p = screenPointOf(talk.obj);
+    const w = box.offsetWidth;
+    const h = box.offsetHeight;
+    const left = clamp(p.x - w / 2, 8, Math.max(8, b.w - 8 - w));
+    let top = p.head - 12 - h;
+    let below = false;
+    if (top < b.top) {
+      // Tidak muat di atas kepala: taruh di bawah kaki, atau jepit di batas atas.
+      if (p.foot + 12 + h <= b.bottom) {
+        top = p.foot + 12;
+        below = true;
+      } else {
+        top = b.top;
+      }
+    }
+    top = clamp(top, b.top, Math.max(b.top, b.bottom - h));
+    box.classList.toggle('below', below);
+    box.style.left = Math.round(left) + 'px';
+    box.style.top = Math.round(top) + 'px';
+    box.style.setProperty('--tail', Math.round(clamp(p.x - left, 16, Math.max(16, w - 16))) + 'px');
+  }
+
+  function showTalkLine() {
+    const box = talk.layer.firstChild;
+    box.querySelector('p').textContent = talk.lines[talk.index];
+    box.querySelector('small').textContent = talk.index < talk.lines.length - 1 ? 'Ketuk untuk lanjut' : 'Ketuk untuk tutup';
+    placeTalkBalloon();
+  }
+
+  // Tutup tanpa memanggil done (peta berganti atau run berakhir).
+  function closeTalkBalloon() {
+    if (talk.layer && talk.layer.parentNode) talk.layer.parentNode.removeChild(talk.layer);
+    talk.layer = null;
+    talk.obj = null;
+    talk.lines = [];
+    talk.done = null;
+  }
+
+  function advanceTalkBalloon() {
+    if (!talk.layer || nowMs() - talk.openedAt < TALK_GUARD_MS) return false;
+    if (talk.index < talk.lines.length - 1) {
+      talk.index++;
+      talk.openedAt = nowMs();
+      showTalkLine();
+      return true;
+    }
+    const done = talk.done;
+    closeTalkBalloon();
+    if (done) done();
+    return true;
+  }
+
+  function openTalkBalloon(obj, lines, done) {
+    closeTalkBalloon();
+    const screen = document.getElementById('screen-roaming') || document.body;
+    const layer = document.createElement('div');
+    layer.id = 'talk-layer';
+    const box = document.createElement('div');
+    box.id = 'talk-balloon';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-live', 'polite');
+    const name = document.createElement('strong');
+    name.textContent = obj.name || '';
+    name.hidden = !obj.name;
+    box.appendChild(name);
+    box.appendChild(document.createElement('p'));
+    box.appendChild(document.createElement('small'));
+    layer.appendChild(box);
+    layer.addEventListener('click', function (e) {
+      e.stopPropagation();
+      advanceTalkBalloon();
+    });
+    screen.appendChild(layer);
+    talk.layer = layer;
+    talk.obj = obj;
+    talk.lines = lines;
+    talk.index = 0;
+    talk.done = done;
+    talk.openedAt = nowMs();
+    renderFrame();
+    showTalkLine();
+  }
+
+  // Kotak quest (ui.js) sedang menahan permainan: gerak, aksi, dan Danger Gauge berhenti.
+  function uiBlocking() {
+    return Boolean(global.UI && typeof global.UI.isQuestBoxBlocking === 'function' && global.UI.isQuestBoxBlocking());
+  }
+
   // NPC: TALK_NPC; tanpa adegan yang cocok, tampilkan talk / fallbackText milik roaming (P0 Bab 4.3 poin 4).
-  // PE-6b: kendali ditahan selama adegan; lepas setelah done + checkQuestTriggers (B5).
+  // PE-6b: kendali ditahan selama adegan atau balon; lepas setelah done + checkQuestTriggers (B5).
   function talkToNpc(obj) {
     holdControl();
     const session = state.sessionId;
@@ -800,7 +932,8 @@
       if (stopIfRunEnded(info)) return;
       if ((info && info.relocated) || session !== state.sessionId) return;
       if (!info || !info.played) {
-        npcTalkLines(obj).forEach(function (t) { uiToast((obj.name ? obj.name + ': ' : '') + t, 'info'); });
+        openTalkBalloon(obj, npcTalkLines(obj), returnControl);
+        return;
       }
       returnControl();
     });
@@ -2749,9 +2882,9 @@
     return Boolean(cp && cp.mapId && cp.mapId === getMapKey());
   }
 
-  // Laju pengisian mesin lama (per piksel gerak mesin lama): Dungeon L5 0,048, Lantai 0,062, lainnya 0,082.
+  // Laju pengisian (per piksel gerak mesin lama): Dungeon L5 0,024, Lantai 0,031, lainnya 0,041 (FIX-3: separuh).
   function dangerRate() {
-    return state.mapType === 'DUNGEON_L5' ? 0.048 : (state.mapType === 'FLOOR' ? 0.062 : 0.082);
+    return state.mapType === 'DUNGEON_L5' ? 0.024 : (state.mapType === 'FLOOR' ? 0.031 : 0.041);
   }
 
   // Tambah Danger sesuai jarak gerak (satuan piksel mesin lama). true = encounter dimulai.
@@ -3039,6 +3172,37 @@
     return true;
   }
 
+  // ---------- Tanda "!" (FIX-3): sasaran pemicu cerita yang sedang siap ----------
+  // Hanya membaca (Cerita.hasReadyTrigger, flag, isObjectUsed). Jebakan, peti, material, gerbang mini dungeon,
+  // dan objek tersembunyi tidak ada di daftar jenis ini, jadi tidak pernah ditandai.
+  const STORY_MARK_TYPES = ['NPC', 'FACILITY', 'BLOCKER', 'BOSS', 'INSCRIPTION', 'DOOR', 'SWITCH', 'WARP',
+    'STAIRS', 'STAIRS_NEXT', 'DUNGEON_GATE', 'VILLAGE_GATE', 'VILLAGE_EXIT', 'TOWN_GATE'];
+  const villageCache = {};
+
+  function storyReady(o, floor, mapType) {
+    if (STORY_MARK_TYPES.indexOf(o.type) === -1 || o.defeated || o.opened) return false;
+    const C = global.Cerita;
+    if (!C || typeof C.hasReadyTrigger !== 'function') return false;
+    const ev = o.type === 'NPC'
+      ? { type: 'TALK_NPC', npcId: o.id, floor: floor, mapType: mapType }
+      : { type: 'OBJECT_USED', objectId: o.id, floor: floor, mapType: mapType };
+    if (o.type !== 'NPC' && o.bossId) ev.bossId = o.bossId;
+    return C.hasReadyTrigger(ev);
+  }
+
+  // Ada pemicu siap di desa lantai ini? Isi desa dibaca dari pembangun peta desa (tanpa memulai peta).
+  function villageHasStory(floor) {
+    const info = getSafeMapInfo('village_' + floor);
+    if (!info) return false;
+    if (!villageCache[floor]) villageCache[floor] = generateMap(info.zone, floor, 'VILLAGE', info.mapId, info).objects;
+    const S = getSistem();
+    return villageCache[floor].some(function (o) {
+      if (!objectFlagsOk(o)) return false;
+      if (S.state && typeof S.isObjectUsed === 'function' && S.isObjectUsed(info.mapId, o.id)) return false;
+      return storyReady(o, floor, 'VILLAGE');
+    });
+  }
+
   // Hitung ulang objek & NPC dari save: isObjectUsed, flag (showFlag/hideFlag/reqFlag NPC), pintu,
   // status gerbang. Dipanggil setiap kendali kembali ke pemain (releaseControl, Roaming.resume) dan
   // saat peta dibangun. Hanya membaca Sistem.
@@ -3062,6 +3226,10 @@
         o.discovered = live && typeof S.isMiniDungeonVisible === 'function' ? Boolean(S.isMiniDungeonVisible(o.mdId)) : true;
       }
       o._visible = computeObjectVisible(o);
+      o._story = live && o._visible && storyReady(o, state.floor, state.mapType);
+      if (live && o._visible && o.type === 'VILLAGE_GATE' && !isTestMapId(mapId)) {
+        o._story = o._story || villageHasStory(state.floor);
+      }
     }
     if (isTiered) rebuildTieredBlock(tiered.map);
     if (state.nearbyObj && !isObjectInteractable(state.nearbyObj, getSoraInsight())) {
@@ -3111,7 +3279,7 @@
   }
 
   function executeContextAction() {
-    if (!state.active || state.paused || state.hold) return;
+    if (!state.active || state.paused || state.hold || uiBlocking()) return;
     const obj = state.nearbyObj;
     if (!obj || obj._visible === false) return;
     playSFX('ui_click');
@@ -4789,6 +4957,14 @@
       ctx.fillText(label, ox, oy + 2);
     }
 
+    // Tanda "!" di atas sasaran cerita.
+    for (let i = 0; i < state.objects.length; i++) {
+      const o = state.objects[i];
+      if (!o._story || o._visible === false) continue;
+      const lift = state.nearbyObj === o ? 66 : 50;
+      drawStoryMark(ctx, (o.c + 0.5) * TILE_W, (o.r + 0.5) * TILE_H - lift - pulse * 3, 9);
+    }
+
     // Lapisan 6: Teks mengambang
     for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
       const ft = state.floatingTexts[i];
@@ -5018,6 +5194,12 @@
       if (state.explored[obj.r][obj.c] === 0) continue;
       if (obj.type === 'MINI_DUNGEON_GATE' && !obj.discovered) continue;
       if (obj.type === 'TRAP' && ins < obj.insThreshold && !obj.triggered) continue;
+      // FIX-3: jalan keluar (mis. pintu desa) memakai bentuk dan warna yang sama dengan peta bertingkat.
+      if (MINIMAP_MARKS[obj.type]) {
+        drawMinimapMark(mctx, MINIMAP_MARKS[obj.type], clamp(offX + (obj.c + 0.5) * scale, ox + 5, ox + mw - 5),
+          clamp(offY + (obj.r + 0.5) * scale, oy + 5, oy + mh - 5), 4.5);
+        continue;
+      }
 
       let col = '#facc15';
       if (obj.type === 'NPC' || obj.type === 'FACILITY' || obj.type === 'ALCOVE') {
@@ -5034,6 +5216,13 @@
       const my = clamp(offY + (obj.r + 0.5) * scale, oy + 2, oy + mh - 2);
       mctx.fillStyle = col;
       mctx.fillRect(Math.round(mx - dotSize * 0.5), Math.round(my - dotSize * 0.5), Math.ceil(dotSize), Math.ceil(dotSize));
+    }
+
+    for (let i = 0; i < state.objects.length; i++) {
+      const obj = state.objects[i];
+      if (!obj._story || obj._visible === false || state.explored[obj.r][obj.c] === 0) continue;
+      drawStoryMark(mctx, clamp(offX + (obj.c + 0.5) * scale, ox + 6, ox + mw - 6),
+        clamp(offY + (obj.r + 0.5) * scale, oy + 6, oy + mh - 6), 5);
     }
 
     const px = clamp(offX + (state.player.x / TILE_W) * scale, ox + 3, ox + mw - 3);
@@ -5209,19 +5398,36 @@
     // PE-6a jalur ganda: peta AeternaMaps memakai mesin bertingkat, peta lain penggambar lama.
     const isTiered = state.engine === 'TIERED' && tiered.map;
     tiered.lastDt = dt;
-    if (isTiered) updateTiered(dt);
+    if (uiBlocking()) dropInputs();
+    else if (isTiered) updateTiered(dt);
     else update(dt);
 
     if (!state.paused && state.active) {
-      if (state.engine === 'TIERED' && tiered.map) {
-        renderTiered();
-        renderTieredMinimap();
-      } else {
-        renderMainCanvas();
-        renderMinimap();
-      }
+      renderFrame();
       if (!state.rafId) state.rafId = global.requestAnimationFrame(loop);
     }
+  }
+
+  function renderFrame() {
+    if (state.engine === 'TIERED' && tiered.map) {
+      renderTiered();
+      renderTieredMinimap();
+    } else if (state.dom.ctx) {
+      renderMainCanvas();
+      renderMinimap();
+    }
+  }
+
+  // Buang arah yang ditekan, jalur ketuk, dan tujuan otomatis (jeda, atau kotak quest terbuka).
+  function dropInputs() {
+    state.inputDirs = { UP: false, DOWN: false, LEFT: false, RIGHT: false };
+    state.dpadPointerId = null;
+    state.movePath = [];
+    state.autoInteractTarget = null;
+    state.player.isMoving = false;
+    tiered.queuedDir = null;
+    tiered.path = [];
+    tiered.autoTarget = null;
   }
 
   // ==========================================================================
@@ -5245,7 +5451,6 @@
       '</div>' +
       '<div style="display:flex;flex-direction:column;gap:8px;pointer-events:auto;">' +
         '<button id="btn-roam-act" style="padding:12px 16px;border-radius:10px;border:1px solid #facc15;background:rgba(15,23,42,0.75);color:#fef08a;font-weight:700;">Periksa</button>' +
-        '<button id="btn-roam-exit" style="padding:8px 14px;border-radius:10px;border:1px solid #64748b;background:rgba(15,23,42,0.65);color:#cbd5e1;font-weight:600;">Ke kota</button>' +
       '</div>';
     document.body.appendChild(wrap);
   }
@@ -5267,7 +5472,6 @@
     state.dom.ctx = canvas.getContext('2d');
     state.dom.dangerFill = document.getElementById('danger-fill');
     state.dom.btnAct = document.getElementById('btn-roam-act');
-    state.dom.btnExit = document.getElementById('btn-roam-exit');
     state.dom.dpad = document.getElementById('dpad');
     state.dom.screen = document.getElementById('screen-roaming') || document;
 
@@ -5356,7 +5560,7 @@
     global.addEventListener('pointercancel', clearAllDirs);
 
     canvas.addEventListener('pointerdown', function (e) {
-      if (!state.active || state.paused) return;
+      if (!state.active || state.paused || uiBlocking()) return;
       if (e.button && e.button !== 0) return;
       if (state.engine === 'TIERED' && tiered.map) {
         tieredTap(e);
@@ -5400,37 +5604,11 @@
       });
     }
 
-    if (state.dom.btnExit) {
-      state.dom.btnExit.addEventListener('click', function () {
-        if (!state.active) return;
-        playSFX('ui_click');
-        Roaming.pause();
-        state.active = false;
-        state.hold = false;
-        const sistem = getSistem();
-        const loc = { locationType: 'TOWN' };
-        if (state.lastMap && isTestMapId(state.lastMap.id) && state.testReturn) {
-          // Keluar dari peta uji: lantai/zona kembali seperti sebelum peta uji dibuka.
-          loc.floor = state.testReturn.floor;
-          loc.zone = state.testReturn.zone;
-        }
-        leaveMapCleanup(state.lastMap, { id: 'town_exit', mapType: 'TOWN' });
-        state.lastMap = null;
-        callSistem('setLocation', loc);
-        if (typeof sistem.save === 'function') sistem.save();
-
-        if (typeof state.config.onExitTown === 'function') {
-          state.config.onExitTown();
-        } else if (global.UI && typeof global.UI.switchScreen === 'function') {
-          global.UI.switchScreen('TOWN');
-        } else {
-          Roaming.start({
-            floor: state.floor, zone: state.zone, mapType: 'TOWN',
-            onExitTown: state.config.onExitTown
-          });
-        }
-      });
-    }
+    global.addEventListener('keydown', function (e) {
+      if (!talk.layer || (e.code !== 'Space' && e.code !== 'Enter' && e.code !== 'NumpadEnter')) return;
+      e.preventDefault();
+      if (!e.repeat) advanceTalkBalloon();
+    });
 
     const keyMap = {
       ArrowUp: 'UP', KeyW: 'UP',
@@ -5456,7 +5634,12 @@
     });
 
     global.addEventListener('resize', function () {
-      if (state.active) resizeCanvas();
+      if (!state.active) return;
+      resizeCanvas();
+      if (talk.layer) {
+        renderFrame();
+        placeTalkBalloon();
+      }
     });
 
     document.addEventListener('visibilitychange', function () {
@@ -7042,6 +7225,48 @@
   const topItems = [];
   function sortByFoot(a, b) { return a.footY - b.footY; }
 
+  // Lingkaran "!" (dunia dan minimap). r = jari-jari.
+  function drawStoryMark(ctx, x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#ea580c';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, r * 0.2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x - r * 0.16, y - r * 0.58, r * 0.32, r * 0.72);
+    ctx.fillRect(x - r * 0.16, y + r * 0.3, r * 0.32, r * 0.3);
+  }
+
+  // Label "Desa Singgah" di atas gerbang desa dan "!" di atas sasaran cerita (peta bertingkat).
+  function drawTieredMarks(ctx, tm) {
+    const bob = Math.sin(state.elapsed * 4.2) * 3;
+    for (let i = 0; i < tm.objects.length; i++) {
+      const o = tm.objects[i];
+      if (o._visible === false) continue;
+      let lift = o.type === 'BOSS' ? 180 : 122;
+      if (o.type === 'VILLAGE_GATE') {
+        const label = 'Desa Singgah';
+        const ly = o.footY - 134;
+        ctx.font = 'bold 20px system-ui, sans-serif';
+        const w = Math.ceil(ctx.measureText(label).width) + 20;
+        ctx.fillStyle = 'rgba(6,32,22,0.88)';
+        ctx.fillRect(o.x - w / 2, ly - 16, w, 30);
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(o.x - w / 2, ly - 16, w, 30);
+        ctx.fillStyle = '#dcfce7';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, o.x, ly + 6);
+        lift = 172;
+      } else if (state.nearbyObj === o && o.type !== 'BOSS') {
+        lift = 142; // di atas label aksi ("Bicara", "Periksa", ...)
+      }
+      if (o._story) drawStoryMark(ctx, o.x, o.footY - lift + bob, 17);
+    }
+  }
+
   function renderTiered() {
     const ctx = state.dom.ctx;
     const canvas = state.dom.canvas;
@@ -7225,6 +7450,7 @@
       ctx.textAlign = 'center';
       ctx.fillText(label, o.x, ly + 2);
     }
+    drawTieredMarks(ctx, tm);
     for (let j = state.floatingTexts.length - 1; j >= 0; j--) {
       const ft = state.floatingTexts[j];
       const a = clamp(ft.life / ft.maxLife, 0, 1);
@@ -7397,6 +7623,61 @@
     tiered.stats.tiltBands = 2;
   }
 
+  // Penanda jalan keluar di minimap bertingkat: bentuk dan warna berbeda per jenis (FIX-3).
+  const MINIMAP_MARKS = {
+    STAIRS_NEXT: { shape: 'UP', color: '#facc15' },
+    STAIRS_DOWN: { shape: 'DOWN', color: '#38bdf8' },
+    VILLAGE_GATE: { shape: 'HOUSE', color: '#4ade80' },
+    VILLAGE_EXIT: { shape: 'HOUSE', color: '#4ade80' },
+    DUNGEON_GATE: { shape: 'DIAMOND', color: '#c084fc' },
+    PORTAL_EXIT: { shape: 'RING', color: '#f472b6' }
+  };
+  const MARK_POINTS = {
+    UP: [[0, -1], [1, 0.8], [-1, 0.8]],
+    DOWN: [[0, 1], [1, -0.8], [-1, -0.8]],
+    HOUSE: [[0, -1], [1, -0.1], [0.75, -0.1], [0.75, 0.9], [-0.75, 0.9], [-0.75, -0.1], [-1, -0.1]],
+    DIAMOND: [[0, -1.1], [1, 0], [0, 1.1], [-1, 0]]
+  };
+
+  function drawMinimapMark(ctx, mark, x, y, r) {
+    ctx.beginPath();
+    if (mark.shape === 'RING') {
+      ctx.arc(x, y, r * 0.8, 0, Math.PI * 2);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#000000';
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = mark.color;
+      ctx.stroke();
+      return;
+    }
+    MARK_POINTS[mark.shape].forEach(function (p, i) {
+      if (i) ctx.lineTo(x + p[0] * r, y + p[1] * r);
+      else ctx.moveTo(x + p[0] * r, y + p[1] * r);
+    });
+    ctx.closePath();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#000000';
+    ctx.stroke();
+    ctx.fillStyle = mark.color;
+    ctx.fill();
+  }
+
+  // Daftar penanda: { id, kind: jenis objek | 'STORY', c, r }, untuk semua objek yang sedang tampil, juga di
+  // bagian peta gelap yang belum dijelajahi (hanya jalan keluar dan sasaran cerita).
+  function tieredMinimapMarks() {
+    const tm = tiered.map;
+    const out = [];
+    if (!tm) return out;
+    for (let i = 0; i < tm.objects.length; i++) {
+      const o = tm.objects[i];
+      if (o._visible === false) continue;
+      if (MINIMAP_MARKS[o.type]) out.push({ id: o.id, kind: o.type, c: o.c, r: o.r });
+      if (o._story) out.push({ id: o.id, kind: 'STORY', c: o.c, r: o.r });
+    }
+    return out;
+  }
+
   // Mini-map peta bertingkat: satu piksel per sel, dibangun ulang hanya bila berubah.
   function renderTieredMinimap() {
     const tm = tiered.map;
@@ -7413,7 +7694,7 @@
         let col = null;
         if (dark && !tm.explored[i]) col = null;
         else if (tm.isVoid[i]) col = [70, 110, 160];
-        else if (tm.stairBottom[i] || tm.stairTop[i]) col = [250, 204, 21];
+        else if (tm.stairBottom[i] || tm.stairTop[i]) col = [168, 162, 148]; // netral: kuning dipakai STAIRS_NEXT
         else if (tm.block[i] || !tm.walk[i]) col = [40, 52, 40];
         else col = tm.height[i] === 2 ? [150, 190, 110] : tm.height[i] === 1 ? [105, 150, 80] : [70, 110, 60];
         const o = i * 4;
@@ -7431,6 +7712,18 @@
     const s = Math.min((mw - 6) / tm.w, (mh - 6) / tm.h);
     const ox = (mw - tm.w * s) / 2, oy = (mh - tm.h * s) / 2;
     mctx.drawImage(tm.minimap, ox, oy, tm.w * s, tm.h * s);
+    const marks = tieredMinimapMarks();
+    // Jalan keluar dulu, "!" di atasnya (digeser ke atas bila menumpuk dengan penanda jalan keluar).
+    marks.forEach(function (m) {
+      if (m.kind === 'STORY') return;
+      drawMinimapMark(mctx, MINIMAP_MARKS[m.kind], clamp(ox + (m.c + 0.5) * s, 6, mw - 6), clamp(oy + (m.r + 0.5) * s, 6, mh - 6), 4.5);
+    });
+    marks.forEach(function (m) {
+      if (m.kind !== 'STORY') return;
+      const stacked = marks.some(function (x) { return x !== m && x.id === m.id; });
+      drawStoryMark(mctx, clamp(ox + (m.c + 0.5) * s + (stacked ? 6 : 0), 6, mw - 6),
+        clamp(oy + (m.r + 0.5) * s - (stacked ? 6 : 0), 6, mh - 6), 5);
+    });
     const p = tiered.player;
     mctx.fillStyle = '#38bdf8';
     mctx.beginPath();
@@ -7590,7 +7883,6 @@
     state.companions = [];
     state.particles = [];
 
-    if (state.dom.btnExit) state.dom.btnExit.textContent = tm.mapType === 'TOWN' ? 'Menu Kota' : 'Ke kota';
     updateDangerUI();
     updateActionButton();
     computeTieredView();
@@ -7765,6 +8057,7 @@
       const prevMap = state.lastMap;
       state.sessionId++;
       state.hold = false;
+      closeTalkBalloon();
       Roaming.pause();
 
       // PE-6a: peta berformat AeternaMaps (dan test_big) memakai mesin peta bertingkat.
@@ -7853,10 +8146,6 @@
         sistem.autoRefillPouch();
       }
 
-      if (state.dom.btnExit) {
-        state.dom.btnExit.textContent = state.mapType === 'TOWN' ? 'Menu Kota' : 'Ke kota';
-      }
-
       updateDangerUI();
       updateActionButton();
 
@@ -7885,17 +8174,63 @@
       finishMapStart(prevMap);
     },
 
+    /**
+     * FIX-3: tinggalkan peta aktif ke kota zona (bekas tombol "Ke kota"; hanya dipakai panel TES,
+     * P0 Bab 3.1). false bila tidak ada peta aktif.
+     */
+    exitToTown: function () {
+      if (!state.active) return false;
+      Roaming.pause();
+      closeTalkBalloon();
+      state.active = false;
+      state.hold = false;
+      const sistem = getSistem();
+      const loc = { locationType: 'TOWN' };
+      if (state.lastMap && isTestMapId(state.lastMap.id) && state.testReturn) {
+        // Keluar dari peta uji: lantai/zona kembali seperti sebelum peta uji dibuka.
+        loc.floor = state.testReturn.floor;
+        loc.zone = state.testReturn.zone;
+      }
+      leaveMapCleanup(state.lastMap, { id: 'town_exit', mapType: 'TOWN' });
+      state.lastMap = null;
+      callSistem('setLocation', loc);
+      if (typeof sistem.save === 'function') sistem.save();
+
+      if (typeof state.config.onExitTown === 'function') {
+        state.config.onExitTown();
+      } else if (global.UI && typeof global.UI.switchScreen === 'function') {
+        global.UI.switchScreen('TOWN');
+      } else {
+        Roaming.start({
+          floor: state.floor, zone: state.zone, mapType: 'TOWN',
+          onExitTown: state.config.onExitTown
+        });
+      }
+      return true;
+    },
+
+    /** FIX-3 (uji): balon obrolan { name, text, index, total } | null. */
+    getTalkBalloon: function () {
+      if (!talk.layer) return null;
+      return { name: talk.obj.name || '', text: talk.lines[talk.index], index: talk.index, total: talk.lines.length };
+    },
+
+    /** FIX-3 (uji): penanda minimap yang sedang digambar [{ id, kind: jenis objek | 'STORY', c, r }]. */
+    getMinimapMarks: function () {
+      if (state.engine === 'TIERED' && tiered.map) return tieredMinimapMarks();
+      const out = [];
+      state.objects.forEach(function (o) {
+        if (o._visible === false || state.explored[o.r][o.c] === 0) return;
+        if (MINIMAP_MARKS[o.type]) out.push({ id: o.id, kind: o.type, c: o.c, r: o.r });
+        if (o._story) out.push({ id: o.id, kind: 'STORY', c: o.c, r: o.r });
+      });
+      return out;
+    },
+
     /** Menjeda loop 60 FPS secara bersih saat masuk Battle, Story, atau Menu. */
     pause: function () {
       state.paused = true;
-      state.inputDirs = { UP: false, DOWN: false, LEFT: false, RIGHT: false };
-      state.dpadPointerId = null;
-      state.movePath = [];
-      state.autoInteractTarget = null;
-      state.player.isMoving = false;
-      tiered.queuedDir = null;
-      tiered.path = [];
-      tiered.autoTarget = null;
+      dropInputs();
       if (state.rafId) {
         global.cancelAnimationFrame(state.rafId);
         state.rafId = null;

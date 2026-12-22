@@ -248,7 +248,7 @@ async function rules(pool) {
     __t.rng(null);
     return out;
   });
-  check("Teks skill: Tangkisan Balas dan Pengendali Jarak BREAK[1], Apex tanpa BREAK", /BREAK\[1\]/.test(a7.desc[0]) && /BREAK\[1\]/.test(a7.desc[1]) && !/BREAK/.test(a7.desc[2]) && a7.apexMile < 0, a7.desc);
+  check("Teks skill: Tangkisan Balas dan Pengendali Jarak menyebut mengurangi Break (FIX-3, tanpa kode), Apex tanpa BREAK", /mengurangi Break/.test(a7.desc[0]) && /mengurangi Break/.test(a7.desc[1]) && !/BREAK/.test(a7.desc[2]) && a7.apexMile < 0, a7.desc);
   check("breakVal/breakBonus/breakChance terhapus dari Nata, Kite, Razor", a7.left === 0, a7.left);
   check("Aliran Dua Bilah Perfect tetap membatalkan Telegraph walau musuh kebal Break; tanpa Perfect tidak", J(a7.cancel) === "[true,true,false]", a7.cancel);
   check("Assault II ignoreDefPct 10; Assault III crit memajukan giliran 10%, ignoreFlank tetap", J(a7.assault) === "[10,null,-10,null,true]" && J(a7.crit) === "[-10,0,0]" && a7.dmg[1] > a7.dmg[0], a7);
