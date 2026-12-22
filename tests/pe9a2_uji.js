@@ -158,7 +158,7 @@ function installTools() {
       chest("obj_chest_md1_1", { coins: 120, materials: items(["mat_z1_l", 1]) }), mat("obj_mat_md1_1"), mat("obj_mat_md1_2"),
       trapWave("obj_trap_md1_1", [[w("raider", 3), w("raider", 3)], [w("raider", 3, "ELITE")]], 10), trapHp("obj_trap_md1_2", 25, 10)] },
     dungeon_l5: { type: "DUNGEON_L5", floor: 5, arena: "z1_dungeon", spawns: ["default"], ids: [
-      ["obj_portal_d5_in", "PORTAL_EXIT", { showFlag: undefined }], ["obj_portal_d5", "PORTAL_EXIT", { showFlag: undefined }],
+      ["obj_portal_d5", "PORTAL_EXIT", { showFlag: "L5_BOSS_CLEARED" }],
       ["obj_mboss_d5", "BOSS", { speciesId: "mon_z1_sentinel", tier: "MINI_BOSS", level: 6, customName: "Penjaga Lonceng Tua" }],
       ["obj_boss_d5", "BOSS", { bossId: "eboss_l5", arenaId: "z1_boss" }],
       ["obj_door_d5", "DOOR", { openFlag: "L5_GATEKEEPER_CLEARED", lockedText: "Pintu batu raksasa ini terkunci rapat. Penjaga di depannya harus dijatuhkan lebih dulu." }],
@@ -250,7 +250,7 @@ function installTools() {
     out.f1way = [(await blocked("floor_1", "from_town", "obj_stairs_1"))[0], (await blocked("floor_1", "from_above", "obj_down_1"))[0]];
     Sistem.setFlag("SEEN_z1_f1_plains_rescue", true); await P.go({ mapId: "floor_1" }); out.f1.push(st());
     P.fresh(); out.md = [await blocked("md_z1_1", "default", "obj_portal_md1"), await blocked("md_z1_1", "default", "obj_chest_md1_1")];
-    out.mdIn = await blocked("md_z1_1", "default", "obj_portal_md1_in"); out.dIn = await blocked("dungeon_l5", "default", "obj_portal_d5_in");
+    out.mdIn = await blocked("md_z1_1", "default", "obj_portal_md1_in"); await P.go({ mapId: "dungeon_l5" }); out.dIn = [P.obj("obj_portal_d5_in") === undefined, P.obj("obj_portal_d5").visible];
     out.d5 = [await blocked("dungeon_l5", "default", "obj_door_d5"), await blocked("dungeon_l5", "default", "obj_boss_d5", ["BOSS"]), await blocked("dungeon_l5", "default", "obj_portal_d5", ["DOOR"])];
     out.d5boss = await ev2("obj_portal_d5");
     async function ev2(t) { await P.go({ mapId: "dungeon_l5" }); const s = Roaming.getMapInfo().spawns.default, b = P.obj("obj_boss_d5"), g = P.obj("obj_mboss_d5"), m = P.dist(s.c, s.r, { gone: P.GATES, ban: [b.c + "|" + b.r] }), n = P.dist(s.c, s.r, { gone: P.GATES, ban: [g.c + "|" + g.r] }); return [P.near(m, P.obj(t)), P.near(n, P.obj("obj_door_d5"))]; }
@@ -263,7 +263,7 @@ function installTools() {
   check("Penghadang Lantai 2-4 menutup jalan dari desa ke tangga, tidak menutup desa; hilang setelah flag", [2, 3, 4].every((f) => J(gates["f" + f]) === "[true,true]" && J(gates["v" + f]) === "[false]" && J(gates["o" + f]) === "[false,false]"), gates);
   check("Lantai 1: penghadang dan tiga pemain tampil hanya di antara dua flag; tangga dan gerbang kota tidak tertutup", J(gates.f1) === J([[false, false, false, false], [true, true, true, true], [false, false, false, false]]) && J(gates.f1way) === "[false,false]", [gates.f1, gates.f1way]);
   check("md_z1_1: mini bos menutup peti dan portal dalam; portal masuk terjangkau sebelum bos", J(gates.md) === "[[true,true],[true,true]]" && gates.mdIn[0] === false, gates);
-  check("dungeon_l5: penjaga menutup pintu, pintu menutup bos, bos menutup portal; portal masuk terjangkau", J(gates.d5) === "[[true,true],[true,true],[true,true]]" && J(gates.d5boss) === "[-1,-1]" && gates.dIn[0] === false, gates);
+  check("dungeon_l5: penjaga menutup pintu, pintu menutup bos, bos menutup portal; tanpa portal masuk, portal dalam tersembunyi", J(gates.d5) === "[[true,true],[true,true],[true,true]]" && J(gates.d5boss) === "[-1,-1]" && J(gates.dIn) === "[true,false]", gates);
   check("dungeon_l5: kedua Trap Zone di jalur wajib; pintu terbuka dengan L5_GATEKEEPER_CLEARED", J(gates.tz) === "[-1,-1]" && J(gates.door) === "[true,false]", [gates.tz, gates.door]);
 
   // ------------------------------------------------------------------ Sambungan
@@ -289,8 +289,8 @@ function installTools() {
     // Dungeon L5: gerbang terkunci tanpa quest, terbuka dengan quest.
     P.fresh(); await P.go({ mapId: "floor_5" }); await P.use("obj_dgate_5"); out.dg = [Roaming.getState().mapId];
     Sistem.startQuest("mq_z1_dungeon_l5"); const pick = UI.pickParty; UI.pickParty = (o, cb) => setTimeout(() => cb({ ok: true }), 0);
-    await P.use("obj_dgate_5"); out.dg.push(land("default"), P.obj("obj_boss_d5").visible); await P.use("obj_portal_d5_in"); out.dg.push(land("from_dungeon"));
-    await P.use("obj_dgate_5"); await P.use("obj_portal_d5"); out.dg.push(land("from_dungeon")); UI.pickParty = pick;
+    await P.use("obj_dgate_5"); out.dg.push(land("default"), P.obj("obj_boss_d5").visible, P.obj("obj_portal_d5").visible);
+    Sistem.setFlag("L5_BOSS_CLEARED", true); await P.go({ mapId: "dungeon_l5" }); out.dg.push(P.obj("obj_portal_d5").visible); await P.use("obj_portal_d5"); out.dg.push(land("from_dungeon")); UI.pickParty = pick;
     // Titik muncul: sel terbuka, bukan sel objek, sebelah objek yang dituju.
     P.fresh(); Sistem.devUnlockMiniDungeon("md_z1_1"); out.spawn = [];
     const beside = { from_town: "obj_down_", from_below: "obj_down_", from_above: "obj_stairs_", from_village: "obj_vgate_" };
@@ -309,7 +309,7 @@ function installTools() {
   check("Turun 5 -> 1 (from_above) lalu kota (from_floor)", J(link.down) === J(["floor_4:from_above", "floor_3:from_above", "floor_2:from_above", "floor_1:from_above", "town_z1:from_floor"]), link.down);
   check("Masuk dan keluar desa Lantai 2-4 (from_village)", J(link.vil) === J([2, 3, 4].reduce((a, f) => a.concat("village_" + f + ":from_village", "floor_" + f + ":from_village"), [])), link.vil);
   check("md_z1_1: gerbang tampil hanya bila terbuka; masuk di default; portal masuk (sebelum mini bos) dan portal dalam ke from_dungeon", J(link.gate) === "[false,true]" && J(link.md) === J(["md_z1_1:default", true, "floor_3:from_dungeon", "floor_3:from_dungeon"]), [link.gate, link.md]);
-  check("dungeon_l5: terkunci tanpa quest; masuk di default; portal masuk (sebelum bos) dan portal dalam ke from_dungeon", J(link.dg) === J(["floor_5", "dungeon_l5:default", true, "floor_5:from_dungeon", "floor_5:from_dungeon"]), link.dg);
+  check("dungeon_l5: terkunci tanpa quest; masuk di default; portal tampil hanya sesudah bos, ke from_dungeon", J(link.dg) === J(["floor_5", "dungeon_l5:default", true, false, true, "floor_5:from_dungeon"]), link.dg);
   check("Titik muncul terbuka, tidak tertutup objek, tepat di depan tangga atau gerbangnya", !link.spawn.length, link.spawn);
 
   // ------------------------------------------------------------------ Peti, tempur

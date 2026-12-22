@@ -4,7 +4,8 @@
  * Mode Aeterna sebelum pengumuman, serta tutup dan muat ulang. Cerita, Tempur, dan Roaming asli; hanya hasil
  * laga yang dipaksa lewat Tempur._test.
  * Jalankan dari akar repo:  node tests/tu5_uji.js   (Playwright + Chromium)
- *   TU5_BAGIAN=D1,D2,D3   hanya bagian tertentu
+ * D4 (FIX-2): adegan menginap dari bangunan penginapan, tombol Ke kota di Dungeon L5.
+ *   TU5_BAGIAN=D1,D2,D3,D4   hanya bagian tertentu
  */
 "use strict";
 const http = require("http");
@@ -16,7 +17,7 @@ const ROOT = path.resolve(__dirname, "..");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".webp": "image/webp", ".ogg": "audio/ogg", ".mp3": "audio/mpeg" };
 const J = JSON.stringify;
-const PARTS = (process.env.TU5_BAGIAN || "D1,D2,D3").split(",");
+const PARTS = (process.env.TU5_BAGIAN || "D1,D2,D3,D4").split(",");
 
 const results = [];
 function check(name, cond, info) {
@@ -104,7 +105,10 @@ const SPEC = [
   ["z1_f5_extra_boss", "OBJECT_USED", obj("obj_boss_d5", 5)],
   ["z1_f5_extra_boss_win", "BATTLE_END", { bossId: "eboss_l5", outcome: "WIN" }],
   ["z1_f5_extra_boss_lose", "BATTLE_END", { bossId: "eboss_l5", outcome: "DEFEAT" }, undefined, false],
-  ["z1_f5_interlude", "OBJECT_USED", obj("obj_stairs_5", 5), "SEEN_z1_f5_aftermath"]
+  ["z1_f5_interlude", "OBJECT_USED", obj("obj_stairs_5", 5), "SEEN_z1_f5_aftermath"],
+  // FIX-2: dari bangunan penginapan.
+  ["z1_f3_inn_talk", "OBJECT_USED", obj("obj_fac_inn_v3", 3), "SEEN_z1_f3_elder_task"],
+  ["z1_f4_inn_night", "OBJECT_USED", obj("obj_fac_inn_v4", 4), "SEEN_z1_f4_elder_brief"]
 ];
 
 // Urutan adegan akar yang harus terputar pada satu kali jalan lurus.
@@ -130,7 +134,7 @@ function partD1() {
 
   const got = TRIGGERS.map((t) => [t.arc, t.sceneId, t.event, J(Object.entries(t.match).sort()), t.reqFlag || null, t.once !== false]);
   const want = SPEC.map(([s, e, m, r, o]) => ["arc1", s, e, J(Object.entries(m).sort()), r || null, o !== false]);
-  check("Tepat 34 pemicu, urutan dan isinya sama dengan kartu", want.length === 34 && J(got) === J(want), got.filter((g, i) => J(g) !== J(want[i])));
+  check("Tepat 36 pemicu, urutan dan isinya sama dengan kartu", want.length === 36 && J(got) === J(want), got.filter((g, i) => J(g) !== J(want[i])));
 
   const raw = J(ARC);
   check("Tidak ada isian stress atau reward", !/"stress"|"reward"|"type":"reward"/.test(raw));
@@ -188,6 +192,8 @@ function installTools() {
   Cerita.trigger = function (e, done) { P.events.push(Object.assign({}, e)); P.scenes.push("|"); return trigger.apply(this, arguments); };
   const toast = UI.toast;
   UI.toast = (m, t) => { P.toasts.push(String(m)); toast(m, t); };
+  const apply = Sistem.applyBattleResult;
+  Sistem.applyBattleResult = function (res) { const b = P.battles[P.battles.length - 1]; if (b) b.coins = Number(res && res.coinsTotal) || 0; return apply.apply(this, arguments); };
   const start = Tempur.start;
   Tempur.start = function (enc) {
     P.battles.push({ scene: P.scenes[P.scenes.length - 1], enemies: (enc.enemies || []).map((e) => e.bossId || e.speciesId), party: (Sistem.state.world.activeParty || []).slice(), outcome: null });
@@ -312,7 +318,7 @@ function installTools() {
   };
   P.snap = () => {
     const st = Sistem.state, pos = Roaming.getPosition();
-    return { screen: P.screen(), map: pos && pos.mapId, party: st.world.activeParty.slice(), day: st.world.day,
+    return { screen: P.screen(), map: pos && pos.mapId, cell: pos && [pos.col, pos.row].join(), coins: st.world.coins, potions: (st.inventory.bag.potion || 0) + (st.inventory.pouch.potion || 0), gear: st.inventory.gearBag.length, party: st.world.activeParty.slice(), day: st.world.day,
       flags: Object.keys(st.flags).filter((k) => st.flags[k]), active: st.quests.active.map((q) => q.id), done: st.quests.completed.slice() };
   };
 }
@@ -418,10 +424,26 @@ async function partD2(browser, base) {
     await g.run(i, i);
     const s = await g.snap();
     at[name] = s;
+    // FIX-2 butir 3: sesudah adegan lewat NPC, bangunan penginapan tidak memutarnya lagi.
+    const inn = /^Pemilik Penginapan L(\d)$/.exec(name);
+    if (inn) {
+      const r = await g.ev(async (f) => { const n = __p.scenes.filter((x) => x !== "|").length, notes = __p.notes.length; await __p.walk("obj_fac_inn_v" + f); return { replay: __p.scenes.filter((x) => x !== "|").length !== n, panel: __p.notes.slice(notes).some((t) => /inn|Penginapan|inap/i.test(t)) }; }, +inn[1]);
+      check("Lantai " + inn[1] + ": sesudah adegan lewat NPC, penginapan bekerja biasa tanpa memutar ulang", !r.replay && r.panel, r);
+    }
+    const portal = () => g.ev(() => ({ in: !!__p.find("obj_portal_d5_in"), out: __p.find("obj_portal_d5").visible }));
+    if (name === "masuk Dungeon L5" || name === "penjaga pintu") check("Dungeon L5 (" + name + "): tanpa portal pintu masuk, portal keluar belum tampil", J(await portal()) === '{"in":false,"out":false}', await portal());
+    if (name === "bos lantai") check("Portal keluar muncul langsung sesudah adegan menang, tanpa muat ulang", J(await portal()) === '{"in":false,"out":true}', await portal());
     at[name].scenes = await g.ev((n) => __p.scenes.slice(n), before);
     party.push([name, s.party.join()]);
     process.stdout.write("    . " + name + " -> " + (s.map || s.screen) + " [" + at[name].scenes.filter((x) => STORY.includes(x)).join(" ") + "]\n");
   }
+  // FIX-2 butir 4: goto akhir intro lonceng mendarat di titik from_town.
+  const fromTown = await g.ev(() => { const sp = AeternaMaps.floor_1.spawns; return [sp.from_town.col + "," + sp.from_town.row, sp.default.col + "," + sp.default.row]; });
+  check("goto intro lonceng: pemain di floor_1 titik from_town (" + fromTown[0] + "), bukan bawaan", at["berburu serigala sampai Toma"].cell === fromTown[0] && fromTown[0] !== fromTown[1], [at["berburu serigala sampai Toma"].cell, fromTown]);
+  // FIX-2 butir 1: hadiah quest bos tepat sekali (koin laga dipisahkan).
+  const boss = await g.ev(() => __p.battles.filter((b) => b.enemies.includes("eboss_l5"))[0]);
+  const b0 = at["penjaga pintu"], b1 = at["bos lantai"];
+  check("Hadiah mq_z1_dungeon_l5 sekali: 300 koin, 2 potion, tanpa gear; quest selesai sekali", b1.coins - b0.coins - boss.coins === 300 && b1.potions - b0.potions === 2 && b1.gear === b0.gear && b1.done.filter((q) => q === "mq_z1_dungeon_l5").length === 1, { coins: b1.coins - b0.coins, laga: boss.coins, potions: b1.potions - b0.potions, gear: b1.gear - b0.gear });
   const log = await g.ev(() => ({ scenes: __p.scenes, battles: __p.battles, notes: __p.notes, events: __p.events.length }));
   const end = await g.snap(), st = await g.ev(() => Roaming.getState());
   check("Alur lurus sampai Lantai 6 (lantai tertinggi 6, party Sora solo)", st.floor === 6 && st.mapType === "FLOOR" && J(end.party) === '["sora"]', [st.floor, st.mapType, end.party]);
@@ -496,7 +518,7 @@ async function partD3(browser, base) {
     }
     await run(step, step);
     s = await g.snap();
-    check(step + ": Mundur dua kali (adegan kalah terputar tiap kali), diulang sampai menang", times.every((t, i) => !t.flag && t.lose === i + 1) && s.flags.includes(flag), { times, map: s.map, flags: s.flags.filter((f) => /L5/.test(f)) });
+    check(step + ": Mundur dua kali (adegan kalah terputar tiap kali), diulang sampai menang", times.every((t, i) => !t.flag && t.map === "floor_5" && t.lose === i + 1) && s.flags.includes(flag), { times, map: s.map, flags: s.flags.filter((f) => /L5/.test(f)) });
     console.log("    sesudah Mundur di " + step + ": " + J(times.map((t) => t.map + " " + t.party.join())));
   }
   await run("portal keluar", "tangga ke Lantai 6");
@@ -543,6 +565,12 @@ async function partD3(browser, base) {
   await r.reload();
   s = await r.snap();
   check("Muat ulang di desa dan di Dungeon L5: posisi dan cerita utuh", s.map === "dungeon_l5" && s.flags.includes("SEEN_z1_f5_dungeon_enter"), s);
+  // FIX-2 butir 2: save di dalam dungeon, di bekas tempat portal pintu masuk.
+  await r.ev(async () => { __p.tapCell(16, 37); await __p.settle(); });
+  const stood = await r.snap();
+  await r.reload();
+  s = await r.snap();
+  check("Save di bekas tempat portal pintu masuk bisa dimuat di dungeon_l5", stood.cell === "16,37" && s.map === "dungeon_l5" && J(s.party) === J(stood.party), [stood.cell, s.cell, s.map]);
 
   // 4) ditutup di tengah adegan kemenangan penjaga pintu dan bos.
   await r.ev(async () => { await __p.walk("obj_mboss_d5", { stopAt: "z1_f5_gatekeeper_win" }); });
@@ -571,23 +599,50 @@ async function partD3(browser, base) {
   // 5) Jendela sempit: ditutup tepat sesudah hasil bos disimpan, sebelum BATTLE_END terkirim.
   const e4 = [], w = await openGame(browser, base, e4);
   await w.run(0, stepIndex("penjaga pintu"));
+  const w0 = await w.snap();
   await w.ev(() => {
     const apply = Sistem.applyBattleResult;
-    window.__applied = false;
-    Sistem.applyBattleResult = function (res) { const out = apply.apply(this, arguments); window.__applied = true; return out; };
+    window.__applied = null;
+    Sistem.applyBattleResult = function (res) { const out = apply.apply(this, arguments); window.__applied = { coins: Number(res.coinsTotal) || 0 }; return out; };
     window.__walk = __p.walk("obj_boss_d5", { onLine: async () => {} }).catch(() => {});
   });
-  await w.page.waitForFunction(() => window.__applied, null, { timeout: 60000, polling: 20 });
+  const applied = await (await w.page.waitForFunction(() => window.__applied, null, { timeout: 60000, polling: 20 })).jsonValue();
   await w.reload();
   s = await w.snap();
-  const soft = !s.flags.includes("L5_BOSS_CLEARED");
-  if (soft) {
-    await w.ev(async () => { await __p.walk("obj_boss_d5").catch(() => {}); });
-    s = await w.snap();
-  }
-  // Temuan yang dilaporkan, bukan syarat lulus TU-5: perbaikannya di luar berkas yang boleh diubah.
-  console.log("    TEMUAN jendela bos (tutup antara hasil tersimpan dan BATTLE_END): " + (s.flags.includes("L5_BOSS_CLEARED") ? "aman" : "TANGGA LANTAI 6 TERKUNCI (quest " + (s.done.includes("mq_z1_dungeon_l5") ? "selesai" : "tidak pernah selesai") + ")"));
+  const once = (x) => x.coins - w0.coins - applied.coins === 300 && x.potions - w0.potions === 2 && x.gear === w0.gear && x.done.filter((q) => q === "mq_z1_dungeon_l5").length === 1;
+  check("Jendela bos aman: ditutup sebelum BATTLE_END, quest selesai dan L5_BOSS_CLEARED tersimpan, hadiah sekali", s.flags.includes("L5_BOSS_CLEARED") && once(s) && !s.active.includes("mq_z1_dungeon_l5"), s);
+  await w.run(stepIndex("bos lantai"), stepIndex("bos lantai"));
+  s = await w.snap();
+  check("Jendela bos: menyentuh bos yang tersisa tidak memberi hadiah lagi", once(s), s);
+  await w.run(stepIndex("portal keluar"), stepIndex("tangga ke Lantai 6"));
+  check("Jendela bos: alur tetap sampai Lantai 6", (await w.ev(() => Roaming.getState().floor)) === 6, await w.snap());
+  check("Jendela bos: tidak ada error konsol", !e4.length, e4.slice(0, 5));
   await w.close();
+}
+
+// ---------------------------------------------------------------------------- D4 (FIX-2)
+async function partD4(browser, base) {
+  console.log("D4. Penginapan dari bangunannya, tombol Ke kota di Dungeon L5");
+  const errors = [], g = await openGame(browser, base, errors);
+  const use = (id) => g.ev(async (t) => { const n = __p.scenes.length, notes = __p.notes.length, day = Sistem.state.world.day; await __p.walk(t); return { scenes: __p.scenes.slice(n).filter((x) => x !== "|"), panel: __p.notes.slice(notes).some((m) => /inn|Penginapan|inap/i.test(m)), days: Sistem.state.world.day - day }; }, id);
+  await g.run(0, stepIndex("gerbang Desa Lantai 3"));
+  let r = await use("obj_fac_inn_v3");
+  check("Lantai 3 sebelum tugas Sesepuh: penginapan biasa, tanpa adegan", !r.scenes.length && r.panel, r);
+  await g.run(stepIndex("Sesepuh L3 (tugas)"), stepIndex("Sesepuh L3 (tugas)"));
+  for (const f of [3, 4]) {
+    if (f === 4) await g.run(stepIndex("keluar desa L3"), stepIndex("Sesepuh L4 (tugas)"));
+    const scene = f === 3 ? "z1_f3_inn_talk" : "z1_f4_inn_night";
+    r = await use("obj_fac_inn_v" + f);
+    let s = await g.snap();
+    check("Lantai " + f + ": adegan menginap terputar dari bangunan, SEEN tercatat, penginapan lalu terbuka", r.scenes[0] === scene && r.days >= 1 && r.panel && s.flags.includes("SEEN_" + scene) && J(s.party) === '["sora"]', [r, s.party]);
+    const again = [await use("npc_innkeeper_f" + f), await use("obj_fac_inn_v" + f)];
+    check("Lantai " + f + ": tidak terputar lagi lewat Pemilik Penginapan maupun bangunan", again.every((x) => !x.scenes.includes(scene)) && again[1].panel && !again[1].days, again);
+  }
+  await g.run(stepIndex("keluar desa L4"), stepIndex("masuk Dungeon L5"));
+  const s = await g.ev(async () => { document.getElementById("btn-roam-exit").click(); await __p.settle(); return Object.assign(__p.snap(), { type: Roaming.getState().mapType }); });
+  check("Dungeon L5 tanpa portal pintu masuk: tombol Ke kota masih bisa dipakai, party kembali solo", s.map !== "dungeon_l5" && J(s.party) === '["sora"]', s);
+  check("Penginapan dan Ke kota: tidak ada error konsol", !errors.length, errors.slice(0, 5));
+  await g.close();
 }
 
 (async () => {
@@ -598,6 +653,7 @@ async function partD3(browser, base) {
   try {
     if (PARTS.includes("D2")) await partD2(browser, base);
     if (PARTS.includes("D3")) await partD3(browser, base);
+    if (PARTS.includes("D4")) await partD4(browser, base);
   } catch (e) {
     check("Uji berjalan sampai selesai", false, String(e.message).slice(0, 900));
   }

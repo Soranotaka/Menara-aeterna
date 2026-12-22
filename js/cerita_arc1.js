@@ -1864,5 +1864,8 @@ window.AeternaStory.triggers.push(
   { arc: "arc1", sceneId: "z1_f5_extra_boss", event: "OBJECT_USED", match: { objectId: "obj_boss_d5", floor: 5 } },
   { arc: "arc1", sceneId: "z1_f5_extra_boss_win", event: "BATTLE_END", match: { bossId: "eboss_l5", outcome: "WIN" } },
   { arc: "arc1", sceneId: "z1_f5_extra_boss_lose", event: "BATTLE_END", match: { bossId: "eboss_l5", outcome: "DEFEAT" }, once: false },
-  { arc: "arc1", sceneId: "z1_f5_interlude", event: "OBJECT_USED", match: { objectId: "obj_stairs_5", floor: 5 }, reqFlag: "SEEN_z1_f5_aftermath" }
+  { arc: "arc1", sceneId: "z1_f5_interlude", event: "OBJECT_USED", match: { objectId: "obj_stairs_5", floor: 5 }, reqFlag: "SEEN_z1_f5_aftermath" },
+  // Adegan menginap juga terputar dari bangunan penginapan (SEEN_<sceneId> sama: sekali saja lewat jalur mana pun).
+  { arc: "arc1", sceneId: "z1_f3_inn_talk", event: "OBJECT_USED", match: { objectId: "obj_fac_inn_v3", floor: 3 }, reqFlag: "SEEN_z1_f3_elder_task" },
+  { arc: "arc1", sceneId: "z1_f4_inn_night", event: "OBJECT_USED", match: { objectId: "obj_fac_inn_v4", floor: 4 }, reqFlag: "SEEN_z1_f4_elder_brief" }
 );

@@ -1733,8 +1733,7 @@
     ],
     npcs: [],
     objects: [
-      { id: 'obj_portal_d5_in', type: 'PORTAL_EXIT', col: 16, row: 37 },
-      { id: 'obj_portal_d5', type: 'PORTAL_EXIT', col: 19, row: 3 },
+      { id: 'obj_portal_d5', type: 'PORTAL_EXIT', col: 19, row: 3, showFlag: 'L5_BOSS_CLEARED' },
       { id: 'obj_trap_d5_1', type: 'TRAP', col: 19, row: 33, mode: 'WAVE', waves: [[{ speciesId: 'mon_z1_wolf', level: 5 }, { speciesId: 'mon_z1_wolf', level: 5 }], [{ speciesId: 'mon_z1_wolf', level: 5 }, { speciesId: 'mon_z1_raider', level: 5 }]] },
       { id: 'obj_trap_d5_2', type: 'TRAP', col: 19, row: 25, mode: 'WAVE', waves: [[{ speciesId: 'mon_z1_raider', level: 5 }, { speciesId: 'mon_z1_raider', level: 5 }], [{ speciesId: 'mon_z1_wolf', level: 6, tier: 'ELITE' }, { speciesId: 'mon_z1_wolf', level: 6 }]] },
       { id: 'obj_mboss_d5', type: 'BOSS', col: 19, row: 18, speciesId: 'mon_z1_sentinel', tier: 'MINI_BOSS', level: 6, customName: 'Penjaga Lonceng Tua' },

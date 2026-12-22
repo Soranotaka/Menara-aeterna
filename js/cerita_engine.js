@@ -1453,7 +1453,7 @@
     makeSimBtn("Simulasi: Kabur", "FLEE");
   }
 
-  // goto ROAMING (P0 Bab 4.2/4.3): roamingConfig hanya { floor, zone, mapType, mapId? }.
+  // goto ROAMING (P0 Bab 4.2/4.3): roamingConfig hanya { mapType, floor, zone, mapId?, spawn? }.
   // Fungsi atau nama adegan di dalamnya diabaikan; adegan berikutnya dipicu lewat ENTER_MAP
   // yang dikirim Roaming.start ke Cerita.trigger (K3).
   function buildRoamingConfig(raw) {
@@ -1471,7 +1471,8 @@
         switchScreen("TOWN");
       }
     };
-    if (typeof src.mapId === "string" && src.mapId) cfg.customMapId = src.mapId;
+    if (typeof src.mapId === "string" && src.mapId) cfg.mapId = cfg.customMapId = src.mapId;
+    if (src.spawn) cfg.spawn = src.spawn;
     return cfg;
   }
 
