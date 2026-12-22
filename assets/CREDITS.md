@@ -11,7 +11,7 @@ Semua berkas di bawah berlisensi CC0, diunduh 22 Des 2026. Dikonversi ke Ogg Vor
 | telegraph | maximize_001.ogg | Interface Sounds | Kenney | CC0 | https://kenney.nl/assets/interface-sounds | 22 Des 2026 |
 | slash | sword_2.ogg | 20 Sword Sound Effects | StarNinjas | CC0 | https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes | 22 Des 2026 |
 | parry_perfect | sword_clash_10.ogg | 20 Sword Sound Effects | StarNinjas | CC0 | https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes | 22 Des 2026 |
-| hit | impactPunch_medium_002.ogg | Impact Sounds | Kenney | CC0 | kenney.nl | 22 Des 2026 |
+| hit | hit12.mp3.flac | Impact | qubodup | CC0 | https://opengameart.org/content/impact | 22 Des 2026 |
 | crit | impactPlate_light_002.ogg | Impact Sounds | Kenney | CC0 | kenney.nl | 22 Des 2026 |
 | forge | impactMining_000.ogg | Impact Sounds | Kenney | CC0 | kenney.nl | 22 Des 2026 |
 | break | bfh1_glass_breaking_06.ogg | 75 CC0 breaking / falling / hit sfx | rubberduck | CC0 | https://opengameart.org/comment/84931 | 22 Des 2026 |

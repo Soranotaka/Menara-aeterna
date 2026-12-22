@@ -1788,7 +1788,8 @@
         triggerHitStop(55);
         triggerShake(7, 180);
       } else {
-        playSFX("hit");
+        // Bunyi hit hanya saat anggota party terluka; DoT (opts.noSfx) senyap.
+        if (target.side === "ALLY" && !opts.noSfx) playSFX("hit");
         triggerShake(4, 110);
       }
     }
@@ -2424,11 +2425,11 @@
       const dotMult = 1 - clamp(numOr(unit.passives && unit.passives.dotReducePct, 0), 0, 100) / 100;
       if (al.type === "BLEED") {
         const dot = Math.max(1, Math.round(unit.maxHp * 0.08 * dotMult));
-        dealDamageToUnit(unit, dot, {});
+        dealDamageToUnit(unit, dot, { noSfx: true });
         spawnFloat(unit, "BLEED -" + dot, "#ff6b6b", 13);
       } else if (al.type === "POISON") {
         const dot = Math.max(1, Math.round(unit.maxHp * 0.07 * dotMult));
-        dealDamageToUnit(unit, dot, {});
+        dealDamageToUnit(unit, dot, { noSfx: true });
         spawnFloat(unit, "POISON -" + dot, "#b197fc", 13);
       }
       al.turns--;
@@ -3441,6 +3442,7 @@
         ? numOr(e.followUpPowerByLv[clamp(lv, 1, e.followUpPowerByLv.length) - 1], 0) : numOr(e.followUpPower, 0);
       if (!(pw > 0)) continue;
       const fRes = computeDamage(nata, atk, { power: pw, dmgType: e.dmgType || nata.dmgType, noMiss: true });
+      playSFX("slash");
       const dealt = dealDamageToUnit(atk, fRes.dmg, fRes);
       spawnFloat(nata, "IKATAN BALASAN!", "#80ed99", 13);
       if (P.fullParryFx) P.fullParryFx.nataLink = { lv: lv, power: pw, dmg: dealt };
@@ -3508,6 +3510,7 @@
         setPoseAct(actor, 1, 0.45); // frame 2: menyerang
         spawnSlash(atk.x, atk.y - unitHeight(atk) * 0.45, actor.dmgType);
         spawnFloat(actor, "SERANGAN BALIK!", "#ffd166", 17);
+        playSFX("slash");
         const rDealt = dealDamageToUnit(atk, rRes.dmg, rRes);
         if (rRes.isCrit) applyStanceCrit(actor);
         P.riposte = { actorId: actor.id, power: power, dmg: rRes.dmg, dealt: rDealt, dmgType: actor.dmgType, count: 1 };
@@ -3523,6 +3526,7 @@
       animateLunge(def, atk);
       spawnSlash(atk.x, atk.y - unitHeight(atk) * 0.45, c.dmgType);
       spawnFloat(def, "TANGKISAN BALAS!", "#a8e6cf", 15);
+      playSFX("slash");
       dealDamageToUnit(atk, cRes.dmg, cRes);
       // Serangan balik (juga dari skill COUNTER) tidak mengurangi Break.
       def.counter = null;
@@ -3684,7 +3688,7 @@
     } else if (diff <= Q.goodWin) {
       grade = "GOOD";
       Q.goodCount++;
-      playSFX("parry_guard");
+      playSFX("ui_click");
       spawnFloat(Q.actor, "GOOD +15%", "#74c0fc", 14);
     } else {
       playSFX("ui_click");
@@ -3813,7 +3817,7 @@
     renderActions();
     actor.guarding = true;
     actor.fp = clamp(actor.fp + 3, 0, actor.maxFp);
-    playSFX("parry_guard");
+    playSFX("ui_click");
     spawnFloat(actor, "GUARD +3 FP", "#74c0fc", 15);
     setLog(actor.name + " bersiap bertahan! Damage masuk berkurang & +3 FP.");
     updateHostHUD();
