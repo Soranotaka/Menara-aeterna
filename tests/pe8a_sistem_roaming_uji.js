@@ -327,17 +327,25 @@ function check(name, cond, info) {
   await goMap({ mapType: "MINI_DUNGEON", floor: 3, mapId: "md_z1_1" });
   const gMd = await gauge();
   check("Danger Gauge Mini Dungeon: false/false/true/true/false, arena z1_dungeon", flags(gMd) === "00110" && gMd.arenaId === "z1_dungeon", gMd);
-  // Mini bos mini dungeon (mesin lama MINIBOSS): speciesId dari MINI_DUNGEONS.bossSpeciesId, tier MINI_BOSS.
-  await page.evaluate(() => { __pe8.encs.length = 0; __pe8.outcome = "FLEE"; Roaming._test.useObject("mini_boss"); });
+  // Mini bos mini dungeon (peta final PE-9a-2, objek BOSS): speciesId dan level dari peta, tier MINI_BOSS.
+  await page.evaluate(() => { __pe8.encs.length = 0; __pe8.outcome = "FLEE"; Roaming._test.useObject("obj_mboss_md1"); });
   await page.waitForFunction(() => __pe8.encs.length === 1);
   await waitFree();
   const mb = await page.evaluate(() => { const e = __pe8.encs[0]; return { f: [e.isBoss, e.isRaid, e.isDungeon, e.canFlee, e.supportGauge], arenaId: e.arenaId, en: e.enemies[0], assists: e.assists }; });
-  check("Mini bos mini dungeon: false/false/true/false/false, speciesId bossSpeciesId, tier MINI_BOSS, level L+2",
+  check("Mini bos mini dungeon: false/false/true/false/false, speciesId bossSpeciesId, tier MINI_BOSS, level 5",
     JSON.stringify(mb.f) === "[false,false,true,false,false]" && mb.en.speciesId === "mon_z1_raider_chief" && mb.en.tier === "MINI_BOSS" && mb.en.level === 5 && mb.arenaId === "z1_dungeon" && mb.assists === undefined, mb);
+  // Mesin lama (MINIBOSS) kini diuji di md_z1_2, yang belum punya peta final.
+  await goMap({ mapType: "MINI_DUNGEON", floor: 7, mapId: "md_z1_2" });
+  await page.evaluate(() => { __pe8.encs.length = 0; __pe8.outcome = "FLEE"; Roaming._test.useObject("mini_boss"); });
+  await page.waitForFunction(() => __pe8.encs.length === 1);
+  await waitFree();
+  const mbOld = await page.evaluate(() => { const e = __pe8.encs[0]; return { f: [e.isBoss, e.isRaid, e.isDungeon, e.canFlee, e.supportGauge], arenaId: e.arenaId, en: e.enemies[0], want: AeternaData.MINI_DUNGEONS.md_z1_2.bossSpeciesId, assists: e.assists }; });
+  check("Mini bos mini dungeon mesin lama (md_z1_2): false/false/true/false/false, speciesId bossSpeciesId, tier MINI_BOSS, level L+2",
+    JSON.stringify(mbOld.f) === "[false,false,true,false,false]" && mbOld.en.speciesId === mbOld.want && mbOld.en.tier === "MINI_BOSS" && mbOld.en.level === 9 && mbOld.arenaId === "z1_dungeon" && mbOld.assists === undefined, mbOld);
 
   await goMap({ mapType: "DUNGEON_L5", floor: 5 });
   const gL5 = await gauge();
-  const bL5 = await page.evaluate(() => Roaming._test.bossEncounter("boss_encounter"));
+  const bL5 = await page.evaluate(() => Roaming._test.bossEncounter("obj_boss_d5"));
   check("Extra Boss eboss_l5: true/false/true/false/true, arena z1_boss, assists [assist_squad]",
     flags(bL5) === "10101" && bL5.enemies[0].bossId === "eboss_l5" && bL5.arenaId === "z1_boss" && JSON.stringify(bL5.assists) === "[\"assist_squad\"]", bL5);
   check("Danger Gauge Dungeon L5: isDungeon & supportGauge, arena z1_dungeon", flags(gL5) === "00111" && gL5.arenaId === "z1_dungeon", gL5);
@@ -426,7 +434,7 @@ function check(name, cond, info) {
 
   // Mini bos mini dungeon kalah -> village_3; mini bos tidak tercatat kalah.
   await goMap({ mapType: "MINI_DUNGEON", floor: 3, mapId: "md_z1_1" });
-  await page.evaluate(() => { __pe8.outcome = "DEFEAT"; Roaming._test.useObject("mini_boss"); });
+  await page.evaluate(() => { __pe8.outcome = "DEFEAT"; Roaming._test.useObject("obj_mboss_md1"); });
   await page.waitForFunction(() => Roaming.getState().mapId === "village_3", null, { timeout: 8000 });
   await waitFree();
   const dmd = await page.evaluate(() => ({ cleared: Sistem.state.world.clearedDungeons.indexOf("md_z1_1") !== -1 }));
@@ -435,7 +443,7 @@ function check(name, cond, info) {
   // Dungeon L5 (party dungeon) kalah melawan Extra Boss -> floor_5 from_dungeon, party bubar, checkpoint dihapus.
   await page.evaluate(() => { Sistem.recruitCompanion("toma"); Sistem.setActiveParty(["sora", "toma"], "DUNGEON"); });
   await goMap({ mapType: "DUNGEON_L5", floor: 5 });
-  await page.evaluate(() => { __pe8.events.length = 0; Sistem.setCheckpoint("dungeon_l5", "default"); Roaming._test.useObject("boss_encounter"); });
+  await page.evaluate(() => { __pe8.events.length = 0; Sistem.setCheckpoint("dungeon_l5", "default"); Roaming._test.useObject("obj_boss_d5"); });
   await page.waitForFunction(() => Roaming.getState().mapId === "floor_5", null, { timeout: 8000 });
   await waitFree();
   const dl5 = await page.evaluate(() => {
@@ -448,7 +456,7 @@ function check(name, cond, info) {
   });
   check("Dungeon L5 kalah -> floor_5 titik from_dungeon (perilaku lama tetap, lewat getDefeatPoint)", dl5.loc === "FLOOR" && dl5.atFromDungeon, dl5);
   check("Keluar Dungeon L5: party bubar (resetParty) dan checkpoint dihapus", JSON.stringify(dl5.party) === "[\"sora\"]" && dl5.ctx === null && dl5.cp === null, dl5);
-  check("BATTLE_END dikirim sebelum pindah; bos tidak tercatat kalah", dl5.events.indexOf("BATTLE_END") !== -1 && dl5.events.indexOf("BATTLE_END") < dl5.events.lastIndexOf("ENTER_MAP") && !dl5.cleared, dl5.events);
+  check("BATTLE_END dikirim sebelum pindah; bos tidak tercatat kalah", dl5.events.indexOf("BATTLE_END") !== -1 && dl5.events.indexOf("BATTLE_END") < dl5.events.lastIndexOf("ENTER_MAP:floor_5") && !dl5.cleared, dl5.events);
 
   // Labirin kalah melawan bos -> floor_9.
   await page.evaluate(() => Sistem.setActiveParty(["sora", "toma"], "DUNGEON"));
@@ -464,7 +472,7 @@ function check(name, cond, info) {
   await page.evaluate(() => {
     __pe8.battleEndInfo = { played: true, relocated: true };
     __pe8.toasts.length = 0;
-    Roaming._test.useObject("boss_encounter");
+    Roaming._test.useObject("obj_boss_d5");
   });
   await page.waitForFunction(() => __pe8.events.lastIndexOf("BATTLE_END") !== -1 && Roaming.getState().hold === false, null, { timeout: 8000 });
   await page.waitForTimeout(300);

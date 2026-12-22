@@ -290,17 +290,17 @@ async function rules(pool) {
     const isi = { breakGauge: 6, slotsByParty: [1, 1, 2, 2], hpMult: 3, armorPct: 45, level: 6, customName: "Raja Uji" };
     const pick = (e) => JSON.stringify(Object.keys(isi).map((k) => e[k]));
     out.want = pick(isi);
-    out.boss = pick(Roaming._test.bossEncounter("boss_encounter", isi).enemies[0]);
+    out.boss = pick(Roaming._test.bossEncounter("obj_boss_d5", isi).enemies[0]);
     out.mini = pick(Roaming._test.miniBossEncounter(Object.assign({ id: "x", speciesId: "mon_z1_sentinel" }, isi)).enemies[0]);
     out.wave = pick(Roaming._test.waveEnemy(Object.assign({ speciesId: "mon_z1_wolf" }, isi)));
-    out.plain = Object.keys(Roaming._test.bossEncounter("boss_encounter").enemies[0]).filter((k) => ["breakGauge", "slotsByParty", "hpMult", "armorPct"].indexOf(k) >= 0);
+    out.plain = Object.keys(Roaming._test.bossEncounter("obj_boss_d5").enemies[0]).filter((k) => ["breakGauge", "slotsByParty", "hpMult", "armorPct"].indexOf(k) >= 0);
     // Pilih party tanpa companion lewat UI: ditolak, tetap di peta, pesan tampil
     Sistem.devSetDungeonGate(5, "OPEN");
     Sistem.setActiveParty(["sora"], null); Roaming.start({ zone: 1, mapType: "FLOOR", floor: 5 }); await free();
     const before = Roaming.getState().mapId, toasts = [], toast = UI.toast, pick0 = UI.pickParty;
     UI.toast = function (m) { toasts.push(String(m)); };
     UI.pickParty = (o, done) => done(Sistem.setActiveParty(["sora"], "DUNGEON"));
-    out.used = Roaming._test.useObject("gate_l5_dungeon") && (await new Promise((ok) => setTimeout(ok, 400)), true);
+    out.used = Roaming._test.useObject("obj_dgate_5") && (await new Promise((ok) => setTimeout(ok, 400)), true);
     out.reject = { used: out.used, toasts, map: Roaming.getState().mapId === before };
     UI.toast = toast; UI.pickParty = pick0;
     return out;
