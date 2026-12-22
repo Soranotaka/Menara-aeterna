@@ -1,7 +1,7 @@
 # Kredit Aset Audio
 
-Semua berkas di bawah berlisensi CC0, diunduh 22 Des 2026. Dikonversi ke Ogg Vorbis untuk game
-(hening awal dipangkas; sebagian dipotong atau disesuaikan volumenya).
+Semua berkas di bawah berlisensi CC0, diunduh 22 Des 2026. SFX dikonversi ke Ogg Vorbis, BGM ke
+MP3 128 kbps (hening dipangkas; sebagian dipotong atau disesuaikan volumenya).
 
 | ID | Nama file asli | Paket | Pembuat | Lisensi | Sumber | Diunduh |
 |----|----------------|-------|---------|---------|--------|---------|
@@ -20,3 +20,9 @@ Semua berkas di bawah berlisensi CC0, diunduh 22 Des 2026. Dikonversi ke Ogg Vor
 | levelup | Rise04.aif | Level up, power up, Coin get | wobbleboxx | CC0 | https://opengameart.org/content/level-up-power-up-coin-get-13-sounds | 22 Des 2026 |
 | heal | cure2.wav | Cure Magic | Someoneman | CC0 | https://opengameart.org/content/cure-magic | 22 Des 2026 |
 | bell_toll | 147913__flarn2006__large-bell-ringing.wav | Large bell ringing | flarn2006 | CC0 | https://freesound.org/people/flarn2006/sounds/147913/ | 22 Des 2026 |
+| town | TownTheme.mp3 | Town Theme RPG | cynicmusic | CC0 | https://opengameart.org/node/20593 | 22 Des 2026 |
+| village | CalmTownTheme.mp3 | Calming RPG Town | Destin715 | CC0 | https://opengameart.org/content/calming-rpg-town-theme | 22 Des 2026 |
+| explore | treasure_hunter.mp3 | Treasure Hunter | TAD | CC0 | https://opengameart.org/content/treasure-hunter | 22 Des 2026 |
+| dungeon | dark_cavern_ambient_002.ogg | Dark Cavern Ambient 002 | Paul Wortmann | CC0 | https://opengameart.org/node/131394 | 22 Des 2026 |
+| battle | Battle.mp3 | Battle Theme | Wolfgang_ | CC0 | https://opengameart.org/content/battle-theme-0 | 22 Des 2026 |
+| boss | jrpg_battle_loop.mp3 | JRPG Epic Rock Battle Theme #1 | HydroGene | CC0 | https://opengameart.org/content/jrpg-epic-rock-battle-theme-1 | 22 Des 2026 |
