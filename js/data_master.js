@@ -4798,7 +4798,7 @@
   "ENEMY_CLASS_MULTS": {
     "MOB": {
       "hp": 1.0,
-      "atk": 1.0,
+      "atk": 2.0,
       "def": 1.0,
       "spdBase": 95,
       "spdPerZone": 5,
@@ -4808,27 +4808,29 @@
     },
     "ELITE": {
       "hp": 2.1,
-      "atk": 1.15,
+      "atk": 2.3,
       "def": 1.15,
       "spdBase": 95,
       "spdPerZone": 5,
       "spdPerIndex": 3,
       "expPerZone": 95,
-      "coinPerZone": 65
+      "coinPerZone": 65,
+      "matEDropPct": 25
     },
     "MINI_BOSS": {
       "hp": 4.2,
-      "atk": 1.58,
+      "atk": 2.75,
       "def": 1.2,
       "spdBase": 108,
       "spdPerZone": 5,
       "spdPerIndex": 3,
       "expPerZone": 220,
-      "coinPerZone": 130
+      "coinPerZone": 130,
+      "matEDropPct": 50
     },
     "EXTRA_BOSS": {
       "hp": 6.5,
-      "atk": 1.76,
+      "atk": 3.4,
       "def": 1.25,
       "spdBase": 109,
       "spdPerZone": 5,
@@ -4838,7 +4840,7 @@
     },
     "LABYRINTH_BOSS": {
       "hp": 8.5,
-      "atk": 1.4,
+      "atk": 2.45,
       "def": 1.3,
       "spdBase": 116,
       "spdPerZone": 5,

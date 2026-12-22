@@ -1053,7 +1053,8 @@
     let baseAtk = 14 + (lv - 1) * 3.2 + s.might * 3.0 + s.agi * 1.4;
     let baseDef = 8 + (lv - 1) * 2.2 + s.end * 2.4;
     let spd = 90 + Math.floor(lv * 0.4) + s.agi * 2.2;
-    let crit = 5 + s.agi * 0.5 + effIns * 0.7;
+    // CRIT dasar (P0 v3.11): Sora tanpa Insight; companion memakai Insight efektif.
+    let crit = charId === "sora" ? 8.5 + s.agi * 0.5 : 5 + s.agi * 0.5 + effIns * 0.7;
     let eva = 5 + s.agi * 0.6;
     let res = 10 + s.res * 2.5;
 
@@ -1254,16 +1255,15 @@
   function expToNextLevel(lv) {
     const L = clamp(Math.floor(Number(lv) || 1), 1, MAX_LEVEL);
     if (L >= MAX_LEVEL) return 0;
-    return Math.round(80 + L * 45 + L * L * 4.5);
+    return 200 * L; // P0 v3.11
   }
 
-  function calcSoftExpMultiplier(charLv, refFloorLv) {
-    const diff = charLv - refFloorLv;
-    if (diff >= 8) return 0.20;
-    if (diff >= 5) return 0.45;
-    if (diff >= 3) return 0.75;
-    if (diff <= -5) return 1.25;
-    if (diff <= -3) return 1.12;
+  // Pengurang EXP (P0 v3.11) terhadap Level Target T = zona x 10, bukan lantai atau level musuh. Tanpa bonus di atas 100%.
+  function calcSoftExpMultiplier(charLv, zone) {
+    const over = charLv - getData().helpers.clampZone(zone) * 10;
+    if (over >= 7) return 0.10;
+    if (over >= 4) return 0.25;
+    if (over >= 1) return 0.60;
     return 1.00;
   }
 
@@ -1312,13 +1312,14 @@
     return { ok: true, names };
   }
 
-  function addExp(amount, isPartyBattle, refLevel) {
+  // zone kosong = world.zone.
+  function addExp(amount, isPartyBattle, zone) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const baseAmt = Math.max(0, Number(amount) || 0);
     if (baseAmt <= 0) return { gains: {}, anyLevelUp: false };
 
-    const refLv = Math.max(1, Number(refLevel) || st.world.floor || 1);
+    const expZone = Number(zone) || st.world.zone || 1;
     const activeSet = new Set(st.world.activeParty || ["sora"]);
     const gains = {};
     let anyLevelUp = false;
@@ -1328,7 +1329,7 @@
       if (!c || !c.recruited || !c.alive) return;
 
       const isActive = activeSet.has(cid);
-      const softMult = calcSoftExpMultiplier(c.lv, refLv);
+      const softMult = calcSoftExpMultiplier(c.lv, expZone);
       const shareMult = isActive ? 1.00 : 0.75; // 100% activeParty, 75% Reserve EXP
       const finalGain = Math.max(1, Math.round(baseAmt * softMult * shareMult));
 
@@ -3558,7 +3559,7 @@
       st.world.coins += coinsEarned;
 
       const isParty = typeof res.isPartyBattle === "boolean" ? res.isPartyBattle : st.world.activeParty.length > 1;
-      const expResult = addExp(Number(res.expTotal) || 0, isParty, res.enemyLevel || st.world.floor);
+      const expResult = addExp(Number(res.expTotal) || 0, isParty, st.world.zone);
       let materialCount = 0;
       let bossJustCleared = null;
       const leftBehind = [];
@@ -3830,7 +3831,7 @@
       Object.keys(st.inventory.bag).some((k) => (Number(st.inventory.bag[k]) || 0) > limits.perConsumable);
 
     if (n.exp > 0) {
-      addExp(n.exp, (st.world.activeParty || []).length > 1, st.world.floor); // addExp ikut menyimpan
+      addExp(n.exp, (st.world.activeParty || []).length > 1, st.world.zone); // addExp ikut menyimpan
       granted.exp = n.exp;
     }
     if (!o.silentSave) {

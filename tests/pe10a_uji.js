@@ -1,5 +1,5 @@
 /* Uji otomatis PE-10a bagian A (P0 v3.10): Break, giliran, target, data, efek pengganti, isian musuh, dan ukuran laga.
- * Semua uji menjalankan kode asli (js/*.js). Ukuran laga memakai tests/pe10a_ukur.js (profil "siap penuh").
+ * Semua uji menjalankan kode asli (js/*.js). Ukuran laga memakai tests/pe10a_ukur.js (profil PE-10b: Sora Lv 7 di lantai 5, Lv 11 di lantai 10).
  *
  *   node tests/pe10a_uji.js            uji aturan + ukur 40 laga per susunan
  *   PE10A_RUNS=100 node tests/pe10a_uji.js
@@ -12,6 +12,7 @@ const U = require("./pe10a_ukur.js");
 const RUNS = Number(process.env.PE10A_RUNS) || 40;
 
 // Median giliran Sora sebelum PE-10a (main dde2de5), diukur dengan tests/pe10a_ukur.js 60 mob dan PE10A_ROOT kode lama.
+// PE-10b: diukur ulang dengan profil Lv 7 / Lv 11 pada dde2de5, hasilnya sama.
 const MOB_SEBELUM = {"wolf_mob5": 1, "wolf_elite5": 2, "wolf_mob10": 1, "wolf_elite10": 2, "raider_mob5": 2, "raider_elite5": 2, "raider_mob10": 2, "raider_elite10": 2, "slime_mob5": 2, "slime_elite5": 3, "slime_mob10": 2, "slime_elite10": 4, "sentinel_mob5": 2, "sentinel_elite5": 3, "sentinel_mob10": 2, "sentinel_elite10": 4, "kawanan5": 3, "kawanan10": 3};
 
 const results = [];
