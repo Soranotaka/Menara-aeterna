@@ -1594,7 +1594,6 @@
     if (!isServiceOn("glass_ledger")) return;
     const z = st.world.zone || 1;
     const bossId = "boss_l" + (z * 10);
-    const mdId = "md_z" + z + "_2";
     const ul = newList(body);
 
     [
@@ -1612,19 +1611,6 @@
         }
       }]));
     });
-
-    const qMd = sisCall("getPriceQuote", "MD_COORDS", mdId);
-    if (qMd && qMd.ok) {
-      const unlocked = (st.world.unlockedMiniDungeons || []).indexOf(mdId) !== -1;
-      ul.appendChild(listRow("Koordinat Mini Dungeon Rahasia Z" + z, "Membuka jalur cabang & peti material", [{
-        label: unlocked ? "Terbuka" : qMd.price + " K",
-        disabled: unlocked,
-        onClick: function () {
-          showResult(Sis.buyMiniDungeonCoords(mdId), null);
-          afterMarketAction();
-        }
-      }]));
-    }
   }
 
   // --- 4. Panel Party & Stat Allocation ---

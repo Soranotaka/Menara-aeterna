@@ -6679,7 +6679,7 @@
         ],
         "setFlag": "L5_BOSS_CLEARED"
       },
-      "autoComplete": false
+      "autoComplete": true
     },
     "mq_z1_ascend_f6": {
       "id": "mq_z1_ascend_f6",

@@ -1469,6 +1469,97 @@
     stamp(x2, y2);
   }
 
+  // Isi bicara NPC kota dan desa Zona 1 (isian talk). NPC tanpa isian di sini memakai fallbackText.
+  const SAFE_NPC_TALK = {
+    npc_merchant_town1: [
+      'Cari perbekalan sebelum naik lantai? Semua barang di sini pilihan terbaik.',
+      'Jangan pelit membawa ramuan, perjalanan di Dataran Mula sering tak terduga.',
+      'Silakan lihat-lihat dulu, tidak usah terburu-buru.'
+    ],
+    npc_blacksmith_town1: [
+      'Bilah yang tumpul hanya akan merepotkanmu di luar gerbang kota.',
+      'Kalau senjatamu terasa kurang mantap, bawa saja ke mejaku untuk ditempa.',
+      'Besi yang bagus butuh perawatan, sama seperti tekad petualang.'
+    ],
+    npc_innkeeper_town1: [
+      'Selamat datang di penginapan Firstbell. Silakan istirahat jika tubuhmu mulai lelah.',
+      'Banyak petualang singgah di sini sekadar melepas penat dari bisingnya pasar.',
+      'Kamar kami selalu rapi dan siap kapan pun kamu butuh tempat tenang.'
+    ],
+    npc_guard_town1_1: [
+      'Gerbang Firstbell selalu dijaga ketat, jadi kamu bisa beristirahat tenang di dalam.',
+      'Di luar sana jalannya masih panjang. Pastikan perlengkapanmu tidak ada yang tertinggal.'
+    ],
+    npc_guard_town1_2: [
+      'Banyak wajah baru lewat gerbang ini, semuanya membawa tekad masing-masing.',
+      'Jangan memaksakan diri kalau tenaga sudah habis. Kota ini selalu terbuka untukmu kembali.'
+    ],
+    npc_innkeeper_f2: [
+      'Debu bukit gersang ini memang bikin tenggorokan kering. Masuklah, ada air bersih di dalam.',
+      'Tempat kami sederhana, tapi cukup sejuk untuk berteduh dari terik dataran ini.'
+    ],
+    npc_innkeeper_f3: [
+      'Kabut di hutan luar sana sering bikin arah jadi samar. Syukurlah kamu sampai ke desa.',
+      'Gantungkan jubah lembapmu di dekat perapian, lalu istirahatlah sejenak.'
+    ],
+    npc_innkeeper_f4: [
+      'Mendaki jalur tebing pasti menguras tenaga. Kakimu butuh istirahat di tempat yang datar.',
+      'Dinding penginapan ini kokoh menahan angin tebing, jadi kamu bisa tidur nyenyak.'
+    ],
+    npc_innkeeper_f6: [
+      'Udara dataran tinggi ini memang tipis dan sejuk. Silakan hangatkan badan di dalam.',
+      'Banyak pelancong mampir setelah melintasi pilar warp di dekat sini.'
+    ],
+    npc_innkeeper_f7: [
+      'Syukurlah kamu tiba dengan selamat. Jalur perbukitan di luar sana memang rawan gangguan.',
+      'Di dalam desa ini aman. Taruh tasmu dan lepaskan lelahmu dulu.'
+    ],
+    npc_innkeeper_f8: [
+      'Tutup pintunya rapat-rapat, angin punggung bukit ini kencang sekali menerpa wajah.',
+      'Minumlah teh hangat di dalam, biar tubuhmu tidak kaku kena embusan angin.'
+    ],
+    npc_innkeeper_f9: [
+      'Dataran seluas ini kadang bikin langkah terasa tak ada ujungnya. Singgahlah sebentar.',
+      'Penginapan ini tempat terakhir yang tenang sebelum kamu melangkah lebih jauh lagi.'
+    ],
+    npc_elder_f2: [
+      'Tanah di bukit ini memang kering, tapi rumput liar tetap sanggup tumbuh di sela batu.',
+      'Begitu pula petualang. Selama langkahmu mantap, medan gersang bukan halangan.'
+    ],
+    npc_elder_f3: [
+      'Jangan tergesa-gesa saat melangkah di hutan berkabut. Dengarkan sekelilingmu baik-baik.',
+      'Kabut tidak pernah berniat jahat, ia hanya menguji seberapa tenang pikiranmu.'
+    ],
+    npc_elder_f4: [
+      'Dari tepi tebing ini, Dataran Mula terlihat begitu luas dan dalam.',
+      'Setiap pijakan di jalur sempit mengajarkan kita untuk tidak meremehkan langkah kecil.'
+    ],
+    npc_elder_f6: [
+      'Pilar warp di dataran tinggi ini sudah berdiri jauh sebelum desa kami ramai.',
+      'Ia memudahkan perjalanan, tapi tetap saja kaki sendiri yang menentukan seberapa jauh kita pergi.'
+    ],
+    npc_elder_f7: [
+      'Perbukitan ini dulunya tenang, sebelum banyak pengacau berkeliaran di jalur utama.',
+      'Tetap waspada di jalan, anak muda. Jangan mudah lengah di tempat yang sepi.'
+    ],
+    npc_elder_f8: [
+      'Angin di punggung bukit ini tak pernah berhenti bertiup, membawa kabar dari kejauhan.',
+      'Kalau kamu melawannya dengan kaku, kamu cepat lelah. Ikuti saja iramanya.'
+    ],
+    npc_elder_f9: [
+      'Hamparan luas di lantai ini membuat langit terasa begitu dekat dengan tanah.',
+      'Banyak yang terpesona oleh lapangnya pandangan, hingga lupa memeriksa bekal di punggungnya.'
+    ]
+  };
+
+  function applySafeNpcTalk(objects) {
+    objects.forEach(function (o) {
+      if (o.type !== 'NPC' || !SAFE_NPC_TALK[o.id]) return;
+      o.talk = SAFE_NPC_TALK[o.id];
+      delete o.fallbackText;
+    });
+  }
+
   // ---------- SKALA 1: TOWN (KOTA AMAN, ID resmi town_z<Z> — 28x28, maks 32x32) ----------
   // Kota aman (danger false): tanpa monster, peti, material, dan jebakan. ID objek & NPC resmi
   // memakai nomor zona (Zona 1: obj_warp_1, obj_tgate_1, npc_merchant_town1, ...).
@@ -1597,6 +1688,8 @@
       }
     );
 
+    applySafeNpcTalk(data.objects);
+
     // Seluruh peta kota langsung terlihat di minimap (kota aman)
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -1616,8 +1709,8 @@
   }
 
   // ---------- SKALA 1b: VILLAGE (DESA AMAN, ID resmi village_<F> — 24x24) ----------
-  // Desa (danger false) hanya berisi penginapan, pintu keluar ke lantai, Tetua, pemilik penginapan,
-  // satu warga, dan (lantai warp saja) kristal warp.
+  // Desa (danger false) hanya berisi penginapan, pintu keluar ke lantai, Tetua (Zona 1: Sesepuh), pemilik
+  // penginapan, satu warga (bukan Zona 1), dan (lantai warp saja) kristal warp.
   function generateVillageMap(zone, floor, hasWarp, rng) {
     const cols = 24, rows = 24;
     const data = createEmptyMapData(cols, rows, TILE.FLOOR, rng);
@@ -1645,6 +1738,7 @@
       data.torches.push({ c: pt[0], r: pt[1], radius: 120 });
     });
 
+    const elderName = zone === 1 ? 'Sesepuh Desa' : 'Tetua Desa';
     data.objects.push(
       {
         id: 'obj_fac_inn_v' + floor, type: 'FACILITY', facility: 'inn',
@@ -1655,24 +1749,26 @@
         c: 11, r: 21, label: 'Keluar ke Lantai ' + floor
       },
       {
-        id: 'npc_elder_f' + floor, type: 'NPC', charId: 'npc_elder', name: 'Tetua Desa',
+        id: 'npc_elder_f' + floor, type: 'NPC', charId: 'npc_elder', name: elderName,
         c: 17, r: 8, dir: 'DOWN',
         fallbackText: 'Selamat datang di desa Lantai ' + floor + '. Beristirahatlah sebelum melanjutkan.',
-        label: 'Bicara: Tetua Desa'
+        label: 'Bicara: ' + elderName
       },
       {
         id: 'npc_innkeeper_f' + floor, type: 'NPC', charId: 'npc_villager', name: 'Pemilik Penginapan',
         c: 8, r: 8, dir: 'DOWN',
         fallbackText: 'Kamar kecil, tapi hangat. Mau menginap?',
         label: 'Bicara: Pemilik Penginapan'
-      },
-      {
+      }
+    );
+    if (zone !== 1) {
+      data.objects.push({
         id: 'npc_villager_f' + floor, type: 'NPC', charId: 'npc_villager', name: 'Warga Desa',
         c: 15, r: 15, dir: 'LEFT',
         fallbackText: 'Jalan keluar desa ada di selatan.',
         label: 'Bicara: Warga'
-      }
-    );
+      });
+    }
 
     // Desa Lantai 2: dua pemain beristirahat, hanya antara malam di desa dan pagi hari ke-2.
     if (floor === 2) {
@@ -1691,6 +1787,8 @@
         }
       );
     }
+
+    applySafeNpcTalk(data.objects);
 
     if (hasWarp) {
       data.objects.push({
@@ -1821,7 +1919,8 @@
         id: 'village_scout', type: 'NPC', charId: 'npc_villager', name: 'Pemandu Lantai',
         c: village.cx + 2, r: village.cy, dir: 'DOWN',
         sceneId: villageSceneId,
-        fallbackText: 'Jalur utara menuju tangga naik, sementara barat dan timur menyimpan peti serta pintu dungeon.',
+        // Zona 1: tanpa petunjuk pintu dungeon (P0 v3.11, rahasia peta).
+        fallbackText: 'Jalur utara menuju tangga naik' + (zone === 1 ? '.' : ', sementara barat dan timur menyimpan peti serta pintu dungeon.'),
         label: 'Bicara: Pemandu Desa'
       }
     );
@@ -2499,13 +2598,19 @@
     });
   }
 
-  // Kumpulan musuh acak per lantai (hanya Zona Lantai Zona 1). Lantai yang tidak ditulis = semua spesies zona.
+  // Kumpulan musuh acak per lantai (Zona Lantai Zona 1) dan per mini dungeon (ID peta). Yang tidak ditulis =
+  // semua spesies zona.
   const FLOOR_ENCOUNTER_RULES = {
     1: { species: ['mon_z1_wolf'], elite: false },
     2: { species: ['mon_z1_wolf', 'mon_z1_raider', 'mon_z1_slime'], elite: true }
   };
 
+  const MD_ENCOUNTER_RULES = {
+    md_z1_1: { species: ['mon_z1_wolf', 'mon_z1_raider'], elite: true }
+  };
+
   function getFloorEncounterRule() {
+    if (state.mapType === 'MINI_DUNGEON') return MD_ENCOUNTER_RULES[getMapKey()] || null;
     return (state.mapType === 'FLOOR' && state.zone === 1 && FLOOR_ENCOUNTER_RULES[state.floor]) || null;
   }
 
@@ -6477,12 +6582,13 @@
   // Muka tebing digelapkan DI DALAM gambarnya (source-atop, disimpan sekali per ubin & varian), jadi
   // bagian transparan di ujung tebing / samping tangga tidak ikut tertutup kotak gelap.
   // Varian: m = muka (gelap 0,10), b = muka bagian dasar (+ gradasi gelap di bawah),
-  // s = muka di belakang tangga (0,12), o = gambar tangga (hanya gradasi dasar).
+  // s = muka di belakang tangga (0,12), o = gambar tangga (hanya gradasi dasar), t = puncak dinding dungeon.
   const SHADE_VARIANTS = {
     m: { flat: 0.10, bottom: 0 },
     b: { flat: 0.10, bottom: 0.16 },
     s: { flat: 0.12, bottom: 0 },
-    o: { flat: 0, bottom: 0.16 }
+    o: { flat: 0, bottom: 0.16 },
+    t: { flat: 0.55, bottom: 0 }
   };
 
   function getShadedImage(name, img, variant) {
@@ -6602,9 +6708,11 @@
     return mask;
   }
 
+  const CLIFF_FACE = 'z1_cliff';
   function drawFaceSegment(ctx, tm, i, x, y, ov, variant) {
     const base = tm.faceName[i] || 'z1_cliff';
-    const kind = tm.faceKind[i];
+    // Hanya tebing yang punya gambar ujung (_l, _r); dinding dungeon satu gambar untuk semua posisi.
+    const kind = base === CLIFF_FACE ? tm.faceKind[i] : FACE_MID;
     const vt = variant || 'm';
     if (kind === FACE_LR) {
       const l = kindImage('tile', base + '_l');
@@ -6630,6 +6738,8 @@
     if (name && name.charAt(0) === '?') {
       ctx.fillStyle = '#5b4f5f';
       ctx.fillRect(x, y, TT + ov, TT + ov);
+    } else if (t > 0 && tm.faceName[i] !== CLIFF_FACE) {
+      drawTileShaded(ctx, name, x, y, ov, 't'); // puncak dinding dungeon: digelapkan agar beda dari lantai
     } else {
       drawTileImage(ctx, name, x, y, ov);
     }
@@ -6640,7 +6750,7 @@
     if (tm.shadeW[i]) {
       ctx.drawImage(getShadeWSprite(shadeWFadeMask(tm, i, r)), x, y, SHW_W, TT + ov);
     }
-    const em = tm.edge[i];
+    const em = tm.faceName[i] === CLIFF_FACE ? tm.edge[i] : 0; // hiasan tepi berumput hanya untuk tebing
     if (em) {
       if (em & EDGE_N) { const im = kindImage('tile', 'z1_edge_n'); if (im) ctx.drawImage(im, x, y, TT, TT); }
       if (em & EDGE_S) { const im = kindImage('tile', 'z1_edge_s'); if (im) ctx.drawImage(im, x, y, TT, TT); }
@@ -6775,7 +6885,7 @@
   // Sprite monster: berkas spesies (mon_z1_*.png), lalu berkas arketipe (mon_arch_*.png), lalu siluet.
   // Berkas arketipe hanya diminta bila berkas spesies GAGAL dimuat (bukan saat masih dimuat): tanpa 404.
   function monsterSpriteFor(o) {
-    const sid = o.speciesId || o.monster || null;
+    const sid = o.speciesId || o.monster || (o.bossId ? 'mon_' + o.bossId : null);
     let img = sid ? kindImage('sprite', sid) : null;
     if (!img && sid && kindFailed('sprite', sid)) {
       const sp = getSpeciesDef(sid);
@@ -6901,7 +7011,7 @@
       drawPropOr(ctx, o, 'material_node', 36, '#a16207', '#facc15');
     },
     PORTAL_EXIT: function (ctx, o) {
-      const img = kindImage('prop', 'z1_portal_exit');
+      const img = kindImage('prop', 'z1_portal');
       if (img) {
         ctx.drawImage(img, Math.round(o.x - img.width / 2), Math.round(o.footY - img.height));
         return;
@@ -7232,7 +7342,8 @@
     ctx.globalAlpha = 0.85;
     for (let j = 0; j < names.length; j++) {
       const name = String(names[j]);
-      const side = /_r$/.test(name) ? 'R' : (/_b$/.test(name) ? 'B' : 'L');
+      // Sisi dari akhiran nama: _r = kanan, _b dan z1_fg_grass (rumput) = bawah, selain itu kiri.
+      const side = /_r$/.test(name) ? 'R' : (/_(b|grass)$/.test(name) ? 'B' : 'L');
       const img = kindImage('bd', name);
       if (side === 'B') {
         const bh = v.vh * 0.14;
@@ -7240,13 +7351,11 @@
         else if (kindFailed('bd', name)) { ctx.fillStyle = '#0b120c'; ctx.fillRect(0, v.vh - bh * 0.4, v.vw, bh * 0.4); }
         continue;
       }
-      ctx.save();
-      if (side === 'R') { ctx.translate(v.vw, 0); ctx.scale(-1, 1); }
-      // Dahan kanan (cermin): bergeser ke arah yang sama di layar (makin tampil saat kamera ke timur).
-      const off = side === 'R' ? maxShift - sway : sway;
-      if (img) ctx.drawImage(img, -off, 0, maxW, v.vh);
-      else if (kindFailed('bd', name)) { ctx.fillStyle = '#0b120c'; ctx.fillRect(0, 0, maxW * 0.35, v.vh); }
-      ctx.restore();
+      // Berkas _r sudah menghadap tepi kanan (tidak dicerminkan). Dahan kanan bergeser ke arah yang sama
+      // di layar (makin tampil saat kamera ke timur).
+      const x = side === 'R' ? v.vw - maxW + maxShift - sway : -sway;
+      if (img) ctx.drawImage(img, x, 0, maxW, v.vh);
+      else if (kindFailed('bd', name)) { ctx.fillStyle = '#0b120c'; ctx.fillRect(side === 'R' ? v.vw - maxW * 0.35 : 0, 0, maxW * 0.35, v.vh); }
     }
     ctx.globalAlpha = 1;
   }
@@ -7448,7 +7557,12 @@
     else if (sv && typeof sv === 'object') {
       const c = Math.floor(Number(sv.col)), r = Math.floor(Number(sv.row));
       const d = String(sv.dir || 'UP').toUpperCase();
-      if (tPassable(tm, tIdx(tm, c, r))) sp = { c: c, r: r, dir: DIR_VEC[d] ? d : 'UP' };
+      // Zona Lantai: posisi save dari bentuk peta lama bisa jatuh di balik penghadang yang masih ada; sel yang
+      // belum bisa dicapai dari titik masuk memakai spawns.default.
+      const def = tm.spawns.default;
+      if (tPassable(tm, tIdx(tm, c, r)) && (tm.mapType !== 'FLOOR' || tieredFlood(tm, def.c, def.r)[tIdx(tm, c, r)])) {
+        sp = { c: c, r: r, dir: DIR_VEC[d] ? d : 'UP' };
+      }
     }
     if (!sp) sp = tm.spawns.default;
     const p = tiered.player;

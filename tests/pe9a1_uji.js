@@ -1,6 +1,7 @@
 /* Uji otomatis PE-9a-1 (mesin peta lantai final): sambungan peta dan titik muncul, objek baru, kumpulan monster
  * per lantai, rahasia peta (P0 v3.11), NPC Desa Lantai 2, tombol TES, muat save lama.
- * Peta floor_<F> final belum ada: dipakai peta tiruan yang hanya hidup di memori halaman.
+ * Memakai peta tiruan yang hanya hidup di memori halaman; peta final PE-9a-2 dilepas dulu (P.unmap) dan diuji di
+ * pe9a2_uji.js.
  * Jalankan dari akar repo:  node tests/pe9a1_uji.js   (Playwright + Chromium; Cerita dan Tempur ditiru)
  */
 "use strict";
@@ -98,7 +99,7 @@ function installTools() {
   const a0 = await ev(async () => {
     const P = __p, out = {};
     const type = () => { const s = Roaming.getState(); return s.engine + "|" + s.mapType + "|" + s.floor; };
-    P.fresh();
+    P.fresh(); P.unmap();
     await P.go({ mapId: "town_z1", spawn: "default" }); await P.use("obj_tgate_1"); out.town = type();
     await P.use("stairs_up"); out.f2 = type(); out.f2hi = Sistem.state.world.highestFloor;
     await P.go({ mapId: "village_2", spawn: "default" }); await P.use("obj_vexit_2"); out.vexit = type();
@@ -221,12 +222,14 @@ function installTools() {
     for (const f of [1, 2, 3, 7]) { await P.go({ mapType: "FLOOR", floor: f, zone: 1 }); out["l" + f] = sample(); }
     P.map("floor_1", "FLOOR", 1, []); await P.go({ mapId: "floor_1" }); out.t1 = sample(); P.unmap();
     await P.go({ mapType: "MINI_DUNGEON", floor: 3, mapId: "md_z1_1" }); out.md = sample();
+    await P.go({ mapType: "MINI_DUNGEON", floor: 7, mapId: "md_z1_2" }); out.md2 = sample();
     return out;
   });
   const ALL = "mon_z1_raider,mon_z1_sentinel,mon_z1_slime,mon_z1_wolf";
   check("Lantai 1 (peta lama dan bertingkat): hanya serigala, tanpa ELITE, level 1", [c1.l1, c1.t1].every((x) => x.sp === "mon_z1_wolf" && !x.elite && x.lv === "MOB1"), c1);
   check("Lantai 2: serigala, penjarah, lendir; ELITE ada (level +1)", c1.l2.sp === "mon_z1_raider,mon_z1_slime,mon_z1_wolf" && c1.l2.elite && c1.l2.lv === "ELITE3,MOB2", c1.l2);
-  check("Lantai 3 ke atas dan mini dungeon: keempat spesies", c1.l3.sp === ALL && c1.l7.sp === ALL && c1.md.sp === ALL && c1.l3.elite, c1);
+  check("Lantai 3 ke atas dan mini dungeon tanpa aturan sendiri (md_z1_2): keempat spesies", c1.l3.sp === ALL && c1.l7.sp === ALL && c1.md2.sp === ALL && c1.l3.elite, c1);
+  check("md_z1_1 (PE-9a-2): hanya serigala dan penjarah, ELITE ada", c1.md.sp === "mon_z1_raider,mon_z1_wolf" && c1.md.elite, c1.md);
 
   // ------------------------------------------------------------------ D
   console.log("D. Rahasia peta");
