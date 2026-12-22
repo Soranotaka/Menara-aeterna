@@ -121,10 +121,13 @@ async function rules(pool) {
     const T = Tempur._test, out = {};
     __t.rng(0);
     let B = __t.start([__t.chief], ["sora", "toma", "nata", "shiori"]);
-    out.init = B.allies.map((a) => { const base = 10000 / Math.max(10, T.getEffectiveStat(a, "SPD")); return Math.round((__t.av(a)[0] / base - 0.5) * 100) / 100; });
+    const off = (a) => { const base = 10000 / Math.max(10, T.getEffectiveStat(a, "SPD")); return Math.round((__t.av(a)[0] / base - 0.5) * 100) / 100; };
+    out.init = B.allies.map(off);
     out.order = B.allies.map((a) => a.id);
     let e = B.enemies[0];
     out.enemyInit = __t.av(e).map((x) => Math.round(x / (10000 / e.baseSpd) * 100) / 100);
+    Tempur.stop(); B = __t.start([__t.chief], ["nata", "sora", "toma"]); out.mixed = B.allies.map((a) => [a.id, off(a)]);
+    Tempur.stop(); B = __t.start([__t.chief], ["sora"]); out.soloInit = B.allies.map(off);
     Tempur.stop(); __t.rng(0.5);
     // Kunci mundur: Pengendali Jarak Perfect menggeser semua token sama jauh, sekali di antara dua aksi musuh.
     B = __t.start([__t.l10], ["sora", "toma", "nata"]); e = B.enemies[0];
@@ -164,7 +167,7 @@ async function rules(pool) {
     out.seq = seq; Tempur.stop(); __t.rng(null);
     return out;
   });
-  check("Token awal: tambahan k/n giliran penuh (Sora 1/4, lalu 2/4, 3/4, 4/4); musuh tetap", J(a3.init) === "[0.25,0.5,0.75,1]" && J(a3.enemyInit) === "[0.5,0.83,1.17]", a3);
+  check("Token awal: Sora k=0, lalu 1/4, 2/4, 3/4 menurut urutan activeParty (Sora tetap k=0 walau bukan urutan pertama; solo tanpa tambahan); musuh tetap", J(a3.init) === "[0,0.25,0.5,0.75]" && J(a3.mixed) === '[["nata",0.33],["sora",0],["toma",0.67]]' && J(a3.soloInit) === "[0]" && J(a3.enemyInit) === "[0.5,0.83,1.17]", a3);
   check("Pengendali Jarak Perfect: ketiga token musuh mundur sama jauh (+25%), dorongan kedua ditolak", J(a3.push1) === "[25,25,25]" && J(a3.push2) === "[0,0,0]", a3);
   check("Kunci terpakai: dorongan Broken dilewati, tetap Broken; tanpa kunci mundur 15%", a3.broken && J(a3.lockedBroken) === "[0,0,0]" && J(a3.freeBroken) === "[15,15]", a3);
   check("Bangkit bukan aksi (kunci tetap, hitungan beruntun 0); aksi musuh membuka kunci", J(a3.afterRecover) === "[false,true,0]" && a3.afterAct === false && J(a3.push3) === "[25,25,25]", a3);

@@ -2393,8 +2393,8 @@
   // =========================================================================
   // 9. ANTREAN CTB (AV = 10000 / SPD) & SIKLUS GILIRAN
   // =========================================================================
-  // Token awal: setengah giliran + sebaran slot. Anggota party ke-k dari n (Sora k = 1, lalu urutan party)
-  // mulai dengan tambahan k / n giliran penuh.
+  // Token awal: setengah giliran + sebaran slot. Sora k = 0, anggota lain k = 1 sampai n-1 menurut urutan
+  // activeParty; tambahan token = k / n giliran penuh.
   function initCTB() {
     B.ctbTokens = [];
     const order = B.allies.filter(function (a) { return a.id === "sora"; })
@@ -2409,7 +2409,7 @@
       for (let s = 0; s < slots; s++) {
         // Sedikit jitter awal untuk menghindari tie identik
         const offset = (s * (baseAv / slots)) + trueRandom() * 3 +
-          (u.side === "ALLY" ? baseAv * (order.indexOf(u) + 1) / order.length : 0);
+          (u.side === "ALLY" ? baseAv * order.indexOf(u) / order.length : 0);
         B.ctbTokens.push({ uid: u.uid + "_s" + s, unit: u, av: baseAv * 0.5 + offset, slotIndex: s });
       }
     }

@@ -144,7 +144,12 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   check("eboss_l5: SPD 114 (109 + 5), ATK 69, slot solo 2 (PE-10a)", e5New[0].bossSpd === 114 && e5dNew.enemyAtk === 69 && e5New[0].slots === 2, [e5New[0].bossSpd, e5dNew.enemyAtk]);
   check("eboss_l5: jurus terkuat dalam ±15% jangkar (" + e5dNew.max + "% vs " + ancD.max + "%)", within(e5dNew.max, ancD.max, TOL), e5dNew.moves);
   check("eboss_l5: rata-rata jurus dalam ±15% jangkar (" + e5dNew.avg + "% vs " + ancD.avg + "%)", within(e5dNew.avg, ancD.avg, TOL), e5dNew.moves);
-  check("eboss_l5: giliran bos per giliran Sora dalam ±15% jangkar (" + E.ratio + " vs " + A.ratio + ")", within(E.ratio, A.ratio, TOL), [E, A]);
+  // PE-10a: rasio diukur pada 20 giliran Sora. Rasio sampai Broken pertama (2-4 giliran Sora) ditentukan oleh siapa yang
+  // mulai lebih dulu, bukan oleh SPD (Sora k = 0, P0 10.13 butir 2), jadi hanya dicatat.
+  const longRatio = async (ek, pk) => U.pool(await U.measureTurns(page, ek, pk, 40, {}, Object.assign({ sets: ["razor"], run: { soraTurns: 20 } }, SEED))).ratio;
+  const AL = await longRatio("boss_l10", "P-L10a"), EL = await longRatio("eboss_l5", "P-L5a");
+  console.log("  CATATAN rasio sampai Broken pertama: eboss_l5 " + E.ratio + ", jangkar " + A.ratio);
+  check("eboss_l5: giliran bos per giliran Sora dalam ±15% jangkar, 20 giliran Sora (" + EL + " vs " + AL + ")", within(EL, AL, TOL), [EL, AL]);
   check("eboss_l5: beruntun maks <= 3 dan = jangkar (" + E.maxStreak + "), tanpa 4 beruntun", E.maxStreak <= 3 && E.maxStreak === A.maxStreak && E.p4 === 0, E);
   check("eboss_l5: peluang 3 beruntun per laga dalam ±15 poin jangkar (" + E.p3 + "% vs " + A.p3 + "%)", Math.abs(E.p3 - A.p3) <= 15, [E.p3, A.p3]);
   check("eboss_l5: semua jalan Broken", e5New.every((r) => r.broken), e5New);
@@ -171,15 +176,16 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
       " beruntun " + P1.maxStreak + " tewas<Broken " + Math.max.apply(null, m.now.map((r) => r.killedPct)) + "% | maks " + m.dNow.max + "% (" + pctOf(m.dNow.bestTotal, e5dNew.bestTotal) + "% eboss) rata " + m.dNow.avg + "% KO " + m.dNow.toKo + "x");
   }
   console.log("  eboss_l5 per kombinasi (PERFECT-, PERFECT Razor, GOOD-, GOOD Razor): " + e5New.map((r) => r.median).join("/"));
-  ["chief5", "sentinel5"].forEach((ek) => {
+  for (const ek of ["chief5", "sentinel5"]) {
+    const ratio = await longRatio(ek, "P-L5a");
     const m = minis[ek], P1 = U.pool(m.now), share = m.dNow.bestTotal / e5dNew.bestTotal;
     check(U.ENEMIES[ek].label + ": jurus terkuat 75-85% eboss_l5 (" + pctOf(m.dNow.bestTotal, e5dNew.bestTotal) + "%)", share >= 0.75 - 1e-9 && share <= 0.85 + 1e-9, [m.dNow.bestTotal, e5dNew.bestTotal]);
     // PE-10a: serangan sebelum Broken bukan lagi ukuran ringan/berat (Break hanya turun lewat skill, eboss_l5 lemah SLASH,
     // mini bos tidak), jadi dilaporkan saja. Ukuran penggantinya, panjang laga, ada di tests/pe10a_uji.js.
     console.log("  CATATAN " + U.ENEMIES[ek].label + ": serangan sebelum Broken rata " + P1.mean + " (eboss_l5 " + E.mean + "), rasio " + P1.ratio + " (eboss_l5 " + E.ratio + ")");
-    check(U.ENEMIES[ek].label + ": giliran bos per giliran Sora tidak lebih dari eboss_l5", P1.ratio <= E.ratio, [P1, E]);
+    check(U.ENEMIES[ek].label + ": giliran bos per giliran Sora tidak lebih dari eboss_l5, 20 giliran Sora (" + ratio + " vs " + EL + ")", ratio <= EL, [ratio, EL]);
     check(U.ENEMIES[ek].label + ": beruntun tidak lebih dari 3 (" + P1.maxStreak + "), semua jalan Broken (atau bos tewas lebih dulu)", P1.maxStreak <= 3 && m.now.every((r) => r.broken), P1);
-  });
+  }
   console.log("  CATATAN median gabungan mini bos " + U.pool(minis.chief5.now).median + "/" + U.pool(minis.sentinel5.now).median + " vs eboss_l5 " + E.median +
     ": '1 lebih rendah' di median gabungan hanya tercapai di spdBase <= 50-60 (bos lebih lambat dari setengah Sora); spdBase 95-112 datar.");
   const lowMini = await U.measureDamage(page, "chief5", "P-L5a", { MINI_BOSS: { atk: 1.57 } });

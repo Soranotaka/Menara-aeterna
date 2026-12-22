@@ -126,7 +126,8 @@ function check(name, cond, info) {
   // Sasaran panjang laga dan letak Broken pertama ada di tests/pe10a_uji.js.
   check("boss_l10 tanpa Razor: median PERFECT dan GOOD >= 4 (PE-10a; dulu 4-5)",
     [get("boss_l10", "PERFECT", "-"), get("boss_l10", "GOOD", "-")].every((r) => r.median >= 4), [get("boss_l10", "PERFECT", "-"), get("boss_l10", "GOOD", "-")]);
-  check("eboss_l5 tanpa Razor, GOOD: median di 4-5", get("eboss_l5", "GOOD", "-").median >= 4 && get("eboss_l5", "GOOD", "-").median <= 5, get("eboss_l5", "GOOD", "-"));
+  // Sora k = 0 (P0 10.13 butir 2): Sora bertindak lebih dulu, jadi satu serangan bos lebih sedikit sebelum Broken.
+  check("eboss_l5 tanpa Razor, GOOD: median di 3-5 (PE-10a, Sora k = 0; dulu 4-5)", get("eboss_l5", "GOOD", "-").median >= 3 && get("eboss_l5", "GOOD", "-").median <= 5, get("eboss_l5", "GOOD", "-"));
   const e5p = get("eboss_l5", "PERFECT", "-");
   // AR-3c: sasaran AR-3a ">= 3" untuk eboss_l5 PERFECT dan Razor diganti (SPD disetel ke profil patokan; skenario
   // lama Sora Lv 5 gear awal memberi median 2-3). Sasaran baru ada di tests/ar3c_uji.js.

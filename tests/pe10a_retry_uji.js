@@ -1,5 +1,6 @@
 /* Uji otomatis PE-10a bagian B: Ulangi / Mundur. Tempur, Sistem, Roaming, dan Cerita asli;
  * hanya pemicu adegan peta yang dimatikan.
+ * Juga: kunci simpan manual selama pertarungan.
  * Jalankan dari akar repo:  node tests/pe10a_retry_uji.js
  */
 "use strict";
@@ -204,6 +205,30 @@ function helpers() {
   check("Adegan menunggu selama pilihan dan Ulangi; menang = adegan lanjut, hasil sekali", J(s6.wait) === "[0,0,false]" && J(s6.again) === "[0,true]" && J(s6.win) === '[1,true,["WIN"]]', s6);
   check("Mundur menghentikan adegan (defeated + relocated, perintah berikutnya tidak jalan)", J(s6.quit) === '[1,true,true,false,["DEFEAT"]]', s6.quit);
   check("Isian retry CALLER di naskah diperlakukan SELF", J(s6.caller) === "[0,true]" && s6.callerWin, s6);
+
+  console.log("7. Simpan dikunci selama pertarungan");
+  const s7 = await ev(async () => {
+    const H = __r, T = H.T, out = {}, $ = (id) => document.getElementById(id), ids = ["btn-menu-save", "btn-menu-title", "btn-save"];
+    const buttons = () => { UI.switchScreen("MENU"); const a = ids.slice(0, 2).map((i) => $(i).disabled); UI.openPanel("settings"); return a.concat($("btn-save").disabled); };
+    // Klik lewat tombol mati dan klik paksa (jalur cadangan): keduanya tidak boleh menulis save atau keluar dari menu.
+    const press = () => { const n = H.saves; ids.forEach((i) => { $(i).click(); $(i).disabled = false; $(i).click(); }); return [H.saves - n, UI.getScreen()]; };
+    H.fresh(); Sistem.save(); H.clear();
+    H.fight(); out.battle = [buttons(), press()]; out.label = $("btn-menu-save").textContent;
+    UI.switchScreen("BATTLE"); H.lose(); out.ended = [buttons(), press()];
+    UI.switchScreen("BATTLE"); await H.choice(); out.choice = [buttons(), press()];
+    // Menu cepat (biasanya hanya di peta): kedua tombol simpannya juga ditolak.
+    UI.openPanel("quickmenu"); const q = [...document.querySelectorAll("#panel-quickmenu button")].filter((b) => /^Simpan/.test(b.textContent)), n = H.saves;
+    q.forEach((b) => b.click()); out.quick = [q.length, H.saves - n, UI.getScreen()];
+    UI.switchScreen("BATTLE"); H.btn("battle-withdraw").click(); await H.done();
+    out.after = buttons(); out.labelAfter = $("btn-menu-save").textContent;
+    const k = H.saves; $("btn-save").click(); UI.switchScreen("MENU"); $("btn-menu-save").click(); $("btn-menu-title").click(); out.afterSaves = [H.saves - k, UI.getScreen()];
+    out.hp = JSON.parse(localStorage.getItem("aeterna_pwa_save_v3")).roster.sora.hp;
+    return out;
+  });
+  const locked = J([[true, true, true], [0, "MENU"]]);
+  check("Saat laga, sesudah kalah, dan di layar Ulangi/Mundur: Simpan permainan, Kembali ke layar judul, dan Simpan sekarang terkunci", [s7.battle, s7.ended, s7.choice].every((x) => J(x) === locked) && /terkunci/.test(s7.label), s7);
+  check("Menu cepat: 'Simpan' dan 'Simpan & ke layar judul' ditolak saat laga", J(s7.quick) === '[2,0,"MENU"]', s7.quick);
+  check("Sesudah laga selesai: ketiganya terbuka lagi, label kembali, save berisi HP pulih", J(s7.after) === "[false,false,false]" && s7.labelAfter === "Simpan permainan" && J(s7.afterSaves) === '[3,"TITLE"]' && s7.hp > 0, s7);
 
   const err = await pool.errors();
   check("Tanpa galat konsol", !err.length, err.slice(0, 5));

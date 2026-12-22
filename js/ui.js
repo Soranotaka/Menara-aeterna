@@ -535,6 +535,7 @@
     }
 
     updateHUD();
+    refreshSaveLock();
     if (runEnded) {
       toast("Run Aeterna berakhir. Save telah dihapus.", "danger");
     }
@@ -757,9 +758,32 @@
     if (pos) S.setPlayerPosition(pos);
   }
 
+  // Simpan manual dikunci selama pertarungan, termasuk saat pilihan Ulangi / Mundur tampil (HP di state saat itu
+  // milik laga yang belum selesai). false = ditolak, pemanggil tidak melanjutkan.
+  function isSaveLocked() {
+    const T = global.Tempur;
+    return Boolean(T && typeof T.getState === "function" && T.getState().active);
+  }
+
   function savePlayerGame() {
+    if (isSaveLocked()) {
+      toast("Tidak bisa menyimpan saat pertarungan.", "warn");
+      return false;
+    }
     capturePlayerPosition();
     return global.Sistem.save();
+  }
+
+  const SAVE_BUTTON_IDS = ["btn-menu-save", "btn-menu-title", "btn-save"];
+  function refreshSaveLock() {
+    const locked = isSaveLocked();
+    SAVE_BUTTON_IDS.forEach(function (id) {
+      const b = $(id);
+      if (!b) return;
+      if (!b.dataset.label) b.dataset.label = b.textContent;
+      b.disabled = locked;
+      b.textContent = b.dataset.label + (locked ? " (terkunci saat bertarung)" : "");
+    });
   }
 
   // --- 2. Panel Quest (PE-5b: dua mode) ---
@@ -907,12 +931,12 @@
     quickMenuButton(wrap, "Jelajahi (sementara)", function () { openPanel("explore"); }, "ghost");
     quickMenuButton(wrap, "Pengaturan", function () { openPanel("settings"); });
     quickMenuButton(wrap, "Simpan", function () {
-      savePlayerGame();
+      if (savePlayerGame() === false) return;
       toast("Permainan tersimpan.", "success");
     });
     // Tanpa hub kota lama, ini satu-satunya jalan ke layar judul dari peta.
     quickMenuButton(wrap, "Simpan & ke layar judul", function () {
-      savePlayerGame();
+      if (savePlayerGame() === false) return;
       switchScreen("TITLE");
     }, "ghost");
   }
@@ -2059,6 +2083,7 @@
     const chk = $("opt-autotiming");
     if (chk) chk.checked = Boolean(st && st.meta && st.meta.autoTiming);
     renderVisualFxOption();
+    refreshSaveLock();
   }
 
   // PE-6a: pilihan Efek visual (Penuh/Ringan). Disimpan di localStorage "aeterna_pwa_settings"
@@ -2284,14 +2309,14 @@
     if ($("btn-menu-save")) {
       $("btn-menu-save").addEventListener("click", function () {
         playClick();
-        savePlayerGame();
+        if (savePlayerGame() === false) return;
         toast("Permainan tersimpan.", "success");
       });
     }
     if ($("btn-menu-title")) {
       $("btn-menu-title").addEventListener("click", function () {
         playClick();
-        savePlayerGame();
+        if (savePlayerGame() === false) return;
         switchScreen("TITLE");
       });
     }
@@ -2379,7 +2404,7 @@
     if ($("btn-save")) {
       $("btn-save").addEventListener("click", function () {
         playClick();
-        savePlayerGame();
+        if (savePlayerGame() === false) return;
         toast("Permainan disimpan ke localStorage.", "success");
       });
     }
