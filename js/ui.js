@@ -236,6 +236,74 @@
     global.Sistem = dummy;
   }
 
+  // --- Penjaga pertarungan (satu untuk semua menu & panel) ---
+  // Semua kode UI memanggil Sistem lewat Sis. Selama pertarungan, termasuk layar Ulangi / Mundur, hanya fungsi baca
+  // yang diteruskan; fungsi lain ditolak tanpa dijalankan, juga fungsi yang ditambahkan nanti. Panel tetap bisa dibuka.
+  // Layar tempur (item, stance) dan adegan cerita memanggil Sistem sendiri, jadi tidak ikut tertahan.
+  // Layar judul (permainan baru, muat save) memakai global.Sistem langsung.
+  const READ_ONLY_CALL = /^(get|has|is|can|expTo)[A-Z]/;
+  const BATTLE_REJECT = Object.freeze({ ok: false, battleLocked: true, message: "Tidak bisa dilakukan saat bertarung. Panel hanya untuk melihat." });
+
+  function isBattleLocked() {
+    const T = global.Tempur;
+    return Boolean(T && typeof T.getState === "function" && T.getState().active);
+  }
+
+  function isBattleReject(res) {
+    return Boolean(res && res.battleLocked);
+  }
+
+  const Sis = new Proxy({}, {
+    get: function (_, key) {
+      const S = global.Sistem;
+      const v = S ? S[key] : undefined;
+      if (typeof v !== "function") return v;
+      return function () {
+        if (!READ_ONLY_CALL.test(key) && isBattleLocked()) return BATTLE_REJECT;
+        return v.apply(S, arguments);
+      };
+    }
+  });
+
+  // Untuk aksi panel yang tidak lewat Sis (pindah peta, panel TES). true = ditolak, pesan sudah tampil.
+  function rejectedInBattle() {
+    if (!isBattleLocked()) return false;
+    showResult(BATTLE_REJECT);
+    return true;
+  }
+
+  // Saat bertarung konfirmasi dilewati: aksinya langsung ditolak Sis.
+  function confirmAction(text) {
+    return isBattleLocked() || global.confirm(text);
+  }
+
+  // Tampilan: catatan "hanya untuk melihat" di panel, dan tombol simpan / pengaturan yang mati.
+  const BATTLE_LOCKED_IDS = ["btn-menu-save", "btn-menu-title", "btn-save", "opt-autotiming", "btn-export", "btn-import"];
+  function refreshBattleLock() {
+    const locked = isBattleLocked();
+    const body = $("sheet-body");
+    if (body) {
+      let note = $("battle-lock-note");
+      if (!note) {
+        note = document.createElement("p");
+        note.id = "battle-lock-note";
+        note.className = "muted";
+        note.textContent = "Sedang bertarung: panel hanya untuk melihat.";
+        body.insertBefore(note, body.firstChild);
+      }
+      note.hidden = !locked;
+    }
+    BATTLE_LOCKED_IDS.forEach(function (id) {
+      const b = $(id);
+      if (!b) return;
+      b.disabled = locked;
+      const text = b.tagName === "INPUT" ? b.parentNode.querySelector("span") : b; // sakelar: teks ada di <span>
+      if (!text) return;
+      if (!text.dataset.label) text.dataset.label = text.textContent;
+      text.textContent = text.dataset.label + (locked ? " (terkunci saat bertarung)" : "");
+    });
+  }
+
   // --- Internal UI State ---
   let currentScreen = "TITLE";
   let prevScreen = "TOWN";
@@ -273,8 +341,8 @@
 
   // Tombol Lanjutkan hanya memakai Sistem.hasSave() (P0 Bab 2.2 butir 3).
   function hasSavedGame() {
-    if (global.Sistem && typeof global.Sistem.hasSave === "function") {
-      try { return Boolean(global.Sistem.hasSave()); }
+    if (Sis && typeof Sis.hasSave === "function") {
+      try { return Boolean(Sis.hasSave()); }
       catch (_) { return false; }
     }
     try { return Boolean(localStorage.getItem(SAVE_KEY)); }
@@ -295,7 +363,7 @@
   }
 
   function getRecruitedChars() {
-    const roster = (global.Sistem && global.Sistem.state && global.Sistem.state.roster) || {};
+    const roster = (Sis && Sis.state && Sis.state.roster) || {};
     return Object.keys(roster)
       .map((id) => roster[id])
       .filter((c) => c && c.recruited);
@@ -323,7 +391,7 @@
 
   function updateHUD() {
     ensureSistemFallback();
-    const st = global.Sistem.state;
+    const st = Sis.state;
     if (!st || !st.world || !st.roster) {
       clearHUD();
       refreshContinueButton();
@@ -331,7 +399,7 @@
     }
 
     const sora = st.roster.sora;
-    const derived = global.Sistem.getDerivedStats ? global.Sistem.getDerivedStats("sora") : { maxHp: sora.maxHp, maxFp: sora.maxFp };
+    const derived = Sis.getDerivedStats ? Sis.getDerivedStats("sora") : { maxHp: sora.maxHp, maxFp: sora.maxFp };
     const maxHp = Math.max(1, derived.maxHp || sora.maxHp || 120);
     const maxFp = Math.max(1, derived.maxFp || sora.maxFp || 8);
     const hp = Math.min(maxHp, Math.max(0, sora.hp != null ? sora.hp : maxHp));
@@ -365,8 +433,8 @@
   // E3. Tombol layanan kota hanya tampil bila Sistem.isServiceAvailable bernilai true.
   // Pasar terbuka bila salah satu layanannya (market / forge / glass_ledger) tersedia.
   function refreshServiceButtons() {
-    if (typeof global.Sistem.isServiceAvailable !== "function") return;
-    const S = global.Sistem;
+    if (typeof Sis.isServiceAvailable !== "function") return;
+    const S = Sis;
     const marketOn = ["market", "forge", "glass_ledger"].some((id) => S.isServiceAvailable(id));
     document.querySelectorAll('#town-nav [data-open="market"]').forEach((b) => { b.hidden = !marketOn; });
     document.querySelectorAll('#town-nav [data-open="quest"]').forEach((b) => { b.hidden = !S.isServiceAvailable("quest_board"); });
@@ -409,7 +477,7 @@
   function pickParty(opts, onDone) {
     const o = opts || {};
     const done = typeof onDone === "function" ? onDone : function () {};
-    const sis = global.Sistem;
+    const sis = Sis;
     const ctx = String(o.context || "DUNGEON").toUpperCase();
     if (!sis || !sis.state || typeof sis.setActiveParty !== "function") {
       done({ ok: false, cancelled: true });
@@ -515,7 +583,7 @@
     }
 
     // Kembali ke TITLE dari layar permainan saat Sistem.state null = run Ironman berakhir (Bab 2.2 butir 5).
-    const runEnded = key === "TITLE" && currentScreen !== "TITLE" && !global.Sistem._isDummy && !global.Sistem.state;
+    const runEnded = key === "TITLE" && currentScreen !== "TITLE" && !Sis._isDummy && !Sis.state;
     if (runEnded) {
       prevScreen = "TOWN";
     }
@@ -535,7 +603,7 @@
     }
 
     updateHUD();
-    refreshSaveLock();
+    refreshBattleLock();
     if (runEnded) {
       toast("Run Aeterna berakhir. Save telah dihapus.", "danger");
     }
@@ -546,14 +614,14 @@
   // pouch diisi dari tas), lalu layar ROAMING. Dipakai oleh semua pemanggil lama switchScreen("TOWN"):
   // "Ke kota", kalah tempur, goto TOWN dari naskah, Lanjutkan tanpa posisi, callback New Game.
   function townMapIdForZone(zone) {
-    const S = global.Sistem;
+    const S = Sis;
     const ref = "town_z" + zone;
     const info = S && typeof S.getSafeMapInfo === "function" ? S.getSafeMapInfo(ref) : null;
     return info && info.mapId ? info.mapId : ref;
   }
 
   function openTownMap() {
-    const S = global.Sistem;
+    const S = Sis;
     // Tanpa permainan aktif (belum mulai / run Aeterna berakhir) tidak ada kota: ke layar judul.
     if (!S || !S.state || !S.state.world) {
       switchScreen("TITLE");
@@ -574,7 +642,7 @@
 
   // PE-5b: buka peta kota/desa tujuan warp (jalur PE-5a) di titik from_warp.
   function startSafeMap(mapId, spawn) {
-    const S = global.Sistem;
+    const S = Sis;
     const info = S && typeof S.getSafeMapInfo === "function" ? S.getSafeMapInfo(mapId) : null;
     const zone = info ? info.zone : ((S && S.state && S.state.world.zone) || 1);
     closeModal({ keepPaused: true });
@@ -645,11 +713,12 @@
     else if (name === "skills") renderSkillsPanel();
     else if (name === "gear") renderGearPanel();
     else if (name === "settings") renderSettingsPanel();
+    refreshBattleLock();
   }
 
   // --- 1. Panel Explore ---
   function renderExplorePanel() {
-    const st = global.Sistem.state;
+    const st = Sis.state;
     const maxFloor = Math.max(1, Math.min(100, st.world.highestFloor || 1));
     uiState.exploreFloor = Math.max(1, Math.min(maxFloor, uiState.exploreFloor || st.world.floor || 1));
 
@@ -706,20 +775,21 @@
   function makeExitToTown(zone) {
     return function () {
       // Sistem.setLocation(TOWN) mengisi ulang pouch dari tas dan memberi toast sendiri bila ada yang terisi.
-      if (typeof global.Sistem.setLocation === "function") global.Sistem.setLocation({ locationType: "TOWN" });
+      if (typeof Sis.setLocation === "function") Sis.setLocation({ locationType: "TOWN" });
       switchScreen("TOWN");
       toast("Kembali ke " + (TOWNS[zone] ? TOWNS[zone].name : "Kota") + ".", "info");
     };
   }
 
   function launchExplore() {
+    if (rejectedInBattle()) return;
     const floor = uiState.exploreFloor;
     const zone = Math.ceil(floor / 10);
     const mapType = uiState.exploreMapType;
 
     // Dungeon L5 / Labirin: pilih party dulu (Bab 9.1). Batal = tetap di kota.
-    if ((mapType === "DUNGEON_L5" || mapType === "LABYRINTH") && global.Sistem.state &&
-        global.Sistem.state.world.partyContext !== "DUNGEON") {
+    if ((mapType === "DUNGEON_L5" || mapType === "LABYRINTH") && Sis.state &&
+        Sis.state.world.partyContext !== "DUNGEON") {
       pickParty({ context: "DUNGEON", mapType: mapType, floor: floor }, function (res) {
         if (res && res.ok) startExplore(floor, zone, mapType);
         else if (res && res.message) toast(res.message, "warn");
@@ -730,8 +800,8 @@
   }
 
   function startExplore(floor, zone, mapType) {
-    if (typeof global.Sistem.setLocation === "function") {
-      global.Sistem.setLocation({ floor: floor, zone: zone, locationType: mapType });
+    if (typeof Sis.setLocation === "function") {
+      Sis.setLocation({ floor: floor, zone: zone, locationType: mapType });
     }
     closeModal();
     switchScreen("ROAMING");
@@ -750,7 +820,7 @@
 
   // Posisi pemain saat menekan Simpan (Bab 2.4): hanya bila sedang di peta (atau menu dibuka dari peta).
   function capturePlayerPosition() {
-    const S = global.Sistem;
+    const S = Sis;
     if (!S || !S.state || typeof S.setPlayerPosition !== "function") return;
     const onMap = currentScreen === "ROAMING" || (currentScreen === "MENU" && prevScreen === "ROAMING");
     if (!onMap || !global.Roaming || typeof global.Roaming.getPosition !== "function") return;
@@ -758,39 +828,13 @@
     if (pos) S.setPlayerPosition(pos);
   }
 
-  // Simpan manual, Auto-timing (Sistem.setAutoTiming menulis save), ekspor, dan impor dikunci selama pertarungan,
-  // termasuk saat pilihan Ulangi / Mundur tampil: HP di state saat itu milik laga yang belum selesai.
-  function isSaveLocked() {
-    const T = global.Tempur;
-    return Boolean(T && typeof T.getState === "function" && T.getState().active);
-  }
-
-  // true = aksi ditolak (pesan sudah tampil), pemanggil berhenti.
-  function rejectInBattle(what) {
-    if (!isSaveLocked()) return false;
-    toast("Tidak bisa " + what + " saat pertarungan.", "warn");
-    return true;
-  }
-
-  // false = ditolak, pemanggil tidak melanjutkan.
+  // false = ditolak (sedang bertarung), pemanggil tidak melanjutkan.
   function savePlayerGame() {
-    if (rejectInBattle("menyimpan")) return false;
     capturePlayerPosition();
-    return global.Sistem.save();
-  }
-
-  const BATTLE_LOCKED_IDS = ["btn-menu-save", "btn-menu-title", "btn-save", "opt-autotiming", "btn-export", "btn-import"];
-  function refreshSaveLock() {
-    const locked = isSaveLocked();
-    BATTLE_LOCKED_IDS.forEach(function (id) {
-      const b = $(id);
-      if (!b) return;
-      b.disabled = locked;
-      const text = b.tagName === "INPUT" ? b.parentNode.querySelector("span") : b; // sakelar: teks ada di <span>
-      if (!text) return;
-      if (!text.dataset.label) text.dataset.label = text.textContent;
-      text.textContent = text.dataset.label + (locked ? " (terkunci saat bertarung)" : "");
-    });
+    const res = Sis.save();
+    if (!isBattleReject(res)) return res;
+    showResult(res);
+    return false;
   }
 
   // --- 2. Panel Quest (PE-5b: dua mode) ---
@@ -814,7 +858,7 @@
 
   function isQuestBoardMode() {
     if (uiState.questMode !== "BOARD") return false;
-    const S = global.Sistem;
+    const S = Sis;
     return typeof S.isServiceAvailable !== "function" || Boolean(S.isServiceAvailable("quest_board"));
   }
 
@@ -828,7 +872,7 @@
   }
 
   function renderQuestPanel() {
-    const st = global.Sistem.state;
+    const st = Sis.state;
     const tab = uiState.questTab;
     const boardMode = isQuestBoardMode();
     document.querySelectorAll("#quest-tabs button").forEach((b) => {
@@ -871,7 +915,7 @@
           label: "Klaim",
           onClick: function () {
             // Klaim lewat Sistem.completeQuest (hadiah dari QUEST_CATALOG, sumber QUEST).
-            const res = typeof global.Sistem.completeQuest === "function" ? global.Sistem.completeQuest(q.id) : null;
+            const res = typeof Sis.completeQuest === "function" ? Sis.completeQuest(q.id) : null;
             afterQuestAction(res, "Quest belum bisa diklaim.");
           }
         } : null;
@@ -880,9 +924,9 @@
     }
 
     // Quest papan yang bisa diambil (hanya mode Papan, tab Papan).
-    if (boardMode && tab === "BOARD" && typeof global.Sistem.getAvailableBoardQuests === "function") {
+    if (boardMode && tab === "BOARD" && typeof Sis.getAvailableBoardQuests === "function") {
       const activeIds = ((st.quests && st.quests.active) || []).map((q) => q.id);
-      const avail = (global.Sistem.getAvailableBoardQuests() || []).filter((q) =>
+      const avail = (Sis.getAvailableBoardQuests() || []).filter((q) =>
         q && questHasObjective(q.id) && activeIds.indexOf(q.id) === -1 && doneIds.indexOf(q.id) === -1);
       const head = document.createElement("li");
       head.className = "muted";
@@ -895,7 +939,7 @@
         listEl.appendChild(noShrinkButtons(listRow(q.title || q.id, sub, [{
           label: "Ambil",
           onClick: function () {
-            const res = typeof global.Sistem.startQuest === "function" ? global.Sistem.startQuest(q.id) : null;
+            const res = typeof Sis.startQuest === "function" ? Sis.startQuest(q.id) : null;
             afterQuestAction(res, "Quest tidak bisa diambil.");
           }
         }])));
@@ -954,7 +998,7 @@
     const panel = $("panel-warp");
     if (!panel) return;
     panel.innerHTML = "";
-    const S = global.Sistem;
+    const S = Sis;
     const st = S.state;
     if (!st || typeof S.getWarpList !== "function") {
       addNote(panel, "Warp belum tersedia.");
@@ -973,6 +1017,7 @@
         cls: isHere ? "ghost" : "primary",
         disabled: isHere,
         onClick: function () {
+          if (rejectedInBattle()) return;
           toast("Warp ke " + dest.name + "...", "info");
           startSafeMap(dest.mapId, "from_warp");
         }
@@ -986,7 +1031,7 @@
     const panel = $("panel-inn");
     if (!panel) return;
     panel.innerHTML = "";
-    const S = global.Sistem;
+    const S = Sis;
     const quote = typeof S.getInnQuote === "function" ? S.getInnQuote() : null;
     if (!quote) {
       addNote(panel, "Penginapan belum tersedia.");
@@ -1039,7 +1084,7 @@
   const MAT_TIER_LABEL = { u: "Umum", e: "Elit", l: "Legenda" };
 
   function sisCall(fnName) {
-    const S = global.Sistem;
+    const S = Sis;
     if (!S || typeof S[fnName] !== "function") return null;
     return S[fnName].apply(S, Array.prototype.slice.call(arguments, 1));
   }
@@ -1254,12 +1299,12 @@
   }
 
   function renderMarketPanel() {
-    const st = global.Sistem.state;
+    const st = Sis.state;
     const body = $("market-body");
     if (!body) return;
     const visible = renderMarketTabs();
     body.innerHTML = "";
-    if (!st || typeof global.Sistem.getShopCatalog !== "function") {
+    if (!st || typeof Sis.getShopCatalog !== "function") {
       addNote(body, "Pasar membutuhkan sistem permainan (js/sistem.js).");
       return;
     }
@@ -1279,7 +1324,7 @@
 
   // B1. Beli: daftar dari Sistem.getShopCatalog, harga/total/maks dari Sistem.getPriceQuote; barang masuk tas lalu pouch diisi Sistem.
   function renderMarketBuy(body, st) {
-    const cat = global.Sistem.getShopCatalog();
+    const cat = Sis.getShopCatalog();
     const bag = sisCall("getBagStatus");
     const pouch = st.inventory.pouch || {};
 
@@ -1300,7 +1345,7 @@
         maxLabel: "Maks",
         actionLabel: "Beli",
         onConfirm: function (qty) {
-          const res = global.Sistem.buyConsumable(item.id, qty);
+          const res = Sis.buyConsumable(item.id, qty);
           showResult(res, res && res.ok ? "Membeli " + qty + " " + item.name + " (-" + res.spent + " K)." : null);
           afterMarketAction();
         }
@@ -1316,7 +1361,7 @@
       ulG.appendChild(listRow(g.previewName, g.grade + " · " + g.slot, [{
         label: (q && q.ok ? q.price : g.price) + " K",
         onClick: function () {
-          const res = global.Sistem.buyShopGear(g.slot, g.subtype, g.grade);
+          const res = Sis.buyShopGear(g.slot, g.subtype, g.grade);
           showResult(res, res && res.ok ? "Membeli " + res.item.name + " (-" + res.spent + " K)." : null);
           afterMarketAction();
         }
@@ -1347,7 +1392,7 @@
         maxLabel: "Semua",
         actionLabel: "Jual",
         onConfirm: function (qty) {
-          const res = global.Sistem.sellConsumable(id, qty);
+          const res = Sis.sellConsumable(id, qty);
           showResult(res, res && res.ok ? "Terjual " + qty + " " + consumableName(id) + " (+" + res.earned + " K)." : null);
           afterMarketAction();
         }
@@ -1363,8 +1408,8 @@
       ulG.appendChild(listRow(g.name + (g.reinforce ? " +" + g.reinforce : ""), (g.grade || "-") + " · " + g.slot, [{
         label: "Jual" + (price !== null ? " (" + price + " K)" : ""),
         onClick: function () {
-          if (!global.confirm("Jual " + g.name + "?")) return;
-          const res = global.Sistem.sellGear(g.uid);
+          if (!confirmAction("Jual " + g.name + "?")) return;
+          const res = Sis.sellGear(g.uid);
           showResult(res, res && res.ok ? "Terjual " + g.name + " (+" + res.earned + " K)." : null);
           afterMarketAction();
         }
@@ -1388,7 +1433,7 @@
         maxLabel: "Semua",
         actionLabel: "Jual",
         onConfirm: function (qty) {
-          const res = global.Sistem.sellMaterial(k, qty);
+          const res = Sis.sellMaterial(k, qty);
           showResult(res, res && res.ok ? "Terjual " + qty + " " + materialLabel(k) + " (+" + res.earned + " K)." : null);
           afterMarketAction();
         }
@@ -1419,7 +1464,7 @@
         btn = {
           label: (q.service === "appraiser" ? "Jinpei: " : "") + "Nilai (" + q.price + " K)",
           onClick: function () {
-            showResult(global.Sistem.appraiseItem(u.uid), null);
+            showResult(Sis.appraiseItem(u.uid), null);
             afterMarketAction();
           }
         };
@@ -1463,7 +1508,7 @@
         label: "Tempa",
         disabled: !chk.ok,
         onClick: function () {
-          showResult(global.Sistem.forgeGear({ grade: grade, slot: fslot.slot, subtype: fslot.subtype }), null);
+          showResult(Sis.forgeGear({ grade: grade, slot: fslot.slot, subtype: fslot.subtype }), null);
           afterMarketAction();
         }
       }]));
@@ -1485,7 +1530,7 @@
         label: info.ok ? "Perkuat +" + info.nextLv : "Tidak bisa",
         disabled: !info.ok,
         onClick: function () {
-          showResult(global.Sistem.reinforceGear(g.uid), null);
+          showResult(Sis.reinforceGear(g.uid), null);
           afterMarketAction();
         }
       }]));
@@ -1510,7 +1555,7 @@
         label: owned ? "Dimiliki" : (q && q.ok ? q.price + " K" : "-"),
         disabled: owned || !(q && q.ok),
         onClick: function () {
-          showResult(global.Sistem.buyBossDossier(bossId, d.effect), null);
+          showResult(Sis.buyBossDossier(bossId, d.effect), null);
           afterMarketAction();
         }
       }]));
@@ -1523,7 +1568,7 @@
         label: unlocked ? "Terbuka" : qMd.price + " K",
         disabled: unlocked,
         onClick: function () {
-          showResult(global.Sistem.buyMiniDungeonCoords(mdId), null);
+          showResult(Sis.buyMiniDungeonCoords(mdId), null);
           afterMarketAction();
         }
       }]));
@@ -1536,7 +1581,7 @@
   }
 
   function renderPartyPanel() {
-    const st = global.Sistem.state;
+    const st = Sis.state;
     // PE-5b: "Status & Equip" dari menu cepat = hanya Sora (tanpa pilihan anggota).
     const recruited = getRecruitedChars().filter((c) => !uiState.partySoloSora || c.id === "sora");
     if (uiState.partySoloSora && uiState.partyCharId !== "sora") {
@@ -1570,10 +1615,10 @@
     }
 
     const ch = st.roster[uiState.partyCharId];
-    const derived = global.Sistem.getDerivedStats(ch.id);
+    const derived = Sis.getDerivedStats(ch.id);
     const inParty = (st.world.activeParty || []).indexOf(ch.id) !== -1;
     const detail = $("party-detail");
-    const expNeed = typeof global.Sistem.expToNextLevel === "function" ? global.Sistem.expToNextLevel(ch.lv) : "-";
+    const expNeed = typeof Sis.expToNextLevel === "function" ? Sis.expToNextLevel(ch.lv) : "-";
 
     if (detail) {
       detail.innerHTML = ""
@@ -1584,7 +1629,7 @@
 
       if (ch.id === "sora") {
         const stances = ["BALANCED", "VANGUARD", "ASSAULT"];
-        if (global.Sistem.hasFlag("DUAL_WIELDER")) stances.push("TEMPEST");
+        if (Sis.hasFlag("DUAL_WIELDER")) stances.push("TEMPEST");
         const row = document.createElement("div");
         row.className = "chips";
         stances.forEach((stc) => {
@@ -1594,7 +1639,7 @@
           sb.textContent = stc;
           sb.addEventListener("click", function () {
             playClick();
-            const res = typeof global.Sistem.setSoraStance === "function" ? global.Sistem.setSoraStance(stc) : null;
+            const res = typeof Sis.setSoraStance === "function" ? Sis.setSoraStance(stc) : null;
             if (res && res.ok) toast("Kuda-kuda Sora: " + stc, "info");
             else toast((res && res.message) || "Kuda-kuda tidak bisa dipakai.", "warn");
             renderPartyPanel();
@@ -1649,7 +1694,7 @@
   }
 
   function applyPendingStats() {
-    const st = global.Sistem.state;
+    const st = Sis.state;
     if (!st) return;
     const ch = st.roster[uiState.partyCharId];
     if (!ch) return;
@@ -1661,7 +1706,7 @@
     Object.keys(uiState.pendingStats).forEach((k) => {
       const n = uiState.pendingStats[k];
       if (n <= 0 || failMsg) return;
-      const res = typeof global.Sistem.allocateStat === "function" ? global.Sistem.allocateStat(ch.id, k, n) : null;
+      const res = typeof Sis.allocateStat === "function" ? Sis.allocateStat(ch.id, k, n) : null;
       if (!res || !res.ok) failMsg = (res && res.message) || "Alokasi stat gagal.";
     });
     resetPendingStats();
@@ -1703,15 +1748,15 @@
 
   // Kunci cabang dibaca dari Sistem.canLearnSkill (kode BRANCH_LOCKED), bukan dihitung UI. null = terbuka.
   function getBranchLockReason(branch, ch) {
-    if (!branch || !branch.nodes.length || typeof global.Sistem.canLearnSkill !== "function") return null;
-    const chk = global.Sistem.canLearnSkill(ch.id, branch.nodes[0]) || {};
+    if (!branch || !branch.nodes.length || typeof Sis.canLearnSkill !== "function") return null;
+    const chk = Sis.canLearnSkill(ch.id, branch.nodes[0]) || {};
     return chk.code === "BRANCH_LOCKED" ? (chk.reason || chk.message || "Cabang terkunci.") : null;
   }
 
   // Power dari Sistem.getSkillPower (satu-satunya penghitung). "" bila skill tanpa efek damage.
   function skillPowerText(skillId, lv) {
-    if (typeof global.Sistem.getSkillPower !== "function") return "";
-    const pw = global.Sistem.getSkillPower(skillId, lv);
+    if (typeof Sis.getSkillPower !== "function") return "";
+    const pw = Sis.getSkillPower(skillId, lv);
     if (!pw || !pw.power) return "";
     return "x" + pw.power + (pw.ignoreDefPct ? " (abaikan DEF " + pw.ignoreDefPct + "%)" : "");
   }
@@ -1729,17 +1774,17 @@
       learnBtn.parentNode.insertBefore(btn, learnBtn.nextSibling);
       btn.addEventListener("click", function () {
         playClick();
-        const S = global.Sistem;
+        const S = Sis;
         const target = S.state && S.state.roster[uiState.skillCharId];
         if (!target || typeof S.respecCharacter !== "function") return;
-        if (!global.confirm("Respec " + target.name + "? " + btn.dataset.costText + ". Semua stat point & SP dikembalikan.")) return;
+        if (!confirmAction("Respec " + target.name + "? " + btn.dataset.costText + ". Semua stat point & SP dikembalikan.")) return;
         // Berhasil: Sistem memberi toast sendiri. Gagal: tampilkan pesannya.
         showResult(S.respecCharacter(target.id), null);
         updateHUD();
         renderSkillsPanel();
       });
     }
-    const S = global.Sistem;
+    const S = Sis;
     if (typeof S.getRespecCost !== "function" || typeof S.respecCharacter !== "function") {
       btn.hidden = true;
       return;
@@ -1772,7 +1817,7 @@
   }
 
   function renderSkillsPanel() {
-    const sis = global.Sistem;
+    const sis = Sis;
     const st = sis && sis.state;
     if (!st || !st.roster) return; // K1: belum ada game baru/muat.
 
@@ -1917,7 +1962,7 @@
   }
 
   function learnSelectedSkill() {
-    const sis = global.Sistem;
+    const sis = Sis;
     const data = getSkillData();
     if (!sis || !sis.state || !data) return;
     if (typeof sis.learnOrUpgradeSkill !== "function") {
@@ -1946,7 +1991,7 @@
   }
 
   function renderGearPanel() {
-    const st = global.Sistem.state;
+    const st = Sis.state;
     if (!st || !st.roster) return;
     const ch = st.roster[uiState.partyCharId] || st.roster.sora;
     const slotsEl = $("equip-slots");
@@ -2021,7 +2066,7 @@
             {
               label: "Buang", cls: "danger", disabled: c.qty <= 0,
               onClick: function () {
-                if (!global.confirm("Buang 1 " + c.name + " dari tas?")) return;
+                if (!confirmAction("Buang 1 " + c.name + " dari tas?")) return;
                 const res = sisCall("discardItem", { kind: "consumable", id: id, qty: 1 });
                 showResult(res, res && res.ok ? c.name + " dibuang." : null);
                 afterBagAction();
@@ -2062,7 +2107,7 @@
           {
             label: "Buang", cls: "danger",
             onClick: function () {
-              if (!global.confirm("Buang " + g.name + "? Gear akan hilang.")) return;
+              if (!confirmAction("Buang " + g.name + "? Gear akan hilang.")) return;
               const res = sisCall("discardItem", { kind: "gear", uid: g.uid });
               showResult(res, res && res.ok ? g.name + " dibuang." : null);
               afterBagAction();
@@ -2074,7 +2119,7 @@
         bagEl.appendChild(listRow(u.name, "Belum dinilai · Minimal " + (u.minGrade || "-"), [{
           label: "Buang", cls: "danger",
           onClick: function () {
-            if (!global.confirm("Buang " + u.name + "?")) return;
+            if (!confirmAction("Buang " + u.name + "?")) return;
             const res = sisCall("discardItem", { kind: "unappraised", uid: u.uid });
             showResult(res, res && res.ok ? u.name + " dibuang." : null);
             afterBagAction();
@@ -2086,11 +2131,10 @@
 
   // --- 7. Panel Settings ---
   function renderSettingsPanel() {
-    const st = global.Sistem.state;
+    const st = Sis.state;
     const chk = $("opt-autotiming");
     if (chk) chk.checked = Boolean(st && st.meta && st.meta.autoTiming);
     renderVisualFxOption();
-    refreshSaveLock();
   }
 
   // PE-6a: pilihan Efek visual (Penuh/Ringan). Disimpan di localStorage "aeterna_pwa_settings"
@@ -2137,7 +2181,7 @@
   function renderDevPanel() {
     const panel = $("dev-panel");
     if (!panel) return;
-    const isDummy = Boolean(global.Sistem && global.Sistem._isDummy);
+    const isDummy = Boolean(Sis && Sis._isDummy);
     panel.innerHTML = "<small>Mode: " + (isDummy ? "Standalone Dummy" : "Sistem Live") + "</small>";
 
     const actions = [
@@ -2149,22 +2193,22 @@
         else toast("cerita_engine.js belum dimuat.", "warn");
       }},
       { label: "+300 Koin & +200 EXP", fn: () => {
-        if (!global.Sistem.state) { toast("Mulai atau lanjutkan permainan dulu.", "warn"); return; }
+        if (!Sis.state) { toast("Mulai atau lanjutkan permainan dulu.", "warn"); return; }
         // Tombol uji lewat Sistem.grantLoot sumber SCRIPT (bukan tulis state langsung).
-        if (typeof global.Sistem.grantLoot === "function") global.Sistem.grantLoot({ coins: 300, exp: 200 }, "SCRIPT");
+        if (typeof Sis.grantLoot === "function") Sis.grantLoot({ coins: 300, exp: 200 }, "SCRIPT");
         updateHUD();
         toast("Cheat uji: +300 Koin, +200 EXP", "success");
       }},
       { label: "Buka Flag Unique/Dual", fn: () => {
-        global.Sistem.setFlag("UNIQUE_AWAKENED", true);
-        global.Sistem.setFlag("DUAL_WIELDER", true);
-        global.Sistem.setFlag("JINPEI_ACTIVE", true);
-        global.Sistem.setFlag("AKANE_ACTIVE", true);
+        Sis.setFlag("UNIQUE_AWAKENED", true);
+        Sis.setFlag("DUAL_WIELDER", true);
+        Sis.setFlag("JINPEI_ACTIVE", true);
+        Sis.setFlag("AKANE_ACTIVE", true);
         toast("Semua flag uji diaktifkan!", "info");
       }},
       { label: "Reset Save Uji", fn: () => {
         try { localStorage.removeItem(SAVE_KEY); } catch (_) { /* ignore */ }
-        global.Sistem.newGame("STANDARD");
+        Sis.newGame("STANDARD");
         updateHUD();
         toast("Save direset ke awal.", "warn");
       }}
@@ -2188,23 +2232,23 @@
   const ZONE1_COMPANIONS = ["toma", "nata", "shiori", "kensei"];
   function devAction(run) {
     return function () {
-      if (!global.Sistem || !global.Sistem.state) { toast("Mulai atau lanjutkan permainan dulu.", "warn"); return; }
+      if (!Sis || !Sis.state) { toast("Mulai atau lanjutkan permainan dulu.", "warn"); return; }
       run();
       updateHUD();
     };
   }
   ["OPEN", "SEALED"].forEach((gate) => {
     registerDevAction("Gerbang Dungeon L5: " + gate, devAction(function () {
-      const res = global.Sistem.devSetDungeonGate(5, gate);
+      const res = Sis.devSetDungeonGate(5, gate);
       toast(res.ok ? "Gerbang Dungeon L5: " + res.gate : res.message, res.ok ? "info" : "warn");
     }));
   });
   registerDevAction("Rekrut companion Zona 1", devAction(function () {
-    ZONE1_COMPANIONS.forEach((id) => global.Sistem.recruitCompanion(id));
+    ZONE1_COMPANIONS.forEach((id) => Sis.recruitCompanion(id));
     toast("Companion Zona 1 direkrut.", "success");
   }));
   registerDevAction("Party +1 level", devAction(function () {
-    const res = global.Sistem.devLevelUpParty();
+    const res = Sis.devLevelUpParty();
     toast("Naik 1 level: " + res.names.join(", "), "success");
   }));
 
@@ -2240,7 +2284,7 @@
 
     // Lanjutkan dari titik tersimpan (Sistem.getResumePoint, Bab 2.4). Posisi null = layar kota.
     const resumeFromSave = function () {
-      const rp = typeof global.Sistem.getResumePoint === "function" ? global.Sistem.getResumePoint() : null;
+      const rp = typeof Sis.getResumePoint === "function" ? Sis.getResumePoint() : null;
       if (!rp || rp.atTown || !global.Roaming || typeof global.Roaming.start !== "function") {
         switchScreen("TOWN");
         return;
@@ -2282,7 +2326,7 @@
           toast("Save dimuat.", "success");
           resumeFromSave();
         } else {
-          const err = typeof global.Sistem.getLastLoadError === "function" && global.Sistem.getLastLoadError();
+          const err = typeof Sis.getLastLoadError === "function" && Sis.getLastLoadError();
           toast(err || "Gagal memuat save.", "danger");
         }
       });
@@ -2339,7 +2383,7 @@
       $("btn-roam-exit").addEventListener("click", function () {
         if (global.Roaming && typeof global.Roaming.start === "function") return;
         playClick();
-        if (typeof global.Sistem.setLocation === "function") global.Sistem.setLocation({ locationType: "TOWN" });
+        if (typeof Sis.setLocation === "function") Sis.setLocation({ locationType: "TOWN" });
         switchScreen("TOWN");
       });
     }
@@ -2376,7 +2420,7 @@
     if ($("btn-auto-refill")) {
       $("btn-auto-refill").addEventListener("click", function () {
         playClick();
-        const res = global.Sistem.autoRefillPouch();
+        const res = Sis.autoRefillPouch();
         // Bila ada yang terisi, Sistem sudah memberi toast; selain itu tampilkan pesan hasilnya.
         if (!res || !res.ok) toast((res && res.message) || "Pouch tidak bisa diisi ulang.", "warn");
         else if (!res.totalMoved) toast(res.message, "info");
@@ -2399,16 +2443,17 @@
     // Settings & Cadangan Save
     if ($("opt-autotiming")) {
       $("opt-autotiming").addEventListener("change", function (ev) {
-        if (!global.Sistem.state) {
+        if (!Sis.state) {
           ev.target.checked = false;
           toast("Mulai atau lanjutkan permainan dulu.", "warn");
           return;
         }
-        if (rejectInBattle("mengubah Auto-timing")) {
-          ev.target.checked = Boolean(global.Sistem.state.meta && global.Sistem.state.meta.autoTiming);
+        const res = sisCall("setAutoTiming", ev.target.checked);
+        if (isBattleReject(res)) {
+          showResult(res);
+          renderSettingsPanel();
           return;
         }
-        if (typeof global.Sistem.setAutoTiming === "function") global.Sistem.setAutoTiming(ev.target.checked);
         toast("Auto-timing QTE: " + (ev.target.checked ? "Aktif" : "Nonaktif"), "info");
       });
     }
@@ -2422,13 +2467,14 @@
     if ($("btn-export")) {
       $("btn-export").addEventListener("click", function () {
         playClick();
-        if (!global.Sistem.state) {
+        if (!Sis.state) {
           toast("Mulai atau lanjutkan permainan dulu.", "warn");
           return;
         }
-        if (rejectInBattle("mengekspor kode cadangan")) return;
+        const code = Sis.exportCode();
+        if (isBattleReject(code)) { showResult(code); return; }
         const area = $("save-code");
-        if (area) area.value = global.Sistem.exportCode();
+        if (area) area.value = code;
         toast("Kode cadangan dibuat.", "success");
       });
     }
@@ -2449,9 +2495,8 @@
     if ($("btn-import")) {
       $("btn-import").addEventListener("click", function () {
         playClick();
-        if (rejectInBattle("mengimpor kode cadangan")) return;
         const area = $("save-code");
-        const res = area && global.Sistem.importCode(area.value);
+        const res = area && Sis.importCode(area.value);
         // Sistem.importCode mengembalikan { ok }, dummy uji mengembalikan boolean.
         const ok = res === true || Boolean(res && res.ok);
         if (ok) {
@@ -2459,9 +2504,19 @@
           updateHUD();
         } else {
           // Pesan penolakan dari Sistem (alasan + jaminan save lama tidak diubah).
-          toast((res && res.message) || "Kode cadangan tidak valid. Save lama tidak diubah.", "danger");
+          toast((res && res.message) || "Kode cadangan tidak valid. Save lama tidak diubah.", isBattleReject(res) ? "warn" : "danger");
         }
       });
+    }
+
+    // Panel TES: semua tombolnya (termasuk yang dipasang modul lain) ditolak selama bertarung.
+    if ($("dev-panel")) {
+      $("dev-panel").addEventListener("click", function (ev) {
+        if (ev.target.closest("button, input, select") && rejectedInBattle()) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+      }, true);
     }
 
     // Standalone Dev Toggle (P0 Bab 5.2)
@@ -2553,7 +2608,7 @@
       if (!hadController || switched) return;
       switched = true;
       const modal = $("modal-root");
-      const idle = currentScreen === "TITLE" && !global.Sistem.state && (!modal || modal.hidden);
+      const idle = currentScreen === "TITLE" && !Sis.state && (!modal || modal.hidden);
       if (idle) {
         // Belum ada permainan berjalan: aman memuat ulang ke build baru sekarang.
         global.location.reload();
