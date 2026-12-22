@@ -1,8 +1,7 @@
-/* Uji otomatis PE-8b (susulan): Break Gauge, slot, dan Broken sesuai P0 v3.9 Bab 10.12.
- * Sumber Break/slot (isian encounter > data bos/duelist > tabel tingkat ENEMY_CLASS_MULTS), nilai per tingkat,
- * tanpa angka Break di kode, jalur pengurang (parry penuh, serangan dasar, skill, assist, Exposed, batas per aksi),
- * Broken (bangkit, +40% selama Broken saja, telegraph, token mundur), Phase Gate tidak mengisi Break,
- * dan ukur sekali jalan: serangan boss_l10 sebelum Broken pertama.
+/* Uji otomatis Break Gauge, slot, dan Broken. Asal: PE-8b (P0 v3.9 Bab 10.12); aturan diperbarui PE-10a (P0 v3.10).
+ * Sumber Break/slot (isian encounter > data bos/duelist > ENEMY_TIER_DEFAULTS), skala regu, tanpa angka Break di kode,
+ * pengurang Break (hanya skill ber-efek BREAK, kelemahan, batas per aksi), Broken (bangkit, +40% selama Broken saja,
+ * telegraph, token mundur 15%), Phase Gate tidak mengisi Break, dan ukur serangan boss_l10 sebelum Broken pertama.
  * Jalankan dari akar repo:  node tests/pe8b_break_uji.js
  * Butuh Playwright + Chromium. Data uji di halaman saja (dikembalikan); data resmi tidak diubah.
  */
@@ -115,7 +114,7 @@ function check(name, cond, info) {
     out.boss = one({ bossId: "boss_l10", level: 10 }, { isBoss: true, canFlee: false });
     out.extraHiLv = one({ speciesId: "mon_z1_wolf", tier: "EXTRA_BOSS", level: 95 }); // tanpa aturan "zona >= 9 jadi 5"
     // (1) isian encounter menang atas data bos dan tabel
-    out.encOverride = one({ bossId: "boss_l10", level: 10, breakGauge: 7, slots: 4 }, { isBoss: true, canFlee: false });
+    out.encOverride = one({ bossId: "boss_l10", level: 10, breakGauge: 9, slots: 4 }, { isBoss: true, canFlee: false });
     out.encMob = one({ speciesId: "mon_z1_wolf", level: 1, breakGauge: 5 });
     // (2) data bos yang masih punya angka (Zona 2) menang atas tabel
     out.bossData = one({ bossId: "boss_l20", level: 20 }, { isBoss: true, canFlee: false, zone: 2 });
@@ -131,20 +130,20 @@ function check(name, cond, info) {
     out.duelData = one({ duelistId: "duel_brk_b", level: 3 });
     out.duelEnc = one({ duelistId: "duel_brk_b", level: 3, breakGauge: 9 });
     if (hadDuelists) D.DUELISTS = prev; else delete D.DUELISTS;
-    // breakPerZone: dibaca bila ada (Zona 2+), kosong di Zona 1
-    // (zona tempur = Sistem.state.world.zone)
-    const z0 = Sistem.state.world.zone;
-    D.ENEMY_CLASS_MULTS.MOB.breakPerZone = 1;
-    Sistem.state.world.zone = 1;
-    out.perZone1 = one({ speciesId: "mon_z1_wolf", level: 1 });
-    Sistem.state.world.zone = 3;
-    out.perZone3 = one({ speciesId: "mon_z1_wolf", level: 1 });
-    Sistem.state.world.zone = z0;
-    delete D.ENEMY_CLASS_MULTS.MOB.breakPerZone;
     // Data
-    const m = D.ENEMY_CLASS_MULTS;
-    out.table = ["MOB", "ELITE", "MINI_BOSS", "EXTRA_BOSS", "LABYRINTH_BOSS"].map((k) => [k, m[k].breakGauge, m[k].slots, m[k].breakPerZone]);
-    out.noTierDefaults = !Object.prototype.hasOwnProperty.call(D, "ENEMY_TIER_DEFAULTS");
+    out.table = JSON.stringify(D.ENEMY_TIER_DEFAULTS);
+    out.multsClean = Object.keys(D.ENEMY_CLASS_MULTS).every((k) => D.ENEMY_CLASS_MULTS[k].breakGauge === undefined && D.ENEMY_CLASS_MULTS[k].slots === undefined);
+    out.bossSlots = [D.EXTRA_BOSSES.eboss_l5.slots, D.LABYRINTH_BOSSES.boss_l10.slots];
+    // Skala regu: Break bos = round(dasar x k), MOB/ELITE tetap; slot = slotsByParty[n - 1]
+    const team = ["sora", "toma", "nata", "shiori"];
+    team.slice(1).forEach((id) => { if (!Sistem.state.roster[id].recruited) Sistem.recruitCompanion(id); });
+    out.scale = [1, 2, 3, 4].map((n) => {
+      const B = __brk.start([{ speciesId: "mon_z1_wolf", level: 3 }, { speciesId: "mon_z1_wolf", tier: "ELITE", level: 3 }, { speciesId: "mon_z1_sentinel", tier: "MINI_BOSS", level: 5 },
+        { bossId: "eboss_l5", level: 5 }, { bossId: "boss_l10", level: 10 }], team.slice(0, n));
+      const r = B.enemies.map((e) => e.maxBreak + "/" + e.slots + "/" + (e.armorPct || 0));
+      Tempur.stop();
+      return r.join(" ");
+    });
     out.l10HasBreak = Object.prototype.hasOwnProperty.call(D.LABYRINTH_BOSSES.boss_l10, "breakGauge");
     out.l5HasBreak = Object.prototype.hasOwnProperty.call(D.EXTRA_BOSSES.eboss_l5, "breakGauge");
     out.rules = JSON.stringify(D.BREAK_RULES);
@@ -155,25 +154,28 @@ function check(name, cond, info) {
     return out;
   });
   const eq = (r, brk, slots) => r.brk === brk && r.gauge === brk && r.slots === slots && r.tokens === slots;
-  check("Tabel tingkat Zona 1 di ENEMY_CLASS_MULTS: MOB 2/1, ELITE 3/1, MINI_BOSS 6/2, EXTRA_BOSS 8/2, LABYRINTH_BOSS 10/2, breakPerZone kosong",
-    JSON.stringify(src.table) === JSON.stringify([["MOB", 2, 1, null], ["ELITE", 3, 1, null], ["MINI_BOSS", 6, 2, null], ["EXTRA_BOSS", 8, 2, null], ["LABYRINTH_BOSS", 10, 2, null]]), src.table);
-  check("Satu sumber: tidak ada ENEMY_TIER_DEFAULTS terpisah", src.noTierDefaults);
+  check("ENEMY_TIER_DEFAULTS sesuai kartu PE-10a (Break, slotsByParty, hpMult, armorPct)", src.table === JSON.stringify({
+    MOB: { breakGauge: 2, slotsByParty: [1, 1, 1, 1], hpMult: 1, armorPct: 0 }, ELITE: { breakGauge: 3, slotsByParty: [1, 1, 1, 1], hpMult: 1, armorPct: 0 },
+    MINI_BOSS: { breakGauge: 4, slotsByParty: [2, 2, 3, 3], hpMult: 1.3, armorPct: 20 }, EXTRA_BOSS: { breakGauge: 5, slotsByParty: [2, 2, 3, 3], hpMult: 1.2, armorPct: 30 },
+    LABYRINTH_BOSS: { breakGauge: 7, slotsByParty: [2, 2, 3, 3], hpMult: 1.1, armorPct: 30 } }), src.table);
+  check("Satu sumber: ENEMY_CLASS_MULTS tanpa Break/slot; slots:3 dihapus dari eboss_l5 dan boss_l10", src.multsClean && src.bossSlots.every((x) => x === undefined), src);
+  check("Skala regu 1-4: Break bos round(dasar x 1/1,55/2,05/2,5), slot 2/2/3/3, MOB dan ELITE tetap", JSON.stringify(src.scale) === JSON.stringify([
+    "2/1/0 3/1/0 4/2/20 5/2/30 7/2/30", "2/1/0 3/1/0 6/2/20 8/2/30 11/2/30", "2/1/0 3/1/0 8/3/20 10/3/30 14/3/30", "2/1/0 3/1/0 10/3/20 13/3/30 18/3/30"]), src.scale);
   check("Angka Break lama dihapus dari boss_l10 dan eboss_l5", !src.l10HasBreak && !src.l5HasBreak, src);
   check("MOB 2/1 (Lv 1 dan Lv 9 sama, tidak bergantung level)", eq(src.mob, 2, 1) && eq(src.mobHi, 2, 1) && src.mob.bs === "TIER", [src.mob, src.mobHi]);
   check("ELITE 3/1", eq(src.elite, 3, 1), src.elite);
-  check("MINI_BOSS 6/2 (spesies mini bos dan spesies MOB yang dipasang mini bos)", eq(src.mini, 6, 2) && eq(src.miniMob, 6, 2), [src.mini, src.miniMob]);
-  // AR-3a: slot eboss_l5 dan boss_l10 = 3 dari data bos (ss DEF); Break tetap dari tabel tingkat.
-  check("eboss_l5 = EXTRA_BOSS Break 8 dari tabel, slot 3 dari data bos (AR-3a)", eq(src.eboss, 8, 3) && src.eboss.bs === "TIER" && src.eboss.ss === "DEF", src.eboss);
-  check("boss_l10 = LABYRINTH_BOSS Break 10 dari tabel, slot 3 dari data bos (AR-3a)", eq(src.boss, 10, 3) && src.boss.bs === "TIER" && src.boss.ss === "DEF", src.boss);
-  check("EXTRA_BOSS Lv 95 tetap 8 (aturan 'zona >= 9 jadi 5' dihapus)", src.extraHiLv.brk === 8, src.extraHiLv);
-  check("Urutan (1): isian encounter breakGauge/slots menang atas data bos (slot 4 vs data 3, AR-3a)", eq(src.encOverride, 7, 4) && src.encOverride.bs === "ENCOUNTER" && src.encOverride.ss === "ENCOUNTER", src.encOverride);
+  check("MINI_BOSS solo 4/2 (spesies mini bos dan spesies MOB yang dipasang mini bos)", eq(src.mini, 4, 2) && eq(src.miniMob, 4, 2), [src.mini, src.miniMob]);
+  check("eboss_l5 = EXTRA_BOSS solo 5/2, boss_l10 = LABYRINTH_BOSS solo 7/2, keduanya dari tabel tingkat (PE-10a)", eq(src.eboss, 5, 2) && eq(src.boss, 7, 2) &&
+    [src.eboss, src.boss].every((x) => x.bs === "TIER" && x.ss === "TIER"), [src.eboss, src.boss]);
+  check("EXTRA_BOSS Lv 95 tetap 5 (tidak bergantung zona)", src.extraHiLv.brk === 5, src.extraHiLv);
+  check("Urutan (1): isian encounter breakGauge/slots menang atas data bos (slot 4)", eq(src.encOverride, 9, 4) && src.encOverride.bs === "ENCOUNTER" && src.encOverride.ss === "ENCOUNTER", src.encOverride);
   check("Urutan (1): isian encounter menang atas tabel", src.encMob.brk === 5 && src.encMob.bs === "ENCOUNTER", src.encMob);
   check("Urutan (2): data bos (boss_l20) menang atas tabel", src.bossData.brk === src.bossDataRaw && src.bossData.bs === "DEF", src.bossData);
-  check("Duelist tanpa angka = tabel MINI_BOSS 6/2", eq(src.duelTable, 6, 2) && src.duelTable.tier === "MINI_BOSS", src.duelTable);
+  check("Duelist tanpa angka = tabel MINI_BOSS 4/2", eq(src.duelTable, 4, 2) && src.duelTable.tier === "MINI_BOSS", src.duelTable);
   check("Duelist dengan angka = data duelist; isian encounter tetap menang", eq(src.duelData, 4, 1) && src.duelData.bs === "DEF" && src.duelEnc.brk === 9, [src.duelData, src.duelEnc]);
-  check("breakPerZone dibaca bila diisi (Zona 3 = +2), Zona 1 tanpa tambahan", src.perZone1.brk === 2 && src.perZone3.brk === 4, [src.perZone1, src.perZone3]);
-  check("BREAK_RULES di data; PARRY_CONFIG.breakOnFull = 1", src.rules === '{"maxPerAction":3,"weakBonus":1,"exposedBonus":1,"basicAttackPerfect":1}' && src.breakOnFull === 1, src);
-  check("Helper data_master.buildEnemyInstance ikut tabel (boss_l10 10, EXTRA_BOSS Lv95 8)", src.helperBoss === 10 && src.helperE90 === 8, src);
+  check("BREAK_RULES sesuai kartu PE-10a; PARRY_CONFIG.breakOnFull = 0", src.rules === JSON.stringify({ maxPerAction: 2, weakBonus: 1, maxBrokenPerBattle: 2, brokenPushPct: 15,
+    brokenDamagePct: 40, maxEnemyStreak: 3, maxSingleTargetStreak: 2 }) && src.breakOnFull === 0, src);
+  check("Helper data_master.buildEnemyInstance ikut tabel (boss_l10 7, EXTRA_BOSS Lv95 5)", src.helperBoss === 7 && src.helperE90 === 5, src);
 
   // Sumber kode: tidak ada angka Break tertulis
   const code = fs.readFileSync(path.join(ROOT, "js", "tempur.js"), "utf8");
@@ -181,11 +183,10 @@ function check(name, cond, info) {
   const noFallback = code.replace(/const FALLBACK_[A-Z_]+ = \{[\s\S]*?\n {2}\};\n/g, "");
   const literalBreakField = noFallback.match(/breakGauge\s*:\s*\d|maxBreak\s*[:=]\s*\d|slots\s*:\s*\d/g) || [];
   const zoneRule = /Z\s*>=\s*9\s*\?\s*5|zone\s*>=\s*9\s*\?\s*5/.test(code) || /zone\s*>=\s*9\s*\?\s*5/.test(dm);
-  const callLines = code.split("\n").filter((l) => /applyBreakDamage\(\s*[^,()]+,\s*\d+\s*[,)]/.test(l) && !/function applyBreakDamage/.test(l));
-  const unflagged = callLines.filter((l) => !/PE-8b-2/.test(l));
+  const callLines = code.split("\n").filter((l) => /applyBreakDamage\(\s*[^,()]+,\s*\d+\s*[,)]/.test(l) && !/function applyBreakDamage|isBreakImmune\(u\) && guard/.test(l)); // kecuali kait uji _test.forceBroken
   check("Tidak ada angka Break/slot tertulis di kode tempur (di luar data cadangan)", literalBreakField.length === 0, literalBreakField);
   check("Aturan 'EXTRA_BOSS zona >= 9 jadi 5' tidak ada lagi (tempur.js dan helper data)", !zoneRule);
-  check("Pengurang Break berangka di kode hanya efek lama bertanda PE-8b-2", unflagged.length === 0, unflagged);
+  check("Tidak ada pengurang Break berangka di kode", callLines.length === 0, callLines);
 
   // ---------------------------------------------------------------- 2. Pengurang Break
   console.log("2. Pengurang Break");
@@ -201,8 +202,6 @@ function check(name, cond, info) {
     let B = boss();
     out.basic = drop(B, () => T.basicAttack("sora", 0));
     out.basicWeak = B.enemies[0].weak.indexOf(B.allies[0].dmgType) >= 0;
-    out.basicGrades = { perfect: T.getBasicAttackBreak("PERFECT", false), good: T.getBasicAttackBreak("GOOD", false),
-      miss: T.getBasicAttackBreak("MISS", false), auto: T.getBasicAttackBreak("PERFECT", true), none: T.getBasicAttackBreak(null, false) };
     Tempur.stop();
 
     // Skill BREAK ke kelemahan (sora_heavy SLASH vs boss_l10 lemah SLASH)
@@ -221,7 +220,7 @@ function check(name, cond, info) {
     out.heavyAuto = skill("AUTO");
     // Tanpa kelemahan: eboss_l15 (lemah BLUNT) dengan skill SLASH
     out.heavyNoWeak = skill("GOOD", { bossId: "eboss_l15", level: 15 });
-    // resist tidak mengubah Break: sora_guardbreak (BLUNT, BREAK 2) ke boss_l10 (resist BLUNT) vs ke eboss_l15 (netral BLUNT? lemah BLUNT)
+    // resist tidak mengubah Break: sora_guardbreak (BLUNT, BREAK 1) ke boss_l10 (resist BLUNT) vs ke eboss_l15 (netral BLUNT? lemah BLUNT)
     out.gbResist = skill("GOOD", null, "sora_guardbreak");
     // Pembanding damage tanpa resist (sama level, tier, rng) untuk memastikan resist memang mengurangi damage saja
     const D0 = D.LABYRINTH_BOSSES.boss_l10.resist;
@@ -229,76 +228,57 @@ function check(name, cond, info) {
     out.gbNeutral = skill("GOOD", null, "sora_guardbreak");
     D.LABYRINTH_BOSSES.boss_l10.resist = D0;
 
-    // Exposed (+1 pada aksi yang mengurangi Break; tidak pada aksi yang tidak mengurangi)
+    // Exposed tidak menambah Break
     B = boss();
-    B.enemies[0].exposedTurns = 2;
+    B.enemies[0].buffs.push({ stat: "EXPOSED", pct: 0, turns: 3, tag: "uji", critBonusPct: 20 });
     out.exposedBasic = drop(B, () => T.basicAttack("sora", 0));
-    out.exposedSkillGood = drop(B, () => T.skillGraded("sora", "sora_heavy", 0, "GOOD"));
-    Tempur.stop();
-    B = boss();
-    B.enemies[0].buffs.push({ stat: "EXPOSED", pct: 0, turns: 3, tag: "uji" }); // debuff EXPOSED dari data skill
-    out.exposedDebuffPerfect = drop(B, () => T.skillGraded("sora", "sora_heavy", 0, "PERFECT")); // 1+1+1+1 -> batas 3
+    out.exposedSkill = drop(B, () => T.skillGraded("sora", "sora_heavy", 0, "PERFECT"));
     Tempur.stop();
 
-    // Batas -3 per aksi: sora_dw_storm BREAK 3 (+perfect 1) ke kelemahan = 5 -> 3
+    // Skill 5 ketukan ber-BREAK ke kelemahan, Perfect: tetap paling banyak -2
     out.capStorm = skill("PERFECT", null, "sora_dw_storm");
+    // Nilai n pada BREAK[n] diperlakukan 1
+    const hv = D.SKILLS.sora_heavy.effects.find((x) => x.tag === "BREAK"), keepVal = hv.val;
+    hv.val = 5;
+    out.bigVal = [skill("GOOD").d, skill("GOOD", { bossId: "eboss_l15", level: 15 }).d];
+    hv.val = keepVal;
 
-    // Parry penuh: -breakOnFull, serangan balik tidak mengurangi Break, tanpa bonus kelemahan
+    // Parry penuh dan serangan balik: Break tetap, damage serangan balik masuk
     B = boss();
     let e = B.enemies[0];
     let b0 = e.breakGauge, hp0 = e.hp;
-    let P = T.attack(0, "mv_boss_l10_rend", "sora");
+    T.attack(0, "mv_boss_l10_rend", "sora");
     let done = __brk.parryAll();
     out.fullParry = { full: done.fullParry, d: b0 - e.breakGauge, riposteDmg: done.riposte ? done.riposte.dmg : 0, hpDrop: hp0 - e.hp,
       weakToRiposte: e.weak.indexOf(B.allies[0].dmgType) >= 0 };
-    // Parry penuh + Exposed = -2
-    e.exposedTurns = 2; b0 = e.breakGauge;
-    T.attack(0, "mv_boss_l10_rend", "sora"); done = __brk.parryAll();
-    out.fullParryExposed = { full: done.fullParry, d: b0 - e.breakGauge };
-    e.exposedTurns = 0;
     // Parry tidak penuh: 0
     b0 = e.breakGauge;
-    P = T.attack(0, "mv_boss_l10_rend", "sora");
+    let P = T.attack(0, "mv_boss_l10_rend", "sora");
     T.stepParryTo(P.beats[0].strikeAt - 30); T.input(); done = T.finishParry();
     out.partialParry = { full: done.fullParry, d: b0 - e.breakGauge };
     Tempur.stop();
-    // Serangan balik saja (breakOnFull 0 sementara): Break tetap, damage serangan balik masuk
-    const cfg = D.PARRY_CONFIG; const keep = cfg.breakOnFull;
-    cfg.breakOnFull = 0;
-    B = boss(); e = B.enemies[0]; b0 = e.breakGauge; hp0 = e.hp;
-    T.attack(0, "mv_boss_l10_rend", "sora"); done = __brk.parryAll();
-    out.riposteOnly = { full: done.fullParry, d: b0 - e.breakGauge, dmg: hp0 - e.hp };
-    cfg.breakOnFull = keep;
-    Tempur.stop();
-
-    // Assist: -1 ke semua musuh, tanpa bonus kelemahan (elite serigala lemah SLASH, assist SLASH)
+    // Assist: damage saja, Break tetap (elite serigala lemah SLASH, assist SLASH)
     B = __brk.start([{ speciesId: "mon_z1_wolf", tier: "ELITE", level: 3 }, { speciesId: "mon_z1_wolf", tier: "ELITE", level: 3 }], ["sora"],
       { supportGauge: true, assists: ["assist_squad"] });
     B.supportGauge = 100;
     const g0 = B.enemies.map((x) => x.breakGauge);
     T.assist("assist_squad");
-    out.assist = { d: B.enemies.map((x, i) => g0[i] - x.breakGauge), weak: B.enemies[0].weak.slice() };
+    out.assist = { d: B.enemies.map((x, i) => g0[i] - x.breakGauge), hit: B.enemies.every((x) => x.hp < x.maxHp), weak: B.enemies[0].weak.slice() };
     Tempur.stop();
     __brk.rng(null);
     return out;
   });
-  check("Serangan dasar tanpa QTE: Break 0 (juga ke kelemahan)", red.basic === 0 && red.basicWeak, red);
-  check("Aturan serangan dasar: Perfect 1, Good 0, Meleset 0, autoTiming 0",
-    red.basicGrades.perfect === 1 && red.basicGrades.good === 0 && red.basicGrades.miss === 0 && red.basicGrades.auto === 0 && red.basicGrades.none === 0, red.basicGrades);
-  check("Tebasan Pembelah Perfect ke boss_l10 (lemah SLASH) = 1 + 1 + 1 = -3", red.heavyPerfect.d === 3, red.heavyPerfect);
-  check("Tebasan Pembelah Good / Meleset / autoTiming ke kelemahan = -2", red.heavyGood.d === 2 && red.heavyMiss.d === 2 && red.heavyAuto.d === 2, [red.heavyGood, red.heavyMiss, red.heavyAuto]);
+  check("Serangan dasar (tidak punya QTE di mesin): Break 0, juga ke kelemahan", red.basic === 0 && red.basicWeak, red);
+  check("Tebasan Pembelah ke boss_l10 (lemah SLASH) = 1 + 1 = -2 di semua mutu QTE", [red.heavyPerfect, red.heavyGood, red.heavyMiss, red.heavyAuto].every((x) => x.d === 2), red);
   check("Skill tanpa kelemahan (SLASH ke eboss_l15) = -1", red.heavyNoWeak.d === 1 && red.heavyNoWeak.weak.indexOf("SLASH") < 0, red.heavyNoWeak);
-  check("resist tidak mengubah Break (BLUNT ke boss_l10 resist BLUNT = -2), hanya damage", red.gbResist.d === 2 && red.gbNeutral.d === 2 &&
+  check("resist tidak mengubah Break (BLUNT ke boss_l10 resist BLUNT = -1), hanya damage", red.gbResist.d === 1 && red.gbNeutral.d === 1 &&
     red.gbResist.resist.indexOf("BLUNT") >= 0 && red.gbResist.dmg < red.gbNeutral.dmg, [red.gbResist, red.gbNeutral]);
-  check("Exposed tidak memberi Break pada serangan dasar (aksi tanpa pengurang)", red.exposedBasic === 0, red.exposedBasic);
-  check("Exposed +1 pada skill (Good ke kelemahan = 1 + 1 + 1 = -3)", red.exposedSkillGood === 3, red.exposedSkillGood);
-  check("Batas -3 per aksi: debuff EXPOSED + Perfect + kelemahan (4) -> 3", red.exposedDebuffPerfect === 3, red.exposedDebuffPerfect);
-  check("Batas -3 per aksi: BREAK 3 + perfect 1 + kelemahan (5) -> 3", red.capStorm.d === 3, red.capStorm);
-  check("Parry penuh = -breakOnFull (1), tanpa bonus kelemahan", red.fullParry.full && red.fullParry.d === 1 && red.fullParry.weakToRiposte, red.fullParry);
-  check("Parry penuh + Exposed = -2", red.fullParryExposed.full && red.fullParryExposed.d === 2, red.fullParryExposed);
+  check("Exposed tidak menambah Break (serangan dasar 0, skill Perfect ke kelemahan tetap -2)", red.exposedBasic === 0 && red.exposedSkill === 2, [red.exposedBasic, red.exposedSkill]);
+  check("Batas -2 per aksi: Badai Dua Bilah (banyak ketukan) Perfect ke kelemahan", red.capStorm.d === 2, red.capStorm);
+  check("BREAK[5] diperlakukan sebagai 1 (kelemahan -2, tanpa kelemahan -1)", JSON.stringify(red.bigVal) === "[2,1]", red.bigVal);
+  check("Parry penuh dan serangan baliknya: Break 0, damage masuk", red.fullParry.full && red.fullParry.d === 0 && red.fullParry.riposteDmg > 0 && red.fullParry.weakToRiposte, red.fullParry);
   check("Parry tidak penuh = 0", red.partialParry.full === false && red.partialParry.d === 0, red.partialParry);
-  check("Serangan balik tidak mengurangi Break (breakOnFull 0: Break tetap, damage masuk)", red.riposteOnly.full && red.riposteOnly.d === 0 && red.riposteOnly.dmg > 0, red.riposteOnly);
-  check("Assist -1 ke semua musuh, tanpa bonus kelemahan", JSON.stringify(red.assist.d) === "[1,1]" && red.assist.weak.indexOf("SLASH") >= 0, red.assist);
+  check("Assist: damage ke semua musuh, Break 0", JSON.stringify(red.assist.d) === "[0,0]" && red.assist.hit, red.assist);
 
   // ---------------------------------------------------------------- 3. Broken dan Phase Gate
   console.log("3. Broken dan Phase Gate");
@@ -318,10 +298,10 @@ function check(name, cond, info) {
     T.applyBreakDamage(e, 1);
     const av1 = B.ctbTokens.filter((t) => t.unit === e).map((t) => t.av);
     out.broken = { broken: e.broken, gauge: e.breakGauge, telegraph: e.telegraph, tokens: av0.length,
-      shifted: av1.every((v, i) => Math.abs((v - av0[i]) - (10000 / Math.max(10, e.baseSpd)) * 0.30) < 1) };
+      shifted: av1.every((v, i) => Math.abs((v - av0[i]) - (10000 / Math.max(10, e.baseSpd)) * 0.15) < 1) };
     // Break tambahan selama Broken diabaikan
     out.extraIgnored = T.applyBreakDamage(e, 2) === 0 && e.breakGauge === 0;
-    hp0 = e.hp; T.basicAttack("sora", 0); const dmgBroken = hp0 - e.hp;
+    hp0 = e.hp; T.basicAttack("sora", 0); const dmgBroken = hp0 - e.hp; out.armor = e.armorPct;
     out.ratio = dmgBroken / dmgNormal;
     // Phase Gate saat Broken: Broken tidak batal, Break tidak terisi, slot tidak bertambah
     const tok0 = B.ctbTokens.filter((t) => t.unit === e).length;
@@ -352,15 +332,15 @@ function check(name, cond, info) {
     __brk.rng(null);
     return out;
   });
-  check("Break 0 = Broken: telegraph batal, semua token (3 slot, AR-3a) mundur 30%", brk.broken.broken && brk.broken.gauge === 0 && brk.broken.telegraph === null && brk.broken.tokens === 3 && brk.broken.shifted, brk.broken);
+  check("Break 0 = Broken: telegraph batal, semua token (2 slot solo) mundur 15% (PE-10a)", brk.broken.broken && brk.broken.gauge === 0 && brk.broken.telegraph === null && brk.broken.tokens === 2 && brk.broken.shifted, brk.broken);
   check("Tambahan Break selama Broken diabaikan", brk.extraIgnored);
-  check("Damage ke musuh Broken +40%", Math.abs(brk.ratio - 1.4) < 0.03, brk.ratio);
+  check("Damage ke musuh Broken +40% tanpa zirah 30% (1,4 / 0,7 = 2x damage saat berzirah)", brk.armor === 30 && Math.abs(brk.ratio - 2) < 0.05, brk.ratio);
   check("Phase Gate tidak membatalkan Broken dan tidak mengisi Break; slot tetap", brk.gateWhileBroken.phases.length === 1 && brk.gateWhileBroken.broken && brk.gateWhileBroken.gauge === 0 &&
     brk.gateWhileBroken.tokens === brk.gateWhileBroken.tok0, brk.gateWhileBroken);
-  check("Bangkit di giliran berikutnya musuh (tanpa serangan), Break penuh lagi (10)", !brk.recover.broken && brk.recover.gauge === 10 && brk.recover.max === 10 &&
+  check("Bangkit di giliran berikutnya musuh (tanpa serangan), Break penuh lagi (7)", !brk.recover.broken && brk.recover.gauge === 7 && brk.recover.max === 7 &&
     brk.recover.bossTurns === 1 && brk.recover.attacksWhileBroken === 0, brk.recover);
-  check("Bonus +40% berakhir saat bangkit", Math.abs(brk.ratioAfter - 1) < 0.03, brk.ratioAfter);
-  check("Phase Gate (tanpa Broken) tidak mengisi Break dan tidak menambah slot", brk.gate.phases.length === 1 && brk.gate.gauge === 4 && brk.gate.tokens === brk.gate.tk0 && brk.gate.tk0 === 3, brk.gate); // AR-3a: boss_l10 3 slot
+  check("Bonus +40% berakhir dan zirah kembali saat bangkit", Math.abs(brk.ratioAfter - 1) < 0.03, brk.ratioAfter);
+  check("Phase Gate (tanpa Broken) tidak mengisi Break dan tidak menambah slot", brk.gate.phases.length === 1 && brk.gate.gauge === 4 && brk.gate.tokens === brk.gate.tk0 && brk.gate.tk0 === 2, brk.gate);
 
   // ---------------------------------------------------------------- 4. Ukur: serangan boss_l10 sebelum Broken pertama
   console.log("4. Ukur boss_l10 (sekali jalan per mutu QTE)");
@@ -373,7 +353,7 @@ function check(name, cond, info) {
       sora.fp = 0; // mulai dari nol FP: skill bila FP cukup, selain itu serangan dasar
       const cost = AeternaData.SKILLS.sora_heavy.fpCost;
       let bossAttacks = 0, bossTurns = 0, skills = 0, basics = 0, fullParries = 0, guard = 0;
-      while (!e.broken && guard++ < 200 && B.phase !== "ENDED") {
+      while (!e.broken && guard++ < 400 && B.phase !== "ENDED") {
         T.nextTurn();
         if (B.activeUnit === e) bossTurns++;
         if (B.parry) {

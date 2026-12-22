@@ -193,6 +193,8 @@ async function openGame() {
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
   await page.click("#btn-new-standard");
   await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
+  // Simulasi sinkron ribuan laga menumpuk simpul audio (belasan GB): suara dimatikan di halaman uji.
+  await page.evaluate(() => { window.AudioFX = Object.assign({}, window.AudioFX, { playSFX() {}, playBGM() {} }); });
   await installHelpers(page);
   return { srv, browser, page, consoleErrors, bad, base };
 }

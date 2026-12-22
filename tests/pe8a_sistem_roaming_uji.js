@@ -1,5 +1,5 @@
 /* Uji otomatis PE-8a (Sistem & Roaming): kalah biasa D52 + getDefeatPoint, companion Zona 1 (D46),
- * migrasi save 3.8, skipDays/setPopulation, hasil duel, getAvailableAssists, isian encounter Roaming, arenaId.
+ * migrasi save lama ke versi sekarang, skipDays/setPopulation, hasil duel, getAvailableAssists, isian encounter Roaming, arenaId.
  * Jalankan dari akar repo:  node tests/pe8a_sistem_roaming_uji.js
  * Butuh Playwright + Chromium. Server statis kecil dijalankan sendiri (tanpa dependensi lain).
  * Alur memakai Permainan baru (Mode Standar) dari layar judul. Tempur diganti tiruan kecil yang meneruskan
@@ -180,8 +180,8 @@ function check(name, cond, info) {
   check("IRONMAN + flag, Zona 2: companion gugur permanen", iron.z2.permanent === true && iron.z2.alive === false, iron.z2);
   check("IRONMAN sesudah flag: HP Sora 0 mengakhiri run (aturan lama)", iron.after.gameOver === true && !iron.after.live && !iron.after.hasSave, iron.after);
 
-  // ---------------------------------------------------------------- 4. Migrasi save 3.8
-  console.log("4. Migrasi save: companion Zona 1, meta.version 3.8, parryAid");
+  // ---------------------------------------------------------------- 4. Migrasi save
+  console.log("4. Migrasi save: companion Zona 1, meta.version 3.10, parryAid");
   const mig = await page.evaluate(() => {
     const S = Sistem;
     const KEY = "aeterna_pwa_save_v3";
@@ -222,7 +222,7 @@ function check(name, cond, info) {
     return out;
   });
   check("Companion alive:false + world.zone 1 -> alive true, HP 1", mig.a.alive === true && mig.a.hp === 1, mig.a);
-  check("meta.version menjadi \"3.8\" setelah dimuat", mig.a.version === "3.8" && mig.c.version === "3.8", [mig.a.version, mig.c.version]);
+  check("meta.version menjadi \"3.10\" setelah dimuat (PE-10a)", mig.a.version === "3.10" && mig.c.version === "3.10", [mig.a.version, mig.c.version]);
   check("meta.parryAid pindah ke aeterna_pwa_settings (kunci lain tetap) lalu dihapus dari save", mig.a.hasParry === false && mig.a.set.parryAid === false && mig.a.set.visualFx === "LITE", mig.a);
   check("parryAid yang sudah ada di pengaturan tidak ditimpa", mig.b.set.parryAid === true && mig.b.set.volume === 0.5 && mig.b.hasParry === false, mig.b);
   check("Zona 2: companion alive:false tetap gugur", mig.b.alive === false, mig.b);
@@ -492,6 +492,9 @@ function check(name, cond, info) {
     }
     return { phase: B.phase, arenaId: enc.arenaId, arena: B.arena && B.arena.requested, species: enc.enemies.map((e) => e.speciesId), unitSpecies: B.enemies.map((e) => e.speciesId) };
   });
+  // PE-10a bagian B: kalah menawarkan Ulangi / Mundur; Mundur yang memindahkan pemain.
+  await page.waitForFunction(() => document.getElementById("battle-withdraw"), null, { timeout: 8000 });
+  await page.evaluate(() => document.getElementById("battle-withdraw").click());
   await page.waitForFunction(() => Roaming.getState().mapId === "village_2", null, { timeout: 10000 }).catch(async (e) => {
     console.log("  (debug)", JSON.stringify(await page.evaluate(() => ({ st: Roaming.getState(), phase: Tempur._test.B.phase, allies: Tempur._test.B.allies.map((a) => [a.id, a.hp, a.alive]), screen: UI.getScreen(), log: Roaming.getControlLog().events.slice(-6) }))));
     throw e;

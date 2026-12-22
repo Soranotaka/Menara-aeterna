@@ -35,14 +35,15 @@ function check(name, cond, info) {
   console.log("1. MOB dan ELITE tidak berubah");
   const data = await page.evaluate(() => {
     const D = AeternaData, M = D.ENEMY_CLASS_MULTS;
-    const row = (k) => [k, M[k].hp, M[k].atk, M[k].def, M[k].breakGauge, M[k].slots, M[k].spdBase, M[k].spdPerZone, M[k].spdPerIndex].join(":");
+    const TD = D.ENEMY_TIER_DEFAULTS; // PE-10a: Break dan slot pindah dari ENEMY_CLASS_MULTS
+    const row = (k) => [k, M[k].hp, M[k].atk, M[k].def, TD[k].breakGauge, TD[k].slotsByParty.join("/"), M[k].spdBase, M[k].spdPerZone, M[k].spdPerIndex].join(":");
     return { rows: Object.keys(M).map(row), rules: D.BREAK_RULES,
       e5: { slots: D.EXTRA_BOSSES.eboss_l5.slots, spd: D.EXTRA_BOSSES.eboss_l5.spd, bg: D.EXTRA_BOSSES.eboss_l5.breakGauge, hp: D.EXTRA_BOSSES.eboss_l5.hp },
       l10: { slots: D.LABYRINTH_BOSSES.boss_l10.slots, spd: D.LABYRINTH_BOSSES.boss_l10.spd, bg: D.LABYRINTH_BOSSES.boss_l10.breakGauge, hp: D.LABYRINTH_BOSSES.boss_l10.hp, gates: D.LABYRINTH_BOSSES.boss_l10.phaseGates },
       chief: { slots: D.MONSTER_SPECIES.mon_z1_raider_chief.slots, spd: D.MONSTER_SPECIES.mon_z1_raider_chief.spd, sm: D.MONSTER_SPECIES.mon_z1_raider_chief.statMod } };
   });
-  check("ENEMY_CLASS_MULTS MOB tetap (hp 1, atk 1, def 1, Break 2, slot 1, SPD 95/5/3)", data.rows[0] === "MOB:1:1:1:2:1:95:5:3", data.rows[0]);
-  check("ENEMY_CLASS_MULTS ELITE tetap (hp 2,1, atk/def 1,15, Break 3, slot 1, SPD 95/5/3)", data.rows[1] === "ELITE:2.1:1.15:1.15:3:1:95:5:3", data.rows[1]);
+  check("ENEMY_CLASS_MULTS MOB tetap (hp 1, atk 1, def 1, Break 2, slot 1, SPD 95/5/3)", data.rows[0] === "MOB:1:1:1:2:1/1/1/1:95:5:3", data.rows[0]);
+  check("ENEMY_CLASS_MULTS ELITE tetap (hp 2,1, atk/def 1,15, Break 3, slot 1, SPD 95/5/3)", data.rows[1] === "ELITE:2.1:1.15:1.15:3:1/1/1/1:95:5:3", data.rows[1]);
   const mobElite = await page.evaluate((enemySnap) => {
     const T = Tempur._test, bad = [];
     let n = 0;
@@ -66,8 +67,8 @@ function check(name, cond, info) {
 
   // ---------------------------------------------------------------- 2. Slot
   console.log("2. Slot giliran");
-  check("Data: eboss_l5.slots = 3, boss_l10.slots = 3", data.e5.slots === 3 && data.l10.slots === 3, [data.e5, data.l10]);
-  check("Data: MINI_BOSS slot tabel = 2, Kepala Penjarah tanpa slot sendiri", /^MINI_BOSS:[^:]+:[^:]+:[^:]+:6:2:/.test(data.rows[2]) && data.chief.slots === undefined, [data.rows[2], data.chief]);
+  check("Data (PE-10a): eboss_l5 dan boss_l10 tanpa slot sendiri", data.e5.slots === undefined && data.l10.slots === undefined, [data.e5, data.l10]);
+  check("Data (PE-10a): slot mini bos dan bos 2/2/3/3 menurut jumlah anggota, Kepala Penjarah tanpa slot sendiri", data.rows.slice(2).every((r) => r.split(":")[5] === "2/2/3/3") && data.chief.slots === undefined, [data.rows[2], data.chief]);
   const inBattle = await page.evaluate(() => {
     const T = Tempur._test;
     const one = (enemy, extra, lv) => {
@@ -84,19 +85,19 @@ function check(name, cond, info) {
       l10: one({ bossId: "boss_l10", level: 10 }, { isBoss: true, canFlee: false }, 10)
     };
   });
-  check("Tempur: eboss_l5 3 slot / 3 token, boss_l10 3 slot / 3 token, Kepala Penjarah 2 slot / 2 token",
-    inBattle.e5.slots === 3 && inBattle.e5.tokens === 3 && inBattle.l10.slots === 3 && inBattle.l10.tokens === 3 &&
+  check("Tempur solo (PE-10a): eboss_l5, boss_l10, Kepala Penjarah 2 slot / 2 token",
+    inBattle.e5.slots === 2 && inBattle.e5.tokens === 2 && inBattle.l10.slots === 2 && inBattle.l10.tokens === 2 &&
     inBattle.chief.slots === 2 && inBattle.chief.tokens === 2, inBattle);
   check("Phase Gate boss_l10 tetap satu (50%) — slot tidak ditambah gerbang (lihat pe8b_break_uji)", JSON.stringify(data.l10.gates) === "[50]", data.l10.gates);
 
   // ---------------------------------------------------------------- 3. Break dan HP
   console.log("3. Break dan HP tidak berubah");
   const bg = data.rows.map((r) => r.split(":")[4]).join(" ");
-  check("Break per tingkat 2/3/6/8/10; batas -3 per aksi", bg === "2 3 6 8 10" && data.rules.maxPerAction === 3, { bg, rules: data.rules });
+  check("Break per tingkat 2/3/4/5/7; batas -2 per aksi (PE-10a)", bg === "2 3 4 5 7" && data.rules.maxPerAction === 2, { bg, rules: data.rules });
   const hp = data.rows.map((r) => r.split(":")[1]).join(" ");
   check("HP tingkat tetap 1 / 2,1 / 4,2 / 6,5 / 8,5; bos tanpa isian hp/breakGauge sendiri", hp === "1 2.1 4.2 6.5 8.5" &&
     data.e5.hp === undefined && data.l10.hp === undefined && data.e5.bg === undefined && data.l10.bg === undefined, { hp, e5: data.e5, l10: data.l10 });
-  check("Tempur: Break maks Kepala Penjarah 6, eboss_l5 8, boss_l10 10", inBattle.chief.brk === 6 && inBattle.e5.brk === 8 && inBattle.l10.brk === 10, inBattle);
+  check("Tempur solo: Break maks Kepala Penjarah 4, eboss_l5 5, boss_l10 7 (PE-10a)", inBattle.chief.brk === 4 && inBattle.e5.brk === 5 && inBattle.l10.brk === 7, inBattle);
 
   // ---------------------------------------------------------------- 4. SPD baru
   console.log("4. SPD baru per tingkat");
@@ -121,9 +122,12 @@ function check(name, cond, info) {
   });
   const get = (boss, qte, rz) => after.find((r) => r.boss === boss && r.qte === qte && r.razor === rz);
   check("Semua jalan mencapai Broken", afterRows.every((r) => r.broken), after.filter((r) => !r.broken));
-  check("boss_l10 tanpa Razor: median PERFECT dan GOOD di 4-5",
-    [get("boss_l10", "PERFECT", "-"), get("boss_l10", "GOOD", "-")].every((r) => r.median >= 4 && r.median <= 5), [get("boss_l10", "PERFECT", "-"), get("boss_l10", "GOOD", "-")]);
-  check("eboss_l5 tanpa Razor, GOOD: median di 4-5", get("eboss_l5", "GOOD", "-").median >= 4 && get("eboss_l5", "GOOD", "-").median <= 5, get("eboss_l5", "GOOD", "-"));
+  // PE-10a: batas atas (4-5; mini bos 2-4) dicabut, karena parry penuh dan serangan dasar tidak lagi mengurangi Break.
+  // Sasaran panjang laga dan letak Broken pertama ada di tests/pe10a_uji.js.
+  check("boss_l10 tanpa Razor: median PERFECT dan GOOD >= 4 (PE-10a; dulu 4-5)",
+    [get("boss_l10", "PERFECT", "-"), get("boss_l10", "GOOD", "-")].every((r) => r.median >= 4), [get("boss_l10", "PERFECT", "-"), get("boss_l10", "GOOD", "-")]);
+  // Sora k = 0 (P0 10.13 butir 2): Sora bertindak lebih dulu, jadi satu serangan bos lebih sedikit sebelum Broken.
+  check("eboss_l5 tanpa Razor, GOOD: median di 3-5 (PE-10a, Sora k = 0; dulu 4-5)", get("eboss_l5", "GOOD", "-").median >= 3 && get("eboss_l5", "GOOD", "-").median <= 5, get("eboss_l5", "GOOD", "-"));
   const e5p = get("eboss_l5", "PERFECT", "-");
   // AR-3c: sasaran AR-3a ">= 3" untuk eboss_l5 PERFECT dan Razor diganti (SPD disetel ke profil patokan; skenario
   // lama Sora Lv 5 gear awal memberi median 2-3). Sasaran baru ada di tests/ar3c_uji.js.
@@ -132,15 +136,15 @@ function check(name, cond, info) {
   check("Razor Timing Lv3: median boss_l10 >= 3, eboss_l5 >= 2 (AR-3c; dulu >= 3) (PERFECT dan GOOD)",
     ["PERFECT", "GOOD"].every((q) => get("boss_l10", q, "Lv3").median >= 3 && get("eboss_l5", q, "Lv3").median >= 2),
     after.filter((r) => r.razor === "Lv3" && r.boss !== "mon_z1_raider_chief"));
-  check("Mini bos tanpa Razor: median PERFECT dan GOOD di 2-4 (AR-3c; usulan AR-3a 3-4)",
-    ["PERFECT", "GOOD"].every((q) => { const r = get("mon_z1_raider_chief", q, "-"); return r.median >= 2 && r.median <= 4; }),
+  check("Mini bos tanpa Razor: median PERFECT dan GOOD >= 2 (PE-10a; dulu 2-4)",
+    ["PERFECT", "GOOD"].every((q) => { const r = get("mon_z1_raider_chief", q, "-"); return r.median >= 2; }),
     after.filter((r) => r.boss === "mon_z1_raider_chief"));
   check("Tidak ada kombinasi yang turun dibanding SPD sebelum AR-3a (95/95/103)", after.every((r) => r.median >= bMap[key(r)].median), after.map((r) => key(r) + " " + bMap[key(r)].median + "->" + r.median));
 
   // ---------------------------------------------------------------- 6. Keadilan
   console.log("6. Keadilan urutan giliran");
-  check("eboss_l5 dan boss_l10: bos tidak pernah bertindak lebih dari 3 kali (jumlah slot) berturut-turut tanpa giliran Sora",
-    after.filter((r) => r.boss !== "mon_z1_raider_chief").every((r) => r.streak <= r.slots), after.map((r) => r.boss + " " + r.streak));
+  check("eboss_l5 dan boss_l10: bos tidak pernah bertindak lebih dari 3 kali (BREAK_RULES.maxEnemyStreak, PE-10a) berturut-turut tanpa giliran Sora",
+    after.filter((r) => r.boss !== "mon_z1_raider_chief").every((r) => r.streak <= data.rules.maxEnemyStreak), after.map((r) => r.boss + " " + r.streak));
   const chiefStreak = after.filter((r) => r.boss === "mon_z1_raider_chief").map((r) => r.streak);
   console.log("  CATATAN mini bos (2 slot, SPD 113, Sora Lv5 118): deret terpanjang " + Math.max.apply(null, chiefStreak) + " (kadang 3; bukan pola tetap).");
   check("Mini bos: deret terpanjang <= 3", chiefStreak.every((s) => s <= 3), chiefStreak);
