@@ -26,3 +26,4 @@ MP3 128 kbps (hening dipangkas; sebagian dipotong atau disesuaikan volumenya).
 | dungeon | dark_cavern_ambient_002.ogg | Dark Cavern Ambient 002 | Paul Wortmann | CC0 | https://opengameart.org/node/131394 | 22 Des 2026 |
 | battle | Battle.mp3 | Battle Theme | Wolfgang_ | CC0 | https://opengameart.org/content/battle-theme-0 | 22 Des 2026 |
 | boss | jrpg_battle_loop.mp3 | JRPG Epic Rock Battle Theme #1 | HydroGene | CC0 | https://opengameart.org/content/jrpg-epic-rock-battle-theme-1 | 22 Des 2026 |
+| tension | Lament of the War - MP3 Preview.mp3 | Lament of the War | Cethiel | CC0 | https://opengameart.org/content/laments-of-the-war | 22 Des 2026 |
