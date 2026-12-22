@@ -4319,7 +4319,7 @@
       "tags": [
         "LEADER"
       ],
-      "statMod": {"hp":1.25},
+      "statMod": {"hp":1.8},
       "moves": [
         "mv_z1_raider_stab",
         "mv_z1_chief_combo",
