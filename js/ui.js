@@ -758,31 +758,38 @@
     if (pos) S.setPlayerPosition(pos);
   }
 
-  // Simpan manual dikunci selama pertarungan, termasuk saat pilihan Ulangi / Mundur tampil (HP di state saat itu
-  // milik laga yang belum selesai). false = ditolak, pemanggil tidak melanjutkan.
+  // Simpan manual, Auto-timing (Sistem.setAutoTiming menulis save), ekspor, dan impor dikunci selama pertarungan,
+  // termasuk saat pilihan Ulangi / Mundur tampil: HP di state saat itu milik laga yang belum selesai.
   function isSaveLocked() {
     const T = global.Tempur;
     return Boolean(T && typeof T.getState === "function" && T.getState().active);
   }
 
+  // true = aksi ditolak (pesan sudah tampil), pemanggil berhenti.
+  function rejectInBattle(what) {
+    if (!isSaveLocked()) return false;
+    toast("Tidak bisa " + what + " saat pertarungan.", "warn");
+    return true;
+  }
+
+  // false = ditolak, pemanggil tidak melanjutkan.
   function savePlayerGame() {
-    if (isSaveLocked()) {
-      toast("Tidak bisa menyimpan saat pertarungan.", "warn");
-      return false;
-    }
+    if (rejectInBattle("menyimpan")) return false;
     capturePlayerPosition();
     return global.Sistem.save();
   }
 
-  const SAVE_BUTTON_IDS = ["btn-menu-save", "btn-menu-title", "btn-save"];
+  const BATTLE_LOCKED_IDS = ["btn-menu-save", "btn-menu-title", "btn-save", "opt-autotiming", "btn-export", "btn-import"];
   function refreshSaveLock() {
     const locked = isSaveLocked();
-    SAVE_BUTTON_IDS.forEach(function (id) {
+    BATTLE_LOCKED_IDS.forEach(function (id) {
       const b = $(id);
       if (!b) return;
-      if (!b.dataset.label) b.dataset.label = b.textContent;
       b.disabled = locked;
-      b.textContent = b.dataset.label + (locked ? " (terkunci saat bertarung)" : "");
+      const text = b.tagName === "INPUT" ? b.parentNode.querySelector("span") : b; // sakelar: teks ada di <span>
+      if (!text) return;
+      if (!text.dataset.label) text.dataset.label = text.textContent;
+      text.textContent = text.dataset.label + (locked ? " (terkunci saat bertarung)" : "");
     });
   }
 
@@ -2397,6 +2404,10 @@
           toast("Mulai atau lanjutkan permainan dulu.", "warn");
           return;
         }
+        if (rejectInBattle("mengubah Auto-timing")) {
+          ev.target.checked = Boolean(global.Sistem.state.meta && global.Sistem.state.meta.autoTiming);
+          return;
+        }
         if (typeof global.Sistem.setAutoTiming === "function") global.Sistem.setAutoTiming(ev.target.checked);
         toast("Auto-timing QTE: " + (ev.target.checked ? "Aktif" : "Nonaktif"), "info");
       });
@@ -2415,6 +2426,7 @@
           toast("Mulai atau lanjutkan permainan dulu.", "warn");
           return;
         }
+        if (rejectInBattle("mengekspor kode cadangan")) return;
         const area = $("save-code");
         if (area) area.value = global.Sistem.exportCode();
         toast("Kode cadangan dibuat.", "success");
@@ -2437,6 +2449,7 @@
     if ($("btn-import")) {
       $("btn-import").addEventListener("click", function () {
         playClick();
+        if (rejectInBattle("mengimpor kode cadangan")) return;
         const area = $("save-code");
         const res = area && global.Sistem.importCode(area.value);
         // Sistem.importCode mengembalikan { ok }, dummy uji mengembalikan boolean.

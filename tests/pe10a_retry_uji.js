@@ -1,6 +1,6 @@
 /* Uji otomatis PE-10a bagian B: Ulangi / Mundur. Tempur, Sistem, Roaming, dan Cerita asli;
  * hanya pemicu adegan peta yang dimatikan.
- * Juga: kunci simpan manual selama pertarungan.
+ * Juga: kunci simpan manual, Auto-timing, ekspor, dan impor selama pertarungan.
  * Jalankan dari akar repo:  node tests/pe10a_retry_uji.js
  */
 "use strict";
@@ -229,6 +229,35 @@ function helpers() {
   check("Saat laga, sesudah kalah, dan di layar Ulangi/Mundur: Simpan permainan, Kembali ke layar judul, dan Simpan sekarang terkunci", [s7.battle, s7.ended, s7.choice].every((x) => J(x) === locked) && /terkunci/.test(s7.label), s7);
   check("Menu cepat: 'Simpan' dan 'Simpan & ke layar judul' ditolak saat laga", J(s7.quick) === '[2,0,"MENU"]', s7.quick);
   check("Sesudah laga selesai: ketiganya terbuka lagi, label kembali, save berisi HP pulih", J(s7.after) === "[false,false,false]" && s7.labelAfter === "Simpan permainan" && J(s7.afterSaves) === '[3,"TITLE"]' && s7.hp > 0, s7);
+
+  const s8 = await ev(async () => {
+    const H = __r, T = H.T, out = {}, $ = (id) => document.getElementById(id), ids = ["opt-autotiming", "btn-export", "btn-import"];
+    const settings = () => { UI.switchScreen("MENU"); UI.openPanel("settings"); return ids.map((i) => $(i).disabled); };
+    const label = () => $("opt-autotiming").parentNode.querySelector("span").textContent;
+    H.fresh(); Sistem.state.world.coins = 4321; Sistem.save();
+    const code = Sistem.exportCode(), auto0 = Sistem.state.meta.autoTiming;
+    Sistem.state.world.coins = 7; Sistem.save();
+    // Klik lewat kontrol mati, lalu klik paksa: save, state, kode, dan sakelar tidak boleh berubah.
+    const press = () => {
+      const n = H.saves, raw = localStorage.getItem("aeterna_pwa_save_v3"), st = Sistem.state, area = $("save-code");
+      ids.forEach((i) => { area.value = i === "btn-import" ? code : "kosong"; $(i).click(); $(i).disabled = false; $(i).click(); });
+      const imported = area.value === code; area.value = "kosong"; $("btn-export").click();
+      return [H.saves - n, localStorage.getItem("aeterna_pwa_save_v3") === raw, Sistem.state === st && st.world.coins === 7, st.meta.autoTiming === auto0, $("opt-autotiming").checked === Boolean(auto0), imported && area.value === "kosong"];
+    };
+    H.fight(); out.battle = [settings(), press()]; settings(); out.label = [label(), $("btn-export").textContent, $("btn-import").textContent];
+    UI.switchScreen("BATTLE"); H.lose(); await H.choice(); out.choice = [settings(), press()];
+    // Ulangi: tetap terkunci di percobaan berikutnya
+    UI.switchScreen("BATTLE"); H.btn("battle-retry").click(); T.manual(true); out.again = [settings(), press()];
+    UI.switchScreen("BATTLE"); H.lose(); await H.choice(); H.btn("battle-withdraw").click(); await H.done();
+    out.after = settings(); out.labelAfter = label();
+    $("opt-autotiming").click(); out.auto = Sistem.state.meta.autoTiming === !auto0; $("opt-autotiming").click();
+    $("save-code").value = ""; $("btn-export").click(); out.exported = $("save-code").value.length > 100;
+    $("save-code").value = code; $("btn-import").click(); out.coins = Sistem.state.world.coins;
+    return out;
+  });
+  const locked8 = J([[true, true, true], [0, true, true, true, true, true]]);
+  check("Saat laga, di layar Ulangi/Mundur, dan sesudah Ulangi: Auto-timing, ekspor, dan impor terkunci (save, state, dan kode tidak berubah)", [s8.battle, s8.choice, s8.again].every((x) => J(x) === locked8) && s8.label.every((x) => /terkunci saat bertarung/.test(x)), s8);
+  check("Sesudah laga selesai: Auto-timing, ekspor, dan impor berfungsi lagi", J(s8.after) === "[false,false,false]" && s8.labelAfter === "Auto-timing QTE" && s8.auto && s8.exported && s8.coins === 4321, s8);
 
   const err = await pool.errors();
   check("Tanpa galat konsol", !err.length, err.slice(0, 5));
