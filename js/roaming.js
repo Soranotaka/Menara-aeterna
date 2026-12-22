@@ -2882,9 +2882,10 @@
     return Boolean(cp && cp.mapId && cp.mapId === getMapKey());
   }
 
-  // Laju pengisian (per piksel gerak mesin lama): Dungeon L5 0,024, Lantai 0,031, lainnya 0,041 (FIX-3: separuh).
+  // Laju pengisian (per piksel gerak mesin lama): Dungeon L5 0,032, Lantai 0,041, lainnya 0,055
+  // (FIX-4: 1,5x lebih lambat dari laju sebelum FIX-3).
   function dangerRate() {
-    return state.mapType === 'DUNGEON_L5' ? 0.024 : (state.mapType === 'FLOOR' ? 0.031 : 0.041);
+    return state.mapType === 'DUNGEON_L5' ? 0.032 : (state.mapType === 'FLOOR' ? 0.041 : 0.055);
   }
 
   // Tambah Danger sesuai jarak gerak (satuan piksel mesin lama). true = encounter dimulai.

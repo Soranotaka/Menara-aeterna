@@ -35,11 +35,11 @@ function partData() {
   const texts = skills.map((s) => s.desc + " " + ((s.milestoneLv5 && s.milestoneLv5.desc) || ""));
   check("Teks skill (termasuk Lv5) tanpa BREAK[ ], tanpa rahasia, peti, atau jebakan", !texts.some((t) => /BREAK\[|rahasia|\bpeti\b|jebakan/i.test(t)), texts.filter((t) => /BREAK\[|rahasia|\bpeti\b|jebakan/i.test(t)));
   const M = D.ENEMY_CLASS_MULTS;
-  check("EXP per zona: MOB 75, ELITE 180, MINI_BOSS tetap 220", J([M.MOB.expPerZone, M.ELITE.expPerZone, M.MINI_BOSS.expPerZone]) === "[75,180,220]");
+  check("EXP per zona: MOB 55, ELITE 130 (FIX-4), MINI_BOSS tetap 220", J([M.MOB.expPerZone, M.ELITE.expPerZone, M.MINI_BOSS.expPerZone]) === "[55,130,220]");
   check("Koin per zona tidak berubah (MOB 30, ELITE 65)", M.MOB.coinPerZone === 30 && M.ELITE.coinPerZone === 65);
   const roam = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
-  check("Danger Gauge separuh: 0,024 / 0,031 / 0,041", roam.includes("? 0.024 : (state.mapType === 'FLOOR' ? 0.031 : 0.041)"));
-  check("BUILD v3.11-55", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.11-55";'));
+  check("Danger Gauge (FIX-4): 0,032 / 0,041 / 0,055", roam.includes("? 0.032 : (state.mapType === 'FLOOR' ? 0.041 : 0.055)"));
+  check("BUILD v3.11-56", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.11-56";'));
   check("index.html dan roaming.js tanpa tombol btn-roam-exit", !/btn-roam-exit/.test(roam + fs.readFileSync(path.join(ROOT, "index.html"), "utf8")));
 }
 
@@ -239,12 +239,12 @@ async function partFlow(browser, base, size) {
   r = await g.ev(async () => {
     const q = document.getElementById("quest-line"), main = Sistem.state.quests.active.filter((x) => AeternaData.QUEST_CATALOG[x.id].type === "MAIN").pop();
     const def = AeternaData.QUEST_CATALOG[main.id];
-    const out = { text: q.textContent, want: def.title + ": " + def.desc, inView: __p.inView("#quest-line"), over: __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud", "#dpad"]), h: q.offsetHeight };
+    const out = { text: q.textContent, want: def.desc || def.title, inView: __p.inView("#quest-line"), over: __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud", "#dpad"]), h: q.offsetHeight };
     q.click(); out.open = [q.classList.contains("open"), q.scrollWidth <= q.clientWidth + 1, q.offsetHeight];
     out.overOpen = __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud", "#dpad"]);
     return out;
   });
-  check("Baris tujuan: judul dan tujuan quest MAIN aktif, satu baris kecil", r.text === r.want && r.inView && r.h <= 30, r);
+  check("Baris tujuan: hanya tujuan quest MAIN aktif (FIX-4), maksimal 2 baris", r.text === r.want && r.inView && r.h <= 42, r);
   check("Baris tujuan tidak menutupi Danger Gauge, minimap, HUD, atau D-pad (juga saat dibuka)", !r.over.length && !r.overOpen.length, r);
   check("Ketuk baris tujuan: teks lengkap terbaca", r.open[0] && r.open[1], r.open);
   await g.shot("baris_tujuan_terbuka");

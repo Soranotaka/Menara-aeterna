@@ -581,7 +581,7 @@
     }
     const q = mains[mains.length - 1]; // quest MAIN yang paling baru diambil
     const def = catalog[q.id];
-    const text = (def.title || q.id) + (def.desc ? ": " + def.desc : "");
+    const text = def.desc || def.title || q.id; // FIX-4: hanya desc (judul hampir sama); title bila desc kosong
     if (el.textContent !== text) {
       el.textContent = text;
       el.dataset.quest = q.id;
