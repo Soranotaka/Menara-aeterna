@@ -18,7 +18,7 @@
   const validStats = ["might", "agi", "end", "ins", "res"];
 
   // Skema save P0 v3.6 (Bab 2.1). Kunci localStorage tetap SAVE_KEY.
-  const SAVE_VERSION = "3.10";
+  const SAVE_VERSION = "3.11";
   // Migrasi v3.4/v3.5 (quest ber-ID lama, PERMADEATH_ANNOUNCED pemain lama) hanya untuk save di bawah 3.6.
   const LEGACY_MIGRATION_BELOW = "3.6";
   // Pengaturan PWA (bukan bagian save): { visualFx, parryAid, mute, volume }.
@@ -352,6 +352,7 @@
         checkpoint: null,
         warps: [1],
         usedObjects: [],
+        revealedObjects: [],
         population: 10000,
         coins: 150,
         stress: 0,
@@ -603,6 +604,8 @@
         checkpoint: normalizeCheckpoint(rw.checkpoint),
         warps: normalizeWarps(rw.warps, Math.max(highestFloor, floor)),
         usedObjects: normalizeUsedObjects(rw.usedObjects),
+        // v3.11: objek tersembunyi yang sudah ditemukan, format kunci sama. Save lama = [].
+        revealedObjects: normalizeUsedObjects(rw.revealedObjects),
         population: Number.isFinite(Number(rw.population)) ? Math.max(0, Math.floor(Number(rw.population))) : 10000,
         coins: Math.max(0, Math.floor(Number(rw.coins) || 0)),
         // Stress dibekukan di v3.6: save apa pun dengan stress > 0 direset ke 0.
@@ -853,7 +856,7 @@
     if (!isPlainObject(raw.world)) return wrongType("world bukan objek");
     const w = raw.world;
     const wErr = badNum(w, ["day", "zone", "floor", "highestFloor", "coins", "population", "stress"], "world") ||
-      badArr(w, ["warps", "activeParty", "unlockedMiniDungeons", "clearedDungeons"], "world");
+      badArr(w, ["warps", "activeParty", "unlockedMiniDungeons", "clearedDungeons", "revealedObjects"], "world");
     if (wErr) return wrongType(wErr);
 
     if (raw.roster === undefined) return missing("roster");
@@ -1789,13 +1792,14 @@
     if (!st) return noActiveRun();
     const id = String(mapId || "");
     if (!/^test_[a-z0-9_]+$/.test(id)) return { ok: false, message: "Hanya peta uji test_*." };
-    const list = Array.isArray(st.world.usedObjects) ? st.world.usedObjects : [];
-    const kept = list.filter((k) => String(k).indexOf(id + ":") !== 0);
-    const removed = list.length - kept.length;
-    if (removed > 0) {
-      st.world.usedObjects = kept;
-      save();
-    }
+    let removed = 0;
+    ["usedObjects", "revealedObjects"].forEach((field) => {
+      const list = Array.isArray(st.world[field]) ? st.world[field] : [];
+      const kept = list.filter((k) => String(k).indexOf(id + ":") !== 0);
+      removed += list.length - kept.length;
+      st.world[field] = kept;
+    });
+    if (removed > 0) save();
     return { ok: true, removed };
   }
 
@@ -2673,15 +2677,100 @@
     return { ok: true, service: key, spent: cost };
   }
 
-  // Mini dungeon terlihat bila Insight efektif Sora >= insightReq, atau koordinatnya sudah dibuka. Hanya membaca.
+  /* --------------------------------------------------------------------------
+   * Rahasia peta (P0 v3.11): mini dungeon HIDDEN dan jebakan ber-insightReq
+   * -------------------------------------------------------------------------- */
+  function getMiniDungeonDef(mdId) {
+    const table = getData().MINI_DUNGEONS || {};
+    return mdId && Object.prototype.hasOwnProperty.call(table, mdId) ? table[mdId] : null;
+  }
+
+  // "QUEST" | "HIDDEN". Isian kosong (Zona 2-10) = HIDDEN.
+  function miniDungeonAccess(md) {
+    return String((md && md.access) || "HIDDEN").toUpperCase();
+  }
+
+  // Gerbang mini dungeon tampil: sudah ditemukan/dibuka, sudah selesai, atau quest pembukanya aktif/selesai.
+  // Insight tinggi saja belum cukup untuk HIDDEN (lihat revealHidden). Hanya membaca.
   function isMiniDungeonVisible(mdId) {
     const st = ensureState();
-    if (!st) return false;
-    const md = getData().MINI_DUNGEONS[mdId];
-    if (!md) return false;
+    const md = getMiniDungeonDef(mdId);
+    if (!st || !md) return false;
     if ((st.world.unlockedMiniDungeons || []).includes(mdId)) return true;
-    const ins = Number(getDerivedStats("sora").ins) || 0;
-    return ins >= (Number(md.insightReq) || 0);
+    if ((st.world.clearedDungeons || []).includes(mdId)) return true;
+    if (miniDungeonAccess(md) !== "QUEST" || !md.questId) return false;
+    return st.quests.active.some((q) => q.id === md.questId) || st.quests.completed.includes(md.questId);
+  }
+
+  // Objek tersembunyi (jebakan ber-insightReq) sudah pernah ditemukan? Hanya membaca.
+  function isObjectRevealed(mapId, objectId) {
+    const st = ensureState();
+    if (!st || !Array.isArray(st.world.revealedObjects)) return false;
+    return st.world.revealedObjects.includes(usedObjectKey(mapId, objectId));
+  }
+
+  function isAlreadyRevealed(ref) {
+    return ref.mdId ? isMiniDungeonVisible(ref.mdId) : isObjectRevealed(ref.mapId, ref.objectId);
+  }
+
+  // ref = { mdId } atau { mapId, objectId, insightReq }. True bila Insight efektif Sora memenuhi syarat dan
+  // rahasianya belum ditemukan. Tanpa syarat Insight (jebakan tanpa insightReq, gerbang QUEST) = false.
+  // Hanya membaca.
+  function canReveal(ref) {
+    const st = ensureState();
+    if (!st || !isPlainObject(ref)) return false;
+    let req;
+    if (ref.mdId) {
+      const md = getMiniDungeonDef(ref.mdId);
+      if (!md || miniDungeonAccess(md) !== "HIDDEN") return false;
+      req = md.insightReq;
+    } else {
+      if (!ref.mapId || !ref.objectId) return false;
+      req = ref.insightReq;
+    }
+    if (typeof req !== "number" || !Number.isFinite(req)) return false;
+    if (isAlreadyRevealed(ref)) return false;
+    return (Number(getDerivedStats("sora").ins) || 0) >= req;
+  }
+
+  // Catat rahasia yang ditemukan (tampil selamanya), lalu simpan. Ditolak bila canReveal false; yang sudah
+  // ditemukan = { ok: true, already: true } tanpa perubahan.
+  function revealHidden(ref) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (!isPlainObject(ref)) return { ok: false, message: "Belum bisa ditemukan." };
+    if (isAlreadyRevealed(ref)) return { ok: true, already: true };
+    if (!canReveal(ref)) return { ok: false, message: "Belum bisa ditemukan." };
+    if (ref.mdId) {
+      st.world.unlockedMiniDungeons.push(ref.mdId);
+    } else {
+      if (!Array.isArray(st.world.revealedObjects)) st.world.revealedObjects = [];
+      st.world.revealedObjects.push(usedObjectKey(ref.mapId, ref.objectId));
+    }
+    save();
+    return { ok: true };
+  }
+
+  // Khusus panel TES: buka gerbang mini dungeon tanpa quest atau Insight.
+  function devUnlockMiniDungeon(mdId) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const md = getMiniDungeonDef(mdId);
+    if (!md) return { ok: false, message: "Mini dungeon tidak dikenal." };
+    if (!st.world.unlockedMiniDungeons.includes(mdId)) st.world.unlockedMiniDungeons.push(mdId);
+    save();
+    return { ok: true, name: md.name, floor: md.floor };
+  }
+
+  // Khusus panel TES: tambah Insight dasar Sora.
+  function devAddInsight(amount) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    st.roster.sora.stats.ins += Math.max(0, Math.floor(Number(amount) || 0));
+    syncCharacterVitals("sora", false);
+    save();
+    refreshHUD();
+    return { ok: true, ins: getDerivedStats("sora").ins };
   }
 
   /* --------------------------------------------------------------------------
@@ -3605,6 +3694,7 @@
         if (!st.world.clearedDungeons.includes(bid)) {
           st.world.clearedDungeons.push(bid);
           bossJustCleared = bid;
+          awardMiniDungeonSp(st, bid);
           // Bonus +1 SP (Skill Book) untuk Boss Labirin & Extra Boss pertama kali (P2 Bab 1.4 & P3 Bab 3.2)
           if (D.LABYRINTH_BOSSES[bid] || D.EXTRA_BOSSES[bid]) {
             st.roster.sora.sp += 1;
@@ -3625,7 +3715,7 @@
 
       // Event quest (PE-4a): satu ENEMY_DEFEATED per musuh yang kalah, lalu BOSS_CLEARED (hanya clear pertama).
       emitDefeatEvents(st, D, res);
-      if (bossJustCleared) emitEvent("BOSS_CLEARED", { bossId: bossJustCleared });
+      if (bossJustCleared) emitEvent("BOSS_CLEARED", bossClearedPayload(bossJustCleared));
 
       save();
       refreshHUD();
@@ -3734,13 +3824,27 @@
 
   const GRADE_LETTERS = { c: "COMMON", u: "UNCOMMON", r: "RARE", e: "EPIC", l: "LEGEND", m: "MASTER" };
 
-  // Objek gear dibuat Sistem dari ID dasar: STARTER_GEAR, atau pola "<slot3>_z<zona>_<grade>_<subtipe>".
+  // Gear bernama (NAMED_GEAR, P0 v3.11) dari ID dasar, atau null.
+  function getNamedGear(baseId) {
+    const table = getData().NAMED_GEAR || {};
+    return typeof baseId === "string" && Object.prototype.hasOwnProperty.call(table, baseId) ? table[baseId] : null;
+  }
+
+  // Objek gear dibuat Sistem dari ID dasar: STARTER_GEAR, lalu NAMED_GEAR (nama dan efek tetap), lalu pola
+  // "<slot3>_z<zona>_<grade>_<subtipe>".
   function createGearFromBaseId(baseId) {
     const D = getData();
     if (D.STARTER_GEAR && D.STARTER_GEAR[baseId]) {
       const g = deepClone(D.STARTER_GEAR[baseId]);
       g.uid = nextUid("gear");
       return g;
+    }
+    const named = getNamedGear(baseId);
+    if (named) {
+      return createGearItem({
+        baseId, name: named.name, slot: named.slot, subtype: named.subtype, zone: named.zone, grade: named.grade,
+        uniqueEffect: deepClone(named.uniqueEffect)
+      });
     }
     const m = /^([a-z]{3})_z(\d+)_([a-z])_([a-z_]+)$/i.exec(String(baseId || ""));
     if (!m) return null;
@@ -3784,10 +3888,11 @@
     const src = String(source || "").toUpperCase();
     const n = normalizeLoot(loot);
 
-    // Peti tidak berisi gear di atas grade Pasar (Zona 1: tidak ada Rare dari peti, PE-3a B1).
+    // Peti tidak berisi gear di atas grade Pasar (Zona 1: tidak ada Rare dari peti, PE-3a B1), kecuali NAMED_GEAR.
     if (src === "CHEST" && n.gear.length) {
       const maxRank = getShopMaxRank();
       n.gear = n.gear.filter((baseId) => {
+        if (getNamedGear(baseId)) return true;
         const g = gradeOfBaseId(baseId);
         if (g && gradeRank(g) > maxRank) { n.skipped.push(baseId); return false; }
         return true;
@@ -3956,19 +4061,33 @@
     return st.world.usedObjects.includes(usedObjectKey(mapId, objectId));
   }
 
-  // Catat dungeon/mini dungeon selesai (mis. Mini Boss dikalahkan). Tanpa SP bonus (itu khusus boss).
+  // Bonus SP Sora saat mini dungeon PERTAMA kali masuk clearedDungeons (MINI_DUNGEONS.bonusSp). Dipanggil
+  // tepat setelah ID-nya ditambahkan, jadi hanya sekali per save. Dungeon lain: tidak berbuat apa pun.
+  function awardMiniDungeonSp(st, dungeonId) {
+    const md = getMiniDungeonDef(dungeonId);
+    const bonus = md ? Math.max(0, Math.floor(Number(md.bonusSp) || 0)) : 0;
+    if (!bonus) return;
+    st.roster.sora.sp += bonus;
+    notifyUI(md.name + " ditaklukkan! +" + bonus + " SP Bonus untuk Sora.", "success");
+  }
+
+  // Isian event BOSS_CLEARED { bossId, mdId? } dari ID yang baru masuk clearedDungeons.
+  function bossClearedPayload(dungeonId) {
+    return getMiniDungeonDef(dungeonId) ? { bossId: dungeonId, mdId: dungeonId } : { bossId: dungeonId };
+  }
+
+  // Catat dungeon/mini dungeon selesai (mis. Mini Boss dikalahkan). Clear pertama mini dungeon memberi bonusSp.
   function markDungeonCleared(dungeonId) {
     const st = ensureState();
     if (!st) return noActiveRun();
     if (!dungeonId) return { ok: false, message: "ID dungeon kosong." };
     if (st.world.clearedDungeons.includes(dungeonId)) return { ok: true, already: true };
     st.world.clearedDungeons.push(dungeonId);
+    awardMiniDungeonSp(st, dungeonId);
     save();
+    refreshHUD();
     // Event quest (PE-4a): mini dungeon membawa mdId; objective CLEAR cocok dengan bossId atau mdId.
-    const D = getData();
-    const evt = { bossId: dungeonId };
-    if (D.MINI_DUNGEONS && D.MINI_DUNGEONS[dungeonId]) evt.mdId = dungeonId;
-    emitEvent("BOSS_CLEARED", evt);
+    emitEvent("BOSS_CLEARED", bossClearedPayload(dungeonId));
     return { ok: true };
   }
 
@@ -4415,6 +4534,11 @@
     isServiceAvailable,
     isMiniDungeonVisible,
 
+    // PE-9a-1: rahasia peta (P0 v3.11)
+    canReveal,
+    revealHidden,
+    isObjectRevealed,
+
     // Quest 3-Jalur
     startQuest,
     updateQuestProgress,
@@ -4426,6 +4550,8 @@
     // Khusus panel TES
     devSetDungeonGate,
     devLevelUpParty,
+    devUnlockMiniDungeon,
+    devAddInsight,
 
     // Party, Kota & Hasil Tempur
     recruitCompanion,

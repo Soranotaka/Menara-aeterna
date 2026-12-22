@@ -12,9 +12,12 @@
  *   stairs  : [{ col, row }] = sel BAWAH tangga; tangga naik satu tingkat ke UTARA (row - 1)
  *   props   : [{ prop, col, row, solid?, foot?: { w, h } }]; (col,row) = sel kiri-atas tapak,
  *             tapak w x h sel (bawaan 1x1), solid bawaan true
- *   npcs    : [{ id, col, row, charId, dir, name, fallbackText }]
+ *   npcs    : [{ id, col, row, charId, dir, name, fallbackText, talk?: [teks, ...] }]
  *   objects : [{ id, type, col, row, ... }] (PE-6a: CHEST; PE-6b: DOOR, SWITCH, SAFE_SPOT, BLOCKER,
  *             BOSS, TRAP, STAIRS_NEXT, PORTAL_EXIT, DUNGEON_GATE; showFlag/hideFlag/reqFlag)
+ *             PE-9a-1: STAIRS_DOWN, VILLAGE_GATE, VILLAGE_EXIT; MD_GATE { mdId }; CHEST { loot: isi
+ *             Sistem.grantLoot }; MATERIAL { materialId, qty }; TRAP { confirmText (hanya visible: true),
+ *             insightReq (hanya yang tersembunyi) }
  *   spawns  : { default: { col, row, dir }, nama: {...} }
  *   arenaId, bgm, backdrop { sky?, far?, fg?: [nama] }, light "DAY" | "DUSK" | "DUNGEON"
  * Ukuran logis: ubin 64 px, satu tingkat 64 px. Peta uji besar test_big dibuat generator di roaming.js.
@@ -288,7 +291,19 @@
       { id: 'boss_test_obj_mini', type: 'BOSS', col: 7, row: 4, speciesId: 'mon_z1_raider_chief', tier: 'MINI_BOSS' },
       { id: 'boss_test_obj_elite', type: 'BOSS', col: 16, row: 4, speciesId: 'mon_z1_sentinel', tier: 'ELITE' },
       { id: 'stairs_test_obj', type: 'STAIRS_NEXT', col: 11, row: 2, reqFlag: 'TEST_STAIRS',
-        lockedText: 'Tangga tersegel. (Flag uji TEST_STAIRS belum menyala)' }
+        lockedText: 'Tangga tersegel. (Flag uji TEST_STAIRS belum menyala)' },
+      // PE-9a-1
+      { id: 'down_test_obj', type: 'STAIRS_DOWN', col: 22, row: 26 },
+      { id: 'village_test_obj', type: 'VILLAGE_GATE', col: 22, row: 22 },
+      { id: 'md_test_obj', type: 'MD_GATE', col: 1, row: 21, mdId: 'md_z1_1' },
+      { id: 'chest_test_obj_loot', type: 'CHEST', col: 17, row: 20,
+        loot: { coins: 60, items: [{ id: 'potion', qty: 1 }], materials: [{ id: 'mat_z1_e', qty: 1 }], gear: ['acc_z1_r_gema'] } },
+      { id: 'mat_test_obj', type: 'MATERIAL', col: 14, row: 20, materialId: 'mat_z1_u', qty: 3 },
+      { id: 'trap_test_obj_confirm', type: 'TRAP', col: 16, row: 27, mode: 'WAVE', visible: true,
+        confirmText: 'Kepungan uji: satu gelombang serigala. Lanjutkan?',
+        waves: [[{ speciesId: 'mon_z1_wolf', level: 1 }]] },
+      { id: 'trap_test_obj_hidden', type: 'TRAP', col: 19, row: 17, mode: 'WAVE', insightReq: 12,
+        waves: [[{ speciesId: 'mon_z1_wolf', level: 1 }]] }
     ],
     spawns: {
       default: { col: 11, row: 29, dir: 'UP' },

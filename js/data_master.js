@@ -1105,8 +1105,7 @@
       "effects": [
         {
           "tag": "FIELD_MOD",
-          "lanternRadiusPctPerLv": 15,
-          "detectNearSecret": true
+          "lanternRadiusPctPerLv": 15
         },
         {
           "tag": "PASSIVE_HOOK",
@@ -5748,13 +5747,16 @@
       "bonusSp": 1
     }
   },
+  // access "QUEST" (terlihat lewat questId) | "HIDDEN" (ditemukan dengan insightReq). Kosong = "HIDDEN" (Zona 2-10).
   "MINI_DUNGEONS": {
     "md_z1_1": {
       "id": "md_z1_1",
       "zone": 1,
       "floor": 3,
-      "name": "Gua Akar Firstbell",
-      "insightReq": 6,
+      "name": "Sarang Penjarah Reruntuhan",
+      "access": "QUEST",
+      "questId": "sq_z1_f3_lair",
+      "bonusSp": 1,
       "miniBossName": "Kepala Penjarah",
       "bossSpeciesId": "mon_z1_raider_chief",
       "archetypeId": "arch_skirmisher",
@@ -5764,8 +5766,10 @@
       "id": "md_z1_2",
       "zone": 1,
       "floor": 7,
-      "name": "Gudang Penjarah Lama",
-      "insightReq": 8,
+      "name": "Ruang Bawah Tanah Suaka",
+      "access": "HIDDEN",
+      "insightReq": 14,
+      "bonusSp": 2,
       "miniBossName": "Penjaga Batu Lonceng", // nama tampil akhir (customName) menyusul, menunggu kartu PU-1c
       "bossSpeciesId": "mon_z1_sentinel",
       "archetypeId": "arch_armored",
@@ -6216,6 +6220,21 @@
       "grade": "COMMON",
       "reinforce": 0,
       "uniqueEffect": null
+    }
+  },
+  // Gear bernama (P0 v3.11): nama dan efek tetap. Hanya dibuat dari ID dasar (Sistem.grantLoot), tidak
+  // pernah muncul di toko, tempa, drop, atau penilaian.
+  "NAMED_GEAR": {
+    "acc_z1_r_gema": {
+      "baseId": "acc_z1_r_gema",
+      "name": "Jimat Gema Sunyi",
+      "slot": "acc",
+      "subtype": "acc",
+      "zone": 1,
+      "grade": "RARE",
+      "reinforce": 0,
+      "uniqueEffect": ["ue_acc_spd", "ue_acc_fp"],
+      "desc": "Lonceng kecil tanpa lidah. Digoyangkan pun tak bersuara, tetapi pemakainya selalu selangkah lebih awal."
     }
   },
   "GEAR_NAME_PREFIXES": {
