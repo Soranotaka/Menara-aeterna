@@ -5,7 +5,6 @@
  * laga yang dipaksa lewat Tempur._test.
  * Jalankan dari akar repo:  node tests/tu5_uji.js   (Playwright + Chromium)
  *   TU5_BAGIAN=D1,D2,D3   hanya bagian tertentu
- *   TU5_FOTO=folder       simpan tangkapan layar 390x844 beberapa adegan
  */
 "use strict";
 const http = require("http");
@@ -18,7 +17,6 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
   ".png": "image/png", ".webp": "image/webp", ".ogg": "audio/ogg", ".mp3": "audio/mpeg" };
 const J = JSON.stringify;
 const PARTS = (process.env.TU5_BAGIAN || "D1,D2,D3").split(",");
-const FOTO = process.env.TU5_FOTO || "";
 
 const results = [];
 function check(name, cond, info) {
@@ -551,10 +549,20 @@ async function partD3(browser, base) {
   await r.reload();
   s = await r.snap();
   check("Ditutup di awal adegan menang penjaga: pintu tetap terbuka", s.flags.includes("L5_GATEKEEPER_CLEARED") && s.map === "dungeon_l5", s);
+  // Roaming baru mencatat penjaga/bos kalah sesudah adegan BATTLE_END selesai: objeknya masih berdiri.
+  const fights = (id) => r.ev((e) => __p.battles.filter((b) => b.enemies.includes(e)).length, id);
+  const standing = await r.ev(() => __p.find("obj_mboss_d5").solid !== false);
+  await rrun("penjaga pintu", "penjaga pintu");
+  s = await r.snap();
+  check("Penjaga bisa dilawan ulang sesudah muat ulang, adegan menangnya terputar lagi", standing && (await fights("mon_z1_sentinel")) === 1 && s.flags.includes("SEEN_z1_f5_gatekeeper_win"), [standing, s.flags.filter((f) => /gatekeeper/i.test(f))]);
   await r.ev(async () => { await __p.walk("obj_boss_d5", { stopAt: "z1_f5_extra_boss_win" }); });
   await r.reload();
   s = await r.snap();
   check("Ditutup di awal adegan menang bos: tangga Lantai 6 tidak terkunci selamanya", s.flags.includes("L5_BOSS_CLEARED"), s);
+  // Sentuhan berikutnya pada bos yang sudah tercatat kalah menghilangkannya tanpa tempur.
+  const before = await fights("eboss_l5");
+  await rrun("bos lantai", "bos lantai");
+  check("Bos yang sudah kalah hilang sekali sentuh, tanpa tempur ulang", (await fights("eboss_l5")) === before);
   await rrun("portal keluar", "tangga ke Lantai 6");
   check("Sesudah semua muat ulang alur sampai Lantai 6", (await r.ev(() => Roaming.getState().floor)) === 6, await r.snap());
   check("Muat ulang: tidak ada error konsol", !e3.length, e3.slice(0, 5));
@@ -582,32 +590,6 @@ async function partD3(browser, base) {
   await w.close();
 }
 
-// ---------------------------------------------------------------------------- Foto
-async function photos(browser, base) {
-  fs.mkdirSync(FOTO, { recursive: true });
-  const g = await openGame(browser, base, []);
-  const shot = async (name) => { await g.page.waitForTimeout(900); await g.page.screenshot({ path: path.join(FOTO, name + ".png") }); };
-  // Berhenti di baris/pilihan pertama sebuah adegan.
-  const stopLine = async (fn, scene, name, want) => {
-    await g.ev(async ([body, sc, w]) => {
-      const seen = () => w === "choice" ? document.querySelector("#story-choices button") : document.querySelector("#story-portrait:not([hidden])");
-      let done = false;
-      window.__go = new Function("return (" + body + ")")()({ onLine: async () => { if (__p.scenes.includes(sc) && seen()) { done = true; await new Promise((ok) => (window.__resume = ok)); } } });
-      if (w === "choice") __p.choose = "first";
-      for (let i = 0; i < 1500 && !done; i++) await new Promise((ok) => setTimeout(ok, 40));
-    }, [fn, scene, want || "portrait"]);
-    await shot(name);
-    await g.ev(async () => { if (window.__resume) { window.__resume(); window.__resume = null; } await window.__go; });
-  };
-  await stopLine("(o) => __p.newGame('STANDARD', o)", "z1_f1_intro", "1_intro");
-  await g.run(1, stepIndex("gerbang Desa Lantai 2"));
-  await stopLine("(o) => __p.walk('npc_player_f2_1', o)", "z1_f2_day2_players", "2_desa");
-  await g.run(stepIndex("Sesepuh L2 (tugas)"), stepIndex("masuk Dungeon L5"));
-  await stopLine("(o) => __p.walk('obj_mboss_d5', o)", "z1_f5_gatekeeper", "3_penjaga");
-  await g.close();
-  console.log("    foto di " + FOTO);
-}
-
 (async () => {
   if (PARTS.includes("D1")) partD1();
   const srv = await startServer();
@@ -616,7 +598,6 @@ async function photos(browser, base) {
   try {
     if (PARTS.includes("D2")) await partD2(browser, base);
     if (PARTS.includes("D3")) await partD3(browser, base);
-    if (FOTO) await photos(browser, base);
   } catch (e) {
     check("Uji berjalan sampai selesai", false, String(e.message).slice(0, 900));
   }
