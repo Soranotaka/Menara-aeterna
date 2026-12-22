@@ -103,17 +103,17 @@ async function rules(pool) {
     const M = AeternaData.ENEMY_CLASS_MULTS, base = 75 + 5 * 28 + 18;
     out.expBoss = [1, 1.55, 2.05, 2.5].map((k) => Math.round(base * M.EXTRA_BOSS.hp * k * 1.2));
     out.expWolf = [1, 1.55, 2.05, 2.5].map((k) => Math.round(base * k));
-    out.chief = [hp(__t.chief, 1), Math.round(base * M.MINI_BOSS.hp * 1.3 * 1.25)];
+    out.chief = [hp(__t.chief, 1), Math.round(base * M.MINI_BOSS.hp * 1.3 * 1.8)];
     let B = __t.start([Object.assign({}, __t.chief, { breakGauge: 5, slotsByParty: [1, 2, 2, 4], hpMult: 2, armorPct: 50, customName: "Uji" })], team);
     const e = B.enemies[0];
-    out.over = [e.maxBreak, e.slots, e.armorPct, e.maxHp, Math.round(base * M.MINI_BOSS.hp * 2.5 * 2 * 1.25), e.name];
+    out.over = [e.maxBreak, e.slots, e.armorPct, e.maxHp, Math.round(base * M.MINI_BOSS.hp * 2.5 * 2 * 1.8), e.name];
     const h = e.hp; T.damage(e, 100, { armor: true }); out.dmgArmor = h - e.hp;
     T.forceBroken(e); const h2 = e.hp; T.damage(e, 100, { armor: true }); out.dmgBroken = h2 - e.hp;
     Tempur.stop();
     return out;
   });
   check("HP = kelas dan level x k x hpMult (serigala dan eboss_l5, regu 1-4)", J(a2.wolf) === J(a2.expWolf) && J(a2.boss) === J(a2.expBoss), a2);
-  check("Kepala Penjarah: statMod hp 1,25 ikut dikalikan", a2.chief[0] === a2.chief[1], a2.chief);
+  check("Kepala Penjarah: statMod hp 1,8 ikut dikalikan", a2.chief[0] === a2.chief[1], a2.chief);
   check("Isian musuh breakGauge/slotsByParty/hpMult/armorPct/customName menang (Break 5 x 2,5 = 13, slot 4)", a2.over[0] === 13 && a2.over[1] === 4 && a2.over[2] === 50 && a2.over[3] === a2.over[4] && a2.over[5] === "Uji", a2.over);
   check("Zirah 50%: 100 -> 50 selama Break utuh, 100 saat Broken", a2.dmgArmor === 50 && a2.dmgBroken === 100, a2);
 
