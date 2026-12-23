@@ -17,7 +17,7 @@
  *   objects : [{ id, type, col, row, ... }] (PE-6a: CHEST; PE-6b: DOOR, SWITCH, SAFE_SPOT, BLOCKER,
  *             BOSS, TRAP, STAIRS_NEXT, PORTAL_EXIT, DUNGEON_GATE; showFlag/hideFlag/reqFlag)
  *             PE-9a-1: STAIRS_DOWN, VILLAGE_GATE, VILLAGE_EXIT; MD_GATE { mdId }; CHEST { loot: isi
- *             Sistem.grantLoot }; MATERIAL { materialId, qty }; TRAP { confirmText (hanya visible: true),
+ *             Sistem.grantLoot }; MATERIAL { materialId, qty } atau { loot }; TRAP { confirmText (hanya visible: true),
  *             insightReq (hanya yang tersembunyi) }
  *   spawns  : { default: { col, row, dir }, nama: {...} }
  *   arenaId, bgm, backdrop { sky?, far?, fg?: [nama] }, light "DAY" | "DUSK" | "DUNGEON"
@@ -311,6 +311,7 @@
       { id: 'chest_test_obj_loot', type: 'CHEST', col: 17, row: 20,
         loot: { coins: 60, items: [{ id: 'potion', qty: 1 }], materials: [{ id: 'mat_z1_e', qty: 1 }], gear: ['acc_z1_r_gema'] } },
       { id: 'mat_test_obj', type: 'MATERIAL', col: 14, row: 20, materialId: 'mat_z1_u', qty: 3 },
+      { id: 'mat_test_obj_loot', type: 'MATERIAL', col: 14, row: 22, loot: { coins: 35, items: [{ id: 'potion', qty: 1 }] } },
       { id: 'trap_test_obj_confirm', type: 'TRAP', col: 16, row: 27, mode: 'WAVE', visible: true,
         confirmText: 'Kepungan uji: satu gelombang serigala. Lanjutkan?',
         waves: [[{ speciesId: 'mon_z1_wolf', level: 1 }]] },

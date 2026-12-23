@@ -181,7 +181,7 @@ function check(name, cond, info) {
   check("IRONMAN sesudah flag: HP Sora 0 mengakhiri run (aturan lama)", iron.after.gameOver === true && !iron.after.live && !iron.after.hasSave, iron.after);
 
   // ---------------------------------------------------------------- 4. Migrasi save
-  console.log("4. Migrasi save: companion Zona 1, meta.version 3.11, parryAid");
+  console.log("4. Migrasi save: companion Zona 1, meta.version 3.12, parryAid");
   const mig = await page.evaluate(() => {
     const S = Sistem;
     const KEY = "aeterna_pwa_save_v3";
@@ -222,7 +222,7 @@ function check(name, cond, info) {
     return out;
   });
   check("Companion alive:false + world.zone 1 -> alive true, HP 1", mig.a.alive === true && mig.a.hp === 1, mig.a);
-  check("meta.version menjadi \"3.11\" setelah dimuat (PE-9a-1)", mig.a.version === "3.11" && mig.c.version === "3.11", [mig.a.version, mig.c.version]);
+  check("meta.version menjadi \"3.12\" setelah dimuat (PE-9a-1)", mig.a.version === "3.12" && mig.c.version === "3.12", [mig.a.version, mig.c.version]);
   check("meta.parryAid pindah ke aeterna_pwa_settings (kunci lain tetap) lalu dihapus dari save", mig.a.hasParry === false && mig.a.set.parryAid === false && mig.a.set.visualFx === "LITE", mig.a);
   check("parryAid yang sudah ada di pengaturan tidak ditimpa", mig.b.set.parryAid === true && mig.b.set.volume === 0.5 && mig.b.hasParry === false, mig.b);
   check("Zona 2: companion alive:false tetap gugur", mig.b.alive === false, mig.b);

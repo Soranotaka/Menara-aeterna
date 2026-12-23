@@ -39,7 +39,7 @@ function partData() {
   check("Koin per zona tidak berubah (MOB 30, ELITE 65)", M.MOB.coinPerZone === 30 && M.ELITE.coinPerZone === 65);
   const roam = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
   check("Danger Gauge (FIX-4): 0,032 / 0,041 / 0,055", roam.includes("? 0.032 : (state.mapType === 'FLOOR' ? 0.041 : 0.055)"));
-  check("BUILD v3.12-58 (FIX-6)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.12-58";'));
+  check("BUILD v3.12-59 (Kartu Jelajah)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.12-59";'));
   check("index.html dan roaming.js tanpa tombol btn-roam-exit", !/btn-roam-exit/.test(roam + fs.readFileSync(path.join(ROOT, "index.html"), "utf8")));
 }
 
@@ -232,10 +232,12 @@ async function partFlow(browser, base, size) {
   r = await g.ev(async () => {
     await __p.settle();
     const block = __p.find("obj_block_f1");
-    return { story: block.story, marks: __p.marks(), line: document.getElementById("quest-line").textContent, hidden: document.getElementById("quest-line").hidden };
+    // Kartu Jelajah: tangga naik (jauh di utara) baru ditandai sesudah petaknya terungkap.
+    const up = __p.find("obj_stairs_1"), open = Sistem.getExplored("floor_1").includes(Math.floor(up.r / 4) * 11 + Math.floor(up.c / 4));
+    return { story: block.story, up: up.visible, open, marks: __p.marks(), line: document.getElementById("quest-line").textContent, hidden: document.getElementById("quest-line").hidden };
   });
   check("Lantai 1: penghadang dengan adegan siap diberi \"!\" (dunia dan minimap)", r.story && r.marks.some((m) => m.kind === "STORY" && m.id === "obj_block_f1"), r);
-  check("Minimap Lantai 1: tangga naik dan tangga turun ditandai", ["STAIRS_NEXT", "STAIRS_DOWN"].every((k) => r.marks.some((m) => m.kind === k)), r.marks);
+  check("Minimap Lantai 1: tangga turun ditandai, tangga naik belum (petaknya belum terungkap)", r.marks.some((m) => m.kind === "STAIRS_DOWN") && r.up && !r.open && !r.marks.some((m) => m.kind === "STAIRS_NEXT"), r);
   r = await g.ev(async () => {
     const q = document.getElementById("quest-line"), main = Sistem.state.quests.active.filter((x) => AeternaData.QUEST_CATALOG[x.id].type === "MAIN").pop();
     const def = AeternaData.QUEST_CATALOG[main.id];
@@ -377,6 +379,8 @@ async function partFlow(browser, base, size) {
     const allowed = ["STAIRS_NEXT", "STAIRS_DOWN", "VILLAGE_GATE", "VILLAGE_EXIT", "DUNGEON_GATE", "PORTAL_EXIT", "STORY"];
     const storyTypes = ["NPC", "FACILITY", "BLOCKER", "BOSS", "INSCRIPTION", "DOOR", "SWITCH", "WARP", "STAIRS", "STAIRS_NEXT", "DUNGEON_GATE", "VILLAGE_GATE", "VILLAGE_EXIT", "TOWN_GATE"];
     const bad = [], seen = {}, buttons = [];
+    // Kartu Jelajah: semua petak lantai dibuka agar semua penanda yang boleh tampil ikut diperiksa.
+    for (let f = 1; f <= 5; f++) Sistem.markExplored("floor_" + f, Array.from({ length: 256 }, (_, i) => i));
     for (const mapId of ["town_z1", "floor_1", "floor_2", "floor_3", "floor_4", "floor_5", "village_2", "village_3", "village_4", "md_z1_1", "dungeon_l5"]) {
       await __p.go({ mapId });
       const objects = Roaming.getMapInfo().objects, byId = {};
