@@ -1751,7 +1751,7 @@
     return refillPouchFromBag(st);
   }
 
-  // Inti isi ulang (tanpa cek zona aman). Hanya dipanggil autoRefillPouch dan touchSafeSpot.
+  // Inti isi ulang (tanpa cek zona aman). Hanya dipanggil autoRefillPouch, touchSafeSpot, dan pos istirahat (CAMP).
   function refillPouchFromBag(st) {
     const p = st.inventory.pouch;
     const s = st.inventory.bag;
@@ -3490,6 +3490,59 @@
     };
   }
 
+  // Pos istirahat (CAMP): berlaku hanya bila peta yang sedang dibuka Roaming punya objek CAMP yang tampil.
+  // Hanya membaca Roaming.getState() dan AeternaMaps.
+  function isCampMap(st) {
+    try {
+      const R = global.Roaming;
+      const rs = R && typeof R.getState === "function" ? R.getState() : null;
+      const maps = global.AeternaMaps;
+      const src = rs && rs.active && maps && isPlainObject(maps[rs.mapId]) ? maps[rs.mapId] : null;
+      const on = (key) => isFlagOn(st.flags && st.flags[key]);
+      return Boolean(src && Array.isArray(src.objects) && src.objects.some((o) =>
+        o && (o.kind || o.type) === "CAMP" && (!o.showFlag || on(o.showFlag)) && (!o.hideFlag || !on(o.hideFlag))));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function rejectWithoutCamp() {
+    return { ok: false, message: "Tidak ada pos istirahat di peta ini." };
+  }
+
+  // Pouch diisi dari tas di pos istirahat, gratis. Lokasi, waktu, dan hari tidak berubah.
+  function refillAtCamp() {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (!isCampMap(st)) return rejectWithoutCamp();
+    return refillPouchFromBag(st);
+  }
+
+  // Istirahat berbayar di pos istirahat: biaya dan pemulihan sama dengan restAtTown, tetapi locationType, waktu,
+  // dan hari TIDAK berubah. Koin kurang = ditolak tanpa perubahan apa pun.
+  function restAtCamp() {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (!isCampMap(st)) return rejectWithoutCamp();
+    const quote = getInnQuote();
+    if (!quote.canAfford) {
+      playSfx("fail");
+      return { ok: false, cost: quote.cost, message: quote.available ? "Koin tidak cukup untuk beristirahat (butuh " + quote.cost + " Koin)." : quote.message };
+    }
+    st.world.coins -= quote.cost;
+    restoreRecruitedVitals(st);
+    refillPouchFromBag(st);
+    playSfx("heal");
+    save();
+    refreshHUD();
+    return {
+      ok: true,
+      spent: quote.cost,
+      coins: st.world.coins,
+      message: "Beristirahat di pos (-" + quote.cost + " Koin). HP dan FP party pulih penuh."
+    };
+  }
+
   // PE-5b: penawaran penginapan untuk kotak konfirmasi UI (biaya dari TOWN_SERVICES.inn.cost, sama
   // dengan restAtTown). HANYA MEMBACA: tidak mengubah koin, HP/FP, hari, atau save.
   // { ok, available, name, cost, coins, canAfford, message }
@@ -3497,7 +3550,7 @@
     const st = ensureState();
     if (!st) return Object.assign(noActiveRun(), { available: false, cost: 0, coins: 0, canAfford: false });
     const inn = getTownService("inn");
-    const available = isServiceAvailable("inn");
+    const available = isServiceAvailable("inn") || Boolean(inn && isCampMap(st));
     const cost = Math.max(0, Math.floor(Number(inn && inn.cost) || 0));
     const coins = Math.max(0, Math.floor(Number(st.world.coins) || 0));
     const canAfford = available && coins >= cost;
@@ -4683,6 +4736,8 @@
     getPartyCandidates,
     restAtTown,
     getInnQuote,
+    refillAtCamp,
+    restAtCamp,
     restStory,
     skipDays,
     setTimeOfDay,
