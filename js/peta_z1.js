@@ -282,6 +282,11 @@
       {
         id: 'npc_test_obj_off', col: 16, row: 24, charId: 'npc_villager', dir: 'DOWN', hideFlag: 'TEST_NPC_OFF',
         name: 'Penjaga Pergi', fallbackText: 'Aku pergi bila TEST_NPC_OFF menyala.'
+      },
+      {
+        id: 'uji_npc_test_obj_bark', col: 8, row: 24, charId: 'npc_villager', dir: 'DOWN',
+        name: 'Pejalan Uji', fallbackText: 'Aku berjalan pelan di sekitar sini.',
+        bark: ['Hati-hati, ada monster di utara.', 'Pos istirahat ada di timur.'], roam: 2
       }
     ],
     objects: [
@@ -317,7 +322,13 @@
         confirmText: 'Kepungan uji: satu gelombang serigala. Lanjutkan?',
         waves: [[{ speciesId: 'mon_z1_wolf', level: 1 }]] },
       { id: 'trap_test_obj_hidden', type: 'TRAP', col: 19, row: 17, mode: 'WAVE', insightReq: 12,
-        waves: [[{ speciesId: 'mon_z1_wolf', level: 1 }]] }
+        waves: [[{ speciesId: 'mon_z1_wolf', level: 1 }]] },
+      // Kartu Monster di Peta: kawanan penjaga (timur laut), kawanan bebas (barat laut), dan pos istirahat.
+      { id: 'uji_mon_test_obj_1', kind: 'MONSTER', col: 15, row: 17, guard: true,
+        enemies: [{ speciesId: 'mon_z1_wolf' }, { speciesId: 'mon_z1_slime' }] },
+      { id: 'uji_mon_test_obj_2', kind: 'MONSTER', col: 7, row: 17,
+        enemies: [{ speciesId: 'mon_z1_wolf' }, { speciesId: 'mon_z1_raider', tier: 'ELITE' }] },
+      { id: 'uji_camp_test_obj', kind: 'CAMP', col: 14, row: 28 }
     ],
     spawns: {
       default: { col: 11, row: 29, dir: 'UP' },

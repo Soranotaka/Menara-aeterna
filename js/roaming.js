@@ -788,9 +788,9 @@
   }
 
   // Baris bicara NPC tanpa adegan: isian talk [teks, ...], selain itu fallbackText.
-  function npcTalkLines(obj) {
+  function npcTalkLines(obj, emptyText) {
     const lines = Array.isArray(obj.talk) ? obj.talk.filter(function (t) { return typeof t === 'string' && t; }) : [];
-    return lines.length ? lines : [obj.fallbackText || '...'];
+    return lines.length ? lines : [obj.fallbackText || emptyText || '...'];
   }
 
   // ---------- Balon obrolan NPC (FIX-3) ----------
@@ -808,8 +808,8 @@
   function screenPointOf(o) {
     if (state.engine === 'TIERED' && tiered.map) {
       const k = Math.max(1, state.dom.canvas.clientWidth || 360) / LOGICAL_W;
-      const x = (o.c + 0.5) * TT;
-      const foot = (o.r + 1) * TT - (o.tier || 0) * TL;
+      const x = o.x;
+      const foot = o.footY;
       return { x: (x - tiered.cam.x) * k, head: (foot - 100 - tiered.cam.y) * k, foot: (foot - tiered.cam.y) * k };
     }
     const foot = (o.r + 0.5) * TILE_H - state.camera.y + 8;
@@ -928,6 +928,7 @@
   // PE-6b: kendali ditahan selama adegan atau balon; lepas setelah done + checkQuestTriggers (B5).
   function talkToNpc(obj) {
     holdControl();
+    obj._barkLeft = 0;
     const session = state.sessionId;
     sendStoryEvent({ type: 'TALK_NPC', npcId: obj.id, floor: state.floor, mapType: state.mapType }, function (info) {
       if (stopIfRunEnded(info)) return;
@@ -2777,6 +2778,8 @@
   function updateDangerUI() {
     const el = state.dom.dangerFill;
     if (!el) return;
+    // Peta tanpa Danger Gauge: bar tidak tampil sama sekali.
+    if (el.parentElement) el.parentElement.hidden = !isDangerMap();
     const pct = isDangerMap() ? clamp(state.danger, 0, 100) : 0;
     el.style.width = pct.toFixed(1) + '%';
 
@@ -3230,6 +3233,8 @@
     if (isMdGate(o) && !o.discovered) return false;
     if (o.type === 'MATERIAL' && o.gathered) return false;
     if (o.type === 'BOSS' && o.defeated) return false;
+    // Kawanan yang kalah hilang sampai peta dimuat lagi. Labirin: hilang setelah checkpoint Safe Spot aktif.
+    if (o.type === 'MONSTER' && (o.defeated || (state.mapType === 'LABYRINTH' && isCheckpointHere()))) return false;
     if (o.type === 'TRAP' && !o.trapKind && o.triggered) return false;
     return true;
   }
@@ -3292,7 +3297,7 @@
     const isTiered = state.engine === 'TIERED' && tiered.map;
     for (let i = 0; i < state.objects.length; i++) {
       const o = state.objects[i];
-      if (live && typeof S.isObjectUsed === 'function' && S.isObjectUsed(mapId, o.id)) applyUsedMark(o);
+      if (live && o.type !== 'MONSTER' && typeof S.isObjectUsed === 'function' && S.isObjectUsed(mapId, o.id)) applyUsedMark(o);
       if (o.type === 'DOOR') o.isOpen = Boolean(o.openFlag) && sysHasFlag(o.openFlag);
       if (o.type === 'DUNGEON_GATE' && o.targetMapType !== 'LABYRINTH') {
         o.gateState = live && typeof S.getDungeonGateState === 'function'
@@ -3379,6 +3384,10 @@
 
   // B4: OBJECT_USED lebih dulu, fungsi objek di dalam done.
   function useObject(obj, ctx) {
+    if (obj.type === 'MONSTER') {
+      startMonsterBattle(obj); // tanpa OBJECT_USED
+      return;
+    }
     const context = ctx || {};
     const session = state.sessionId;
     holdControl();
@@ -3607,9 +3616,14 @@
       return panelHandoff(function () { useWarpPoint(obj); });
     },
 
+    // Prasasti tanpa adegan: balon seperti talk NPC.
     INSCRIPTION: function (obj, info) {
-      if (!info.played) uiToast(obj.fallbackText || 'Tulisan di prasasti sudah pudar.', 'info');
+      if (info.played) return undefined;
+      openTalkBalloon(obj, npcTalkLines(obj, 'Tulisan di prasasti sudah pudar.'), returnControl);
+      return HANDOFF;
     },
+
+    CAMP: function (obj) { return campBehavior(obj); },
 
     // Gerbang kota: langsung ke lantai kota itu (Zona 1: floor_1) titik from_town, tanpa panel dan syarat.
     // Gerbang desa: kembali ke lantai desa itu, titik from_village (depan gerbang desa).
@@ -3900,6 +3914,82 @@
       returnControl();
     });
     return HANDOFF;
+  }
+
+  // ---------- CAMP (pos istirahat): pouch diisi gratis, lalu tawaran istirahat berbayar ----------
+  // Bukan checkpoint dan tidak sekali pakai. Semua perubahan lewat Sistem.refillAtCamp / restAtCamp.
+  function campBehavior(obj) {
+    const refill = callSistem('refillAtCamp');
+    // Sistem sudah memberi pesan sendiri saat ada barang yang pindah.
+    if (refill && !(refill.ok && refill.totalMoved)) uiToast(refill.message, refill.ok ? 'info' : 'warn');
+    uiUpdateHUD();
+    const quote = refill && refill.ok ? callSistem('getInnQuote') : null;
+    if (!quote || !quote.available) return undefined;
+    if (!quote.canAfford) {
+      uiToast('Koin tidak cukup untuk beristirahat (butuh ' + quote.cost + ' Koin).', 'warn');
+      return undefined;
+    }
+    const session = state.sessionId;
+    const answer = function (yes) {
+      if (session !== state.sessionId || !state.active) return;
+      if (yes) {
+        const res = callSistem('restAtCamp');
+        if (res) {
+          if (res.ok) addFloatingText(obj.c, obj.r, 'HP & FP pulih!', '#4ade80');
+          uiToast(res.message, res.ok ? 'success' : 'warn');
+        }
+        uiUpdateHUD();
+      }
+      returnControl();
+    };
+    const text = 'Beristirahat di sini? Biaya ' + quote.cost + ' Koin (koin kamu ' + quote.coins + '). HP dan FP penuh, ailment hilang, hari tidak berganti.';
+    const UI = global.UI;
+    if (UI && typeof UI.confirm === 'function') UI.confirm(text, answer);
+    else answer(global.confirm(text));
+    return HANDOFF;
+  }
+
+  // ---------- MONSTER: tempur melawan satu kawanan di peta ----------
+  // Tanpa OBJECT_USED dan BATTLE_END, tidak dicatat di save. Hasil diterapkan Tempur seperti encounter biasa.
+  function buildMonsterEncounter(obj) {
+    return attachAssists({
+      isBoss: false, isRaid: false,
+      isDungeon: state.mapType === 'MINI_DUNGEON' || state.mapType === 'LABYRINTH',
+      canFlee: true, supportGauge: state.mapType === 'LABYRINTH', retry: 'SELF',
+      zone: state.zone, floor: state.floor, arenaId: pickEncounterArena(obj, false),
+      enemies: obj.enemies.map(function (e) {
+        const elite = String(e.tier || '').toUpperCase() === 'ELITE';
+        const enemy = trapWaveEnemy(Object.assign({}, e, { level: e.level || state.floor + (elite ? 1 : 0) }));
+        if (elite) {
+          enemy.isElite = true;
+          if (!e.customName) enemy.customName += ' (Elite)';
+        }
+        return enemy;
+      })
+    });
+  }
+
+  function startMonsterBattle(obj) {
+    if (state.hold || obj.defeated || obj._visible === false) return;
+    const session = state.sessionId;
+    settleTieredPlayer();
+    holdControl();
+    state.flashColor = '#ef4444';
+    state.flashAlpha = 0.65;
+    playSFX('hit');
+    const enc = buildMonsterEncounter(obj);
+    logControl('BATTLE', { source: 'MONSTER', objectId: obj.id, enc: encounterSummary(enc) });
+    startBattleWithFallback(enc, function (result, applied) {
+      const outcome = (result && result.outcome) || 'WIN';
+      if (session === state.sessionId) {
+        if (outcome === 'WIN') obj.defeated = true;
+        else if (outcome === 'FLEE') {
+          obj.mode = 'RETURN';
+          obj.calm = MON.calm;
+        }
+      }
+      handleBattleResult(result, null, applied);
+    });
   }
 
   // ---------- C5: BOSS (mini bos, ELITE, Extra Boss, Bos Labirin) ----------
@@ -6001,6 +6091,7 @@
       tile: new Array(n), faceName: new Array(n),
       walk: new Uint8Array(n), isVoid: new Uint8Array(n), voidRow: new Uint8Array(h), height: new Int8Array(n), block: new Uint8Array(n),
       staticBlock: null,
+      noGo: new Uint8Array(n), blockRev: 0, actors: [], // sel terlarang untuk monster & orang yang berjalan
       stairBottom: new Uint8Array(n), stairTop: new Uint8Array(n),
       edge: new Uint8Array(n), face: new Uint8Array(n), faceKind: new Uint8Array(n), ao: new Uint8Array(n),
       shadeW: new Uint8Array(n),
@@ -6140,12 +6231,16 @@
         dir: DIR_VEC[dir] ? dir : 'DOWN', name: npc.name || 'Warga',
         fallbackText: npc.fallbackText || npc.text || '...', talk: npc.talk,
         reqFlag: npc.reqFlag || null, hideFlag: npc.hideFlag || null,
+        bark: (Array.isArray(npc.bark) ? npc.bark : []).filter(function (t) { return typeof t === 'string' && t; }),
+        roam: clamp(Math.floor(Number(npc.roam)) || 0, 0, 3),
         label: 'Bicara: ' + (npc.name || 'Warga'), solid: true
       }, npc.col, npc.row);
     });
     (Array.isArray(src.objects) ? src.objects : []).forEach(function (o) {
-      if (!o || !o.id || !o.type) return;
-      const obj = Object.assign({}, o, { id: String(o.id), type: String(o.type), solid: o.solid !== false });
+      const type = o && (o.type || o.kind); // "kind" = nama lain isian "type"
+      if (!o || !o.id || !type) return;
+      const obj = Object.assign({}, o, { id: String(o.id), type: String(type), solid: o.solid !== false });
+      delete obj.kind;
       delete obj.col;
       delete obj.row;
       // "tier" di data objek = tingkat musuh (MINI_BOSS/ELITE); di mesin bertingkat obj.tier = tingkat tanah.
@@ -6164,6 +6259,7 @@
         obj.label = TIERED_OBJECT_LABELS[obj.type] || 'Periksa';
       }
       if (obj.type === 'TRAP') obj.solid = false; // jebakan diinjak, tidak pernah menghalangi
+      if (obj.type === 'MONSTER' && !prepareMonster(tm, obj)) return;
       addEntity(obj, o.col, o.row);
     });
 
@@ -6192,6 +6288,9 @@
     }
     if (!tm.spawns.default) tm.spawns.default = { c: 0, r: 0, dir: 'UP' };
 
+    tm.actors = tm.objects.filter(function (o) { return o.type === 'MONSTER' || o.roam || (o.bark && o.bark.length); });
+    tm.actors.forEach(function (o) { initActor(o); });
+
     tm.reach = checkTieredReachability(tm);
     if (!tm.reach.ok) warnMap(tm, 'uji keterjangkauan gagal: ' + JSON.stringify(tm.reach.summary));
     rebuildTieredBlock(tm);
@@ -6204,7 +6303,7 @@
     DOOR: 'Periksa Pintu', SWITCH: 'Tarik Tuas', SAFE_SPOT: 'Istirahat (Safe Spot)', BLOCKER: 'Periksa',
     BOSS: 'Hadapi', STAIRS_NEXT: 'Naik Tangga', PORTAL_EXIT: 'Keluar', DUNGEON_GATE: 'Gerbang Dungeon',
     INSCRIPTION: 'Baca Prasasti', STAIRS_DOWN: 'Turun Tangga', VILLAGE_GATE: 'Masuk Desa', VILLAGE_EXIT: 'Keluar Desa',
-    TOWN_GATE: 'Keluar Kota', MATERIAL: 'Ambil'
+    TOWN_GATE: 'Keluar Kota', MATERIAL: 'Ambil', CAMP: 'Pos Istirahat', MONSTER: 'Hadapi'
   };
 
   // Sel solid = prop + NPC/objek yang tampil dan solid saat ini (B1: objek tak tampil tidak solid).
@@ -6212,12 +6311,15 @@
     if (!tm || !tm.staticBlock) return;
     const before = tm.block.slice();
     tm.block.set(tm.staticBlock);
+    for (let i = 0; i < tm.noGo.length; i++) tm.noGo[i] = tm.stairBottom[i] || tm.stairTop[i];
     for (let k = 0; k < tm.objects.length; k++) {
       const o = tm.objects[k];
-      if (!isObjectSolidNow(o)) continue;
       const i = tIdx(tm, o.c, o.r);
-      if (i >= 0) tm.block[i] = 1;
+      if (i < 0 || o.type === 'MONSTER') continue; // monster tidak menghalangi: disentuh = tempur
+      if ((o._visible !== false || isMdGate(o)) && !(o.type === 'DOOR' && o.isOpen)) tm.noGo[i] = 1;
+      if (isObjectSolidNow(o)) tm.block[i] = 1;
     }
+    tm.blockRev++;
     // Minimap menggambar sel solid: gambar ulang hanya bila ada yang berubah.
     if (before.some(function (v, i) { return v !== tm.block[i]; })) tm.minimapDirty = true;
   }
@@ -6537,8 +6639,9 @@
     const tm = tiered.map;
     if (!tm || r < 0 || r >= tm.h) return null;
     const list = tm.entsByRow[r];
-    for (let i = 0; i < list.length; i++) if (list[i].c === c && list[i]._visible !== false) return list[i];
-    return null;
+    for (let i = 0; i < list.length; i++) if (list[i].c === c && list[i].r === r && list[i]._visible !== false) return list[i];
+    // Yang sedang melangkah ke utara masih digambar di baris asalnya.
+    return tm.actors.find(function (o) { return o.c === c && o.r === r && o._visible !== false; }) || null;
   }
 
   // Jebakan TRAP baru yang masih aktif di sel ini (tampil maupun tersembunyi).
@@ -6572,6 +6675,11 @@
     p.dir = dir;
     const nc = p.c + v[0], nr = p.r + v[1];
     if (tCanStep(tm, p.c, p.r, nc, nr)) {
+      const mon = monsterAt(tm, nc, nr);
+      if (mon) {
+        startMonsterBattle(mon);
+        return false;
+      }
       const trap = trapConfirmed ? null : tieredTrapAt(nc, nr);
       const confirmText = trap ? trapConfirmText(trap) : null;
       if (confirmText) {
@@ -6641,7 +6749,12 @@
   }
 
   // Jalur BFS dengan aturan langkah bertingkat ke sel tujuan (atau ke sel di sebelah objek, setingkat).
+  // Monster dihindari berikut sel di sebelahnya; tanpa jalan seperti itu, hanya selnya.
   function tieredPathTo(goalC, goalR, obj) {
+    return tieredPathAvoiding(goalC, goalR, obj, 1) || tieredPathAvoiding(goalC, goalR, obj, 0);
+  }
+
+  function tieredPathAvoiding(goalC, goalR, obj, monGap) {
     const tm = tiered.map;
     const p = tiered.player;
     const n = tm.w * tm.h;
@@ -6650,6 +6763,13 @@
     const avoid = new Uint8Array(n);
     tm.objects.forEach(function (o) {
       if (isTrapShown(o) && (obj || o.c !== goalC || o.r !== goalR)) avoid[tIdx(tm, o.c, o.r)] = 1;
+      if (o.type !== 'MONSTER' || o === obj || o._visible === false) return;
+      for (let dr = -monGap; dr <= monGap; dr++) {
+        for (let dc = -monGap; dc <= monGap; dc++) {
+          const j = Math.abs(dc) + Math.abs(dr) <= monGap ? tIdx(tm, o.c + dc, o.r + dr) : -1;
+          if (j >= 0) avoid[j] = 1;
+        }
+      }
     });
     if (obj) {
       const oi = tIdx(tm, obj.c, obj.r);
@@ -6740,8 +6860,9 @@
         tieredTryStep(input);
       } else if (tiered.path.length) {
         const next = tiered.path.shift();
+        const blocked = monsterAt(tm, next.c, next.r); // monster menghadang jalur ketuk: berhenti
         const dir = next.r < p.r ? 'UP' : next.r > p.r ? 'DOWN' : next.c < p.c ? 'LEFT' : 'RIGHT';
-        if (!tieredTryStep(dir)) tiered.path = [];
+        if (blocked || !tieredTryStep(dir)) stopTapWalk();
       } else if (tiered.autoTarget) {
         const target = tiered.autoTarget;
         tiered.autoTarget = null;
@@ -6756,12 +6877,303 @@
       }
     }
 
+    updateActors(tm, dt);
     updateTieredCamera(dt, false);
 
     const near = tieredFindNearby();
     if (near !== state.nearbyObj) {
       state.nearbyObj = near;
       updateActionButton();
+    }
+  }
+
+  // ---------- Monster & orang yang berjalan ----------
+  // Semua dipanggil dari updateTiered: ikut berhenti saat adegan, tempur, menu, kotak quest, atau balon obrolan.
+  // Jarak "langkah" = jumlah langkah BFS di sel yang boleh dimasuki monster; jarak "sel" = garis lurus.
+  const MON = {
+    chase: 4,      // mulai mengejar: pemain tercapai dalam sekian langkah
+    giveUp: 7,     // pulang: pemain lebih jauh dari sekian langkah
+    leash: 8,      // pulang: tempatnya lebih jauh dari sekian langkah
+    wander: 3,     // jari-jari mondar-mandir (sel)
+    chaseStep: 0.24, walkStep: 0.5, // detik per sel
+    calm: 3,       // detik tidak mengejar (sesudah Kabur, atau Lanjutkan di dekatnya)
+    resumeNear: 4, // sel
+    size: 112, activeRange: 14 // di luar jarak ini (sel) tidak mondar-mandir
+  };
+  const BARK = { near: 3, rearm: 6, time: 3 };
+  const NPC_WALK_STEP = 0.55, NPC_YIELD = 4; // detik per sel; detik berdiri diam saat pemain di sebelahnya
+  const STEPS4 = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  const actorRng = createRNG(Date.now() % 1000003); // tidak memakai Math.random permainan
+
+  // Isian enemies yang sah: 1-3 musuh ber-speciesId yang ada di data. false = objek diabaikan.
+  function prepareMonster(tm, obj) {
+    const known = global.AeternaData && global.AeternaData.MONSTER_SPECIES;
+    const list = (Array.isArray(obj.enemies) ? obj.enemies : []).filter(function (e) {
+      return e && e.speciesId && (!known || known[e.speciesId]);
+    });
+    if (!list.length || list.length !== obj.enemies.length || list.length > 3) warnMap(tm, obj.id + ': isian enemies tidak sah.');
+    if (!list.length) return false;
+    obj.enemies = list.slice(0, 3);
+    const elite = obj.enemies.find(function (e) { return String(e.tier || '').toUpperCase() === 'ELITE'; });
+    obj.speciesId = (elite || obj.enemies[0]).speciesId; // yang digambar
+    obj.enemyTier = elite ? 'ELITE' : 'MOB';
+    obj.solid = false;
+    return true;
+  }
+
+  function initActor(o) {
+    o.homeC = o.c;
+    o.homeR = o.r;
+    o.step = null;   // { fc, fr, t, dur } langkah yang sedang berjalan; o.c, o.r sudah sel tujuan
+    o.wait = 0.4 + actorRng() * 1.6;
+    if (o.type === 'MONSTER') {
+      o.mode = 'IDLE'; // IDLE | CHASE | RETURN
+      o.calm = 0;
+      o.faceRight = false;
+    }
+    o._barkReady = true;
+    o._barkLeft = 0;
+    o._barkNext = 0;
+  }
+
+  function monsterAt(tm, c, r) {
+    return tm.actors.find(function (o) { return o.type === 'MONSTER' && o.c === c && o.r === r && o._visible !== false; }) || null;
+  }
+
+  // Sel pemain untuk monster: tujuan langkah yang sedang berjalan.
+  function playerCell() {
+    const p = tiered.player;
+    return p.moving ? { c: p.toC, r: p.toR } : { c: p.c, r: p.r };
+  }
+
+  function isPlayerOn(c, r) {
+    const p = tiered.player;
+    return (p.c === c && p.r === r) || (p.moving && p.toC === c && p.toR === r);
+  }
+
+  function stopTapWalk() {
+    tiered.path = [];
+    tiered.autoTarget = null;
+    tiered.tapMarker = null;
+  }
+
+  // Tempur mulai di tengah langkah: pemain langsung berada di sel tujuannya.
+  function settleTieredPlayer() {
+    const p = tiered.player;
+    stopTapWalk();
+    if (!p.moving) return;
+    p.c = p.toC; p.r = p.toR; p.tier = p.toT;
+    p.moving = false;
+    p.steps++;
+    if (tiered.map.light === 'DUNGEON') markExploredAround(tiered.map, p.c, p.r);
+    exploreAround(p.c, p.r);
+  }
+
+  // Jarak langkah dari (c, r) sampai maxDepth; -1 = tidak tercapai. avoid(c, r) opsional.
+  function walkField(tm, c, r, maxDepth, avoid) {
+    const dist = new Int16Array(tm.w * tm.h).fill(-1);
+    const queue = [tIdx(tm, c, r)];
+    dist[queue[0]] = 0;
+    for (let head = 0; head < queue.length; head++) {
+      const cur = queue[head];
+      if (dist[cur] >= maxDepth) break;
+      const cc = cur % tm.w, cr = (cur - cc) / tm.w;
+      for (let k = 0; k < 4; k++) {
+        const nc = cc + STEPS4[k][0], nr = cr + STEPS4[k][1];
+        const ni = tIdx(tm, nc, nr);
+        if (ni < 0 || dist[ni] !== -1 || tm.noGo[ni] || !tCanStep(tm, cc, cr, nc, nr) || (avoid && avoid(nc, nr))) continue;
+        dist[ni] = dist[cur] + 1;
+        queue.push(ni);
+      }
+    }
+    return dist;
+  }
+
+  // Jarak langkah ke pemain: dihitung ulang hanya bila sel pemain atau penghalang berubah.
+  function playerField(tm) {
+    const at = playerCell();
+    const key = at.c + ',' + at.r + ',' + tm.blockRev;
+    if (tm.playerFieldKey !== key) {
+      tm.playerFieldKey = key;
+      tm.playerField = walkField(tm, at.c, at.r, MON.giveUp, null);
+    }
+    return tm.playerField;
+  }
+
+  function moveEntityRow(tm, o, row) {
+    if (o._row === undefined) o._row = o.r;
+    if (o._row === row) return;
+    const list = tm.entsByRow[o._row];
+    list.splice(list.indexOf(o), 1);
+    tm.entsByRow[row].push(o);
+    o._row = row;
+  }
+
+  function beginActorStep(tm, o, nc, nr, dur) {
+    const fc = o.c, fr = o.r;
+    if (o._row === undefined) o._row = fr;
+    o.step = { fc: fc, fr: fr, t: 0, dur: dur };
+    o.c = nc;
+    o.r = nr;
+    if (nc !== fc) o.faceRight = nc > fc;
+    o.dir = nr < fr ? 'UP' : nr > fr ? 'DOWN' : nc < fc ? 'LEFT' : 'RIGHT';
+    moveEntityRow(tm, o, Math.max(fr, nr)); // digambar di baris selatan selama melangkah
+    if (o.type === 'NPC') rebuildTieredBlock(tm);
+  }
+
+  // Majukan langkah; true = masih melangkah. Tingkat tanah selalu sama (sel tangga terlarang).
+  function advanceActorStep(tm, o, dt) {
+    const s = o.step;
+    if (!s) return false;
+    s.t = Math.min(1, s.t + dt / s.dur);
+    o.x = (s.fc + (o.c - s.fc) * s.t + 0.5) * TT;
+    o.footY = (s.fr + (o.r - s.fr) * s.t + 1) * TT - o.tier * TL;
+    if (s.t < 1) return true;
+    o.step = null;
+    moveEntityRow(tm, o, o.r);
+    return false;
+  }
+
+  function canActorEnter(tm, o, nc, nr) {
+    const i = tIdx(tm, nc, nr);
+    return i >= 0 && !tm.noGo[i] && tCanStep(tm, o.c, o.r, nc, nr) && !monsterAt(tm, nc, nr);
+  }
+
+  // Satu langkah acak di dalam jari-jari (sel) dari tempatnya.
+  function wanderStep(tm, o, radius, dur) {
+    const options = STEPS4.map(function (d) { return [o.c + d[0], o.r + d[1]]; }).filter(function (n) {
+      return Math.hypot(n[0] - o.homeC, n[1] - o.homeR) <= radius && !isPlayerOn(n[0], n[1]) && canActorEnter(tm, o, n[0], n[1]);
+    });
+    o.wait = 0.5 + actorRng() * 1.8;
+    if (!options.length) return;
+    const n = options[Math.floor(actorRng() * options.length)];
+    beginActorStep(tm, o, n[0], n[1], dur);
+  }
+
+  // Langkah ke tetangga yang nilainya satu lebih kecil di peta jarak. false = terhalang.
+  function descendField(tm, o, field, dur) {
+    const d = field[tIdx(tm, o.c, o.r)];
+    for (let k = 0; k < 4 && d > 0; k++) {
+      const nc = o.c + STEPS4[k][0], nr = o.r + STEPS4[k][1];
+      const ni = tIdx(tm, nc, nr);
+      if (ni < 0 || field[ni] !== d - 1 || isPlayerOn(nc, nr) || !canActorEnter(tm, o, nc, nr)) continue;
+      beginActorStep(tm, o, nc, nr, dur);
+      return true;
+    }
+    return false;
+  }
+
+  function startChase(tm, o) {
+    o.mode = 'CHASE';
+    o.wait = 0;
+    o.homeField = walkField(tm, o.homeC, o.homeR, MON.leash, null);
+    if (o.step) o.step.dur = Math.min(o.step.dur, MON.chaseStep);
+    stopTapWalk(); // mode ketuk berhenti saat ada yang mulai mengejar
+  }
+
+  // true = tempur dimulai.
+  function updateMonster(tm, o, dt) {
+    if (o.calm > 0) o.calm -= dt;
+    if (o.wait > 0) o.wait -= dt;
+    const at = playerCell();
+    const here = tIdx(tm, o.c, o.r);
+    const d = playerField(tm)[here];
+    if (o.mode === 'IDLE' && !(o.calm > 0) && d >= 0 && d <= MON.chase) startChase(tm, o);
+    if (o.mode === 'CHASE' && (d < 0 || o.homeField[here] < 0)) {
+      o.mode = 'RETURN';
+      o.wait = 0;
+    }
+    if (advanceActorStep(tm, o, dt) || o.wait > 0) return false;
+    if (o.mode === 'CHASE') {
+      if (d <= 1) {
+        // Pemain di sel terlarang (gerbang, tangga, jebakan): monster menunggu di luarnya.
+        if (tm.noGo[tIdx(tm, at.c, at.r)]) return false;
+        if (at.c !== o.c) o.faceRight = at.c > o.c;
+        startMonsterBattle(o);
+        return true;
+      }
+      if (!descendField(tm, o, playerField(tm), MON.chaseStep)) o.wait = 0.15;
+    } else if (o.mode === 'RETURN') {
+      if (o.c === o.homeC && o.r === o.homeR) {
+        o.mode = 'IDLE';
+        o.wait = 0.8;
+        return false;
+      }
+      // Memutari pemain dan kawanan lain; terhalang = coba lagi sebentar kemudian.
+      const home = walkField(tm, o.homeC, o.homeR, 24, function (c, r) {
+        return (c !== o.c || r !== o.r) && (isPlayerOn(c, r) || Boolean(monsterAt(tm, c, r)));
+      });
+      if (!descendField(tm, o, home, MON.chaseStep)) o.wait = 0.4;
+    } else if (!o.guard && Math.hypot(o.c - at.c, o.r - at.r) <= MON.activeRange) {
+      wanderStep(tm, o, MON.wander, MON.walkStep);
+    }
+    return false;
+  }
+
+  function updateBark(o, dist, dt) {
+    if (o._barkLeft > 0) o._barkLeft -= dt;
+    if (dist > BARK.rearm) o._barkReady = true;
+    else if (dist <= BARK.near && o._barkReady) {
+      o._barkReady = false;
+      o._barkLeft = BARK.time;
+      o._barkText = o.bark[o._barkNext++ % o.bark.length];
+    }
+  }
+
+  function updateNpcActor(tm, o, dt) {
+    const at = playerCell();
+    const dist = Math.hypot(o.c - at.c, o.r - at.r);
+    if (o.bark.length) updateBark(o, dist, dt);
+    if (!o.roam || advanceActorStep(tm, o, dt)) return;
+    // Berdiri sebentar bagi pemain yang di sebelahnya atau sedang menuju ke sini (mode ketuk).
+    o._near = dist <= 1 ? (o._near || 0) + dt : 0;
+    if (tiered.autoTarget === o || (o._near > 0 && o._near < NPC_YIELD)) return;
+    o.wait -= dt;
+    if (o.wait <= 0 && dist <= MON.activeRange) wanderStep(tm, o, o.roam, NPC_WALK_STEP);
+  }
+
+  function updateActors(tm, dt) {
+    if (state.hold || state.paused) return;
+    for (let i = 0; i < tm.actors.length; i++) {
+      const o = tm.actors[i];
+      if (o._visible === false) continue;
+      if (o.type !== 'MONSTER') updateNpcActor(tm, o, dt);
+      else if (updateMonster(tm, o, dt)) return;
+    }
+  }
+
+  // Lanjutkan menaruh pemain di dekat tempat kawanan: tidak langsung mengejar.
+  function calmMonstersNearResume(tm) {
+    const p = tiered.player;
+    tm.actors.forEach(function (o) {
+      if (o.type === 'MONSTER' && Math.hypot(o.homeC - p.c, o.homeR - p.r) <= MON.resumeNear) o.calm = MON.calm;
+    });
+  }
+
+  // Balon pendek di atas orang (kanvas, satu baris, tidak menahan kendali).
+  function drawBarks(ctx, tm, camX, vw) {
+    for (let i = 0; i < tm.actors.length; i++) {
+      const o = tm.actors[i];
+      if (!(o._barkLeft > 0) || o._visible === false || talk.obj === o) continue;
+      ctx.font = '600 24px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      let text = o._barkText;
+      while (text.length > 4 && ctx.measureText(text).width > vw - 56) text = text.replace(/.…?$/, '…');
+      const w = Math.ceil(ctx.measureText(text).width) + 28;
+      const y = o.footY - (o._story ? 196 : 158);
+      const x = clamp(o.x, camX + w / 2 + 12, Math.max(camX + w / 2 + 12, camX + vw - w / 2 - 12));
+      ctx.globalAlpha = clamp(o._barkLeft / 0.4, 0, 1);
+      ctx.fillStyle = 'rgba(250,246,235,0.95)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x - w / 2, y - 22, w, 42, 12);
+      else ctx.rect(x - w / 2, y - 22, w, 42);
+      ctx.moveTo(o.x + 8, y + 19);
+      ctx.lineTo(o.x, y + 31);
+      ctx.lineTo(o.x - 8, y + 19);
+      ctx.fill();
+      ctx.fillStyle = '#1e1b16';
+      ctx.fillText(text, x, y + 8);
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -7134,7 +7546,7 @@
   function drawTieredEntity(ctx, o) {
     if (o.type === 'NPC') {
       drawShadow(ctx, o.x, o.footY, 24);
-      drawCharSprite(ctx, o.charId, o.x, o.footY, o.dir, 0);
+      drawCharSprite(ctx, o.charId, o.x, o.footY, o.dir, o.step ? Math.floor(state.elapsed * 6) % CHAR_SHEET_COLS : 0);
       return;
     }
     if (o.type === 'CHEST') {
@@ -7314,6 +7726,15 @@
     ctx.fillRect(Math.round(o.x + 5 * s), Math.round(o.footY - 80 * s), 7, 5);
   }
 
+  // Aura ELITE: cincin merah keunguan berdenyut di kaki.
+  function drawEliteAura(ctx, o, size) {
+    const a = 0.35 + 0.2 * Math.sin(state.elapsed * 3);
+    ctx.fillStyle = 'rgba(190,40,90,' + a.toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.ellipse(o.x, o.footY - 6, size * 0.36, size * 0.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   const TIERED_ENTITY_DRAW = {
     DOOR: function (ctx, o) {
       if (o.isOpen) {
@@ -7362,16 +7783,22 @@
     BOSS: function (ctx, o) {
       const elite = enemyTierOf(o) === 'ELITE';
       const size = elite ? Math.round(144 * 1.15) : 144;
-      if (elite) {
-        // Aura ELITE: cincin merah keunguan berdenyut di kaki.
-        const a = 0.35 + 0.2 * Math.sin(state.elapsed * 3);
-        ctx.fillStyle = 'rgba(190,40,90,' + a.toFixed(3) + ')';
-        ctx.beginPath();
-        ctx.ellipse(o.x, o.footY - 6, size * 0.36, size * 0.12, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      if (elite) drawEliteAura(ctx, o, size);
       drawShadow(ctx, o.x, o.footY, 40);
       drawMonsterOrSilhouette(ctx, o, 0, size, elite ? '#e879f9' : '#f87171');
+    },
+    MONSTER: function (ctx, o) {
+      const elite = o.enemyTier === 'ELITE';
+      const size = elite ? Math.round(MON.size * 1.15) : MON.size;
+      if (elite) drawEliteAura(ctx, o, size);
+      drawShadow(ctx, o.x, o.footY, 30);
+      ctx.save();
+      if (o.faceRight) {
+        ctx.translate(2 * o.x, 0);
+        ctx.scale(-1, 1);
+      }
+      drawMonsterOrSilhouette(ctx, o, 1, size, elite ? '#e879f9' : '#f87171');
+      ctx.restore();
     },
     TRAP: function (ctx, o) {
       if (!isTrapShown(o)) return; // tersembunyi dan belum ditemukan
@@ -7430,6 +7857,7 @@
     }
   };
 
+  TIERED_ENTITY_DRAW.CAMP = TIERED_ENTITY_DRAW.SAFE_SPOT;
   TIERED_ENTITY_DRAW.VILLAGE_EXIT = TIERED_ENTITY_DRAW.VILLAGE_GATE;
   TIERED_ENTITY_DRAW.MINI_DUNGEON_GATE = TIERED_ENTITY_DRAW.MD_GATE;
 
@@ -7682,6 +8110,7 @@
       ctx.fillText(label, o.x, ly + 2);
     }
     drawTieredMarks(ctx, tm);
+    drawBarks(ctx, tm, camX, v.vw);
     for (let j = state.floatingTexts.length - 1; j >= 0; j--) {
       const ft = state.floatingTexts[j];
       const a = clamp(ft.life / ft.maxLife, 0, 1);
@@ -7983,10 +8412,13 @@
     const hit = tieredScreenToCell(e.clientX, e.clientY);
     if (!hit) return;
     const ins = getSoraInsight();
-    const obj = tieredObjectAt(hit.c, hit.r);
+    // Yang sedang melangkah juga bisa diketuk di sel asalnya.
+    const obj = tieredObjectAt(hit.c, hit.r) || tm.actors.find(function (o) {
+      return o.step && o._visible !== false && o.step.fc === hit.c && o.step.fr === hit.r;
+    }) || null;
     const tappable = obj && isObjectInteractable(obj, ins) ? obj : null;
-    if (tappable && !p.moving && Math.abs(hit.c - p.c) + Math.abs(hit.r - p.r) === 1 &&
-        tm.height[tIdx(tm, hit.c, hit.r)] === tm.height[tIdx(tm, p.c, p.r)]) {
+    if (tappable && !p.moving && Math.abs(tappable.c - p.c) + Math.abs(tappable.r - p.r) === 1 &&
+        tm.height[tIdx(tm, tappable.c, tappable.r)] === tm.height[tIdx(tm, p.c, p.r)]) {
       state.nearbyObj = tappable;
       executeContextAction();
       return;
@@ -8094,6 +8526,7 @@
     tiered.tapMarker = null;
     tiered.visualFx = getVisualFx();
     tm.props.forEach(function (it) { it.topAlpha = 1; });
+    if (cfg.resume) calmMonstersNearResume(tm);
     if (tm.light === 'DUNGEON') markExploredAround(tm, p.c, p.r);
     beginExplore(tm.id, tm.mapType, tm.w, tm.h);
     exploreAround(p.c, p.r); // sebelum recordPosition: ikut tersimpan
@@ -9186,6 +9619,24 @@
       miniBossEncounter: function (obj) { return encounterSummary(buildMiniBossEncounter(obj, obj.speciesId, 'MINI_BOSS')); },
       waveEnemy: function (e) { return trapWaveEnemy(e); },
       validArenaId: validArenaId,
+      monsterEncounter: function (id) {
+        const obj = state.objects.find(function (o) { return o.id === id && o.type === 'MONSTER'; });
+        return obj ? Object.assign(encounterSummary(buildMonsterEncounter(obj)), { retry: 'SELF' }) : null;
+      },
+      // Monster dan orang yang berjalan (hanya membaca). steps = langkah ke pemain, -1 = tidak tercapai.
+      actors: function () {
+        const tm = tiered.map;
+        return tm ? tm.actors.map(function (o) {
+          return {
+            id: o.id, type: o.type, c: o.c, r: o.r, homeC: o.homeC, homeR: o.homeR, x: o.x, footY: o.footY, moving: Boolean(o.step),
+            mode: o.mode || null, calm: o.calm || 0, visible: o._visible !== false, speciesId: o.speciesId || null, tier: o.enemyTier || null,
+            faceRight: Boolean(o.faceRight), steps: o.type === 'MONSTER' ? playerField(tm)[tIdx(tm, o.c, o.r)] : null,
+            bark: o._barkLeft > 0 ? o._barkText : null, story: Boolean(o._story)
+          };
+        }) : [];
+      },
+      tapPath: function (c, r) { return tieredPathTo(c, r, null); },
+      field: function (c, r, depth) { return Array.from(walkField(tiered.map, c, r, depth, null)); },
       // Gerak alam dan peralihan tanah (hanya membaca).
       nature: function () {
         return {

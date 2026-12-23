@@ -2532,6 +2532,7 @@
         mapType: rp.mapType,
         customMapId: rp.customMapId || null,
         spawn: rp.spawn,
+        resume: true, // kawanan di dekat titik lanjut menunggu sebentar sebelum mengejar
         onExitTown: makeExitToTown(rp.zone)
       });
     };
