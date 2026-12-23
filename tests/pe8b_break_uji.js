@@ -154,8 +154,8 @@ function check(name, cond, info) {
     return out;
   });
   const eq = (r, brk, slots) => r.brk === brk && r.gauge === brk && r.slots === slots && r.tokens === slots;
-  check("ENEMY_TIER_DEFAULTS sesuai kartu PE-10a (Break, slotsByParty, hpMult, armorPct); hpMult MOB 2,5 dan ELITE 1,5 (FIX-5)", src.table === JSON.stringify({
-    MOB: { breakGauge: 2, slotsByParty: [1, 1, 1, 1], hpMult: 2.5, armorPct: 0 }, ELITE: { breakGauge: 3, slotsByParty: [1, 1, 1, 1], hpMult: 1.5, armorPct: 0 },
+  check("ENEMY_TIER_DEFAULTS sesuai kartu PE-10a (Break, slotsByParty, hpMult, armorPct); hpMult MOB 2 dan ELITE 1,25 (FIX-6)", src.table === JSON.stringify({
+    MOB: { breakGauge: 2, slotsByParty: [1, 1, 1, 1], hpMult: 2, armorPct: 0 }, ELITE: { breakGauge: 3, slotsByParty: [1, 1, 1, 1], hpMult: 1.25, armorPct: 0 },
     MINI_BOSS: { breakGauge: 4, slotsByParty: [2, 2, 3, 3], hpMult: 1.3, armorPct: 20 }, EXTRA_BOSS: { breakGauge: 5, slotsByParty: [2, 2, 3, 3], hpMult: 1.2, armorPct: 30 },
     LABYRINTH_BOSS: { breakGauge: 7, slotsByParty: [2, 2, 3, 3], hpMult: 1.1, armorPct: 30 } }), src.table);
   check("Satu sumber: ENEMY_CLASS_MULTS tanpa Break/slot; slots:3 dihapus dari eboss_l5 dan boss_l10", src.multsClean && src.bossSlots.every((x) => x === undefined), src);
