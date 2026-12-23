@@ -323,7 +323,8 @@ async function sizes(pool) {
   const all = boss.map((g) => r[g.key]);
   check("Maksimal 2 Broken per laga di semua ukuran", all.every((s) => s.maxBroken <= 2), all.map((s) => s.maxBroken));
   check("Aksi musuh beruntun 4+ = 0%", all.every((s) => s.maxStreak <= 3), all.map((s) => s.maxStreak));
-  check("SINGLE ke anggota yang sama maksimal 2 beruntun", all.every((s) => s.maxSame <= 2), all.map((s) => s.maxSame));
+  // TU-4c: eboss_l5 punya jurus LOWEST_HP (tanpa pengaman beruntun), jadi di sana hanya jurus EVEN yang dibatasi.
+  check("SINGLE ke anggota yang sama maksimal 2 beruntun (eboss_l5: jurus EVEN saja)", all.every((s) => (s.foe === "eboss_l5" ? s.maxSameEven : s.maxSame) <= 2), all.map((s) => [s.foe, s.maxSame, s.maxSameEven]));
   const four = all.filter((s) => s.soraShare !== null);
   check("Porsi target SINGLE ke Sora dengan 4 hidup 20-30% (" + four.map((s) => s.soraShare).join(", ") + ")", four.length >= 4 && four.every((s) => s.soraShare >= 20 && s.soraShare <= 30), four.map((s) => s.soraShare));
   const m = await U.measure(pool, G.mob, RUNS);

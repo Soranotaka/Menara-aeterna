@@ -601,13 +601,13 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
     const B = __u.start([{ bossId: "boss_l10", level: 10 }], ["sora"], { isBoss: true, canFlee: false,
       onPhaseGate: (n, resume, info) => {
         const e = Tempur._test.B.enemies[0];
-        atCall = { n, cut: info.cutscene, hollow: e.moveIds.indexOf("mv_boss_l10_hollow") >= 0, done: e.shiftDone, tempo: e.tempoMult,
+        atCall = { n, cut: info.cutscene, charge: e.moveIds.indexOf("mv_boss_l10_charge") >= 0, done: e.shiftDone, tempo: e.tempoMult,
           banner: Tempur._test.B.banner && Tempur._test.B.banner.text, queue: Tempur._test.B.bannerQueue.map((q) => q.text) };
         resume();
       } });
     const e = B.enemies[0];
     e.breakGauge = 3;
-    const before = { hollow: e.moveIds.indexOf("mv_boss_l10_hollow") >= 0, done: e.shiftDone };
+    const before = { charge: e.moveIds.indexOf("mv_boss_l10_charge") >= 0, done: e.shiftDone };
     T.damage(e, e.hp - Math.floor(e.maxHp * 0.6));
     const at60 = e.shiftDone;
     B.actionSeq++;
@@ -620,9 +620,9 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
     __u.rng(null);
     return { before, at60, atCall, after };
   });
-  check("Sebelum gerbang: tanpa Hollow; 60% belum shift", !sh.before.hollow && !sh.before.done && !sh.at60, sh);
-  check("Saat adegan gerbang (onPhaseGate HOLLOW): Hollow sudah masuk daftar jurus, tempo x0,9",
-    sh.atCall && sh.atCall.n === 1 && sh.atCall.cut === "HOLLOW" && sh.atCall.hollow && sh.atCall.done && Math.abs(sh.atCall.tempo - 0.9) < 1e-9, sh.atCall);
+  check("Sebelum gerbang: tanpa Terjangan; 60% belum shift", !sh.before.charge && !sh.before.done && !sh.at60, sh);
+  check("Saat adegan gerbang (onPhaseGate HOLLOW): Terjangan Alpha sudah masuk daftar jurus, tempo x0,9",
+    sh.atCall && sh.atCall.n === 1 && sh.atCall.cut === "HOLLOW" && sh.atCall.charge && sh.atCall.done && Math.abs(sh.atCall.tempo - 0.9) < 1e-9, sh.atCall);
   check("Banner fase tampil dulu, banner shift diantrekan sesudahnya", sh.atCall && /PHASE 2/.test(sh.atCall.banner || "") && sh.atCall.queue.some((t) => /BERUBAH POLA/.test(t)), sh.atCall);
   check("HP tertahan di ambang; gerbang tidak mengisi Break; shift sekali", sh.after.hp === sh.after.gate && sh.after.gauge === 3 && sh.after.log === 1 && sh.after.log2 === 1, sh.after);
 

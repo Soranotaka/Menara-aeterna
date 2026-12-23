@@ -364,8 +364,9 @@ function check(name, cond, info) {
     __u.rng(0.5);
     const fair = (beats) => beats.every((b) => b.swing >= R.minSwingMs && b.gap >= R.minGapMs);
     const sched = (u) => (u.moveIds || []).map((id) => T.buildBeatSchedule(D.MONSTER_MOVES[id].beats, { tempoMult: u.tempoMult })).filter(Boolean);
-    // eboss_l5: AFTER_BROKEN, tempo x0,85, sekali saja
-    let B = __u.start([{ bossId: "eboss_l5", level: 5 }], ["sora"], { isBoss: true, canFlee: false });
+    // AFTER_BROKEN, tempo x0,85, sekali saja. Sejak TU-4c tidak ada bos resmi yang memakainya: bos uji di memori.
+    D.EXTRA_BOSSES.eboss_uji_broken = Object.assign({}, D.EXTRA_BOSSES.eboss_l5, { id: "eboss_uji_broken", shift: { on: "AFTER_BROKEN", tempoMult: 0.85 } });
+    let B = __u.start([{ bossId: "eboss_uji_broken", level: 5 }], ["sora"], { isBoss: true, canFlee: false });
     let e = B.enemies[0];
     const before = { tempo: e.tempoMult, done: e.shiftDone };
     e.breakGauge = 1; T.applyBreakDamage(e, 1);
@@ -377,19 +378,32 @@ function check(name, cond, info) {
     e.breakGauge = 1; T.applyBreakDamage(e, 1);
     guard = 0;
     while (e.broken && guard++ < 30) { T.nextTurn(); if (B.parry) __u.parry(); }
-    T.attack(0, "mv_eboss_l5_bite", "sora");
+    T.attack(0, "mv_eboss_l5_pounce", "sora");
     const P = B.parry;
-    const tp = D.BEAT_TEMPOS[String(D.MONSTER_MOVES.mv_eboss_l5_bite.beats[0].tempo || "NORMAL").toUpperCase()] || D.BEAT_TEMPOS.NORMAL;
-    const bw = D.MONSTER_MOVES.mv_eboss_l5_bite.beats[0];
+    const tp = D.BEAT_TEMPOS[String(D.MONSTER_MOVES.mv_eboss_l5_pounce.beats[0].tempo || "NORMAL").toUpperCase()] || D.BEAT_TEMPOS.NORMAL;
+    const bw = D.MONSTER_MOVES.mv_eboss_l5_pounce.beats[0];
     const expW = Math.round((typeof bw.windup === "number" ? bw.windup : tp.windup) * 0.85);
-    out.eboss = { before, whileBroken, after, log: B.shiftLog.length, tempo2: e.tempoMult, w: P.beats[0].windup, expW, fair: sched(e).every(fair), data: D.EXTRA_BOSSES.eboss_l5.shift };
+    out.eboss = { before, whileBroken, after, log: B.shiftLog.length, tempo2: e.tempoMult, w: P.beats[0].windup, expW, fair: sched(e).every(fair), data: D.EXTRA_BOSSES.eboss_uji_broken.shift };
     __u.parry();
     Tempur.stop();
+    delete D.EXTRA_BOSSES.eboss_uji_broken;
 
-    // boss_l10: HP_BELOW 50 -> tambah mv_boss_l10_hollow, tempo x0,9, sekali
+    // eboss_l5 (data resmi TU-4c): HP_BELOW 50 -> tambah mv_eboss_l5_hunt, tempo x0,9
+    B = __u.start([{ bossId: "eboss_l5", level: 5 }], ["sora"], { isBoss: true, canFlee: false });
+    e = B.enemies[0];
+    const h0 = { has: e.moveIds.indexOf("mv_eboss_l5_hunt") >= 0, tempo: e.tempoMult };
+    T.damage(e, e.hp - Math.floor(e.maxHp * 0.6));
+    const h60 = { done: e.shiftDone };
+    B.actionSeq++;
+    T.damage(e, e.hp - Math.floor(e.maxHp * 0.4));
+    out.e5 = { h0, h60, done: e.shiftDone, has: e.moveIds.indexOf("mv_eboss_l5_hunt") >= 0, tempo: e.tempoMult, moves: e.moveIds.slice(),
+      fair: sched(e).every(fair), data: D.EXTRA_BOSSES.eboss_l5.shift, gates: D.EXTRA_BOSSES.eboss_l5.phaseGates };
+    Tempur.stop();
+
+    // boss_l10: HP_BELOW 50 -> tambah mv_boss_l10_charge, buang mv_boss_l10_roar, tempo x0,9, sekali
     B = __u.start([{ bossId: "boss_l10", level: 10 }], ["sora"], { isBoss: true, canFlee: false });
     e = B.enemies[0];
-    const b0 = { has: e.moveIds.indexOf("mv_boss_l10_hollow") >= 0, tempo: e.tempoMult };
+    const b0 = { has: e.moveIds.indexOf("mv_boss_l10_charge") >= 0, tempo: e.tempoMult };
     T.damage(e, e.hp - Math.floor(e.maxHp * 0.6));
     const at60 = { done: e.shiftDone };
     B.actionSeq++;
@@ -397,7 +411,7 @@ function check(name, cond, info) {
     const atGate = { hp: e.hp, gate: Math.floor(e.maxHp * 0.5), done: e.shiftDone };
     B.actionSeq++;
     T.damage(e, 5); // di bawah 50%
-    const below = { done: e.shiftDone, has: e.moveIds.indexOf("mv_boss_l10_hollow") >= 0, tempo: e.tempoMult, moves: e.moveIds.slice() };
+    const below = { done: e.shiftDone, has: e.moveIds.indexOf("mv_boss_l10_charge") >= 0, tempo: e.tempoMult, moves: e.moveIds.slice() };
     B.actionSeq++;
     T.damage(e, 5);
     out.l10 = { b0, at60, atGate, below, log: B.shiftLog.length, fair: sched(e).every(fair), data: D.LABYRINTH_BOSSES.boss_l10.shift };
@@ -448,16 +462,20 @@ function check(name, cond, info) {
     __u.rng(null);
     return out;
   });
-  check("eboss_l5 (AFTER_BROKEN): tidak berubah sebelum/selama Broken; bangkit dari Broken pertama -> tempo x0,85",
+  check("eboss_l5 (HP_BELOW 50, TU-4c): belum di 60%; di bawah 50% -> tambah mv_eboss_l5_hunt, tempo x0,9, tanpa phaseGates",
+    sh.e5.data.on === "HP_BELOW" && sh.e5.data.hpPct === 50 && !sh.e5.gates && !sh.e5.h0.has && sh.e5.h0.tempo === 1 && !sh.e5.h60.done && sh.e5.done && sh.e5.has &&
+    sh.e5.moves.length === 5 && Math.abs(sh.e5.tempo - 0.9) < 1e-9 && sh.e5.fair, sh.e5);
+  check("AFTER_BROKEN (bos uji): tidak berubah sebelum/selama Broken; bangkit dari Broken pertama -> tempo x0,85",
     sh.eboss.data.on === "AFTER_BROKEN" && sh.eboss.before.tempo === 1 && !sh.eboss.before.done && sh.eboss.whileBroken.broken && !sh.eboss.whileBroken.done &&
     !sh.eboss.after.broken && sh.eboss.after.done && Math.abs(sh.eboss.after.tempo - 0.85) < 1e-9, sh.eboss);
   check("Shift sekali saja (Broken kedua tidak memicu lagi); jurus berikut memakai tempo baru",
     sh.eboss.log === 1 && Math.abs(sh.eboss.tempo2 - 0.85) < 1e-9 && sh.eboss.w === sh.eboss.expW, sh.eboss);
   check("Banner shift tampil", /BERUBAH POLA/.test(sh.eboss.after.banner) || sh.eboss.after.queue.some((t) => /BERUBAH POLA/.test(t)), sh.eboss.after);
   // PE-8b-3: gerbang yang tertahan di ambang 50% dihitung "sudah di bawah" -> shift berlaku tepat di gerbang.
-  check("boss_l10 (HP_BELOW 50): belum di 60%; tepat di gerbang (tertahan di ambang) -> tambah mv_boss_l10_hollow, tempo x0,9, sekali",
+  check("boss_l10 (HP_BELOW 50): belum di 60%; tepat di gerbang (tertahan di ambang) -> tambah mv_boss_l10_charge, buang roar, tempo x0,9, sekali",
     !sh.l10.b0.has && !sh.l10.at60.done && sh.l10.atGate.hp === sh.l10.atGate.gate && sh.l10.atGate.done &&
-    sh.l10.below.done && sh.l10.below.has && Math.abs(sh.l10.below.tempo - 0.9) < 1e-9 && sh.l10.log === 1, sh.l10);
+    sh.l10.below.done && sh.l10.below.has && Math.abs(sh.l10.below.tempo - 0.9) < 1e-9 && sh.l10.log === 1 &&
+    sh.l10.below.moves.indexOf("mv_boss_l10_roar") < 0, sh.l10);
   check("mon_z1_raider_chief (HP_BELOW 50): tempo x0,85", sh.chief.c0 === 1 && !sh.chief.cAt && sh.chief.done && Math.abs(sh.chief.tempo - 0.85) < 1e-9, sh.chief);
   check("Batas keadilan setelah shift: swing >= 160, gap >= 200 (eboss_l5, boss_l10, raider_chief)", sh.eboss.fair && sh.l10.fair && sh.chief.fair, [sh.eboss.fair, sh.l10.fair, sh.chief.fair]);
   check("Elite x shift: elite.tempoMult 0,9 x shift 0,5 = 0,45; removeMoves dihapus; swing/gap tetap di batas",

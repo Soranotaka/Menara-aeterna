@@ -64,7 +64,8 @@ function pageCode() {
     "F7": { lv: 8, might: 11, agi: 10, grade: "UNCOMMON" },
     "F9": { lv: 10, might: 14, agi: 13, grade: "UNCOMMON" },
     "A-L5a": { lv: 8, might: 11, agi: 10, grade: "UNCOMMON", compLv: 7 },
-    "A-L5b": { lv: 8, might: 21, agi: 0, grade: "UNCOMMON", compLv: 7 }
+    "A-L5b": { lv: 8, might: 21, agi: 0, grade: "UNCOMMON", compLv: 7 },
+    "D-L9": { lv: 9, might: 12, agi: 12, grade: "UNCOMMON" }
   };
   const rep = (id, n) => Array(n).fill(id);
   // Urutan belajar; diambil sebanyak SP (= level). Lv 8 dan 11 sama dengan set PE-10a.
@@ -182,7 +183,8 @@ function pageCode() {
 
   // ------------------------------------------------------------------ satu laga
   // cond: { enemies: [isian musuh], profile, party: [companion], boss, sg, parry (0.85), focus: "LAST" = serang musuh
-  // terakhir dulu, floorEnc: lantai (komposisi acak ENCOUNTER_WEIGHTS seperti Roaming), jimat: simulasi Jimat Gema Sunyi }
+  // terakhir dulu, floorEnc: lantai (komposisi acak ENCOUNTER_WEIGHTS seperti Roaming), jimat: simulasi Jimat Gema Sunyi,
+  // duel: encounter.duel ({ limitPct }); menang = lawan mencapai batas }
   const POOL = D.helpers.getZoneSpecies(1, "MOB");
   function floorEncounter(floor, rnd) {
     const pick = () => POOL[Math.floor(rnd() * POOL.length)], W = D.ENCOUNTER_WEIGHTS;
@@ -218,13 +220,16 @@ function pageCode() {
     engineGen = xorshift(seed);
     const enc = { devTest: true, zone: 1, floor, canFlee: false, isBoss: !!cond.boss, isDungeon: !!cond.boss,
       enemies: enemies.map((x) => Object.assign({}, x)), onPhaseGate: (ph, resume) => resume() };
+    if (cond.duel) enc.duel = Object.assign({}, cond.duel);
     if (cond.sg) { enc.supportGauge = true; enc.assists = S.getAvailableAssists(); }
-    const r = { comp: fe ? fe.comp : null, acts: 0, leadActs: 0, soraTurns: 0, compTurns: 0, brokenAt: [], recover: 0, single: {}, singleN: 0, single4: {}, single4N: 0, maxSame: 0 };
+    const r = { comp: fe ? fe.comp : null, acts: 0, leadActs: 0, soraTurns: 0, compTurns: 0, brokenAt: [], recover: 0, single: {}, singleN: 0, single4: {}, single4N: 0, maxSame: 0, maxSameEven: 0 };
     let elapsed = 0, same = { id: null, n: 0 }, maxStreak = 0;
     const streak = {};
     try {
       Tempur.start(enc, () => {});
       T.manual(true);
+      // Duel mengembalikan HP Sora saat selesai; dimatikan di sini agar sisa HP di akhir duel bisa diukur.
+      if (cond.duel) T.B.duelVitals = null;
       const B = T.B, es = B.enemies, lead = es[0];
       const sora = B.allies.find((a) => a.id === "sora");
       Object.assign(r, { hp: lead.maxHp, maxBreak: lead.maxBreak, slots: lead.slots, armor: lead.armorPct || 0, soraMaxHp: sora.maxHp });
@@ -254,7 +259,11 @@ function pageCode() {
               r.single[id] = (r.single[id] || 0) + 1; r.singleN++;
               if (B.allies.filter((a) => a.alive).length === 4) { r.single4[id] = (r.single4[id] || 0) + 1; r.single4N++; }
               same = same.id === id ? { id, n: same.n + 1 } : { id, n: 1 };
-              if (B.allies.filter((a) => a.alive).length > 1) r.maxSame = Math.max(r.maxSame, same.n);
+              if (B.allies.filter((a) => a.alive).length > 1) {
+                r.maxSame = Math.max(r.maxSame, same.n);
+                // Jurus bertargetRule (mis. LOWEST_HP) memang tanpa pengaman beruntun; batas 2 dicek pada jurus EVEN.
+                if (!(P.move && P.move.targetRule)) r.maxSameEven = Math.max(r.maxSameEven, same.n);
+              }
             }
             playParry(rnd, cond.parry || 0.85);
           }
@@ -278,7 +287,7 @@ function pageCode() {
         }
         noteBroken();
       }
-      r.win = es.every((e) => !e.alive);
+      r.win = es.every((e) => !e.alive || e.duelLimitReached === true);
       r.elapsed = elapsed;
       r.maxStreak = maxStreak;
       r.soraHp = sora.alive ? sora.hp / sora.maxHp : 0;
@@ -356,7 +365,7 @@ function summarize(res) {
   const fb = ok.filter((r) => r.brokenAt.length && r.elapsed > 0).map((r) => r.brokenAt[0] / r.elapsed * 100);
   return { n: ok.length, win: r1(w.length / n * 100), acts: q(ok.map((r) => r.acts), 0.5), actsP10: r1(q(ok.map((r) => r.acts), 0.1)), actsP90: r1(q(ok.map((r) => r.acts), 0.9)),
     sora: q(ok.map((r) => r.soraTurns), 0.5), fb: r1(q(fb, 0.5)), fbPct: r1(fb.length / n * 100), maxBroken: Math.max(...ok.map((r) => r.brokenAt.length)),
-    maxStreak: Math.max(...ok.map((r) => r.maxStreak)), maxSame: Math.max(...ok.map((r) => r.maxSame)),
+    maxStreak: Math.max(...ok.map((r) => r.maxStreak)), maxSame: Math.max(...ok.map((r) => r.maxSame)), maxSameEven: Math.max(...ok.map((r) => r.maxSameEven)),
     soraShare: s4 ? r1((single4.sora || 0) / s4 * 100) : null, single4N: s4, soraHp: r1(q(ok.map((r) => r.soraHp * 100), 0.5)),
     // Bahaya: sisa HP Sora (tumbang = 0; laga kalah ikut dihitung), laga kalah, Sora tumbang (termasuk saat party menang).
     hpP10: r1(q(ok.map((r) => r.soraHp * 100), 0.1)), hpLoss: r1(ok.reduce((a, r) => a + 1 - r.soraHp, 0) / n * 100),
@@ -379,7 +388,8 @@ const FOES = {
   chief9_b5: { label: "Kepala Penjarah Lv9, isian Break 5", enemies: mini("mon_z1_raider_chief", 9, { breakGauge: 5 }) },
   sentinel9_b5: { label: "Penjaga Batu Lonceng Lv9, isian Break 5", enemies: mini("mon_z1_sentinel", 9, { breakGauge: 5 }) },
   eboss_l5: { label: "eboss_l5", enemies: [{ bossId: "eboss_l5", level: 5 }], boss: true },
-  boss_l10: { label: "boss_l10", enemies: [{ bossId: "boss_l10", level: 10 }], boss: true, sg: true }
+  boss_l10: { label: "boss_l10", enemies: [{ bossId: "boss_l10", level: 10 }], boss: true, sg: true },
+  duel_masaru: { label: "duel_masaru Lv10 (batas 40%)", enemies: [{ duelistId: "duel_masaru", level: 10 }], duel: { limitPct: 40 } }
 };
 // PE-10b. Penjaga pintu Dungeon L5 (peta belum ada) dan halangan lantai 9 (Break dasar 4 dan 5).
 Object.assign(FOES, {
@@ -404,6 +414,7 @@ const GROUPS = {
   mini: [].concat(bySize("pintu_l5", L5, R), bySize("gate10_b5", L10, R), bySize("chief5", L5, [1]), bySize("chief9", F9, [1]), bySize("chief9_b5", F9, [1]), bySize("sentinel9_b5", F9, [1])),
   eboss: bySize("eboss_l5", L5, R),
   labirin: bySize("boss_l10", L10, R),
+  duel: bySize("duel_masaru", ["D-L9"], [1]),
   kasual: [].concat(bySize("eboss_l5", ["K-L5a", "K-L5b", "Kg-L5a"], R), bySize("boss_l10", ["K-L10a", "Kg-L10a"], R)),
   mob: Object.keys(FOES).filter((k) => /_mob\d|_elite|kawanan/.test(k)).map((k) => group(k, /10$/.test(k) ? "M-L10a" : "M-L5a", 1)),
   lantai: [["lantai1", "F1"], ["lantai3", "F3"], ["lantai5", "M-L5a"], ["lantai7", "F7"], ["lantai9", "F9"]].map((x) => group(x[0], x[1], 1)),
@@ -426,7 +437,7 @@ async function measure(pool, groups, runs, opts) {
   await Promise.all(groups.map(async (g) => {
     const F = FOES[g.foe], parties = g.size === 1 ? [[]] : combos(g.size - 1);
     const parts = await Promise.all(parties.map((party) => pool.run((a) => window.__pe10a.batch(a.cond, a.runs),
-      { cond: Object.assign({ tag: g.key + "|" + party.join("+"), enemies: F.enemies, boss: F.boss, sg: F.sg, focus: F.focus, floorEnc: F.floorEnc, profile: g.profile, party }, opts || {}), runs })));
+      { cond: Object.assign({ tag: g.key + "|" + party.join("+"), enemies: F.enemies, boss: F.boss, sg: F.sg, focus: F.focus, floorEnc: F.floorEnc, duel: F.duel, profile: g.profile, party }, opts || {}), runs })));
     const all = [].concat(...parts);
     out[g.key] = Object.assign({ label: F.label, foe: g.foe, profile: g.profile, size: g.size }, summarize(all));
     out[g.key].perParty = parts.map((p, i) => ({ party: parties[i].join("+") || "solo", lose: r1(p.filter((r) => !r.win).length / p.length * 100), hp: r1(q(p.map((r) => r.soraHp * 100), 0.5)) }));

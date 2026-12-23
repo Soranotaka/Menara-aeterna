@@ -4,7 +4,7 @@
  *  3. Mini bos dan eboss_l5: HP, DEF, SPD, slot, Break sama dengan pengali lama; hanya ATK naik
  *  4. Sasaran (Sora Lv5 solo, HP 231, DEF 47, tanpa buff, crit mati, semua ketukan kena)
  *  5. Pengali terkecil: 0,01 di bawahnya sasaran tidak tercapai
- *  6. Urutan kekuatan: mini bos < eboss_l5 < boss_l10
+ *  6. Urutan kekuatan: mini bos < eboss_l5 < boss_l10 (TU-4c: eboss vs boss_l10 lewat ATK dan rata-rata)
  *  7. Duelist (tingkat MINI_BOSS) ikut naik
  *  8. Ukur ulang AR-3a (serangan bos sebelum Broken pertama) dengan pengali lama vs baru
  *  9. Konsol dan 404
@@ -58,8 +58,8 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   const BEFORE = {
     wolf: { atk: 66, moves: "mv_z1_wolf_bite=39,mv_z1_wolf_claw=46" }, // FIX-5: atk MOB 1,7 (dulu 78; 49 / 58)
     wolf_elite: { atk: 90 },
-    boss_l10: { atk: 147, moves: "mv_boss_l10_rend=178,mv_boss_l10_feint=167,mv_boss_l10_storm=234,mv_boss_l10_roar=111,mv_boss_l10_hollow=268" },
-    "boss_l10@10": { atk: 147, moves: "mv_boss_l10_rend=168,mv_boss_l10_feint=158,mv_boss_l10_storm=222,mv_boss_l10_roar=105,mv_boss_l10_hollow=252" }
+    boss_l10: { atk: 147, moves: "mv_boss_l10_rend=178,mv_boss_l10_feint=167,mv_boss_l10_storm=234,mv_boss_l10_roar=111,mv_boss_l10_charge=200" },
+    "boss_l10@10": { atk: 147, moves: "mv_boss_l10_rend=168,mv_boss_l10_feint=158,mv_boss_l10_storm=222,mv_boss_l10_roar=105,mv_boss_l10_charge=188" }
   };
   ["wolf", "wolf_elite", "boss_l10", "boss_l10@10"].forEach((k) => {
     const a = pick(now, k), b = pick(old, k);
@@ -105,8 +105,13 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   const bestTotal = (r) => Math.max.apply(null, r.moves.map((m) => m.total));
   check("Mini bos < eboss_l5 (ATK, jurus terkuat, rata-rata; Sora Lv5)",
     [chief, sent].every((r) => r.enemyAtk < e5.enemyAtk && r.max < e5.max && bestTotal(r) <= bestTotal(e5) && r.avg < e5.avg), { chief, sent, e5 });
-  check("eboss_l5 < boss_l10 pada Sora Lv5 (jurus terkuat, rata-rata)", e5.max < l10.max && e5.avg < l10.avg, { e5: [e5.max, e5.avg], l10: [l10.max, l10.avg] });
-  check("eboss_l5 Lv5 < boss_l10 Lv10 (ATK 133 dan 147, damage jurus terkuat)", e5.enemyAtk === 133 && l10w.enemyAtk === 147 && bestTotal(e5) < bestTotal(l10w), { e5: [e5.enemyAtk, bestTotal(e5)], l10: [l10w.enemyAtk, bestTotal(l10w)] });
+  // TU-4c: urutan "jurus terkuat" eboss_l5 < boss_l10 dulu hanya dipenuhi Taring Hampa (dihapus). Sekarang Serbuan
+  // Kawanan (bila ketiga ketukan acak kena Sora) melewati jurus terkuat boss_l10. Yang masih berlaku: ATK dan
+  // rata-rata jurus; jurus terkuat dipaku pada angka terukur agar perubahannya tetap tertangkap.
+  check("eboss_l5 < boss_l10 pada Sora Lv5 (ATK, rata-rata jurus)", e5.enemyAtk < l10.enemyAtk && e5.avg < l10.avg, { e5: [e5.enemyAtk, e5.avg], l10: [l10.enemyAtk, l10.avg] });
+  check("Jurus terkuat (TU-4c): eboss_l5 Lv5 ATK 133 = 237, boss_l10 Lv10 ATK 147 = 222; Sora Lv5: 102,6% dan 101,3%",
+    e5.enemyAtk === 133 && l10w.enemyAtk === 147 && bestTotal(e5) === 237 && bestTotal(l10w) === 222 && e5.max === 102.6 && l10.max === 101.3,
+    { e5: [e5.enemyAtk, bestTotal(e5), e5.max], l10: [l10w.enemyAtk, bestTotal(l10w), l10.max] });
   console.log("  CATATAN persen jurus terkuat di Lv wajar masing-masing: eboss_l5 " + e5.max + "% vs boss_l10 " + l10w.max + "%.");
 
   // ---------------------------------------------------------------- 7. Duelist
@@ -130,7 +135,7 @@ const moveTotals = (r) => r.moves.map((m) => m.id + "=" + m.total).join(",");
   // AR-3c: dengan SPD baru median eboss_l5 berada di batas 2/3, jadi derau RNG bisa 1 (dulu batas 0,5).
   check("Mini bos dan eboss_l5: median serangan sebelum Broken sama (selisih <= 1; ATK tidak mengubah giliran; RNG asli)",
     aNew.every((r, i) => r.boss === "boss_l10" || Math.abs(r.median - aOld[i].median) <= 1), diffs);
-  check("boss_l10 (data tidak berubah): median dalam derau RNG (selisih <= 1)",
+  check("boss_l10: median dalam derau RNG (selisih <= 1)",
     aNew.every((r, i) => r.boss !== "boss_l10" || Math.abs(r.median - aOld[i].median) <= 1), diffs);
 
   // ---------------------------------------------------------------- 9. Konsol
