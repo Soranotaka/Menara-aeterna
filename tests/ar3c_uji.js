@@ -115,8 +115,8 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   check("Serigala MOB: ATK 66, damage per jurus (FIX-5; dulu 78)", /^66\|/.test(mt("wolf")) && /mv_z1_wolf_bite=39,mv_z1_wolf_claw=46$/.test(mt("wolf")), mt("wolf"));
   check("Serigala ELITE: ATK 90 (PE-10b)", /^90\|/.test(mt("wolf_elite")), mt("wolf_elite"));
   check("boss_l10 (Sora Lv5): ATK 147, SPD 121, damage per jurus (PE-10b)",
-    mt("boss_l10") === "147|121|" + b3.find((x) => x.key === "boss_l10").enemyHp + "|mv_boss_l10_rend=178,mv_boss_l10_feint=167,mv_boss_l10_storm=234,mv_boss_l10_roar=111,mv_boss_l10_hollow=268", mt("boss_l10"));
-  check("boss_l10 (Sora Lv10): damage per jurus (PE-10b)", /mv_boss_l10_rend=168,mv_boss_l10_feint=158,mv_boss_l10_storm=222,mv_boss_l10_roar=105,mv_boss_l10_hollow=252$/.test(mt("boss_l10@10")), mt("boss_l10@10"));
+    mt("boss_l10") === "147|121|" + b3.find((x) => x.key === "boss_l10").enemyHp + "|mv_boss_l10_rend=178,mv_boss_l10_feint=167,mv_boss_l10_storm=234,mv_boss_l10_roar=111,mv_boss_l10_charge=200", mt("boss_l10"));
+  check("boss_l10 (Sora Lv10): damage per jurus (PE-10b)", /mv_boss_l10_rend=168,mv_boss_l10_feint=158,mv_boss_l10_storm=222,mv_boss_l10_roar=105,mv_boss_l10_charge=188$/.test(mt("boss_l10@10")), mt("boss_l10@10"));
 
   // ---------------------------------------------------------------- 3. Jangkar
   console.log("3. Jangkar: boss_l10 vs P-L10a (" + RUNS + " jalan per kombinasi)");
@@ -127,7 +127,7 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   console.log("  gabungan: median " + A.median + " (" + A.medMin + "-" + A.medMax + "), rata " + A.mean + ", rasio " + A.ratio + ", beruntun maks " + A.maxStreak + ", P3 " + A.p3 + "%");
   console.log("  damage: ATK " + ancD.enemyAtk + ", jurus maks " + ancD.max + "% min " + ancD.min + "% rata " + ancD.avg + "% (" + ancD.moves.map((m) => m.name + " " + m.pct).join("; ") + ")");
   check("Jangkar: semua jalan Broken, bos tidak lebih dari 3 kali beruntun", anc.every((r) => r.broken) && A.maxStreak <= 3, anc);
-  check("Damage boss_l10 vs P-L10a tanpa parry (PE-10b: maks 62,6%, rata 45%; dulu 28,6% dan 20,3%)", ancD.max === 62.6 && ancD.avg === 45, ancD);
+  check("Damage boss_l10 vs P-L10a tanpa parry (TU-4c: maks 55,2%, rata 41,9%; PE-10b: 62,6% dan 45%)", ancD.max === 55.2 && ancD.avg === 41.9, ancD);
 
   // ---------------------------------------------------------------- 4. eboss_l5
   console.log("4. eboss_l5 vs P-L5a");

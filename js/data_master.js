@@ -643,8 +643,8 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: Power 1.75 dan menurunkan DEF musuh 15% selama 2 giliran.",
-        "overridePower": 1.75,
+        "desc": "Tahap II: Power 1.90 dan menurunkan DEF musuh 15% selama 2 giliran.",
+        "overridePower": 1.90,
         "extraEffects": [
           {
             "tag": "DEBUFF",
@@ -688,8 +688,8 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: Power 1.50 dan mengurangi Break semua musuh.",
-        "overridePower": 1.5,
+        "desc": "Tahap II: Power 1.65 dan mengurangi Break semua musuh.",
+        "overridePower": 1.65,
         "extraEffects": [
           {
             "tag": "BREAK",
@@ -738,8 +738,8 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: serangan balasan berkekuatan 1.65, mengurangi Break musuh, dan memulihkan 1 FP.",
-        "overridePower": 1.65,
+        "desc": "Tahap II: serangan balasan berkekuatan 1.85, mengurangi Break musuh, dan memulihkan 1 FP.",
+        "overridePower": 1.85,
         "extraEffects": [
           {
             "tag": "BREAK",
@@ -910,8 +910,8 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: Power 2.50 dan damage +25% ke musuh yang sedang Broken.",
-        "overridePower": 2.5,
+        "desc": "Tahap II: Power 2.75 dan damage +25% ke musuh yang sedang Broken.",
+        "overridePower": 2.75,
         "extraEffects": [
           {
             "tag": "PASSIVE_HOOK",
@@ -4419,6 +4419,9 @@
       }
     }
   },
+  "DUELISTS": {
+    "duel_masaru": {"id":"duel_masaru","name":"Masaru","archetypeId":"arch_skirmisher","zone":1,"sprite":"char_npc_player","weak":["BLUNT"],"resist":[],"breakGauge":5,"statMod":{"hp":2.6,"atk":0.6},"moves":["mv_duel_masaru_cross","mv_duel_masaru_chain","mv_duel_masaru_probe"],"shift":{"on":"HP_BELOW","hpPct":70,"tempoMult":0.9}}
+  },
   "MONSTER_MOVES": {
     "mv_z1_wolf_bite": {
       "id": "mv_z1_wolf_bite",
@@ -4696,16 +4699,22 @@
         }
       ]
     },
-    "mv_eboss_l5_bite": {
-      "id": "mv_eboss_l5_bite",
+    "mv_eboss_l5_pounce": {
+      "id": "mv_eboss_l5_pounce",
       "owner": "eboss_l5",
-      "name": "Gigitan Raja",
+      "name": "Terkaman Raja",
       "target": "SINGLE",
-      "power": 1.3,
+      "power": 0.85,
       "dmgType": "PIERCE",
       "beats": [
         {
-          "tempo": "CEPAT"
+          "tempo": "CEPAT",
+          "gap": 300
+        },
+        {
+          "tempo": "CEPAT",
+          "hold": 250,
+          "holdMax": 900
         }
       ]
     },
@@ -4779,6 +4788,21 @@
           "tempo": "LAMBAT",
           "hold": 250,
           "holdMax": 700
+        }
+      ],
+      "telegraph": true
+    },
+    "mv_eboss_l5_hunt": {
+      "id": "mv_eboss_l5_hunt",
+      "owner": "eboss_l5",
+      "name": "Incar yang Lemah",
+      "target": "SINGLE",
+      "targetRule": "LOWEST_HP",
+      "power": 1.5,
+      "dmgType": "PIERCE",
+      "beats": [
+        {
+          "tempo": "LAMBAT"
         }
       ],
       "telegraph": true
@@ -4857,27 +4881,76 @@
       ],
       "telegraph": true
     },
-    "mv_boss_l10_hollow": {
-      "id": "mv_boss_l10_hollow",
+    "mv_boss_l10_charge": {
+      "id": "mv_boss_l10_charge",
       "owner": "boss_l10",
-      "name": "Taring Hampa",
+      "name": "Terjangan Alpha",
+      "target": "AOE",
+      "power": 0.45,
+      "dmgType": "BLUNT",
+      "beats": [
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "LAMBAT",
+          "hold": 250,
+          "holdMax": 800
+        }
+      ],
+      "telegraph": true
+    },
+    "mv_duel_masaru_cross": {
+      "id": "mv_duel_masaru_cross",
+      "owner": "duel_masaru",
+      "name": "Tebasan Menyilang",
       "target": "SINGLE",
-      "power": 0.6,
+      "power": 1.5,
       "dmgType": "SLASH",
       "beats": [
         {
-          "tempo": "CEPAT"
-        },
-        {
-          "tempo": "CEPAT"
-        },
-        {
-          "tempo": "CEPAT"
-        },
-        {
-          "tempo": "NORMAL",
-          "hold": 300,
+          "tempo": "LAMBAT",
+          "hold": 200,
           "holdMax": 800
+        }
+      ],
+      "telegraph": true
+    },
+    "mv_duel_masaru_chain": {
+      "id": "mv_duel_masaru_chain",
+      "owner": "duel_masaru",
+      "name": "Tebasan Beruntun",
+      "target": "SINGLE",
+      "power": 0.65,
+      "dmgType": "SLASH",
+      "beats": [
+        {
+          "tempo": "NORMAL"
+        },
+        {
+          "tempo": "CEPAT"
+        },
+        {
+          "tempo": "NORMAL"
+        }
+      ]
+    },
+    "mv_duel_masaru_probe": {
+      "id": "mv_duel_masaru_probe",
+      "owner": "duel_masaru",
+      "name": "Tusukan Penguji",
+      "target": "SINGLE",
+      "power": 1.0,
+      "dmgType": "PIERCE",
+      "beats": [
+        {
+          "tempo": "CEPAT"
         }
       ]
     }
@@ -5471,7 +5544,7 @@
       "sprite": "mon_boss_l10",
       "strikePoint": {"xPct":0,"yPct":73},
       "moves": ["mv_boss_l10_rend","mv_boss_l10_feint","mv_boss_l10_storm","mv_boss_l10_roar"],
-      "shift": {"on":"HP_BELOW","hpPct":50,"addMoves":["mv_boss_l10_hollow"],"tempoMult":0.9},
+      "shift": {"on":"HP_BELOW","hpPct":50,"addMoves":["mv_boss_l10_charge"],"removeMoves":["mv_boss_l10_roar"],"tempoMult":0.9},
       "specialRules": [
         "PHASE_CUTSCENE_50_HOLLOW"
       ],
@@ -5718,8 +5791,8 @@
       "questId": "mq_z1_dungeon_l5",
       "sprite": "mon_eboss_l5",
       "strikePoint": {"xPct":0,"yPct":82},
-      "moves": ["mv_eboss_l5_bite","mv_eboss_l5_frenzy","mv_eboss_l5_pack","mv_eboss_l5_howl"],
-      "shift": {"on":"AFTER_BROKEN","tempoMult":0.85}
+      "moves": ["mv_eboss_l5_pounce","mv_eboss_l5_frenzy","mv_eboss_l5_pack","mv_eboss_l5_howl"],
+      "shift": {"on":"HP_BELOW","hpPct":50,"tempoMult":0.9,"addMoves":["mv_eboss_l5_hunt"]}
     },
     "eboss_l15": {
       "id": "eboss_l15",
