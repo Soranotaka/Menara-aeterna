@@ -13,7 +13,7 @@ function check(name, cond, info) {
   console.log((cond ? "  LULUS " : "  GAGAL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info)));
 }
 const J = JSON.stringify;
-const ATK = { MOB: 2, ELITE: 2.3, MINI_BOSS: 2.75, EXTRA_BOSS: 3.4, LABYRINTH_BOSS: 2.45 };
+const ATK = { MOB: 1.7, ELITE: 2.3, MINI_BOSS: 2.75, EXTRA_BOSS: 3.4, LABYRINTH_BOSS: 2.45 };
 
 (async () => {
   const pool = await U.openPool(1), ev = (fn, a) => pool.run(fn, a === undefined ? null : a);
@@ -80,7 +80,7 @@ const ATK = { MOB: 2, ELITE: 2.3, MINI_BOSS: 2.75, EXTRA_BOSS: 3.4, LABYRINTH_BO
     return out;
   });
   const expAtk = {}; Object.keys(ATK).forEach((k) => { expAtk[k] = Math.round((18 + 5 * 4.2) * ATK[k]); });
-  check("ENEMY_CLASS_MULTS.atk: MOB 2, ELITE 2,3, MINI_BOSS 2,75, EXTRA_BOSS 3,4, LABYRINTH_BOSS 2,45", J(a3.data) === J(ATK), a3.data);
+  check("ENEMY_CLASS_MULTS.atk: MOB 1,7 (FIX-5), ELITE 2,3, MINI_BOSS 2,75, EXTRA_BOSS 3,4, LABYRINTH_BOSS 2,45", J(a3.data) === J(ATK), a3.data);
   check("ATK musuh Lv 5 di tempur = ATK dasar x pengali (" + Object.values(expAtk).join("/") + ")", Object.keys(ATK).every((k) => a3.battle[k] === expAtk[k]), a3.battle);
   const src = fs.readFileSync(path.join(__dirname, "../js/tempur.js"), "utf8").split("const FALLBACK_CLASS_MULTS = ")[1].split("};")[0] + "}";
   const fb = new Function("return " + src)();

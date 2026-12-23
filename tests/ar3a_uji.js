@@ -42,7 +42,7 @@ function check(name, cond, info) {
       l10: { slots: D.LABYRINTH_BOSSES.boss_l10.slots, spd: D.LABYRINTH_BOSSES.boss_l10.spd, bg: D.LABYRINTH_BOSSES.boss_l10.breakGauge, hp: D.LABYRINTH_BOSSES.boss_l10.hp, gates: D.LABYRINTH_BOSSES.boss_l10.phaseGates },
       chief: { slots: D.MONSTER_SPECIES.mon_z1_raider_chief.slots, spd: D.MONSTER_SPECIES.mon_z1_raider_chief.spd, sm: D.MONSTER_SPECIES.mon_z1_raider_chief.statMod } };
   });
-  check("ENEMY_CLASS_MULTS MOB: hanya atk berubah (PE-10b: 1 -> 2) (hp 1, def 1, Break 2, slot 1, SPD 95/5/3)", data.rows[0] === "MOB:1:2:1:2:1/1/1/1:95:5:3", data.rows[0]);
+  check("ENEMY_CLASS_MULTS MOB: hanya atk berubah (PE-10b: 1 -> 2; FIX-5: 1,7) (hp 1, def 1, Break 2, slot 1, SPD 95/5/3)", data.rows[0] === "MOB:1:1.7:1:2:1/1/1/1:95:5:3", data.rows[0]);
   check("ENEMY_CLASS_MULTS ELITE: hanya atk berubah (PE-10b: 1,15 -> 2,3) (hp 2,1, def 1,15, Break 3, slot 1, SPD 95/5/3)", data.rows[1] === "ELITE:2.1:2.3:1.15:3:1/1/1/1:95:5:3", data.rows[1]);
   const mobElite = await page.evaluate((enemySnap) => {
     const T = Tempur._test, bad = [];
