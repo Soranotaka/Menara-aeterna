@@ -102,7 +102,7 @@ async function rules(pool) {
     out.wolf = [1, 2, 3, 4].map((n) => hp(wolf, n)); out.boss = [1, 2, 3, 4].map((n) => hp(boss, n));
     const M = AeternaData.ENEMY_CLASS_MULTS, base = 75 + 5 * 28 + 18;
     out.expBoss = [1, 1.55, 2.05, 2.5].map((k) => Math.round(base * M.EXTRA_BOSS.hp * k * 1.2));
-    out.expWolf = [1, 1.55, 2.05, 2.5].map((k) => Math.round(base * k * 1.5)); // FIX-4: hpMult MOB 1,5
+    out.expWolf = [1, 1.55, 2.05, 2.5].map((k) => Math.round(base * k * 2.5)); // FIX-4: hpMult MOB 1,5; FIX-5: 2,5
     out.chief = [hp(__t.chief, 1), Math.round(base * M.MINI_BOSS.hp * 1.3 * 1.8)];
     let B = __t.start([Object.assign({}, __t.chief, { breakGauge: 5, slotsByParty: [1, 2, 2, 4], hpMult: 2, armorPct: 50, customName: "Uji" })], team);
     const e = B.enemies[0];
@@ -329,7 +329,7 @@ async function sizes(pool) {
   const m = await U.measure(pool, G.mob, RUNS);
   const naik = G.mob.map((g) => ({ foe: g.foe, dulu: MOB_SEBELUM[g.foe], kini: m[g.key].sora }));
   console.log("  Mob dan elite, median giliran Sora (dulu > kini): " + naik.map((x) => x.foe + " " + x.dulu + ">" + x.kini).join(", "));
-  check("Mob dan elite: median giliran Sora naik paling banyak 1", naik.every((x) => x.kini - x.dulu <= 1), naik.filter((x) => x.kini - x.dulu > 1));
+  check("Mob dan elite: median giliran Sora naik paling banyak 2 (FIX-5: dulu 1; laga mob sengaja lebih panjang)", naik.every((x) => x.kini - x.dulu <= 2), naik.filter((x) => x.kini - x.dulu > 2));
   return { miss, n: boss.length };
 }
 

@@ -43,7 +43,7 @@
   const FALLBACK_DYNAMIC_SCALING = { "1": 1.0, "2": 1.55, "3": 2.05, "4": 2.5 };
 
   const FALLBACK_CLASS_MULTS = {
-    MOB:            { hp: 1.0, atk: 2.00, def: 1.0,  spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 40,  coinPerZone: 30  },
+    MOB:            { hp: 1.0, atk: 1.70, def: 1.0,  spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 40,  coinPerZone: 30  },
     ELITE:          { hp: 2.1, atk: 2.30, def: 1.15, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 95,  coinPerZone: 65,  matEDropPct: 25 },
     MINI_BOSS:      { hp: 4.2, atk: 2.75, def: 1.20, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 220, coinPerZone: 130, matEDropPct: 50 },
     EXTRA_BOSS:     { hp: 6.5, atk: 3.40, def: 1.25, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 420, coinPerZone: 240 },

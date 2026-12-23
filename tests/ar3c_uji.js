@@ -78,7 +78,7 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   });
   // PE-10a: Break dan slot pindah ke ENEMY_TIER_DEFAULTS (diuji di tests/pe8b_break_uji.js).
   const row = (o) => JSON.stringify(Object.assign({ hp: 0, atk: 0, def: 0, spdBase: 0, spdPerZone: 5, spdPerIndex: 3, expPerZone: 0, coinPerZone: 0 }, o));
-  check("MOB: atk 1 -> 2 (PE-10b), expPerZone 40 -> 75 (FIX-3) -> 55 (FIX-4)", data.MOB === row({ hp: 1, atk: 2, def: 1, spdBase: 95, expPerZone: 55, coinPerZone: 30 }), data.MOB);
+  check("MOB: atk 1 -> 2 (PE-10b) -> 1,7 (FIX-5), expPerZone 40 -> 75 (FIX-3) -> 55 (FIX-4)", data.MOB === row({ hp: 1, atk: 1.7, def: 1, spdBase: 95, expPerZone: 55, coinPerZone: 30 }), data.MOB);
   check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b), expPerZone 95 -> 180 (FIX-3) -> 130 (FIX-4)", data.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 130, coinPerZone: 65, matEDropPct: 25 }), data.ELITE);
   check("LABYRINTH_BOSS: hanya atk berubah (1,4 -> 2,45 PE-10b)", data.LABYRINTH_BOSS === row({ hp: 8.5, atk: 2.45, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), data.LABYRINTH_BOSS);
   check("MINI_BOSS: hanya atk (1,53 -> 1,58 -> 2,75 PE-10b), spdBase 114 -> 108, matEDropPct 50 (HP, DEF tetap)",
@@ -112,7 +112,7 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   // Damage per jurus (skenario AR-3b, Sora Lv 5 / Lv 10) = angka PE-10b (dulu ATK 39 / 45 / 84).
   const b3 = await B3.measureDamage(page, {}, ["wolf", "wolf_elite", "boss_l10", "boss_l10@10"]);
   const mt = (k) => { const r = b3.find((x) => x.key === k); return r.enemyAtk + "|" + r.enemySpd + "|" + r.enemyHp + "|" + r.moves.map((m) => m.id + "=" + m.total).join(","); };
-  check("Serigala MOB: ATK 78, damage per jurus (PE-10b)", /^78\|/.test(mt("wolf")) && /mv_z1_wolf_bite=49,mv_z1_wolf_claw=58$/.test(mt("wolf")), mt("wolf"));
+  check("Serigala MOB: ATK 66, damage per jurus (FIX-5; dulu 78)", /^66\|/.test(mt("wolf")) && /mv_z1_wolf_bite=39,mv_z1_wolf_claw=46$/.test(mt("wolf")), mt("wolf"));
   check("Serigala ELITE: ATK 90 (PE-10b)", /^90\|/.test(mt("wolf_elite")), mt("wolf_elite"));
   check("boss_l10 (Sora Lv5): ATK 147, SPD 121, damage per jurus (PE-10b)",
     mt("boss_l10") === "147|121|" + b3.find((x) => x.key === "boss_l10").enemyHp + "|mv_boss_l10_rend=178,mv_boss_l10_feint=167,mv_boss_l10_storm=234,mv_boss_l10_roar=111,mv_boss_l10_hollow=268", mt("boss_l10"));
