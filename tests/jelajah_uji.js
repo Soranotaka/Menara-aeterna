@@ -332,7 +332,7 @@ async function partGlint(g) {
   r = await g.ev(async () => {
     // Kilauan digambar di kedua mesin; LITE diam, FULL bergerak.
     const out = {}, P = CanvasRenderingContext2D.prototype, draw = P.drawImage; let log = null;
-    P.drawImage = function (img) { if (log && this.canvas.id === "roaming-canvas" && img.width === 56 && img.height === 64) log.gem++; if (log && this.canvas.id === "roaming-canvas" && img.width === 64 && img.height === 64 && img.tagName === "CANVAS" && arguments.length === 5) log.star.add(Math.round(arguments[3] * 10)); return draw.apply(this, arguments); };
+    P.drawImage = function (img) { if (log && this.canvas.id === "roaming-canvas" && img.width === 72 && img.height === 76) log.gem++; if (log && this.canvas.id === "roaming-canvas" && img.width === 32 && img.height === 32 && img.tagName === "CANVAS" && arguments.length === 5) log.star.add(Math.round(arguments[3] * 10)); return draw.apply(this, arguments); };
     const watch = async () => { log = { gem: 0, star: new Set() }; await __p.sleep(900); const x = [log.gem > 0, log.star.size]; log = null; return x; };
     for (const fx of ["FULL", "LITE"]) {
       Roaming.setVisualFx(fx); __p.fresh();
@@ -343,7 +343,7 @@ async function partGlint(g) {
     Roaming.setVisualFx("FULL"); P.drawImage = draw;
     return out;
   });
-  check("Kilauan digambar di peta bertingkat dan peta lama; efek LITE tanpa animasi", r.FULL.every((x) => x[0] && x[1] > 10) && r.LITE.every((x) => x[0] && x[1] <= 4) && r.label6 === "Ambil", r);
+  check("Kilauan digambar di peta bertingkat dan peta lama; efek LITE tanpa animasi", r.FULL.every((x) => x[0] && x[1] > 10) && r.LITE.every((x) => x[0] && x[1] === 0) && r.label6 === "Ambil", r);
   check("Gambar material_node tidak diminta lagi", !g.urls.some((u) => /material_node/.test(u)) && !/material_node/.test(fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8")));
 }
 

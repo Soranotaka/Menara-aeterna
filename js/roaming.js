@@ -7116,7 +7116,11 @@
   }
 
   // ---------- Kilauan (objek MATERIAL): permata kecil bercahaya, digambar kode ----------
-  // Gambar dasar dibuat sekali (2x ukuran tampil); tiap bingkai hanya beberapa drawImage.
+  const GLINT_W = 72, GLINT_H = 76; // dasar permata di (36, 60)
+  // Letak bintang terhadap dasar permata: [x, y, ukuran, fase].
+  const GLINT_STARS = [[10, -34, 26, 0], [-15, -20, 18, 2.1], [15, -8, 14, 4.2]];
+
+  // Dibuat sekali seukuran tampilnya: gem = permata + cahaya, lite = gem + bintang diam, star = satu bintang.
   function getGlintSprites() {
     if (tiered.caches.glint) return tiered.caches.glint;
     function sprite(w, h, paint) {
@@ -7132,59 +7136,60 @@
       g.fillStyle = color;
       g.fill();
     }
-    const halo = sprite(128, 128, function (g) {
-      const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
-      grad.addColorStop(0, 'rgba(255,250,214,0.95)');
-      grad.addColorStop(0.35, 'rgba(255,226,130,0.5)');
-      grad.addColorStop(1, 'rgba(255,214,90,0)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 128, 128);
-    });
-    const gem = sprite(56, 64, function (g) {
-      g.lineJoin = 'round';
-      const outline = [[28, 3], [51, 24], [28, 61], [5, 24]];
-      poly(g, outline, '#22d3ee');
-      poly(g, [[28, 3], [28, 24], [5, 24]], '#cffafe');
-      poly(g, [[28, 3], [51, 24], [28, 24]], '#67e8f9');
-      poly(g, [[5, 24], [28, 24], [28, 61]], '#38bdf8');
-      poly(g, [[51, 24], [28, 24], [28, 61]], '#0284c7');
-      g.beginPath();
-      outline.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
-      g.closePath();
-      g.lineWidth = 5;
-      g.strokeStyle = '#0b2a45';
-      g.stroke();
-    });
-    const star = sprite(64, 64, function (g) {
-      const grad = g.createRadialGradient(32, 32, 1, 32, 32, 18);
+    const star = sprite(32, 32, function (g) {
+      const grad = g.createRadialGradient(16, 16, 0.5, 16, 16, 9);
       grad.addColorStop(0, 'rgba(255,255,255,0.9)');
       grad.addColorStop(1, 'rgba(255,236,150,0)');
       g.fillStyle = grad;
-      g.fillRect(0, 0, 64, 64);
-      poly(g, [[32, 0], [36, 28], [64, 32], [36, 36], [32, 64], [28, 36], [0, 32], [28, 28]], '#ffffff');
+      g.fillRect(0, 0, 32, 32);
+      poly(g, [[16, 0], [18, 14], [32, 16], [18, 18], [16, 32], [14, 18], [0, 16], [14, 14]], '#ffffff');
     });
-    tiered.caches.glint = { halo: halo, gem: gem, star: star };
+    function paintGem(g) {
+      const grad = g.createRadialGradient(36, 46, 2, 36, 46, 34);
+      grad.addColorStop(0, 'rgba(255,250,214,0.8)');
+      grad.addColorStop(0.35, 'rgba(255,226,130,0.42)');
+      grad.addColorStop(1, 'rgba(255,214,90,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, GLINT_W, GLINT_H);
+      const top = [36, 29.5], left = [24.5, 40], right = [47.5, 40], mid = [36, 40], tip = [36, 58.5];
+      g.beginPath();
+      [top, right, tip, left].forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
+      g.closePath();
+      g.lineJoin = 'round';
+      g.lineWidth = 4;
+      g.strokeStyle = '#0b2a45';
+      g.stroke();
+      poly(g, [top, right, tip, left], '#22d3ee');
+      poly(g, [top, mid, left], '#cffafe');
+      poly(g, [top, right, mid], '#67e8f9');
+      poly(g, [left, mid, tip], '#38bdf8');
+      poly(g, [right, mid, tip], '#0284c7');
+    }
+    tiered.caches.glint = {
+      star: star,
+      gem: sprite(GLINT_W, GLINT_H, paintGem),
+      lite: sprite(GLINT_W, GLINT_H, function (g) {
+        paintGem(g);
+        GLINT_STARS.slice(0, 2).forEach(function (st) { g.drawImage(star, 36 + st[0] - st[2] / 2, 60 + st[1] - st[2] / 2, st[2], st[2]); });
+      })
+    };
     return tiered.caches.glint;
   }
 
-  // Letak bintang terhadap dasar permata: [x, y, ukuran, fase]. Efek visual LITE: diam.
-  const GLINT_STARS = [[10, -34, 26, 0], [-15, -20, 18, 2.1], [15, -8, 14, 4.2]];
-
+  // Efek visual LITE: satu gambar diam. FULL: bintang berkelip bergantian.
   function drawGlint(ctx, x, footY, k, o) {
     const sp = getGlintSprites();
     const still = tiered.visualFx === 'LITE';
+    ctx.drawImage(still ? sp.lite : sp.gem, Math.round(x - 36 * k), Math.round(footY - 60 * k), GLINT_W * k, GLINT_H * k);
+    if (still) return;
     const t = state.elapsed * 2.6 + (o.c * 7 + o.r * 3) % 6;
     const alpha = ctx.globalAlpha;
-    const put = function (img, cx, cy, w, h) { ctx.drawImage(img, x + (cx - w / 2) * k, footY + (cy - h / 2) * k, w * k, h * k); };
-    ctx.globalAlpha = alpha * (still ? 0.85 : 0.75 + 0.2 * Math.sin(t));
-    put(sp.halo, 0, -14, 72, 60);
-    ctx.globalAlpha = alpha;
-    put(sp.gem, 0, -16, 28, 32);
     GLINT_STARS.forEach(function (st) {
-      const v = still ? 0.7 : Math.max(0, Math.sin(t + st[3]));
-      if (v < 0.05) return;
+      const v = Math.sin(t + st[3]);
+      if (v < 0.1) return;
+      const d = st[2] * (0.6 + 0.4 * v) * k;
       ctx.globalAlpha = alpha * Math.min(1, v * 1.4);
-      put(sp.star, st[0], st[1], st[2] * (0.6 + 0.4 * v), st[2] * (0.6 + 0.4 * v));
+      ctx.drawImage(sp.star, x + st[0] * k - d / 2, footY + st[1] * k - d / 2, d, d);
     });
     ctx.globalAlpha = alpha;
   }
