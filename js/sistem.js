@@ -18,7 +18,7 @@
   const validStats = ["might", "agi", "end", "ins", "res"];
 
   // Skema save P0 v3.6 (Bab 2.1). Kunci localStorage tetap SAVE_KEY.
-  const SAVE_VERSION = "3.11";
+  const SAVE_VERSION = "3.12";
   // Migrasi v3.4/v3.5 (quest ber-ID lama, PERMADEATH_ANNOUNCED pemain lama) hanya untuk save di bawah 3.6.
   const LEGACY_MIGRATION_BELOW = "3.6";
   // Pengaturan PWA (bukan bagian save): { visualFx, parryAid, mute, volume }.
@@ -365,6 +365,7 @@
         warps: [1],
         usedObjects: [],
         revealedObjects: [],
+        exploredMaps: {},
         population: 10000,
         coins: 150,
         stress: 0,
@@ -517,6 +518,78 @@
     return out;
   }
 
+  /* Kartu Jelajah (P0 v3.12): world.exploredMaps = { "floor_<F>": base64 }. Satu bit per petak 4x4 sel, dihitung
+   * per baris dari kiri atas (petak tepi boleh tidak penuh); petak n = bit (n mod 8, dari bit terkecil) byte ke
+   * floor(n / 8). */
+  const EXPLORE_PATCH = 4;     // sel per sisi petak
+  const GENERATED_FLOOR = 48;  // sisi peta lantai hasil generator Roaming (lantai tanpa AeternaMaps)
+  const EXPLORED_CODE = /^[A-Za-z0-9+/]{1,64}={0,2}$/;
+
+  function isFloorMapId(id) {
+    return /^floor_\d+$/.test(String(id || "")) && isOfficialMapId(id);
+  }
+
+  // Jumlah petak peta lantai, dari ukuran peta yang sekarang.
+  function explorePatchCount(mapId) {
+    const maps = global.AeternaMaps;
+    const src = maps && Object.prototype.hasOwnProperty.call(maps, mapId) ? maps[mapId] : null;
+    const size = (v) => Math.ceil(clamp(Math.floor(Number(v)) || 1, 1, 64) / EXPLORE_PATCH);
+    return src ? size(src.w) * size(src.h) : size(GENERATED_FLOOR) * size(GENERATED_FLOOR);
+  }
+
+  // Isi save: hanya teks base64 milik peta lantai. Kecocokan panjang diperiksa saat dibaca (readExploredBytes).
+  function normalizeExploredMaps(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    Object.keys(raw).forEach((id) => {
+      if (isFloorMapId(id) && typeof raw[id] === "string" && EXPLORED_CODE.test(raw[id])) out[id] = raw[id];
+    });
+    return out;
+  }
+
+  // Byte catatan satu peta. Tidak ada, rusak, atau panjangnya tidak cocok dengan ukuran peta = kosong semua.
+  function readExploredBytes(st, mapId) {
+    const bytes = new Uint8Array(Math.ceil(explorePatchCount(mapId) / 8));
+    const code = isPlainObject(st.world.exploredMaps) ? st.world.exploredMaps[mapId] : null;
+    if (typeof code !== "string") return bytes;
+    try {
+      const bin = global.atob(code);
+      if (bin.length === bytes.length) for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } catch (_) {}
+    return bytes;
+  }
+
+  // Nomor petak yang sudah terbuka (urut naik) di peta lantai. Peta lain = []. Hanya membaca.
+  function getExplored(mapId) {
+    const st = ensureState();
+    if (!st || !isFloorMapId(mapId)) return [];
+    const bytes = readExploredBytes(st, mapId);
+    const out = [];
+    for (let n = 0, total = explorePatchCount(mapId); n < total; n++) if (bytes[n >> 3] & (1 << (n & 7))) out.push(n);
+    return out;
+  }
+
+  // Tambah petak terbuka (satu nomor atau daftar). Aman diulang; petak terbuka tidak pernah ditutup.
+  // TIDAK menulis save: ikut save berikutnya.
+  function markExplored(mapId, petak) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (!isFloorMapId(mapId)) return { ok: false, message: "Hanya peta lantai yang dicatat." };
+    const total = explorePatchCount(mapId);
+    const bytes = readExploredBytes(st, mapId);
+    let added = 0;
+    (Array.isArray(petak) ? petak : [petak]).forEach((n) => {
+      if (!Number.isInteger(n) || n < 0 || n >= total || (bytes[n >> 3] & (1 << (n & 7)))) return;
+      bytes[n >> 3] |= 1 << (n & 7);
+      added++;
+    });
+    if (added > 0) {
+      if (!isPlainObject(st.world.exploredMaps)) st.world.exploredMaps = {};
+      st.world.exploredMaps[mapId] = global.btoa(String.fromCharCode.apply(null, bytes));
+    }
+    return { ok: true, added };
+  }
+
   // Lantai warp terbuka: semua lantai warp yang sudah dicapai (Zona 1: 1 dan 6). Lantai 1 selalu ada.
   function warpsReachedUpTo(highestFloor) {
     return WARP_FLOORS_Z1.filter((f) => f <= Math.max(1, highestFloor));
@@ -618,6 +691,8 @@
         usedObjects: normalizeUsedObjects(rw.usedObjects),
         // v3.11: objek tersembunyi yang sudah ditemukan, format kunci sama. Save lama = [].
         revealedObjects: normalizeUsedObjects(rw.revealedObjects),
+        // v3.12: petak Zona Lantai yang sudah terungkap. Save lama = {} (semua lantai mulai tertutup).
+        exploredMaps: normalizeExploredMaps(rw.exploredMaps),
         population: Number.isFinite(Number(rw.population)) ? Math.max(0, Math.floor(Number(rw.population))) : 10000,
         coins: Math.max(0, Math.floor(Number(rw.coins) || 0)),
         // Stress dibekukan di v3.6: save apa pun dengan stress > 0 direset ke 0.
@@ -881,6 +956,9 @@
     const wErr = badNum(w, ["day", "zone", "floor", "highestFloor", "coins", "population", "stress"], "world") ||
       badArr(w, ["warps", "activeParty", "unlockedMiniDungeons", "clearedDungeons", "revealedObjects"], "world");
     if (wErr) return wrongType(wErr);
+    if (w.exploredMaps !== undefined && w.exploredMaps !== null && !isPlainObject(w.exploredMaps)) {
+      return wrongType("world.exploredMaps bukan objek");
+    }
 
     if (raw.roster === undefined) return missing("roster");
     if (!isPlainObject(raw.roster)) return wrongType("roster bukan objek");
@@ -4562,6 +4640,10 @@
     canReveal,
     revealHidden,
     isObjectRevealed,
+
+    // Kartu Jelajah (P0 v3.12): petak minimap Zona Lantai
+    getExplored,
+    markExplored,
 
     // Quest 3-Jalur
     startQuest,

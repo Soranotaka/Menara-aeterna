@@ -1495,6 +1495,7 @@
     grid: [],
     decoSeed: [],
     explored: [],
+    explore: null, // Kartu Jelajah: petak minimap Zona Lantai { mapId, cols, rows, pw, open }, null di peta lain
     objects: [],
     props: [],    // Prop visual non-interaktif (pohon, batu, obor, lampu, rumah)
     torches: [],  // Sumber cahaya hangat statis { c, r, radius }
@@ -2152,7 +2153,7 @@
       data.objects.push({
         id: 'mat_f_' + i, type: 'MATERIAL', c: p.c, r: p.r,
         tier: tier, gathered: false,
-        label: tier === 'e' ? 'Ambil Material Elit' : 'Ambil Material Umum'
+        label: 'Ambil'
       });
     }
 
@@ -2322,7 +2323,7 @@
       data.objects.push({
         id: 'd_mat_' + i, type: 'MATERIAL', c: p.c, r: p.r,
         tier: tier, gathered: false,
-        label: tier === 'e' ? 'Ambil Material Elit' : 'Ambil Material Umum'
+        label: 'Ambil'
       });
     }
 
@@ -2636,12 +2637,11 @@
   }
 
   function updateFogOfWar() {
+    if (state.explore) return; // Zona Lantai: petak 4x4 (exploreAround), tanpa lentera
     const pc = Math.floor(state.player.x / TILE_W);
     const pr = Math.floor(state.player.y / TILE_H);
     const baseRadius = getLanternRadius();
-    const radiusPx = isSafeMapType(state.mapType)
-      ? Math.max(baseRadius * 1.4, 240)
-      : (state.mapType === 'FLOOR' ? Math.max(baseRadius * 1.2, 200) : baseRadius);
+    const radiusPx = isSafeMapType(state.mapType) ? Math.max(baseRadius * 1.4, 240) : baseRadius;
     const radTiles = Math.max(3, Math.ceil(radiusPx / TILE_W) + 1);
 
     for (let r = 0; r < state.rows; r++) {
@@ -2658,6 +2658,79 @@
         }
       }
     }
+  }
+
+  // ---------- Kartu Jelajah (P0 v3.12): minimap Zona Lantai terungkap per petak 4x4 sel ----------
+  // Catatan tersimpan di Sistem (world.exploredMaps). Peta uji test_* hanya selama sesi petanya.
+  const EXPLORE_PATCH = 4;
+  const EXPLORE_RADIUS = 6; // sel; Insight dan lentera tidak berpengaruh
+  const HOLE_MAX = 4;       // lubang tertutup sampai 4 sel digambar sebagai lantai
+
+  function beginExplore(mapId, mapType, cols, rows) {
+    state.explore = null;
+    if (mapType !== 'FLOOR') return;
+    const pw = Math.ceil(cols / EXPLORE_PATCH);
+    const ex = { mapId: mapId, cols: cols, rows: rows, pw: pw, open: new Uint8Array(pw * Math.ceil(rows / EXPLORE_PATCH)) };
+    (callSistem('getExplored', mapId) || []).forEach(function (n) { ex.open[n] = 1; });
+    state.explore = ex;
+  }
+
+  function isCellExplored(c, r) {
+    const ex = state.explore;
+    return ex.open[Math.floor(r / EXPLORE_PATCH) * ex.pw + Math.floor(c / EXPLORE_PATCH)] === 1;
+  }
+
+  // Awal peta dan tiap selesai satu langkah: buka semua petak yang punya sel dalam radius dari pemain.
+  function exploreAround(c, r) {
+    const ex = state.explore;
+    if (!ex) return;
+    const near = [];
+    let changed = false;
+    for (let n = 0; n < ex.open.length; n++) {
+      const c0 = (n % ex.pw) * EXPLORE_PATCH, r0 = Math.floor(n / ex.pw) * EXPLORE_PATCH;
+      const dc = c - clamp(c, c0, Math.min(c0 + EXPLORE_PATCH, ex.cols) - 1);
+      const dr = r - clamp(r, r0, Math.min(r0 + EXPLORE_PATCH, ex.rows) - 1);
+      if (dc * dc + dr * dr > EXPLORE_RADIUS * EXPLORE_RADIUS) continue;
+      near.push(n);
+      if (!ex.open[n]) { ex.open[n] = 1; changed = true; }
+    }
+    if (!changed) return;
+    if (tiered.map) tiered.map.minimapDirty = true;
+    if (!isTestMapId(ex.mapId)) callSistem('markExplored', ex.mapId, near);
+  }
+
+  // Bentuk minimap Zona Lantai (D84): 1 = bisa diinjak, 2 = lubang kecil yang diisi, 0 = gelap (hutan, batu,
+  // tebing, air, benda solid). Lubang = kelompok sel bersisian yang tidak menyentuh tepi peta.
+  function minimapShape(cols, rows, passable) {
+    const n = cols * rows;
+    const shape = new Uint8Array(n);
+    const seen = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (passable(i)) shape[i] = seen[i] = 1;
+    for (let i = 0; i < n; i++) {
+      if (seen[i]) continue;
+      const group = [i];
+      let edge = false;
+      seen[i] = 1;
+      for (let k = 0; k < group.length; k++) {
+        const j = group[k], c = j % cols, r = (j - c) / cols;
+        if (c === 0 || r === 0 || c === cols - 1 || r === rows - 1) edge = true;
+        [c > 0 ? j - 1 : -1, c < cols - 1 ? j + 1 : -1, j - cols, j + cols].forEach(function (x) {
+          if (x < 0 || x >= n || seen[x]) return;
+          seen[x] = 1;
+          group.push(x);
+        });
+      }
+      if (!edge && group.length <= HOLE_MAX) group.forEach(function (j) { shape[j] = 2; });
+    }
+    return shape;
+  }
+
+  // Objek boleh tampil di minimap? Zona Lantai: petaknya terungkap, kecuali gerbang desa dan sasaran cerita
+  // ("!") yang selalu tampil. Peta bertingkat lain: selalu. Peta lama lain: selnya sudah terlihat.
+  function isOnMinimap(o) {
+    if (o._visible === false) return false;
+    if (state.explore) return o.type === 'VILLAGE_GATE' || Boolean(o._story) || isCellExplored(o.c, o.r);
+    return state.engine === 'TIERED' || state.explored[o.r][o.c] !== 0;
   }
 
   // ---------- Rahasia peta (P0 v3.11): gerbang mini dungeon HIDDEN & jebakan ber-insightReq ----------
@@ -3600,32 +3673,32 @@
       uiUpdateHUD();
     },
 
+    // Kilauan: isian loot (format Sistem.grantLoot), materialId + qty, atau titik lama bertingkat "u"/"e".
+    // Loot yang tidak muat = kilauan tetap di tempatnya. Material dan koin selalu muat.
     MATERIAL: function (obj) {
-      const sistem = getSistem();
-      const z = state.zone;
-      obj.gathered = true;
-      if (obj.materialId) {
-        const n = Math.max(1, Math.floor(Number(obj.qty) || 1));
-        callSistem('grantLoot', { materials: [{ id: obj.materialId, qty: n }] }, 'MATERIAL');
-        callSistem('markObjectUsed', getMapKey(), obj.id);
-        addFloatingText(obj.c, obj.r, '+' + n + ' ' + materialText(obj.materialId), '#38bdf8');
-        uiToast('Mendapat ' + n + '× ' + materialText(obj.materialId), 'info');
-        callSistem('save');
-        uiUpdateHUD();
+      let loot = obj.loot && typeof obj.loot === 'object' ? obj.loot : null;
+      if (!loot && obj.materialId) {
+        loot = { materials: [{ id: obj.materialId, qty: Math.max(1, Math.floor(Number(obj.qty) || 1)) }] };
+      } else if (!loot) {
+        // Di peta bertingkat obj.tier = tinggi tanah; tingkat material dari data tersimpan di enemyTier.
+        const tier = (state.engine === 'TIERED' ? String(obj.enemyTier || 'u') : obj.tier).toLowerCase();
+        loot = { materials: [{ id: 'mat_z' + state.zone + '_' + tier, qty: tier === 'e' ? 1 : 2 }] };
+      }
+      if (callSistem('canCarry', loot) === false) {
+        uiToast('Tas penuh', 'warn');
         return;
       }
-      // Titik lama tanpa materialId: tingkat "u"/"e". Di peta bertingkat obj.tier = tinggi tanah, tingkat
-      // material dari data tersimpan di enemyTier.
-      const tier = (state.engine === 'TIERED' ? String(obj.enemyTier || 'u') : obj.tier).toLowerCase();
-      const matKey = 'mat_z' + z + '_' + tier;
-      const qty = tier === 'e' ? 1 : 2;
-      // Kantong material tanpa batas: sumber MATERIAL selalu masuk.
-      callSistem('grantLoot', { materials: [{ id: matKey, qty: qty }] }, 'MATERIAL');
+      const got = callSistem('grantLoot', loot, 'MATERIAL');
+      if (!got || !got.ok) {
+        uiToast((got && got.message) || 'Tidak bisa diambil.', 'warn');
+        return;
+      }
+      obj.gathered = true;
       callSistem('markObjectUsed', getMapKey(), obj.id);
-      const labelTier = tier === 'e' ? 'Elit (E)' : 'Umum (U)';
-      addFloatingText(obj.c, obj.r, '+' + qty + ' Mat ' + labelTier, '#38bdf8');
-      uiToast('Mendapat ' + qty + '× Material ' + labelTier + ' Zona ' + z, 'info');
-      if (typeof sistem.save === 'function') sistem.save();
+      const texts = grantedTexts(got.granted);
+      addFloatingText(obj.c, obj.r, texts[0] || 'Kosong', '#38bdf8');
+      uiToast(texts.length ? 'Mendapat ' + texts.join(', ') : 'Tidak ada yang bisa diambil.', 'info');
+      callSistem('save');
       uiUpdateHUD();
     },
 
@@ -4633,24 +4706,8 @@
 
     if (obj.type === 'MATERIAL') {
       if (obj.gathered) return;
-      drawSoftShadow(ctx, x, y + 4, 10, 5);
-      if (drawTilesetCell(ctx, tsEntry, 0, 3, x - 18, y - 28, 36, 36)) return;
-
-      ctx.save();
-      ctx.translate(x, y);
-      const col = obj.tier === 'e' ? '#c084fc' : '#facc15';
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.moveTo(0, -16 - Math.round(pulse * 2));
-      ctx.lineTo(8, -4);
-      ctx.lineTo(0, 4);
-      ctx.lineTo(-8, -4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.restore();
+      drawSoftShadow(ctx, x, y + 4, 8, 4);
+      drawGlint(ctx, x, y + 7, 0.75, obj);
       return;
     }
 
@@ -5163,14 +5220,19 @@
     const offY = oy + (mh - drawH) * 0.5;
     const tileStep = Math.max(1, Math.ceil(scale));
     const ins = getSoraInsight();
+    const ex = state.explore;
+    if (ex && !ex.shape) {
+      ex.shape = minimapShape(state.cols, state.rows, function (i) { return isWalkableTile(i % state.cols, Math.floor(i / state.cols)); });
+    }
 
     for (let r = 0; r < state.rows; r++) {
       const py = Math.floor(offY + r * scale);
       for (let c = 0; c < state.cols; c++) {
-        const vis = state.explored[r][c];
+        const form = ex ? ex.shape[r * state.cols + c] : 0;
+        const vis = !ex ? state.explored[r][c] : (form && isCellExplored(c, r) ? 2 : 0);
         if (vis === 0) continue;
 
-        const t = state.grid[r][c];
+        const t = form === 2 ? TILE.FLOOR : state.grid[r][c];
         if (t === TILE.WALL) {
           mctx.fillStyle = vis === 2 ? '#334155' : '#1e293b';
         } else if (t === TILE.BUILDING) {
@@ -5191,8 +5253,9 @@
     const dotSize = Math.max(2.6, Math.min(4.5, scale * 1.15));
     for (let i = 0; i < state.objects.length; i++) {
       const obj = state.objects[i];
-      if (obj.opened || obj.gathered || obj.defeated || obj.disarmed || obj._visible === false) continue;
-      if (state.explored[obj.r][obj.c] === 0) continue;
+      if (obj.opened || obj.gathered || obj.defeated || obj.disarmed || !isOnMinimap(obj)) continue;
+      // Zona Lantai: peti, kilauan, dan jebakan tidak pernah ditandai.
+      if (ex && (obj.type === 'CHEST' || obj.type === 'MATERIAL' || obj.type === 'TRAP')) continue;
       if (obj.type === 'MINI_DUNGEON_GATE' && !obj.discovered) continue;
       if (obj.type === 'TRAP' && ins < obj.insThreshold && !obj.triggered) continue;
       // FIX-3: jalan keluar (mis. pintu desa) memakai bentuk dan warna yang sama dengan peta bertingkat.
@@ -5221,7 +5284,7 @@
 
     for (let i = 0; i < state.objects.length; i++) {
       const obj = state.objects[i];
-      if (!obj._story || obj._visible === false || state.explored[obj.r][obj.c] === 0) continue;
+      if (!obj._story || !isOnMinimap(obj)) continue;
       drawStoryMark(mctx, clamp(offX + (obj.c + 0.5) * scale, ox + 6, ox + mw - 6),
         clamp(offY + (obj.r + 0.5) * scale, oy + 6, oy + mh - 6), 5);
     }
@@ -5359,6 +5422,7 @@
     const cellKey = pr * state.cols + pc;
     if (cellKey !== state.lastCell) {
       state.lastCell = cellKey;
+      exploreAround(pc, pr);
       checkHiddenNearby();
     }
 
@@ -6092,7 +6156,7 @@
     DOOR: 'Periksa Pintu', SWITCH: 'Tarik Tuas', SAFE_SPOT: 'Istirahat (Safe Spot)', BLOCKER: 'Periksa',
     BOSS: 'Hadapi', STAIRS_NEXT: 'Naik Tangga', PORTAL_EXIT: 'Keluar', DUNGEON_GATE: 'Gerbang Dungeon',
     INSCRIPTION: 'Baca Prasasti', STAIRS_DOWN: 'Turun Tangga', VILLAGE_GATE: 'Masuk Desa', VILLAGE_EXIT: 'Keluar Desa',
-    TOWN_GATE: 'Keluar Kota', MATERIAL: 'Ambil Material'
+    TOWN_GATE: 'Keluar Kota', MATERIAL: 'Ambil'
   };
 
   // Sel solid = prop + NPC/objek yang tampil dan solid saat ini (B1: objek tak tampil tidak solid).
@@ -6504,6 +6568,7 @@
     p.steps++;
     if (p.steps % 2 === 0) playSFX('step');
     if (tm.light === 'DUNGEON') markExploredAround(tm, p.c, p.r);
+    exploreAround(p.c, p.r);
     // PE-6b: TRAP diinjak (C6) lalu Danger Gauge (C9). Satu sel = jarak gerak mesin lama (TILE_W / TILE_H).
     const trap = tieredTrapAt(p.c, p.r);
     if (trap) {
@@ -7050,6 +7115,80 @@
     ctx.fillRect(Math.round(o.x - 16), Math.round(o.footY - 40), 32, 36);
   }
 
+  // ---------- Kilauan (objek MATERIAL): permata kecil bercahaya, digambar kode ----------
+  // Gambar dasar dibuat sekali (2x ukuran tampil); tiap bingkai hanya beberapa drawImage.
+  function getGlintSprites() {
+    if (tiered.caches.glint) return tiered.caches.glint;
+    function sprite(w, h, paint) {
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      paint(cv.getContext('2d'));
+      return cv;
+    }
+    function poly(g, pts, color) {
+      g.beginPath();
+      pts.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
+      g.closePath();
+      g.fillStyle = color;
+      g.fill();
+    }
+    const halo = sprite(128, 128, function (g) {
+      const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+      grad.addColorStop(0, 'rgba(255,250,214,0.95)');
+      grad.addColorStop(0.35, 'rgba(255,226,130,0.5)');
+      grad.addColorStop(1, 'rgba(255,214,90,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 128);
+    });
+    const gem = sprite(56, 64, function (g) {
+      g.lineJoin = 'round';
+      const outline = [[28, 3], [51, 24], [28, 61], [5, 24]];
+      poly(g, outline, '#22d3ee');
+      poly(g, [[28, 3], [28, 24], [5, 24]], '#cffafe');
+      poly(g, [[28, 3], [51, 24], [28, 24]], '#67e8f9');
+      poly(g, [[5, 24], [28, 24], [28, 61]], '#38bdf8');
+      poly(g, [[51, 24], [28, 24], [28, 61]], '#0284c7');
+      g.beginPath();
+      outline.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
+      g.closePath();
+      g.lineWidth = 5;
+      g.strokeStyle = '#0b2a45';
+      g.stroke();
+    });
+    const star = sprite(64, 64, function (g) {
+      const grad = g.createRadialGradient(32, 32, 1, 32, 32, 18);
+      grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+      grad.addColorStop(1, 'rgba(255,236,150,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 64, 64);
+      poly(g, [[32, 0], [36, 28], [64, 32], [36, 36], [32, 64], [28, 36], [0, 32], [28, 28]], '#ffffff');
+    });
+    tiered.caches.glint = { halo: halo, gem: gem, star: star };
+    return tiered.caches.glint;
+  }
+
+  // Letak bintang terhadap dasar permata: [x, y, ukuran, fase]. Efek visual LITE: diam.
+  const GLINT_STARS = [[10, -34, 26, 0], [-15, -20, 18, 2.1], [15, -8, 14, 4.2]];
+
+  function drawGlint(ctx, x, footY, k, o) {
+    const sp = getGlintSprites();
+    const still = tiered.visualFx === 'LITE';
+    const t = state.elapsed * 2.6 + (o.c * 7 + o.r * 3) % 6;
+    const alpha = ctx.globalAlpha;
+    const put = function (img, cx, cy, w, h) { ctx.drawImage(img, x + (cx - w / 2) * k, footY + (cy - h / 2) * k, w * k, h * k); };
+    ctx.globalAlpha = alpha * (still ? 0.85 : 0.75 + 0.2 * Math.sin(t));
+    put(sp.halo, 0, -14, 72, 60);
+    ctx.globalAlpha = alpha;
+    put(sp.gem, 0, -16, 28, 32);
+    GLINT_STARS.forEach(function (st) {
+      const v = still ? 0.7 : Math.max(0, Math.sin(t + st[3]));
+      if (v < 0.05) return;
+      ctx.globalAlpha = alpha * Math.min(1, v * 1.4);
+      put(sp.star, st[0], st[1], st[2] * (0.6 + 0.4 * v), st[2] * (0.6 + 0.4 * v));
+    });
+    ctx.globalAlpha = alpha;
+  }
+
   // ---------- PE-6b: gambar objek baru (berkas belum ada = blok warna / siluet, tanpa galat) ----------
   function drawPropOr(ctx, o, name, fallbackH, color, accent) {
     const img = kindImage('prop', name);
@@ -7191,8 +7330,8 @@
       drawPropOr(ctx, o, 'z1_md_gate', 96, '#3f2a4f', '#c084fc');
     },
     MATERIAL: function (ctx, o) {
-      drawShadow(ctx, o.x, o.footY, 18);
-      drawPropOr(ctx, o, 'material_node', 36, '#a16207', '#facc15');
+      drawShadow(ctx, o.x, o.footY - 6, 18);
+      drawGlint(ctx, o.x, o.footY - 8, 1, o);
     },
     PORTAL_EXIT: function (ctx, o) {
       const img = kindImage('prop', 'z1_portal');
@@ -7664,18 +7803,14 @@
     ctx.fill();
   }
 
-  // Daftar penanda: { id, kind: jenis objek | 'STORY', c, r }, untuk semua objek yang sedang tampil, juga di
-  // bagian peta gelap yang belum dijelajahi (hanya jalan keluar dan sasaran cerita).
-  function tieredMinimapMarks() {
-    const tm = tiered.map;
+  // Daftar penanda yang tampil: { id, kind: jenis objek | 'STORY', c, r } (jalan keluar dan sasaran cerita).
+  function minimapMarks() {
     const out = [];
-    if (!tm) return out;
-    for (let i = 0; i < tm.objects.length; i++) {
-      const o = tm.objects[i];
-      if (o._visible === false) continue;
+    state.objects.forEach(function (o) {
+      if (!isOnMinimap(o)) return;
       if (MINIMAP_MARKS[o.type]) out.push({ id: o.id, kind: o.type, c: o.c, r: o.r });
       if (o._story) out.push({ id: o.id, kind: 'STORY', c: o.c, r: o.r });
-    }
+    });
     return out;
   }
 
@@ -7691,13 +7826,22 @@
       const g = cv.getContext('2d');
       const data = g.createImageData(tm.w, tm.h);
       const dark = tm.light === 'DUNGEON';
+      const shape = state.explore ? minimapShape(tm.w, tm.h, function (i) { return tPassable(tm, i); }) : null;
+      const tone = function (h) { return h === 2 ? [150, 190, 110] : h === 1 ? [105, 150, 80] : [70, 110, 60]; };
       for (let i = 0; i < tm.w * tm.h; i++) {
         let col = null;
-        if (dark && !tm.explored[i]) col = null;
+        if (shape && (!shape[i] || !isCellExplored(i % tm.w, Math.floor(i / tm.w)))) col = null;
+        else if (shape && shape[i] === 2) {
+          // Lubang kecil: warna lantai di sebelah kirinya.
+          let j = i;
+          while (shape[j] === 2) j--;
+          col = tone(tm.height[j]);
+        }
+        else if (dark && !tm.explored[i]) col = null;
         else if (tm.isVoid[i]) col = [70, 110, 160];
         else if (tm.stairBottom[i] || tm.stairTop[i]) col = [168, 162, 148]; // netral: kuning dipakai STAIRS_NEXT
         else if (tm.block[i] || !tm.walk[i]) col = [40, 52, 40];
-        else col = tm.height[i] === 2 ? [150, 190, 110] : tm.height[i] === 1 ? [105, 150, 80] : [70, 110, 60];
+        else col = tone(tm.height[i]);
         const o = i * 4;
         if (col) { data.data[o] = col[0]; data.data[o + 1] = col[1]; data.data[o + 2] = col[2]; data.data[o + 3] = 255; }
       }
@@ -7713,7 +7857,7 @@
     const s = Math.min((mw - 6) / tm.w, (mh - 6) / tm.h);
     const ox = (mw - tm.w * s) / 2, oy = (mh - tm.h * s) / 2;
     mctx.drawImage(tm.minimap, ox, oy, tm.w * s, tm.h * s);
-    const marks = tieredMinimapMarks();
+    const marks = minimapMarks();
     // Jalan keluar dulu, "!" di atasnya (digeser ke atas bila menumpuk dengan penanda jalan keluar).
     marks.forEach(function (m) {
       if (m.kind === 'STORY') return;
@@ -7870,6 +8014,8 @@
     tiered.visualFx = getVisualFx();
     tm.props.forEach(function (it) { it.topAlpha = 1; });
     if (tm.light === 'DUNGEON') markExploredAround(tm, p.c, p.r);
+    beginExplore(tm.id, tm.mapType, tm.w, tm.h);
+    exploreAround(p.c, p.r); // sebelum recordPosition: ikut tersimpan
 
     state.inputDirs = { UP: false, DOWN: false, LEFT: false, RIGHT: false };
     state.dpadPointerId = null;
@@ -8157,6 +8303,9 @@
       state.camera.x = mapW <= vw ? -(vw - mapW) / 2 : clamp(state.player.x - vw / 2, 0, mapW - vw);
       state.camera.y = mapH <= vh ? -(vh - mapH) / 2 : clamp(state.player.y - vh / 2, -WALL_EXTRUDE, mapH - vh);
 
+      tiered.visualFx = getVisualFx(); // kilauan
+      beginExplore(getMapKey(), state.mapType, state.cols, state.rows);
+      exploreAround(spawnTile.c, spawnTile.r); // sebelum recordPosition: ikut tersimpan
       updateFogOfWar();
       initAmbientParticles();
       injectDevTools();
@@ -8216,17 +8365,8 @@
       return { name: talk.obj.name || '', text: talk.lines[talk.index], index: talk.index, total: talk.lines.length };
     },
 
-    /** FIX-3 (uji): penanda minimap yang sedang digambar [{ id, kind: jenis objek | 'STORY', c, r }]. */
-    getMinimapMarks: function () {
-      if (state.engine === 'TIERED' && tiered.map) return tieredMinimapMarks();
-      const out = [];
-      state.objects.forEach(function (o) {
-        if (o._visible === false || state.explored[o.r][o.c] === 0) return;
-        if (MINIMAP_MARKS[o.type]) out.push({ id: o.id, kind: o.type, c: o.c, r: o.r });
-        if (o._story) out.push({ id: o.id, kind: 'STORY', c: o.c, r: o.r });
-      });
-      return out;
-    },
+    /** FIX-3 (uji): penanda minimap yang benar-benar tampil [{ id, kind: jenis objek | 'STORY', c, r }]. */
+    getMinimapMarks: minimapMarks,
 
     /** Menjeda loop 60 FPS secara bersih saat masuk Battle, Story, atau Menu. */
     pause: function () {

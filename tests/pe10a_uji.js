@@ -272,13 +272,13 @@ async function rules(pool) {
     out.version = Sistem.state.meta.version;
     const KEY = "aeterna_pwa_save_v3"; Sistem.save();
     const raw = JSON.parse(localStorage.getItem(KEY));
-    out.load = ["3.8", "3.9", "3.10", "3.11"].map((v) => { raw.meta.version = v; raw.world.coins = 777; localStorage.setItem(KEY, JSON.stringify(raw)); Sistem.load(); return Sistem.state.meta.version + "/" + Sistem.state.world.coins; });
+    out.load = ["3.8", "3.9", "3.10", "3.11", "3.12"].map((v) => { raw.meta.version = v; raw.world.coins = 777; localStorage.setItem(KEY, JSON.stringify(raw)); Sistem.load(); return Sistem.state.meta.version + "/" + Sistem.state.world.coins; });
     return out;
   });
   check("Kelemahan satu jenis (6x BLUNT, 2x PIERCE)", J(a8.weak) === J(["BLUNT", "BLUNT", "BLUNT", "BLUNT", "BLUNT", "BLUNT", "PIERCE", "PIERCE"]), a8.weak);
   check("Penjaga Batu Lonceng sebagai MINI_BOSS: jurus + elite.addMoves, zirah 20", J(a8.moves[0]) === J(a8.moves[1]) && a8.moves[2] === "MINI_BOSS" && a8.moves[3] === 20, a8.moves);
   check("setActiveParty DUNGEON tanpa companion ditolak (ok:false + pesan, party tidak berubah); dengan companion diterima", J(a8.solo) === J([false, "string", '["sora"]', null]) && J(a8.duo) === J([true, '["sora","toma"]', "DUNGEON"]), a8);
-  check("meta.version 3.11; save 3.8 sampai 3.11 dimuat dengan data utuh", a8.version === "3.11" && a8.load.every((x) => x === "3.11/777"), a8);
+  check("meta.version 3.12; save 3.8 sampai 3.12 dimuat dengan data utuh", a8.version === "3.12" && a8.load.every((x) => x === "3.12/777"), a8);
 
   const a9 = await ev(async () => {
     const out = {}, wait = (f) => new Promise((ok, no) => { let n = 0; const t = setInterval(() => { if (f()) { clearInterval(t); ok(); } else if (n++ > 160) { clearInterval(t); no(new Error("lama")); } }, 50); });

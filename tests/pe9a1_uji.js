@@ -285,8 +285,8 @@ function installTools() {
     out.stat = [af.spd - before.spd - gs.spd, gs.uniqueEffects.map((u) => J(u.mod)), af.startFpBonus];
     out.fx = J(D.SKILLS.sora_lantern); return out;
   });
-  check("meta.version 3.11, revealedObjects [] di permainan baru", d1.ver === "3.11" && d1.fresh === "[]", d1);
-  check("Save 3.10 dimuat: revealedObjects [], data utuh; mini dungeon yang sudah selesai tidak memberi SP lagi", J(d1.old) === J(["3.11", "[]", 4321, 7]) && d1.oldSp === 7, d1);
+  check("meta.version 3.12, revealedObjects [] di permainan baru", d1.ver === "3.12" && d1.fresh === "[]", d1);
+  check("Save 3.10 dimuat: revealedObjects [], data utuh; mini dungeon yang sudah selesai tidak memberi SP lagi", J(d1.old) === J(["3.12", "[]", 4321, 7]) && d1.oldSp === 7, d1);
   check("revealedObjects tahan simpan, muat, ekspor, impor", d1.keep === "[\"floor_3:t9\"]" && d1.imp === "[\"floor_3:t9\"]", d1);
   check("Data md_z1_1 (QUEST) dan md_z1_2 (HIDDEN, syarat 14)", J(d1.md) === J([["Sarang Penjarah Reruntuhan", "QUEST", "sq_z1_f3_lair", 1, null, "Kepala Penjarah"], ["Ruang Bawah Tanah Suaka", "HIDDEN", null, 2, 14, "Penjaga Batu Lonceng"]]), d1.md);
   check("isMiniDungeonVisible: Insight tinggi saja tidak cukup; quest aktif/selesai atau sudah ditaklukkan = terlihat", J(d1.vis0) === "[false,false,false,false]" && d1.visQ && d1.visQc && d1.visC, d1);
