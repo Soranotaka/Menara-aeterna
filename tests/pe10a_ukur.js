@@ -222,7 +222,7 @@ function pageCode() {
       enemies: enemies.map((x) => Object.assign({}, x)), onPhaseGate: (ph, resume) => resume() };
     if (cond.duel) enc.duel = Object.assign({}, cond.duel);
     if (cond.sg) { enc.supportGauge = true; enc.assists = S.getAvailableAssists(); }
-    const r = { comp: fe ? fe.comp : null, acts: 0, leadActs: 0, soraTurns: 0, compTurns: 0, brokenAt: [], recover: 0, single: {}, singleN: 0, single4: {}, single4N: 0, maxSame: 0 };
+    const r = { comp: fe ? fe.comp : null, acts: 0, leadActs: 0, soraTurns: 0, compTurns: 0, brokenAt: [], recover: 0, single: {}, singleN: 0, single4: {}, single4N: 0, maxSame: 0, maxSameEven: 0 };
     let elapsed = 0, same = { id: null, n: 0 }, maxStreak = 0;
     const streak = {};
     try {
@@ -259,7 +259,11 @@ function pageCode() {
               r.single[id] = (r.single[id] || 0) + 1; r.singleN++;
               if (B.allies.filter((a) => a.alive).length === 4) { r.single4[id] = (r.single4[id] || 0) + 1; r.single4N++; }
               same = same.id === id ? { id, n: same.n + 1 } : { id, n: 1 };
-              if (B.allies.filter((a) => a.alive).length > 1) r.maxSame = Math.max(r.maxSame, same.n);
+              if (B.allies.filter((a) => a.alive).length > 1) {
+                r.maxSame = Math.max(r.maxSame, same.n);
+                // Jurus bertargetRule (mis. LOWEST_HP) memang tanpa pengaman beruntun; batas 2 dicek pada jurus EVEN.
+                if (!(P.move && P.move.targetRule)) r.maxSameEven = Math.max(r.maxSameEven, same.n);
+              }
             }
             playParry(rnd, cond.parry || 0.85);
           }
@@ -361,7 +365,7 @@ function summarize(res) {
   const fb = ok.filter((r) => r.brokenAt.length && r.elapsed > 0).map((r) => r.brokenAt[0] / r.elapsed * 100);
   return { n: ok.length, win: r1(w.length / n * 100), acts: q(ok.map((r) => r.acts), 0.5), actsP10: r1(q(ok.map((r) => r.acts), 0.1)), actsP90: r1(q(ok.map((r) => r.acts), 0.9)),
     sora: q(ok.map((r) => r.soraTurns), 0.5), fb: r1(q(fb, 0.5)), fbPct: r1(fb.length / n * 100), maxBroken: Math.max(...ok.map((r) => r.brokenAt.length)),
-    maxStreak: Math.max(...ok.map((r) => r.maxStreak)), maxSame: Math.max(...ok.map((r) => r.maxSame)),
+    maxStreak: Math.max(...ok.map((r) => r.maxStreak)), maxSame: Math.max(...ok.map((r) => r.maxSame)), maxSameEven: Math.max(...ok.map((r) => r.maxSameEven)),
     soraShare: s4 ? r1((single4.sora || 0) / s4 * 100) : null, single4N: s4, soraHp: r1(q(ok.map((r) => r.soraHp * 100), 0.5)),
     // Bahaya: sisa HP Sora (tumbang = 0; laga kalah ikut dihitung), laga kalah, Sora tumbang (termasuk saat party menang).
     hpP10: r1(q(ok.map((r) => r.soraHp * 100), 0.1)), hpLoss: r1(ok.reduce((a, r) => a + 1 - r.soraHp, 0) / n * 100),
