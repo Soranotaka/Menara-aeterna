@@ -39,7 +39,7 @@ function partData() {
   check("Koin per zona tidak berubah (MOB 30, ELITE 65)", M.MOB.coinPerZone === 30 && M.ELITE.coinPerZone === 65);
   const roam = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
   check("Danger Gauge (FIX-4): 0,032 / 0,041 / 0,055", roam.includes("? 0.032 : (state.mapType === 'FLOOR' ? 0.041 : 0.055)"));
-  check("BUILD v3.12-59 (Kartu Jelajah)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.12-59";'));
+  check("BUILD v3.12-60 (Kartu Jelajah)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.12-60";'));
   check("index.html dan roaming.js tanpa tombol btn-roam-exit", !/btn-roam-exit/.test(roam + fs.readFileSync(path.join(ROOT, "index.html"), "utf8")));
 }
 
