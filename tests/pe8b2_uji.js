@@ -443,7 +443,7 @@ function check(name, cond, info) {
     B = __u.start([{ speciesId: "mon_z1_slime", tier: "MINI_BOSS", level: L }], ["sora"]);
     const smb = { hp: B.enemies[0].maxHp, exp: Math.round(baseHp * D.ENEMY_CLASS_MULTS.MINI_BOSS.hp * D.ENEMY_TIER_DEFAULTS.MINI_BOSS.hpMult * sc) }; // PE-10a: x hpMult tingkat
     Tempur.stop();
-    out.eliteMod = { hp: se.hp, exp: Math.round(baseHp * M.hp * 1.2 * sc), data: D.MONSTER_SPECIES.mon_z1_slime.elite,
+    out.eliteMod = { hp: se.hp, exp: Math.round(baseHp * M.hp * D.ENEMY_TIER_DEFAULTS.ELITE.hpMult * 1.2 * sc), data: D.MONSTER_SPECIES.mon_z1_slime.elite,
       eliteHasBurst: se.moves.indexOf("mv_z1_slime_burst") >= 0, mobHasBurst: sm.moves.indexOf("mv_z1_slime_burst") >= 0, smb };
     __u.rng(null);
     return out;
@@ -463,7 +463,7 @@ function check(name, cond, info) {
   check("Elite x shift: elite.tempoMult 0,9 x shift 0,5 = 0,45; removeMoves dihapus; swing/gap tetap di batas",
     Math.abs(sh.eliteShift.el0.tempo - 0.9) < 1e-9 && Math.abs(sh.eliteShift.tempo - 0.45) < 1e-9 && sh.eliteShift.moves.indexOf("mv_z1_wolf_bite") < 0 &&
     sh.eliteShift.el0.moves.indexOf("mv_z1_wolf_pounce") >= 0 && sh.eliteShift.beats.every((b) => b.swing >= 160 && b.gap >= 200) && sh.eliteShift.fair, sh.eliteShift);
-  check("elite.statMod dibaca (Lendir Embun Pekat hp x1,2), hanya tier ELITE", sh.eliteMod.hp === sh.eliteMod.exp && sh.eliteMod.data.statMod.hp === 1.2 && sh.eliteMod.smb.hp === sh.eliteMod.smb.exp, sh.eliteMod);
+  check("elite.statMod dibaca (Lendir Embun Pekat hp x1,2), hanya tier ELITE (FIX-5: x hpMult ELITE 1,5)", sh.eliteMod.hp === sh.eliteMod.exp && sh.eliteMod.data.statMod.hp === 1.2 && sh.eliteMod.smb.hp === sh.eliteMod.smb.exp, sh.eliteMod);
   check("elite.addMoves dibaca (ELITE punya mv_z1_slime_burst, MOB tidak)", sh.eliteMod.eliteHasBurst && !sh.eliteMod.mobHasBurst, sh.eliteMod);
 
   // ---------------------------------------------------------------- 3. Gerbang fase

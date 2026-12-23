@@ -329,7 +329,7 @@ async function sizes(pool) {
   const m = await U.measure(pool, G.mob, RUNS);
   const naik = G.mob.map((g) => ({ foe: g.foe, dulu: MOB_SEBELUM[g.foe], kini: m[g.key].sora }));
   console.log("  Mob dan elite, median giliran Sora (dulu > kini): " + naik.map((x) => x.foe + " " + x.dulu + ">" + x.kini).join(", "));
-  check("Mob dan elite: median giliran Sora naik paling banyak 1", naik.every((x) => x.kini - x.dulu <= 1), naik.filter((x) => x.kini - x.dulu > 1));
+  check("Mob dan elite: median giliran Sora naik paling banyak 2 (FIX-5: dulu 1; laga mob sengaja lebih panjang)", naik.every((x) => x.kini - x.dulu <= 2), naik.filter((x) => x.kini - x.dulu > 2));
   return { miss, n: boss.length };
 }
 
