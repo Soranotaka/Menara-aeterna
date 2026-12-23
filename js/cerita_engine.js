@@ -905,6 +905,18 @@
     updateHUD();
   }
 
+  // setTime {time} → Sistem.setTimeOfDay(time) (D78). Peta memakai cahaya baru saat kendali kembali ke pemain;
+  // latar adegan (bg) tidak ikut berubah. Nilai tidak sah ditolak Sistem.
+  function execSetTime(cmd) {
+    const sis = liveSistem();
+    if (!sis || typeof sis.setTimeOfDay !== "function") {
+      console.info("[Cerita] setTime dilewati (tanpa permainan aktif):", cmd.time);
+      return;
+    }
+    const res = sis.setTimeOfDay(cmd.time);
+    if (!res || !res.ok) console.warn("[Cerita] setTime gagal:", res && res.message);
+  }
+
   // setPopulation {value} → Sistem.setPopulation(value) (PE-4c butir 3). Nilai tidak sah ditolak Sistem.
   function execSetPopulation(cmd) {
     const sis = liveSistem();
@@ -1657,6 +1669,12 @@
         step(token);
         break;
 
+      case "setTime":
+        execSetTime(cmd);
+        s.index += 1;
+        step(token);
+        break;
+
       case "setPopulation":
         execSetPopulation(cmd);
         s.index += 1;
@@ -2015,6 +2033,9 @@
         { type: "skipDays", days: 3 },
         { type: "narasi", text: "Tanggal di HUD harus maju 3 hari. HP/FP tidak berubah." }
       ],
+      time_day: [{ type: "setTime", time: "DAY" }, { type: "narasi", text: "[Uji] Waktu dunia: siang." }],
+      time_dusk: [{ type: "setTime", time: "DUSK" }, { type: "narasi", text: "[Uji] Waktu dunia: senja." }],
+      time_night: [{ type: "setTime", time: "NIGHT" }, { type: "narasi", text: "[Uji] Waktu dunia: malam." }],
       bgm_none: [
         { type: "bgm", track: "town" },
         { type: "narasi", text: "[Uji PE-4c] Musik kota berbunyi. Ketuk: musik harus memudar sekitar 1 detik lalu diam." },
@@ -2053,6 +2074,10 @@
     if (!global.UI || typeof global.UI.registerDevAction !== "function") return;
     global.UI.registerDevAction("PE-4c: notice + potret", function () { playTestScene("notice", false); });
     global.UI.registerDevAction("PE-4c: skipDays 3", function () { playTestScene("skip_days", true); });
+    // Uji cahaya peta di HP: lewat adegan uji berisi setTime (setTimeOfDay hanya dipanggil naskah).
+    global.UI.registerDevAction("Waktu: siang", function () { playTestScene("time_day", true); });
+    global.UI.registerDevAction("Waktu: senja", function () { playTestScene("time_dusk", true); });
+    global.UI.registerDevAction("Waktu: malam", function () { playTestScene("time_night", true); });
     global.UI.registerDevAction("PE-4c: bgm none (memudar)", function () { playTestScene("bgm_none", false); });
     global.UI.registerDevAction("PE-4c: kalah tanpa nextLose", function () { playTestScene("defeat", true); });
   }

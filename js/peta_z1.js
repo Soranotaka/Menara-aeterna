@@ -20,7 +20,8 @@
  *             Sistem.grantLoot }; MATERIAL { materialId, qty } atau { loot }; TRAP { confirmText (hanya visible: true),
  *             insightReq (hanya yang tersembunyi) }
  *   spawns  : { default: { col, row, dir }, nama: {...} }
- *   arenaId, bgm, backdrop { sky?, far?, fg?: [nama] }, light "DAY" | "DUSK" | "DUNGEON"
+ *   arenaId, bgm, backdrop { sky?, far?, fg?: [nama] }, light "DAY" | "DUSK" | "DUNGEON" = suasana bawaan;
+ *             tampilan akhirnya mengikuti world.timeOfDay (DUNGEON tidak berubah), lihat LIGHT_MOOD di roaming.js
  * Ukuran logis: ubin 64 px, satu tingkat 64 px. Peta uji besar test_big dibuat generator di roaming.js.
  * ============================================================================
  */
