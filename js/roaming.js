@@ -8327,8 +8327,8 @@
   // Tidak bisa dipakai, tidak menghalangi, tidak masuk save. Acaknya sendiri (benih = ID peta), tidak pernah
   // memakai Math.random permainan. Waktunya (nature.t) hanya maju selama peta berjalan: tempur, adegan, kotak
   // quest, dan layar tidak aktif menghentikannya.
-  const NATURE_LEAVES = 14, NATURE_FIREFLIES = 16, NATURE_CLOUDS = 2; // FULL; LITE = separuh daun dan kunang-kunang
-  const TUFT_CHANCE = 0.2;
+  const NATURE_LEAVES = 24, NATURE_FIREFLIES = 28, NATURE_CLOUDS = 2; // FULL; LITE = separuh daun dan kunang-kunang
+  const TUFT_SHARE = 0.34, TUFT_SHARE_SMALL = 0.42; // bagian petak rumput berumpun; SMALL: peta < 80 petak rumput (kota, desa)
   const BIRD_SCARE = 2.6;       // sel: burung terbang bila pemain sedekat ini
   const BIRD_FLY_TIME = 1.5;
   const BIRD_AWAY_TIME = 8;     // detik sebelum burung boleh kembali (selalu di luar layar)
@@ -8354,7 +8354,8 @@
     // Rumpun rumput: baris = bentuk, kolom = kemiringan (kiri ke kanan). Digambar 2x agar tajam.
     art.tuft = natureCanvas(TUFT_W * 2 * TUFT_FRAMES, TUFT_H * 2 * TUFT_KINDS, function (g) {
       const rng = createRNG(4711);
-      const greens = ['#4f7330', '#5f8638', '#739a43', '#86ab4e'];
+      // Lebih hijau dan segar daripada ubin grass di bawahnya, agar rumpunnya jelas.
+      const greens = ['#3a7024', '#4c8c2a', '#65a834', '#8cc448'];
       g.scale(2, 2);
       g.lineCap = 'round';
       for (let k = 0; k < TUFT_KINDS; k++) {
@@ -8413,43 +8414,65 @@
         g.fillRect(0, 0, 140, 88);
       });
     });
-    // Burung kecil cokelat menghadap kanan: diam, mematuk, sayap naik, sayap turun. Tanpa cahaya.
+    // Burung kecil biru tua berdada terang menghadap kanan: diam, mematuk, sayap naik, sayap turun. Garis tepi
+    // gelap dan bagian terang membuatnya terbaca di tanah, rumput, dan jalan. Warna pekat, tanpa cahaya.
     art.bird = natureCanvas(BIRD_W * 2 * 4, BIRD_H * 2, function (g) {
+      const EDGE = '#0f1420', DARK = '#1f2a44', BODY = '#33466e', LIGHT = '#eee6d2', BEAK = '#e08a2c';
       g.scale(2, 2);
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
       function body(ox, tilt, legs) {
         g.save();
         g.translate(ox + 20, 19);
         if (legs) {
-          g.strokeStyle = '#3a2a1c';
-          g.lineWidth = 1.4;
+          g.strokeStyle = EDGE;
+          g.lineWidth = 1.6;
           g.beginPath(); g.moveTo(-2, 4); g.lineTo(-2, 10); g.moveTo(2, 4); g.lineTo(2, 10); g.stroke();
         }
         g.rotate(tilt);
-        g.fillStyle = '#4a3524';
-        g.beginPath(); g.moveTo(-7, -1); g.lineTo(-16, -3); g.lineTo(-15, 2); g.closePath(); g.fill();
-        g.fillStyle = '#6d4e34';
-        g.beginPath(); g.ellipse(0, 0, 9, 6, 0, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#b89a78';
-        g.beginPath(); g.ellipse(2, 2.6, 6, 3, 0, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#5a3f2a';
-        g.beginPath(); g.arc(8, -5, 4.6, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#2b1d12';
-        g.beginPath(); g.moveTo(12, -6); g.lineTo(16.5, -4.6); g.lineTo(12, -3.4); g.closePath(); g.fill();
-        g.beginPath(); g.arc(9.4, -5.8, 0.9, 0, Math.PI * 2); g.fill();
+        const tail = function () { g.beginPath(); g.moveTo(-7, -1); g.lineTo(-16, -3); g.lineTo(-15, 2); g.closePath(); };
+        const torso = function () { g.beginPath(); g.ellipse(0, 0, 9, 6, 0, 0, Math.PI * 2); };
+        const head = function () { g.beginPath(); g.arc(8, -5, 4.6, 0, Math.PI * 2); };
+        const beak = function () { g.beginPath(); g.moveTo(12, -6.4); g.lineTo(17, -4.6); g.lineTo(12, -2.8); g.closePath(); };
+        g.strokeStyle = EDGE; // garis tepi dulu, isian menutup garis bagian dalam
+        g.lineWidth = 2.4;
+        [tail, torso, head, beak].forEach(function (p) { p(); g.stroke(); });
+        g.fillStyle = DARK; tail(); g.fill();
+        g.fillStyle = BODY; torso(); g.fill();
+        g.fillStyle = LIGHT;
+        g.beginPath(); g.ellipse(1.8, 2.3, 6.6, 3.5, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = DARK; head(); g.fill();
+        g.fillStyle = BEAK; beak(); g.fill();
+        g.fillStyle = LIGHT;
+        g.beginPath(); g.arc(8.8, -5.4, 1.8, 0, Math.PI * 2); g.fill();
+        g.fillStyle = EDGE;
+        g.beginPath(); g.arc(9.3, -5.5, 0.9, 0, Math.PI * 2); g.fill();
         g.restore();
       }
       function wing(ox, up) {
-        g.fillStyle = '#4a3524';
+        g.strokeStyle = EDGE; g.lineWidth = 1.6; g.fillStyle = DARK;
         g.beginPath();
         g.moveTo(ox + 25, 18);
         g.quadraticCurveTo(ox + 18, up ? 6 : 26, ox + 8, up ? 2 : 29);
         g.quadraticCurveTo(ox + 12, up ? 12 : 22, ox + 15, 19);
         g.closePath();
+        g.stroke();
         g.fill();
+        g.strokeStyle = LIGHT; g.lineWidth = 1.8;
+        g.beginPath();
+        g.moveTo(ox + 21, 17.5);
+        g.quadraticCurveTo(ox + 17, up ? 11 : 24, ox + 12, up ? 7 : 26);
+        g.stroke();
       }
-      body(0, 0, true);
-      g.strokeStyle = '#4a3524'; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(13, 18); g.lineTo(22, 19); g.stroke();
+      function foldedWing() {
+        g.strokeStyle = EDGE; g.lineWidth = 3.4;
+        g.beginPath(); g.moveTo(13, 18); g.lineTo(21, 19); g.stroke();
+        g.strokeStyle = DARK; g.lineWidth = 2.4;
+        g.beginPath(); g.moveTo(13, 18); g.lineTo(21, 19); g.stroke();
+        g.strokeStyle = LIGHT; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(14.5, 19); g.lineTo(20, 19.8); g.stroke();
+      }
+      body(0, 0, true); foldedWing();
       body(BIRD_W, 0.6, true);
       body(BIRD_W * 2, -0.15, false); wing(BIRD_W * 2, true);
       body(BIRD_W * 3, -0.15, false); wing(BIRD_W * 3, false);
@@ -8489,28 +8512,31 @@
     state.objects.forEach(function (o) { busy.add(o.r * cols + o.c); });
     if (!isTiered) state.props.forEach(function (p) { busy.add(Math.round(p.r) * cols + Math.round(p.c)); });
 
-    const open = [];
+    const open = [], grass = [];
     for (let r = 0; r < rows; r++) {
-      const row = [];
       for (let c = 0; c < cols; c++) {
         const cell = natureCell(c, r, busy);
         if (!cell) continue;
-        if (cell.grass && rng() < TUFT_CHANCE) {
-          row.push({
-            x: (c + 0.25 + rng() * 0.5) * cw, footY: (r + 0.5 + rng() * 0.4) * ch - cell.lift,
-            kind: Math.floor(rng() * TUFT_KINDS), size: (0.8 + rng() * 0.35) * u
-          });
-        }
+        if (cell.grass) grass.push({ c: c, r: r, lift: cell.lift });
         if (cell.open) open.push({ c: c, r: r, lift: cell.lift });
       }
-      nature.tuftRows.push(row);
+      nature.tuftRows.push([]);
+    }
+    // Rumpun: bagian tetap dari petak rumput (bukan peluang per petak), jadi peta berumput sedikit tetap ramai.
+    for (let i = 0, n = Math.round(grass.length * (grass.length < 80 ? TUFT_SHARE_SMALL : TUFT_SHARE)); i < n; i++) {
+      const j = i + Math.floor(rng() * (grass.length - i)), p = grass[j];
+      grass[j] = grass[i];
+      nature.tuftRows[p.r].push({
+        x: (p.c + 0.25 + rng() * 0.5) * cw, footY: (p.r + 0.5 + rng() * 0.4) * ch - p.lift,
+        kind: Math.floor(rng() * TUFT_KINDS), size: (0.8 + rng() * 0.35) * u
+      });
     }
 
     // Burung: kelompok 2-3 ekor di sel kosong, minimal 2 sel dari objek apa pun (termasuk kilauan).
     const farFromObjects = function (p) {
       return state.objects.every(function (o) { return Math.max(Math.abs(o.c - p.c), Math.abs(o.r - p.r)) > 2; });
     };
-    const groups = clamp(Math.round(open.length / 130), 2, 9);
+    const groups = clamp(Math.round(open.length / 75), 3, 16);
     const taken = [];
     for (let g = 0, tries = 0; g < groups && tries < 200 && open.length; tries++) {
       const p = open[Math.floor(rng() * open.length)];
