@@ -87,7 +87,7 @@ async function openGame(b, w, h) {
 // ---------------------------------------------------------------------------- 1. Waktu di Sistem
 async function partTime(g) {
   console.log("1. Waktu (Sistem)");
-  check("BUILD v3.12-61", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.12-61";'));
+  check("BUILD v3.13-62", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-62";'));
   const r = await g.ev(() => {
     const S = Sistem, out = {};
     __p.fresh(); out.fresh = [S.state.meta.version, __p.W().timeOfDay, __p.raw().world.timeOfDay];
@@ -245,7 +245,7 @@ async function partNature(g) {
   check("Aktif di kota, desa, dan lantai (kedua mesin); tidak di dungeon", J(r.on) === J({ town: "true/true/true", desa: "true/true/true", f1: "true/true/true", f9: "true/true/true", md: "false/false/false", dg: "false/false/false", lab: "false/false/false" }), r.on);
   check("Tidak memakai Math.random, tidak masuk save, sel yang bisa diinjak tidak berubah", r.random === 0 && r.save && r.walk, r);
   check("Burung jauh dari semua objek (termasuk kilauan) dan terbang pergi saat didekati", r.birdFar && r.sit === "SIT" && r.at && r.fly === "FLY" && r.away === "AWAY", r);
-  check("FULL: 14 daun; LITE: 7 daun, tanpa awan, rumput, dan burung", ["DAY", "DUSK", "NIGHT"].every((t) => Math.abs(r[t + "FULL"].leaf - 14) <= 0.6 && Math.abs(r[t + "LITE"].leaf - 7) <= 0.4 && !r[t + "LITE"].cloud && !r[t + "LITE"].tuft && !r[t + "LITE"].bird && r[t + "FULL"].tuft > 0), r);
+  check("FULL: 24 daun; LITE: 12 daun, tanpa awan, rumput, dan burung", ["DAY", "DUSK", "NIGHT"].every((t) => Math.abs(r[t + "FULL"].leaf - 24) <= 1 && Math.abs(r[t + "LITE"].leaf - 12) <= 0.6 && !r[t + "LITE"].cloud && !r[t + "LITE"].tuft && !r[t + "LITE"].bird && r[t + "FULL"].tuft > 0), r);
   check("Kunang-kunang hanya senja dan malam, LITE lebih sedikit", !r.DAYFULL.fly && !r.DAYLITE.fly && r.DUSKFULL.fly > r.DUSKLITE.fly && r.NIGHTFULL.fly > r.NIGHTLITE.fly && r.DUSKLITE.fly > 0 && r.NIGHTLITE.fly > 0, r);
   check("Bayangan awan siang dan senja, tidak di malam yang merata", r.DAYFULL.cloud > 0 && r.DUSKFULL.cloud > 0 && !r.NIGHTFULL.cloud, r);
   check("Berhenti saat peta dijeda, lanjut sesudahnya", r.stop && r.run, r);
