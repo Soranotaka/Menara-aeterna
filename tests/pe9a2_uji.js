@@ -137,12 +137,19 @@ function installTools() {
       ["npc_player_f1_1", "NPC", Object.assign({ talk: ["Tolong! Serigala-serigala itu mengepung jalur mundur kami!", "Jangan mendekat tanpa senjata siap—mereka menyerang bersamaan!"] }, RESCUE)],
       ["npc_player_f1_2", "NPC", Object.assign({ talk: ["Kakiku gemetar... aku tidak menyangka rasa sakitnya senyata ini.", "Kalau kau mau menolong, hati-hati dengan serigala di depan itu!"] }, RESCUE)],
       ["npc_player_f1_3", "NPC", Object.assign({ talk: ["Kami cuma mau mundur ke Firstbell, tapi mereka langsung memotong jalan!", "Cepat, habisi mereka sebelum kami kehabisan napas!"] }, RESCUE)]] },
-    floor_2: { type: "FLOOR", floor: 2, arena: "z1_forest", spawns: ["default", "from_below", "from_above", "from_village"], ids: [
+    floor_2: { type: "FLOOR", floor: 2, arena: "z1_forest", danger: false, spawns: ["default", "from_below", "from_above", "from_village"], ids: [
       ["obj_down_2", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_vgate_2", "VILLAGE_GATE", {}],
       ["obj_stairs_2", "STAIRS_NEXT", { reqFlag: "F2_PASS_CLEARED", lockedText: "Jalur menuju tangga Lantai 3 masih dihadang Penjarah Padang." }],
       ["obj_block_f2", "BLOCKER", { speciesId: "mon_z1_raider", reqFlag: undefined, showFlag: undefined, hideFlag: "F2_PASS_CLEARED", lockedText: "Tiga Penjarah Padang menghadang celah bukit utara. Sebaiknya aku cari tahu dulu situasinya di Desa Singgah Lantai 2." }],
       chest("obj_chest_f2_1", { coins: 65, items: items(["antidote", 1]) }), chest("obj_chest_f2_2", { gear: ["off_z1_c_shield"] }),
-      mat("obj_mat_f2_1"), mat("obj_mat_f2_2"), mat("obj_mat_f2_3"), trapHp("obj_trap_f2_1", 20, 8)] },
+      mat("obj_mat_f2_1"), mat("obj_mat_f2_2"), mat("obj_mat_f2_3"), trapHp("obj_trap_f2_1", 20, 8),
+      // Kartu Contoh Lantai 2 (isi lengkapnya diperiksa di lantai2_uji.js).
+      chest("obj_chest_f2_3", { coins: 40, items: items(["potion", 1]) }), ["obj_glint_f2_1", "MATERIAL", { loot: { coins: 20 } }],
+      ["obj_glint_f2_2", "MATERIAL", { loot: { items: items(["potion", 1]) } }], ["obj_glint_f2_3", "MATERIAL", { loot: { items: items(["antidote", 1]) } }],
+      ["obj_door_f2_1", "DOOR", { openFlag: "F2_SHORTCUT_OPEN" }], ["obj_switch_f2_1", "SWITCH", { setFlag: "F2_SHORTCUT_OPEN" }],
+      ["obj_insc_f2_1", "INSCRIPTION", { prop: "z1_fence" }], ["obj_insc_f2_2", "INSCRIPTION", { prop: "z1_crate" }], ["obj_insc_f2_3", "INSCRIPTION", { prop: "z1_rock_s" }],
+      ["npc_guard_f2_1", "NPC", { charId: "npc_guard" }], ["npc_villager_f2_1", "NPC", { charId: "npc_villager" }], ["npc_player_f2_3", "NPC", { charId: "npc_player" }], ["npc_player_f2_4", "NPC", { charId: "npc_player" }],
+      ...Array.from({ length: 10 }, (_, i) => ["obj_mon_f2_" + (i + 1), "MONSTER", {}])] },
     floor_3: { type: "FLOOR", floor: 3, arena: "z1_forest", spawns: ["default", "from_below", "from_above", "from_village", "from_dungeon"], ids: [
       ["obj_down_3", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_vgate_3", "VILLAGE_GATE", {}], ["obj_mdgate_1", "MD_GATE", { mdId: "md_z1_1" }],
       ["obj_stairs_3", "STAIRS_NEXT", { reqFlag: "F3_PATH_CLEARED", lockedText: "Tangga menuju Lantai 4 masih tertutup oleh monster di celah akar utara." }],
@@ -188,10 +195,10 @@ function installTools() {
   check("Tepat 7 peta final termuat", J(Object.keys(maps).sort()) === J(IDS.slice().sort()), Object.keys(maps));
   const LIMIT = { FLOOR: 64, MINI_DUNGEON: 38, DUNGEON_L5: 48 };
   IDS.forEach((id) => {
-    const m = maps[id], s = SPEC[id], bad = [], all = m.objects.concat(m.npcs.map((n) => Object.assign({ type: "NPC" }, n)));
+    const m = maps[id], s = SPEC[id], bad = [], all = m.objects.map((o) => Object.assign({ type: o.kind }, o)).concat(m.npcs.map((n) => Object.assign({ type: "NPC" }, n)));
     const need = (ok, what) => { if (!ok) bad.push(what); };
     need(m.id === id && m.mapType === s.type && m.zone === 1 && m.floor === s.floor, "kepala");
-    need(m.arenaId === s.arena && m.danger === (s.type !== "DUNGEON_L5"), "arena/danger");
+    need(m.arenaId === s.arena && m.danger === (s.danger !== undefined ? s.danger : s.type !== "DUNGEON_L5"), "arena/danger");
     need(m.w <= LIMIT[s.type] && m.h <= LIMIT[s.type], "ukuran");
     if (s.type === "FLOOR") {
       need(m.bgm === "explore" && m.light === (s.light || "DAY"), "bgm/light");

@@ -3616,10 +3616,11 @@
       return panelHandoff(function () { useWarpPoint(obj); });
     },
 
-    // Prasasti tanpa adegan: balon seperti talk NPC.
+    // Prasasti tanpa adegan: lockedText di balon, tiap "\n" = satu ketukan. Tanpa lockedText: talk / fallbackText.
     INSCRIPTION: function (obj, info) {
       if (info.played) return undefined;
-      openTalkBalloon(obj, npcTalkLines(obj, 'Tulisan di prasasti sudah pudar.'), returnControl);
+      const lines = String(obj.lockedText || '').split('\n').map(function (t) { return t.trim(); }).filter(Boolean);
+      openTalkBalloon(obj, lines.length ? lines : npcTalkLines(obj, 'Tulisan di prasasti sudah pudar.'), returnControl);
       return HANDOFF;
     },
 
