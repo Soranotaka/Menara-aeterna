@@ -120,10 +120,10 @@ async function openGame(browser, base, size, errors, scale) {
 // ---------------------------------------------------------------------------- 1. Penyimpanan
 async function partSave(g) {
   console.log("1. Penyimpanan (world.exploredMaps)");
-  check("BUILD v3.12-60", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.12-60";'));
+  check("BUILD v3.12-61", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.12-61";'));
   let r = await g.ev(() => {
     __p.fresh();
-    const out = { ver: Sistem.state.meta.version, fresh: JSON.stringify(__p.W().exploredMaps), time: "timeOfDay" in __p.W(), empty: Sistem.getExplored("floor_1") };
+    const out = { ver: Sistem.state.meta.version, fresh: JSON.stringify(__p.W().exploredMaps), time: __p.W().timeOfDay, empty: Sistem.getExplored("floor_1") };
     const disk = localStorage.getItem("aeterna_pwa_save_v3");
     out.a = Sistem.markExplored("floor_1", [0, 9, 142]);
     out.code = __p.W().exploredMaps.floor_1;
@@ -137,7 +137,7 @@ async function partSave(g) {
     out.keys = Object.keys(__p.W().exploredMaps);
     return out;
   });
-  check("meta.version 3.12; permainan baru: exploredMaps {}, tanpa timeOfDay", r.ver === "3.12" && r.fresh === "{}" && !r.time && J(r.empty) === "[]", r);
+  check("meta.version 3.12; permainan baru: exploredMaps {}, timeOfDay DAY (D78)", r.ver === "3.12" && r.fresh === "{}" && r.time === "DAY" && J(r.empty) === "[]", r);
   // Lantai 1 = 44x52 sel = 11x13 petak = 143 bit = 18 byte.
   const bytes = [...Buffer.from(r.code, "base64")];
   check("Satu bit per petak: 143 petak Lantai 1 = 18 byte, tepat tiga bit menyala", bytes.length === 18 && bytes[0] === 1 && bytes[1] === 2 && bytes[17] === 1 << 6 && bytes.filter(Boolean).length === 3, bytes);

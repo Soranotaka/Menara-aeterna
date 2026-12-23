@@ -281,6 +281,7 @@ window.AeternaStory.arc1 = {
     { type: "jump", sceneId: "z1_f1_after_night" }
   ],
   "z1_f1_after_night": [
+    { type: "setTime", time: "DUSK" },
     { type: "bg", id: "z1_plains_dusk" },
     { type: "narasi", text: "Aku menengadah. Cahaya matahari mulai miring ke ujung cakrawala, memanjangkan bayangan rumput di sepanjang padang." },
     { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Tidak ada waktu berlama-lama di Lantai 1. Begitu malam turun, monster di padang terbuka jadi jauh lebih agresif." },
@@ -294,6 +295,7 @@ window.AeternaStory.arc1 = {
   // LANTAI 2
   // ======================================================================
   "z1_f2_dusk_arrival": [
+    { type: "setTime", time: "NIGHT" },
     { type: "bgm", track: "explore" },
     { type: "bg", id: "z1_f2_night_road" },
     { type: "narasi", text: "Malam di Lantai 2 turun lebih cepat dan jauh lebih gelap daripada yang kubayangkan. Dunia ini meniru jarak pandang asli terlalu rapi—hanya sinar bulan dan pendar kemerahan obor desa di kejauhan yang jadi patokan." },
@@ -719,6 +721,7 @@ window.AeternaStory.arc1 = {
     { type: "quest", action: "START", questId: "mq_z1_f3_reach_village", title: "Desa di Ceruk Hutan" }
   ],
   "z1_f3_village_arrive": [
+    { type: "setTime", time: "DUSK" },
     { type: "bgm", track: "village" },
     { type: "bg", id: "z1_f3_village_dusk" },
     { type: "sfx", id: "step" },
@@ -832,6 +835,7 @@ window.AeternaStory.arc1 = {
     { type: "quest", action: "START", questId: "mq_z1_f3_rest_inn", title: "Bermalam di Penginapan" }
   ],
   "z1_f3_inn_talk": [
+    { type: "setTime", time: "NIGHT" },
     { type: "bgm", track: "village" },
     { type: "bg", id: "z1_inn_interior" },
     { type: "sfx", id: "step" },
@@ -1129,6 +1133,7 @@ window.AeternaStory.arc1 = {
     { type: "quest", action: "START", questId: "mq_z1_f4_reach_village", title: "Desa di Lekuk Tebing" }
   ],
   "z1_f4_village_arrival": [
+    { type: "setTime", time: "DUSK" },
     { type: "bgm", track: "village" },
     { type: "bg", id: "z1_f4_village_dusk" },
     { type: "sfx", id: "step" },
@@ -1188,6 +1193,7 @@ window.AeternaStory.arc1 = {
     { type: "quest", action: "START", questId: "mq_z1_f4_visit_elder", title: "Temui Sesepuh Desa" }
   ],
   "z1_f4_elder_brief": [
+    { type: "setTime", time: "NIGHT" },
     { type: "bgm", track: "village" },
     { type: "bg", id: "z1_f4_village_dusk" },
     { type: "sfx", id: "step" },
@@ -1735,6 +1741,7 @@ window.AeternaStory.arc1 = {
     { type: "sfx", id: "glint" }
   ],
   "z1_f5_aftermath": [
+    { type: "setTime", time: "DUSK" },
     { type: "bgm", track: "explore" },
     { type: "bg", id: "z1_l5_entrance" },
     { type: "sfx", id: "glint" },

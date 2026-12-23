@@ -36,6 +36,8 @@
   const PARTY_DUNGEON_MAP_TYPES = ["DUNGEON_L5", "LABYRINTH"];
   const PARTY_CONTEXTS = ["SCENE", "DUNGEON"];
   const DIRS = ["UP", "DOWN", "LEFT", "RIGHT"];
+  // Waktu dunia (P0 v3.12, D78): satu waktu untuk seluruh dunia, hanya tampilan.
+  const TIMES_OF_DAY = ["DAY", "DUSK", "NIGHT"];
 
   let uidCounter = 1;
   let currentState = null;
@@ -356,6 +358,7 @@
       },
       world: {
         day: 1,
+        timeOfDay: "DAY",
         zone: 1,
         floor: 1,
         highestFloor: 1,
@@ -681,6 +684,8 @@
       }),
       world: Object.assign({}, rw, {
         day: toInt(rw.day, 1, 1, 1000000),
+        // Tidak ada atau tidak sah (termasuk save 3.12 lama) = "DAY".
+        timeOfDay: TIMES_OF_DAY.includes(rw.timeOfDay) ? rw.timeOfDay : "DAY",
         zone: D.helpers.clampZone(rw.zone || Math.ceil(floor / 10)),
         floor: floor,
         highestFloor: Math.max(highestFloor, floor),
@@ -3519,12 +3524,14 @@
 
   // Istirahat dari adegan cerita: gratis. HP/FP penuh roster hidup, ailment hilang, companion KO pulih
   // (Standar saja), hari dunia bertambah `days` (bawaan 1). SATU-SATUNYA jalan hari bertambah.
+  // Waktu dunia kembali ke "DAY" (D78).
   // Tidak memindah lokasi dan tidak mengisi pouch.
   function restStory(days) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const n = days === undefined || days === null ? 1 : Math.max(0, Math.floor(Number(days) || 0));
     restoreRecruitedVitals(st);
+    st.world.timeOfDay = "DAY";
     st.world.day = Math.max(1, Math.floor(Number(st.world.day) || 1)) + n;
     playSfx("heal");
     save();
@@ -4486,6 +4493,17 @@
     return { ok: true, day: st.world.day, daysAdded: n, dateStr: getDateString(st.world.day) };
   }
 
+  // world.timeOfDay = "DAY" | "DUSK" | "NIGHT" (D78). Hanya untuk perintah naskah setTime. Nilai lain ditolak
+  // tanpa perubahan. Tidak mengubah hari, HP, atau hal lain.
+  function setTimeOfDay(time) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    if (!TIMES_OF_DAY.includes(time)) return { ok: false, message: "Waktu tidak sah: " + time };
+    st.world.timeOfDay = time;
+    save();
+    return { ok: true, timeOfDay: time };
+  }
+
   // world.population = bilangan bulat 0..10000. Nilai bukan angka ditolak tanpa perubahan.
   function setPopulation(value) {
     const st = ensureState();
@@ -4667,6 +4685,7 @@
     getInnQuote,
     restStory,
     skipDays,
+    setTimeOfDay,
     setPopulation,
     getAvailableAssists,
     getDefeatPoint,

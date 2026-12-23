@@ -549,6 +549,7 @@
   function releaseControl() {
     state.hold = false;
     if (!state.active) return;
+    syncTimeOfDay();
     refreshObjects();
     resumeIfVisible();
     if (!state.paused) checkHiddenNearby();
@@ -1531,6 +1532,8 @@
     hold: false,      // PE-6b: kendali ditahan (pemicu cerita / tempur dari objek atau gauge)
     sessionId: 0,     // PE-6b: naik di tiap Roaming.start (callback lama dari peta lain diabaikan)
     lastMap: null,    // PE-6b: { id, mapType } peta terakhir yang dimulai (pembersihan saat keluar)
+    timeOfDay: 'DAY', // waktu dunia yang terakhir dibaca (syncTimeOfDay)
+    mood: 'DAY',      // suasana yang digambar: DAY | DUSK | NIGHT | DUNGEON
     testReturn: null, // PE-6b: { floor, zone } sebelum peta uji dibuka (tombol Ke kota)
 
     particles: [],
@@ -2365,6 +2368,8 @@
   function initAmbientParticles() {
     const theme = getTheme(state.zone);
     state.particles = [];
+    // Zona 1 di luar dungeon: daun dan kunang-kunang digambar gerak alam (bagian 13c).
+    if (theme.particleType === 'LEAF_FIREFLY' && !isDungeonScale(state.mapType)) return;
     const count = isDungeonScale(state.mapType) ? 20 : 30;
     for (let i = 0; i < count; i++) {
       state.particles.push(createParticle(theme, true, i));
@@ -4983,6 +4988,16 @@
       })(comp);
     }
 
+    if (nature.on && natureFull()) {
+      for (let r = startR; r <= endR; r++) {
+        const row = r;
+        if (nature.tuftRows[r] && nature.tuftRows[r].length) {
+          renderQueue.push({ y: (r + 0.5) * TILE_H, draw: function () { drawTuftRow(ctx, row, camX - TILE_W, camX + vw + TILE_W); } });
+        }
+        forSittingBirds(r, function (b) { renderQueue.push({ y: b.footY, draw: function () { drawBird(ctx, b); } }); });
+      }
+    }
+
     renderQueue.push({
       y: state.player.y,
       draw: function () {
@@ -4994,6 +5009,18 @@
     for (let i = 0; i < renderQueue.length; i++) {
       renderQueue[i].draw();
     }
+
+    // Rumpun rumput sudah di antrean; di atas dunia: awan, burung terbang, daun, lalu malam yang merata. Label, "!",
+    // dan teks digambar sesudahnya agar tidak ikut gelap.
+    ctx.restore();
+    const cam = legacyCam();
+    drawNatureAir(ctx, cam);
+    if (state.mood === 'NIGHT') {
+      fillNightTint(ctx, vw, vh);
+      if (natureFull()) drawLampGlows(ctx, legacyLamps(cam), vw, vh, 60);
+    }
+    ctx.save();
+    ctx.translate(-camX, -camY);
 
     // Lapisan 5: Sorotan label interaksi kontekstual di atas target
     if (state.nearbyObj) {
@@ -5041,7 +5068,15 @@
     ctx.restore();
 
     // Lapisan 7: Pencahayaan Lentera Sora & Obor Desa/Dungeon
-    renderLightingOverlay(ctx, vw, vh, camX, camY, theme);
+    // Malam: lapisan rata di atas, tanpa lentera. Senja: warna senja dan lampu seperti mesin bertingkat; tidak ditumpuk
+    // dengan lentera lama karena gambarnya menjadi pucat.
+    if (state.mood === 'DUSK') {
+      drawDusk(ctx, vw, vh);
+      if (natureFull()) drawLampGlows(ctx, legacyLamps(cam), vw, vh, 60);
+    } else if (state.mood !== 'NIGHT') {
+      renderLightingOverlay(ctx, vw, vh, camX, camY, theme);
+    }
+    drawFireflies(ctx, cam);
 
     // Lapisan 8: Partikel Ambient Zona
     renderAmbientParticles(ctx);
@@ -5150,6 +5185,16 @@
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  function legacyCam() {
+    const canvas = state.dom.canvas;
+    return { x: Math.round(state.camera.x), y: Math.round(state.camera.y), w: (canvas && canvas.clientWidth) || 360, h: (canvas && canvas.clientHeight) || 420 };
+  }
+
+  // Obor dan lampu peta lama di koordinat layar.
+  function legacyLamps(cam) {
+    return state.torches.map(function (t) { return { x: (t.c + 0.5) * TILE_W - cam.x, y: (t.r + 0.5) * TILE_H - cam.y - 26 }; });
   }
 
   function renderAmbientParticles(ctx) {
@@ -5316,6 +5361,7 @@
   // ==========================================================================
   function update(dt) {
     state.elapsed += dt;
+    updateNature(dt, state.player.x, state.player.y, legacyCam());
     if (state.graceSteps > 0) state.graceSteps = Math.max(0, state.graceSteps - dt);
     if (state.flashAlpha > 0) state.flashAlpha = Math.max(0, state.flashAlpha - dt * 1.8);
     if (state.tapMarker) {
@@ -5988,6 +6034,8 @@
       }
     }
     Object.keys(unknown).forEach(function (ch) { warnMap(tm, "huruf '" + ch + "' tidak ada di LEGEND (dianggap tidak bisa dilewati)."); });
+
+    markBlendCells(tm);
 
     // Tangga: sel BAWAH (col,row), naik satu tingkat ke utara (row-1).
     (Array.isArray(src.stairs) ? src.stairs : []).forEach(function (s) {
@@ -6664,6 +6712,8 @@
     const tm = tiered.map;
     const p = tiered.player;
     state.elapsed += dt;
+    const foot = tieredPlayerFoot();
+    updateNature(dt, foot.x, foot.y, { x: tiered.cam.x, y: tiered.cam.y, w: tiered.view.vw, h: tiered.view.vh });
     if (state.graceSteps > 0) state.graceSteps = Math.max(0, state.graceSteps - dt);
     if (state.flashAlpha > 0) state.flashAlpha = Math.max(0, state.flashAlpha - dt * 1.8);
     for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
@@ -6808,6 +6858,17 @@
     tiered.caches.light = cv;
     tiered.caches.lightKey = key;
     return cv;
+  }
+
+  // Warna senja selebar layar: gradasi (FULL) atau warna rata (LITE).
+  function drawDusk(ctx, w, h) {
+    if (natureFull()) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(getLightOverlay('DUSK'), 0, 0, w, h);
+    } else {
+      ctx.fillStyle = DUSK_TINT_LITE;
+      ctx.fillRect(0, 0, w, h);
+    }
   }
 
   function drawShadow(ctx, x, y, rw) {
@@ -6989,7 +7050,7 @@
       ctx.fillRect(x, y, TT + ov, TT + ov);
     } else if (t > 0 && tm.faceName[i] !== CLIFF_FACE) {
       drawTileShaded(ctx, name, x, y, ov, 't'); // puncak dinding dungeon: digelapkan agar beda dari lantai
-    } else {
+    } else if (!tm.blend[i] || !drawBlendCell(ctx, tm, i, c, r, x, y, ov)) {
       drawTileImage(ctx, name, x, y, ov);
     }
     // A1: bayangan lembut (gradasi, ujung memudar), tanpa kotak bersudut di ujung tebing / tangga.
@@ -7038,7 +7099,13 @@
   function drawTieredProp(ctx, item) {
     const img = kindImage('prop', item.name);
     drawShadow(ctx, item.x, item.footY, Math.max(18, item.fw * TT * 0.38));
-    if (img) {
+    const shear = item.name === 'z1_bush' ? bushShear(item.x, item.footY) : 0;
+    if (img && shear) {
+      ctx.save();
+      ctx.transform(1, 0, shear, 1, -shear * item.footY, 0);
+      ctx.drawImage(img, Math.round(item.x - img.width / 2), Math.round(item.footY - img.height));
+      ctx.restore();
+    } else if (img) {
       ctx.drawImage(img, Math.round(item.x - img.width / 2), Math.round(item.footY - img.height));
     } else {
       const fh = (item.def && item.def.fallbackH) || 48;
@@ -7491,6 +7558,7 @@
     const frame = p.moving ? (Math.floor(p.walkPhase) % CHAR_SHEET_COLS) : 0;
     const playerItem = { kind: 'PLAYER', footY: foot.y, x: foot.x };
     topItems.length = 0;
+    tm.blendUntil = t0 + (tm.blendFrames++ < 30 ? 12 : BLEND_BUDGET_MS);
     const w = tm.w;
     for (let r = r0; r <= r1; r++) {
       const base = r * w;
@@ -7501,7 +7569,9 @@
         drawTieredCell(ctx, tm, i, c, r, ov);
         st.cellsDrawn++;
       }
+      drawTuftRow(ctx, r, xMin, xMax);
       rowItems.length = 0;
+      forSittingBirds(r, function (b) { if (b.x > xMin && b.x < xMax) rowItems.push(b); });
       const props = tm.propsByRow[r];
       for (let j = 0; j < props.length; j++) {
         const it = props[j];
@@ -7525,6 +7595,8 @@
           drawTieredProp(ctx, it);
           st.propsDrawn++;
           if (it.top) topItems.push(it);
+        } else if (it.mode === 'SIT') {
+          drawBird(ctx, it);
         } else if (it === playerItem) {
           drawShadow(ctx, foot.x, foot.y, 24);
           drawCharSprite(ctx, 'sora', foot.x, foot.y, p.dir, frame);
@@ -7576,6 +7648,20 @@
     ctx.globalAlpha = 1;
     st.playerTopAlpha = playerTopAlpha;
 
+    // Koordinat layar: awan, burung terbang, daun, lalu malam yang merata dan lampunya. Label, "!", teks, nama peta,
+    // HUD, minimap, dan balon obrolan digambar sesudahnya atau di luar kanvas: tidak ikut gelap.
+    const night = state.mood === 'NIGHT';
+    const cam = { x: camX, y: camY, w: v.vw, h: v.vh };
+    const lampList = full && !dark ? tm.lights.map(function (L) { return { x: L.x - camX, y: L.footY - L.lightY - camY }; }) : [];
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    drawNatureAir(ctx, cam);
+    if (night) {
+      fillNightTint(ctx, v.vw, v.vh);
+      st.lightsDrawn = drawLampGlows(ctx, lampList, v.vw, v.vh, PROP_LIGHT_RADIUS);
+      drawFireflies(ctx, cam);
+    }
+    ctx.setTransform(k, 0, 0, k, -camX * k, -camY * k);
+
     // Label interaksi & teks mengambang (koordinat dunia).
     if (state.nearbyObj && state.nearbyObj.footY !== undefined) {
       const o = state.nearbyObj;
@@ -7613,24 +7699,14 @@
     ctx.setTransform(k, 0, 0, k, 0, 0);
     if (dark) {
       renderTieredDarkness(ctx, v, camX, camY, foot, full);
-    } else if (full) {
-      ctx.drawImage(getLightOverlay(tm.light), 0, 0, v.vw, v.vh);
+    } else if (state.mood === 'DUSK') {
+      drawDusk(ctx, v.vw, v.vh);
+    } else if (full && !night) {
+      ctx.drawImage(getLightOverlay('DAY'), 0, 0, v.vw, v.vh);
     }
-    if (full && !dark) {
-      const glow = getGlowSprite();
-      const flick = Math.sin(state.elapsed * 7.1) * 0.06 + Math.cos(state.elapsed * 11.3) * 0.04;
-      ctx.globalCompositeOperation = 'lighter';
-      for (let j = 0; j < tm.lights.length; j++) {
-        const L = tm.lights[j];
-        const sx = L.x - camX, sy = L.footY - L.lightY - camY;
-        const rad = PROP_LIGHT_RADIUS * (1 + flick);
-        if (sx < -rad || sx > v.vw + rad || sy < -rad || sy > v.vh + rad) continue;
-        ctx.globalAlpha = 0.85;
-        ctx.drawImage(glow, sx - rad, sy - rad, rad * 2, rad * 2);
-        st.lightsDrawn++;
-      }
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
+    if (!night) {
+      st.lightsDrawn = drawLampGlows(ctx, lampList, v.vw, v.vh, PROP_LIGHT_RADIUS);
+      drawFireflies(ctx, cam);
     }
 
     // (6) Siluet latar depan: hanya di tepi (lebar <= 20% layar per sisi), maks 85%.
@@ -8039,6 +8115,7 @@
     updateActionButton();
     computeTieredView();
     updateTieredCamera(0, true);
+    beginNature();
     injectDevTools();
     uiUpdateHUD();
     playBGM(tm.bgm || (isSafeMapType(tm.mapType) ? 'town' : 'explore'));
@@ -8187,6 +8264,576 @@
   }
 
   // ==========================================================================
+  // 13c. WAKTU (P0 v3.12 D78, Bab 8.5b) DAN GERAK ALAM (Bab 8.2d, D88)
+  // --------------------------------------------------------------------------
+  // Waktu hanya DIBACA dari world.timeOfDay: saat peta dimulai dan setiap kali kendali kembali ke pemain.
+  // state.mood = suasana yang digambar: DAY | DUSK | NIGHT | DUNGEON.
+  // ==========================================================================
+  // >>> SETELAN PEKAT MALAM (satu-satunya tempat): lapisan biru rata di atas peta. alpha 0 = seperti siang, 1 = biru penuh.
+  const NIGHT_TINT = { r: 14, g: 28, b: 92, alpha: 0.42 };
+  // Senja untuk efek visual LITE: warna rata (FULL memakai gradasi getLightOverlay).
+  const DUSK_TINT_LITE = 'rgba(140,72,44,0.18)';
+  // Cahaya lamp_post / torch: kekuatan dan jari-jari (kali jari-jari biasa). Malam lebih terang.
+  const LAMP_GLOW = { alpha: 0.85, radius: 1 };
+  const LAMP_GLOW_NIGHT = { alpha: 1, radius: 1.75 };
+
+  // Field peta light = suasana bawaan; baris = light, kolom = waktu dunia.
+  const LIGHT_MOOD = {
+    DAY: { DAY: 'DAY', DUSK: 'DUSK', NIGHT: 'NIGHT' },
+    DUSK: { DAY: 'DUSK', DUSK: 'DUSK', NIGHT: 'NIGHT' },
+    DUNGEON: { DAY: 'DUNGEON', DUSK: 'DUNGEON', NIGHT: 'DUNGEON' }
+  };
+
+  // Peta generator (mesin lama) tidak punya field light: dungeon = DUNGEON, selain itu DAY.
+  function currentMapLight() {
+    if (state.engine === 'TIERED' && tiered.map) return tiered.map.light;
+    return isDungeonScale(state.mapType) ? 'DUNGEON' : 'DAY';
+  }
+
+  function syncTimeOfDay() {
+    const S = getSistem();
+    const t = S.state && S.state.world ? S.state.world.timeOfDay : null;
+    state.timeOfDay = t === 'DUSK' || t === 'NIGHT' ? t : 'DAY';
+    state.mood = LIGHT_MOOD[currentMapLight()][state.timeOfDay];
+  }
+
+  // Malam: satu isian rata selebar layar (tanpa kabut, lentera, atau pengurangan jarak pandang).
+  function fillNightTint(ctx, w, h) {
+    ctx.fillStyle = 'rgba(' + NIGHT_TINT.r + ',' + NIGHT_TINT.g + ',' + NIGHT_TINT.b + ',' + NIGHT_TINT.alpha + ')';
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // Cahaya lampu (koordinat layar). list = [{ x, y }] pusat nyala. Mengembalikan jumlah yang digambar.
+  function drawLampGlows(ctx, list, w, h, baseRadius) {
+    const cfg = state.mood === 'NIGHT' ? LAMP_GLOW_NIGHT : LAMP_GLOW;
+    const glow = getGlowSprite();
+    const flick = Math.sin(state.elapsed * 7.1) * 0.06 + Math.cos(state.elapsed * 11.3) * 0.04;
+    const rad = baseRadius * cfg.radius * (1 + flick);
+    let drawn = 0;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = cfg.alpha;
+    for (let i = 0; i < list.length; i++) {
+      const L = list[i];
+      if (L.x < -rad || L.x > w + rad || L.y < -rad || L.y > h + rad) continue;
+      ctx.drawImage(glow, L.x - rad, L.y - rad, rad * 2, rad * 2);
+      drawn++;
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    return drawn;
+  }
+
+  // ---------- Gerak alam: hiasan di lantai, kota, dan desa ----------
+  // Tidak bisa dipakai, tidak menghalangi, tidak masuk save. Acaknya sendiri (benih = ID peta), tidak pernah
+  // memakai Math.random permainan. Waktunya (nature.t) hanya maju selama peta berjalan: tempur, adegan, kotak
+  // quest, dan layar tidak aktif menghentikannya.
+  const NATURE_LEAVES = 14, NATURE_FIREFLIES = 16, NATURE_CLOUDS = 2; // FULL; LITE = separuh daun dan kunang-kunang
+  const TUFT_CHANCE = 0.2;
+  const BIRD_SCARE = 2.6;       // sel: burung terbang bila pemain sedekat ini
+  const BIRD_FLY_TIME = 1.5;
+  const BIRD_AWAY_TIME = 8;     // detik sebelum burung boleh kembali (selalu di luar layar)
+  const TUFT_FRAMES = 7, TUFT_KINDS = 3, TUFT_W = 40, TUFT_H = 30;
+  const BIRD_W = 40, BIRD_H = 30;
+  const GRASS_TILES = { z1_grass_a: true, z1_grass_b: true, z1_flowers: true };
+
+  const nature = { on: false, t: 0, u: 1, cellW: 64, cellH: 64, tuftRows: [], birds: [], leaves: [], flies: [], clouds: [], art: null };
+
+  function natureFull() { return tiered.visualFx !== 'LITE'; }
+
+  function natureCanvas(w, h, paint) {
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    paint(cv.getContext('2d'));
+    return cv;
+  }
+
+  // Gambar kecil dibuat sekali.
+  function getNatureArt() {
+    if (nature.art) return nature.art;
+    const art = {};
+    // Rumpun rumput: baris = bentuk, kolom = kemiringan (kiri ke kanan). Digambar 2x agar tajam.
+    art.tuft = natureCanvas(TUFT_W * 2 * TUFT_FRAMES, TUFT_H * 2 * TUFT_KINDS, function (g) {
+      const rng = createRNG(4711);
+      const greens = ['#4f7330', '#5f8638', '#739a43', '#86ab4e'];
+      g.scale(2, 2);
+      g.lineCap = 'round';
+      for (let k = 0; k < TUFT_KINDS; k++) {
+        const blades = [];
+        for (let b = 0; b < 8; b++) {
+          blades.push({ x: 11 + rng() * 18, h: 10 + rng() * 12, lean: (rng() - 0.5) * 9, col: greens[Math.floor(rng() * 4)], w: 1.8 + rng() * 0.9 });
+        }
+        for (let f = 0; f < TUFT_FRAMES; f++) {
+          const bend = (f / (TUFT_FRAMES - 1) - 0.5) * 9;
+          const ox = f * TUFT_W, oy = k * TUFT_H + TUFT_H - 2;
+          blades.forEach(function (b) {
+            const tip = b.lean + bend * (b.h / 20);
+            g.strokeStyle = b.col;
+            g.lineWidth = b.w;
+            g.beginPath();
+            g.moveTo(ox + b.x, oy);
+            g.quadraticCurveTo(ox + b.x + tip * 0.25, oy - b.h * 0.6, ox + b.x + tip, oy - b.h);
+            g.stroke();
+          });
+        }
+      }
+    });
+    art.leaf = natureCanvas(16 * 4, 16, function (g) {
+      ['#8fae4a', '#c7a23c', '#b9792f', '#6f9a45'].forEach(function (col, i) {
+        g.fillStyle = col;
+        g.beginPath();
+        g.moveTo(i * 16 + 1.5, 8);
+        g.quadraticCurveTo(i * 16 + 7, 1.5, i * 16 + 14.5, 8);
+        g.quadraticCurveTo(i * 16 + 7, 14.5, i * 16 + 1.5, 8);
+        g.fill();
+        g.strokeStyle = 'rgba(40,40,16,0.45)';
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(i * 16 + 2, 8);
+        g.lineTo(i * 16 + 13, 8);
+        g.stroke();
+      });
+    });
+    // Kunang-kunang: titik hijau redup tanpa bintang, tanpa bayangan (beda jelas dari permata kilauan).
+    art.fly = natureCanvas(24, 24, function (g) {
+      const grad = g.createRadialGradient(12, 12, 0.5, 12, 12, 11);
+      grad.addColorStop(0, 'rgba(232,255,150,1)');
+      grad.addColorStop(0.18, 'rgba(196,240,90,0.85)');
+      grad.addColorStop(0.4, 'rgba(160,220,70,0.22)');
+      grad.addColorStop(1, 'rgba(140,210,60,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 24, 24);
+    });
+    art.cloud = natureCanvas(140, 88, function (g) {
+      [[44, 46, 40], [78, 36, 34], [98, 52, 38], [66, 56, 32]].forEach(function (b) {
+        const grad = g.createRadialGradient(b[0], b[1], 2, b[0], b[1], b[2]);
+        grad.addColorStop(0, 'rgba(12,18,36,0.11)');
+        grad.addColorStop(0.55, 'rgba(12,18,36,0.08)');
+        grad.addColorStop(1, 'rgba(12,18,36,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 140, 88);
+      });
+    });
+    // Burung kecil cokelat menghadap kanan: diam, mematuk, sayap naik, sayap turun. Tanpa cahaya.
+    art.bird = natureCanvas(BIRD_W * 2 * 4, BIRD_H * 2, function (g) {
+      g.scale(2, 2);
+      function body(ox, tilt, legs) {
+        g.save();
+        g.translate(ox + 20, 19);
+        if (legs) {
+          g.strokeStyle = '#3a2a1c';
+          g.lineWidth = 1.4;
+          g.beginPath(); g.moveTo(-2, 4); g.lineTo(-2, 10); g.moveTo(2, 4); g.lineTo(2, 10); g.stroke();
+        }
+        g.rotate(tilt);
+        g.fillStyle = '#4a3524';
+        g.beginPath(); g.moveTo(-7, -1); g.lineTo(-16, -3); g.lineTo(-15, 2); g.closePath(); g.fill();
+        g.fillStyle = '#6d4e34';
+        g.beginPath(); g.ellipse(0, 0, 9, 6, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#b89a78';
+        g.beginPath(); g.ellipse(2, 2.6, 6, 3, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#5a3f2a';
+        g.beginPath(); g.arc(8, -5, 4.6, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#2b1d12';
+        g.beginPath(); g.moveTo(12, -6); g.lineTo(16.5, -4.6); g.lineTo(12, -3.4); g.closePath(); g.fill();
+        g.beginPath(); g.arc(9.4, -5.8, 0.9, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+      function wing(ox, up) {
+        g.fillStyle = '#4a3524';
+        g.beginPath();
+        g.moveTo(ox + 25, 18);
+        g.quadraticCurveTo(ox + 18, up ? 6 : 26, ox + 8, up ? 2 : 29);
+        g.quadraticCurveTo(ox + 12, up ? 12 : 22, ox + 15, 19);
+        g.closePath();
+        g.fill();
+      }
+      body(0, 0, true);
+      g.strokeStyle = '#4a3524'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(13, 18); g.lineTo(22, 19); g.stroke();
+      body(BIRD_W, 0.6, true);
+      body(BIRD_W * 2, -0.15, false); wing(BIRD_W * 2, true);
+      body(BIRD_W * 3, -0.15, false); wing(BIRD_W * 3, false);
+    });
+    nature.art = art;
+    return art;
+  }
+
+  // Sel untuk hiasan di kedua mesin: grass = tanah berumput tanpa benda, open = bisa diinjak dan kosong.
+  function natureCell(c, r, busy) {
+    if (state.engine === 'TIERED' && tiered.map) {
+      const tm = tiered.map, i = tIdx(tm, c, r);
+      if (i < 0 || tm.isVoid[i]) return null;
+      const free = !tm.block[i] && !busy.has(i) && !tm.stairBottom[i] && !tm.stairTop[i];
+      return { grass: free && GRASS_TILES[tm.tile[i]] === true, open: free && tm.walk[i] === 1, lift: tm.height[i] * TL };
+    }
+    if (c < 0 || r < 0 || c >= state.cols || r >= state.rows) return null;
+    const free = !busy.has(r * state.cols + c);
+    return { grass: free && state.zone === 1 && state.grid[r][c] === TILE.SAFE, open: free && isWalkableTile(c, r), lift: 0 };
+  }
+
+  // Dipanggil di akhir penyusunan peta (kedua mesin).
+  function beginNature() {
+    syncTimeOfDay();
+    const isTiered = state.engine === 'TIERED' && tiered.map;
+    nature.t = 0;
+    nature.tuftRows = []; nature.birds = []; nature.leaves = []; nature.flies = []; nature.clouds = [];
+    nature.on = state.mood !== 'DUNGEON' && !isDungeonScale(state.mapType);
+    if (!nature.on) return;
+    nature.cellW = isTiered ? TT : TILE_W;
+    nature.cellH = isTiered ? TT : TILE_H;
+    nature.u = isTiered ? 1 : 0.6; // mesin lama memakai piksel CSS, mesin bertingkat lebar layar 720
+    const u = nature.u, cw = nature.cellW, ch = nature.cellH, cols = state.cols, rows = state.rows;
+    const rng = createRNG(hashString('alam:' + getMapKey()));
+
+    const busy = new Set();
+    state.objects.forEach(function (o) { busy.add(o.r * cols + o.c); });
+    if (!isTiered) state.props.forEach(function (p) { busy.add(Math.round(p.r) * cols + Math.round(p.c)); });
+
+    const open = [];
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        const cell = natureCell(c, r, busy);
+        if (!cell) continue;
+        if (cell.grass && rng() < TUFT_CHANCE) {
+          row.push({
+            x: (c + 0.25 + rng() * 0.5) * cw, footY: (r + 0.5 + rng() * 0.4) * ch - cell.lift,
+            kind: Math.floor(rng() * TUFT_KINDS), size: (0.8 + rng() * 0.35) * u
+          });
+        }
+        if (cell.open) open.push({ c: c, r: r, lift: cell.lift });
+      }
+      nature.tuftRows.push(row);
+    }
+
+    // Burung: kelompok 2-3 ekor di sel kosong, minimal 2 sel dari objek apa pun (termasuk kilauan).
+    const farFromObjects = function (p) {
+      return state.objects.every(function (o) { return Math.max(Math.abs(o.c - p.c), Math.abs(o.r - p.r)) > 2; });
+    };
+    const groups = clamp(Math.round(open.length / 130), 2, 9);
+    const taken = [];
+    for (let g = 0, tries = 0; g < groups && tries < 200 && open.length; tries++) {
+      const p = open[Math.floor(rng() * open.length)];
+      if (!farFromObjects(p) || taken.some(function (q) { return Math.hypot(q.c - p.c, q.r - p.r) < 6; })) continue;
+      taken.push(p);
+      g++;
+      const n = 2 + Math.floor(rng() * 2);
+      for (let k = 0; k < n; k++) {
+        nature.birds.push({
+          c: p.c, r: p.r, homeX: (p.c + 0.2 + (k + rng() * 0.5) * 0.26) * cw, homeY: (p.r + 0.45 + rng() * 0.5) * ch - p.lift,
+          x: 0, footY: 0, vx: 0, vy: 0, side: rng() < 0.5 ? -1 : 1, seed: rng() * 10, mode: 'SIT', time: 0
+        });
+      }
+    }
+    nature.birds.forEach(function (b) { b.x = b.homeX; b.footY = b.homeY; });
+
+    for (let i = 0; i < NATURE_LEAVES; i++) {
+      nature.leaves.push({ x: rng() * 4000, y: rng() * 4000, vx: 16 + rng() * 22, vy: 20 + rng() * 22, ph: rng() * 6.28, spin: 0.7 + rng() * 1.2, col: i % 4, size: 17 + rng() * 7 });
+    }
+    for (let i = 0; i < NATURE_FIREFLIES; i++) {
+      nature.flies.push({ x: rng() * 4000, y: rng() * 4000, ph: rng() * 6.28, sp: 0.5 + rng() * 0.6, size: 15 + rng() * 6 });
+    }
+    for (let i = 0; i < NATURE_CLOUDS; i++) {
+      nature.clouds.push({ x: rng() * 4000, y: rng() * 4000, vx: 13 + rng() * 9, vy: 3 + rng() * 4, w: 560 + rng() * 160 });
+    }
+  }
+
+  function wrap(v, span) { return ((v % span) + span) % span; }
+
+  // cam = { x, y, w, h } bidang pandang; px, py = kaki pemain (satuan dunia).
+  function updateNature(dt, px, py, cam) {
+    if (!nature.on) return;
+    nature.t += dt;
+    if (!natureFull()) return;
+    const u = nature.u;
+    for (let i = 0; i < nature.birds.length; i++) {
+      const b = nature.birds[i];
+      if (b.mode === 'SIT') {
+        const dx = (b.x - px) / nature.cellW, dy = (b.footY - py) / nature.cellH;
+        if (dx * dx + dy * dy > BIRD_SCARE * BIRD_SCARE) continue;
+        b.mode = 'FLY';
+        b.time = 0;
+        b.side = dx < 0 ? -1 : 1;
+        b.vx = b.side * (130 + b.seed * 8) * u;
+        b.vy = -(170 + b.seed * 9) * u;
+      } else {
+        b.time += dt;
+        if (b.mode === 'FLY') {
+          b.x += b.vx * dt;
+          b.footY += b.vy * dt;
+          if (b.time >= BIRD_FLY_TIME) { b.mode = 'AWAY'; b.time = 0; }
+        } else if (b.time >= BIRD_AWAY_TIME) {
+          const pad = 40 * u;
+          if (b.homeX > cam.x - pad && b.homeX < cam.x + cam.w + pad && b.homeY > cam.y - pad && b.homeY < cam.y + cam.h + pad) continue;
+          b.mode = 'SIT';
+          b.x = b.homeX;
+          b.footY = b.homeY;
+        }
+      }
+    }
+  }
+
+  function windAt(x, y) {
+    return Math.sin(nature.t * 1.7 + x * 0.011 + y * 0.006) * 0.7 + Math.sin(nature.t * 2.9 + x * 0.023) * 0.3; // -1..1
+  }
+
+  function drawTuftRow(ctx, r, xMin, xMax) {
+    const row = nature.on && natureFull() ? nature.tuftRows[r] : null;
+    if (!row) return;
+    const art = getNatureArt().tuft;
+    for (let i = 0; i < row.length; i++) {
+      const t = row[i];
+      if (t.x < xMin || t.x > xMax) continue;
+      const f = Math.round((windAt(t.x, t.footY) * 0.5 + 0.5) * (TUFT_FRAMES - 1));
+      const w = TUFT_W * t.size, h = TUFT_H * t.size;
+      ctx.drawImage(art, f * TUFT_W * 2, t.kind * TUFT_H * 2, TUFT_W * 2, TUFT_H * 2, t.x - w / 2, t.footY - h, w, h);
+    }
+  }
+
+  // Goyang semak: geser mendatar sebanding tinggi dari tanah. null = diam.
+  function bushShear(x, y) {
+    return nature.on && natureFull() ? windAt(x, y) * 0.07 : 0;
+  }
+
+  function drawBird(ctx, b) {
+    const u = nature.u;
+    let f = 0, alpha = 1;
+    if (b.mode === 'FLY') {
+      f = 2 + (Math.floor((nature.t + b.seed) * 14) % 2);
+      alpha = clamp((BIRD_FLY_TIME - b.time) / 0.45, 0, 1);
+    } else {
+      if (wrap(nature.t * 0.8 + b.seed, 4) < 0.9) f = Math.floor(nature.t * 6 + b.seed) % 2;
+      drawBirdShadow(ctx, b, u);
+    }
+    ctx.save();
+    ctx.translate(b.x, b.footY);
+    ctx.scale(b.side * u, u);
+    ctx.globalAlpha *= alpha;
+    ctx.drawImage(getNatureArt().bird, f * BIRD_W * 2, 0, BIRD_W * 2, BIRD_H * 2, -BIRD_W / 2, -BIRD_H, BIRD_W, BIRD_H);
+    ctx.restore();
+  }
+
+  function drawBirdShadow(ctx, b, u) {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.footY - u, 10 * u, 3.4 * u, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Burung yang hinggap di baris r (urut kedalaman dengan prop); yang terbang digambar drawNatureAir.
+  function forSittingBirds(r, fn) {
+    if (!nature.on || !natureFull()) return;
+    for (let i = 0; i < nature.birds.length; i++) {
+      const b = nature.birds[i];
+      if (b.mode === 'SIT' && b.r === r) fn(b);
+    }
+  }
+
+  // Di atas dunia, koordinat layar: bayangan awan, burung terbang, daun.
+  function drawNatureAir(ctx, cam) {
+    if (!nature.on) return;
+    const u = nature.u, art = getNatureArt(), full = natureFull();
+    if (full && state.mood !== 'NIGHT') { // malam: lapisan biru harus rata, tanpa bayangan awan
+      nature.clouds.forEach(function (c) {
+        const w = c.w * u, h = w * 0.63;
+        const x = wrap((c.x + c.vx * nature.t) * u - cam.x, cam.w + w * 1.4) - w;
+        const y = wrap((c.y + c.vy * nature.t) * u - cam.y, cam.h + h * 1.4) - h;
+        ctx.drawImage(art.cloud, x, y, w, h);
+      });
+    }
+    if (full) {
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+      nature.birds.forEach(function (b) { if (b.mode === 'FLY') drawBird(ctx, b); });
+      ctx.restore();
+    }
+    const n = full ? NATURE_LEAVES : NATURE_LEAVES / 2;
+    const pad = 30 * u;
+    if (state.zone === 1) { // zona lain memakai partikel zonanya sendiri (serbuk, pasir, salju, ...)
+      for (let i = 0; i < n; i++) {
+        const L = nature.leaves[i], a = nature.t * L.spin + L.ph;
+        const x = wrap((L.x + L.vx * nature.t + Math.sin(a * 1.3) * 26) * u - cam.x, cam.w + pad * 2) - pad;
+        const y = wrap((L.y + L.vy * nature.t) * u - cam.y, cam.h + pad * 2) - pad;
+        const s = L.size * u;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+        ctx.scale(1, 0.45 + 0.55 * Math.abs(Math.cos(a * 1.7)));
+        ctx.drawImage(art.leaf, L.col * 16, 0, 16, 16, -s / 2, -s / 2, s, s);
+        ctx.restore();
+      }
+    }
+  }
+
+  // Sesudah lapisan malam agar tetap menyala. Hanya senja dan malam.
+  function drawFireflies(ctx, cam) {
+    if (!nature.on || (state.mood !== 'DUSK' && state.mood !== 'NIGHT')) return;
+    const u = nature.u, img = getNatureArt().fly, pad = 20 * u;
+    const n = natureFull() ? NATURE_FIREFLIES : NATURE_FIREFLIES / 2;
+    const base = ctx.globalAlpha;
+    for (let i = 0; i < n; i++) {
+      const F = nature.flies[i], a = nature.t * F.sp + F.ph;
+      const glow = Math.sin(a * 2.1);
+      if (glow <= 0.05) continue;
+      const x = wrap((F.x + Math.sin(a) * 60 + Math.sin(a * 0.37) * 90) * u - cam.x, cam.w + pad * 2) - pad;
+      const y = wrap((F.y + Math.cos(a * 0.8) * 44 + Math.sin(a * 0.29) * 70) * u - cam.y, cam.h + pad * 2) - pad;
+      const s = F.size * u;
+      ctx.globalAlpha = base * glow * 0.9;
+      ctx.drawImage(img, x - s / 2, y - s / 2, s, s);
+    }
+    ctx.globalAlpha = base;
+  }
+
+  // ---------- Peralihan tanah (peta bertingkat) ----------
+  // Tanah yang berbeda jenis di tingkat yang sama bertemu dengan tepi lembut tidak beraturan. Tiap sel tepi disusun
+  // SEKALI dari ubin yang sudah ada (halaman cache 512 px per peta), lalu digambar seperti ubin biasa. Hanya gambar:
+  // tidak mengubah sel yang bisa diinjak. Tebing, dinding, tangga, air, dan langit tidak ikut dilembutkan.
+  // Angka = urutan tumpuk: yang lebih besar tumbuh di atas yang lebih kecil.
+  const SOFT_TILES = { z1_dirt: 1, z1_path: 2, z1_cobble: 3, z1_grass_a: 4, z1_grass_b: 5, z1_flowers: 6 };
+  const SOFT_NAMES = Object.keys(SOFT_TILES);
+  const BLEND_PAGE = 512, BLEND_PER_ROW = BLEND_PAGE / TT, BLEND_PER_PAGE = BLEND_PER_ROW * BLEND_PER_ROW;
+  const BLEND_MASK = 32;        // resolusi topeng per sel
+  const BLEND_SOFT = 0.2;       // lebar peralihan (sekitar 6 piksel ubin)
+  const BLEND_BUDGET_MS = 5;    // waktu penyusunan paling lama per bingkai (12 di awal peta)
+
+  // Tanda sel tepi (dipanggil parseTieredMap): 0 = biasa, -1 = perlu disusun, > 0 = nomor petak cache + 1.
+  function markBlendCells(tm) {
+    const n = tm.w * tm.h;
+    tm.soft = new Uint8Array(n);
+    tm.blend = new Int16Array(n);
+    tm.blendPages = [];
+    tm.blendCount = 0;
+    tm.blendFrames = 0;
+    for (let i = 0; i < n; i++) tm.soft[i] = tm.isVoid[i] ? 0 : (SOFT_TILES[tm.tile[i]] || 0);
+    for (let r = 0; r < tm.h; r++) {
+      for (let c = 0; c < tm.w; c++) {
+        const i = r * tm.w + c;
+        if (!tm.soft[i]) continue;
+        for (let k = 0; k < 9 && !tm.blend[i]; k++) {
+          const s = softAt(tm, c + (k % 3) - 1, r + Math.floor(k / 3) - 1, tm.height[i]);
+          if (s && s !== tm.soft[i]) tm.blend[i] = -1;
+        }
+      }
+    }
+  }
+
+  // Jenis tanah lembut di sel itu bila tingkatnya sama; 0 = batas (tingkat lain, air, dinding, langit, tepi peta).
+  function softAt(tm, c, r, height) {
+    const i = tIdx(tm, c, r);
+    return i >= 0 && tm.height[i] === height ? tm.soft[i] : 0;
+  }
+
+  // Derau halus 0..1, sambung antar sel (dihitung dari koordinat dunia).
+  function latticeNoise(ix, iy) {
+    let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  function smoothNoise(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = smoothFade(x - ix), fy = smoothFade(y - iy);
+    const a = latticeNoise(ix, iy), b = latticeNoise(ix + 1, iy);
+    const c = latticeNoise(ix, iy + 1), d = latticeNoise(ix + 1, iy + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+
+  let blendTools = null;
+  function getBlendTools() {
+    if (!blendTools) {
+      const mk = function (s) {
+        const cv = document.createElement('canvas');
+        cv.width = s; cv.height = s;
+        return cv.getContext('2d', { willReadFrequently: true });
+      };
+      blendTools = { mask: mk(BLEND_MASK), cell: mk(TT) };
+      blendTools.data = blendTools.mask.createImageData(BLEND_MASK, BLEND_MASK);
+    }
+    return blendTools;
+  }
+
+  // Bobot tiap jenis tanah di setiap titik sel: jenis sel sekitar dirata-ratakan di posisi yang digeser derau.
+  function composeBlendCell(tm, i, c, r) {
+    const h = tm.height[i];
+    const near = new Uint8Array(9);
+    const kinds = [];
+    for (let k = 0; k < 9; k++) {
+      near[k] = softAt(tm, c + (k % 3) - 1, r + Math.floor(k / 3) - 1, h);
+      if (near[k] && kinds.indexOf(near[k]) === -1) kinds.push(near[k]);
+    }
+    kinds.sort(function (a, b) { return a - b; });
+    const imgs = kinds.map(function (s) { return kindImage('tile', SOFT_NAMES[s - 1]); });
+    if (imgs.some(function (im) { return !im; })) {
+      if (kinds.some(function (s) { return kindFailed('tile', SOFT_NAMES[s - 1]); })) tm.blend[i] = 0;
+      return false; // berkas belum siap: sementara ubin biasa
+    }
+
+    const N = BLEND_MASK, step = TT / N;
+    const weights = kinds.map(function () { return new Float32Array(N * N); });
+    const at = new Int8Array(7).fill(-1);
+    kinds.forEach(function (s, k) { at[s] = k; });
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const wx = c * TT + (x + 0.5) * step, wy = r * TT + (y + 0.5) * step;
+        const sx = (x + 0.5) * step + (smoothNoise(wx / 37, wy / 37) - 0.5) * 24 + (smoothNoise(wx / 11 + 50, wy / 11) - 0.5) * 8;
+        const sy = (y + 0.5) * step + (smoothNoise(wx / 37 + 90, wy / 37 + 40) - 0.5) * 24 + (smoothNoise(wx / 11, wy / 11 + 70) - 0.5) * 8;
+        // Empat pusat sel terdekat; pusat yang berupa batas memakai jenis pasangannya di tingkat yang sama.
+        const gx = sx / TT + 0.5, gy = sy / TT + 0.5;
+        const cx = Math.floor(gx), cy = Math.floor(gy), fx = gx - cx, fy = gy - cy;
+        const q = cy * 3 + cx;
+        const a = near[q], b = near[q + 1], d = near[q + 3], e = near[q + 4];
+        const p = y * N + x;
+        weights[at[a || d || b || e]][p] += (1 - fx) * (1 - fy);
+        weights[at[b || e || a || d]][p] += fx * (1 - fy);
+        weights[at[d || a || e || b]][p] += (1 - fx) * fy;
+        weights[at[e || b || d || a]][p] += fx * fy;
+      }
+    }
+
+    const slot = tm.blendCount++;
+    const page = Math.floor(slot / BLEND_PER_PAGE);
+    if (!tm.blendPages[page]) {
+      const cv = document.createElement('canvas');
+      cv.width = BLEND_PAGE; cv.height = BLEND_PAGE;
+      tm.blendPages[page] = cv;
+    }
+    const pg = tm.blendPages[page].getContext('2d');
+    const s = slot % BLEND_PER_PAGE;
+    const px = (s % BLEND_PER_ROW) * TT, py = Math.floor(s / BLEND_PER_ROW) * TT;
+    pg.drawImage(imgs[0], px, py, TT, TT);
+    const tools = getBlendTools();
+    const low = weights[0]; // bobot tertinggi di antara jenis yang lebih rendah
+    for (let k = 1; k < kinds.length; k++) {
+      const w = weights[k], data = tools.data.data;
+      for (let p = 0; p < N * N; p++) {
+        data[p * 4 + 3] = Math.round(255 * smoothFade((w[p] - low[p]) / BLEND_SOFT + 0.5));
+        if (w[p] > low[p]) low[p] = w[p];
+      }
+      tools.mask.putImageData(tools.data, 0, 0);
+      const g = tools.cell;
+      g.globalCompositeOperation = 'copy';
+      g.drawImage(imgs[k], 0, 0, TT, TT);
+      g.globalCompositeOperation = 'destination-in';
+      g.drawImage(tools.mask.canvas, 0, 0, TT, TT);
+      pg.drawImage(g.canvas, px, py);
+    }
+    tm.blend[i] = slot + 1;
+    return true;
+  }
+
+  // Gambar sel tepi dari cache. false = belum siap atau bukan sel tepi (pemanggil menggambar ubin biasa).
+  function drawBlendCell(ctx, tm, i, c, r, x, y, ov) {
+    if (tm.blend[i] < 0) {
+      if (nowMs() > tm.blendUntil || !composeBlendCell(tm, i, c, r)) return false;
+    }
+    if (!tm.blend[i]) return false;
+    const slot = tm.blend[i] - 1, s = slot % BLEND_PER_PAGE;
+    ctx.drawImage(tm.blendPages[Math.floor(slot / BLEND_PER_PAGE)], (s % BLEND_PER_ROW) * TT, Math.floor(s / BLEND_PER_ROW) * TT, TT, TT,
+      x, y, TT + ov, TT + ov);
+    return true;
+  }
+
+  // ==========================================================================
   // 14. API PUBLIK BAKU P0 BAB 3.3 (window.Roaming)
   // ==========================================================================
   const Roaming = {
@@ -8313,6 +8960,7 @@
       exploreAround(spawnTile.c, spawnTile.r); // sebelum recordPosition: ikut tersimpan
       updateFogOfWar();
       initAmbientParticles();
+      beginNature();
       injectDevTools();
       uiUpdateHUD();
       playBGM(isSafeMapType(state.mapType) ? 'town' : 'explore');
@@ -8389,6 +9037,7 @@
       // PE-6b: kendali sedang ditahan (adegan, tempur objek, pemeriksaan quest): lanjut lewat releaseControl.
       if (state.hold) return;
       if (!state.paused && state.rafId) return;
+      syncTimeOfDay();
       refreshObjects();
       checkHiddenNearby();
       state.paused = false;
@@ -8481,6 +9130,8 @@
         dangerActive: isDangerMap() && !isCheckpointHere(),
         hold: state.hold,
         mapId: state.active ? getMapKey() : null,
+        timeOfDay: state.timeOfDay,
+        mood: state.mood,
         lanternRadius: getLanternRadius()
       };
     },
@@ -8509,6 +9160,22 @@
       miniBossEncounter: function (obj) { return encounterSummary(buildMiniBossEncounter(obj, obj.speciesId, 'MINI_BOSS')); },
       waveEnemy: function (e) { return trapWaveEnemy(e); },
       validArenaId: validArenaId,
+      // Gerak alam dan peralihan tanah (hanya membaca).
+      nature: function () {
+        return {
+          on: nature.on, t: nature.t, leaves: nature.leaves.length, fireflies: nature.flies.length, clouds: nature.clouds.length,
+          tufts: nature.tuftRows.reduce(function (a, r) { return a + r.length; }, 0),
+          birds: nature.birds.map(function (b) { return { c: b.c, r: b.r, mode: b.mode }; })
+        };
+      },
+      blend: function () {
+        const tm = tiered.map;
+        if (!tm) return null;
+        let edge = 0;
+        for (let i = 0; i < tm.blend.length; i++) if (tm.blend[i]) edge++;
+        return { edge: edge, ready: tm.blendCount, pages: tm.blendPages.length };
+      },
+      nightTint: Object.assign({}, NIGHT_TINT),
       defeatText: DEFEAT_WAKE_TEXT
     },
 
