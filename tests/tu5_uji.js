@@ -447,7 +447,7 @@ async function partD2(browser, base) {
   // FIX-2 butir 1: hadiah quest bos tepat sekali (koin laga dipisahkan).
   const boss = await g.ev(() => __p.battles.filter((b) => b.enemies.includes("eboss_l5"))[0]);
   const b0 = at["penjaga pintu"], b1 = at["bos lantai"];
-  check("Hadiah mq_z1_dungeon_l5 sekali: 300 koin, 2 potion, tanpa gear; quest selesai sekali", b1.coins - b0.coins - boss.coins === 300 && b1.potions - b0.potions === 2 && b1.gear === b0.gear && b1.done.filter((q) => q === "mq_z1_dungeon_l5").length === 1, { coins: b1.coins - b0.coins, laga: boss.coins, potions: b1.potions - b0.potions, gear: b1.gear - b0.gear });
+  check("Hadiah mq_z1_dungeon_l5 sekali: 300 koin, 2 potion, 1 gear; quest selesai sekali", b1.coins - b0.coins - boss.coins === 300 && b1.potions - b0.potions === 2 && b1.gear - b0.gear === 1 && b1.done.filter((q) => q === "mq_z1_dungeon_l5").length === 1, { coins: b1.coins - b0.coins, laga: boss.coins, potions: b1.potions - b0.potions, gear: b1.gear - b0.gear });
   const log = await g.ev(() => ({ scenes: __p.scenes, battles: __p.battles, notes: __p.notes, events: __p.events.length }));
   const end = await g.snap(), st = await g.ev(() => Roaming.getState());
   check("Alur lurus sampai Lantai 6 (lantai tertinggi 6, party Sora solo)", st.floor === 6 && st.mapType === "FLOOR" && J(end.party) === '["sora"]', [st.floor, st.mapType, end.party]);
