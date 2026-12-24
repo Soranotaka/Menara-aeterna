@@ -329,6 +329,13 @@ function partFloor(id) {
   });
   // Orang yang menyebut monster dilewati sebelum kawanan pertama spesies itu di jalur utama.
   const talkers = folk.map((n) => { const text = n.talk.join(" "), kinds = Object.keys(NAMES).filter((k) => NAMES[k].test(text) && mons.some((m) => has(m, k))); if (!kinds.length) return null; const at = layers.map((l) => Math.min(...l.map(([c, r]) => Math.hypot(c - n.col, r - n.row)))), step = at.indexOf(Math.min(...at)); return [n.id, kinds.join("+"), step, Math.min(...kinds.map((k) => { const z = zone4(guards.filter((m) => has(m, k))); return z < 0 ? 1e9 : z; }))]; }).filter(Boolean);
+  // Lantai 5: npc_player_f5_4 memperingatkan jalur ke tangga timur, jadi dibandingkan dengan kawanan di jalur itu sesudah persimpangan.
+  if (F === 5) {
+    const i = talkers.findIndex((x) => x[0] === "npc_player_f5_4"), n = obj("npc_player_f5_4"), east = []; Z.route("from_below", "obj_stairs_5", GATE).forEach(([c, r, d]) => (east[d] = east[d] || []).push([c, r]));
+    const at = east.map((l) => Math.min(...l.map(([c, r]) => Math.hypot(c - n.col, r - n.row)))), step = at.indexOf(Math.min(...at)), next = free.map((m) => { const d = field([m.col, m.row], OPEN); return [m, east.findIndex((l) => l.some(([c, r]) => d[r][c] >= 0 && d[r][c] <= 8))]; }).filter((x) => x[1] >= 0), kinds = ["raider", "wolf", "slime"];
+    check("E/F npc_player_f5_4 berdiri sebelum kawanan jalur timur yang disebutnya", kinds.every((k) => next.some(([m, at]) => has(m, k) && at > step)) && next.every((x) => x[1] > step), [step, next.map((x) => [x[0].id, x[1]])]);
+    talkers.splice(i, 1);
+  }
   check("E/F orang yang menyebut monster ditemui sebelum kawanan jalan pertama spesies itu", talkers.every((x) => x[2] < x[3]), talkers);
   const chased = []; mons.forEach((m, i) => ALL.filter((o) => typeOf(o) === "INSCRIPTION" && o.mark !== false || typeOf(o) === "NPC").forEach((o) => { const b = beside(near[i], o); if (b && b[2] <= 4) chased.push([o.id, m.id, b[2]]); }));
   check("F tempat membaca dan orang di luar jarak kejar (4 langkah) semua kawanan", !chased.length, chased);

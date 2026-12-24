@@ -85,7 +85,7 @@ function helpers() {
   check("BUILD v3.13-71", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-71";'));
   check("test_obj: semua sel, tangga, dan objek tercapai", d.reach.ok, d.reach);
   check("test_obj: peti ber-loot + TRAP dua gelombang, gerbang md_z1_2, batu kosong berteks sama; di lantai hanya peti jebakan dan batu kosong kartu PE-9c yang memakainya",
-    d.chest.loot && d.trap.chestId === CHEST && d.trap.waves.length === 2 && d.trap.insightReq === undefined && d.gate.mdId === "md_z1_2" && d.rock.prop === "z1_rock_l" && d.rock.mark === false && d.rock.lockedText === PLAIN && d.official === "00220", d);
+    d.chest.loot && d.trap.chestId === CHEST && d.trap.waves.length === 2 && d.trap.insightReq === undefined && d.gate.mdId === "md_z1_2" && d.rock.prop === "z1_rock_l" && d.rock.mark === false && d.rock.lockedText === PLAIN && d.official === "00221", d);
 
   console.log("A. Peti jebakan");
   const a1 = await ev(async () => {
