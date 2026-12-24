@@ -1187,10 +1187,10 @@
       { prop: 'z1_bush', col: 84, row: 95 }, { prop: 'z1_rock_s', col: 90, row: 95 }, { prop: 'z1_tree_b', col: 92, row: 95 }
     ],
     npcs: [
-      { id: 'npc_guard_f2_1', col: 13, row: 29, charId: 'npc_guard', dir: 'DOWN', name: 'Penjaga', roam: 2, bark: ['Debu bukit ini bikin mata perih.'], talk: ['Serigala Padang sering bersembunyi di balik semak kering. Awasi semak yang bergerak.', 'Jika tanah di depanmu tampak basah dan licin, besar kemungkinan ada Lendir Embun melintas.'] },
+      { id: 'npc_guard_f2_1', col: 41, row: 50, charId: 'npc_guard', dir: 'DOWN', name: 'Penjaga', roam: 2, bark: ['Debu bukit ini bikin mata perih.'], talk: ['Serigala Padang sering bersembunyi di balik semak kering. Awasi semak yang bergerak.', 'Jika tanah di depanmu tampak basah dan licin, besar kemungkinan ada Lendir Embun melintas.'] },
       { id: 'npc_villager_f2_1', col: 24, row: 85, charId: 'npc_villager', dir: 'LEFT', name: 'Warga Desa', roam: 2, bark: ['Ranting kering makin sulit dicari.'], talk: ['Aku cuma mengumpulkan ranting kering untuk perapian desa, jadi tidak berani jauh dari jalan utama.', 'Batu di lereng bukit ini mudah lepas kalau diinjak terburu-buru. Jaga pijakanmu di tanah berdebu.'] },
       { id: 'npc_player_f2_3', col: 74, row: 80, charId: 'npc_player', dir: 'DOWN', name: 'Pemain', bark: ['Tebing batu ini lumayan buat berteduh.'], talk: ['Jalur berbatu di lantai ini jauh lebih curam daripada padang bawah. Kakiku sampai pegal.', 'Aku istirahat sebentar di balik tebing ini sampai kakiku enteng lagi.'] },
-      { id: 'npc_player_f2_4', col: 80, row: 46, charId: 'npc_player', dir: 'LEFT', name: 'Pemain', bark: ['Celah bukit di utara sempit sekali.'], talk: ['Penjarah Padang di lantai ini licik, ayunan mereka sering ditahan dulu lalu melempar asap.', 'Lebih aman membaca gerak mereka baik-baik daripada maju tergesa di jalan sempit seperti itu.'] }
+      { id: 'npc_player_f2_4', col: 84, row: 76, charId: 'npc_player', dir: 'LEFT', name: 'Pemain', bark: ['Celah bukit di utara sempit sekali.'], talk: ['Penjarah Padang di lantai ini licik, ayunan mereka sering ditahan dulu lalu melempar asap.', 'Lebih aman membaca gerak mereka baik-baik daripada maju tergesa di jalan sempit seperti itu.'] }
     ],
     objects: [
       { id: 'obj_down_2', type: 'STAIRS_DOWN', col: 47, row: 45 },
@@ -1219,9 +1219,9 @@
       { id: 'obj_mon_f2_8', kind: 'MONSTER', col: 87, row: 90, enemies: [{ speciesId: 'mon_z1_raider' }, { speciesId: 'mon_z1_raider' }, { speciesId: 'mon_z1_wolf' }] },
       { id: 'obj_mon_f2_9', kind: 'MONSTER', col: 17, row: 9, enemies: [{ speciesId: 'mon_z1_wolf', tier: 'ELITE' }, { speciesId: 'mon_z1_wolf' }] },
       { id: 'obj_mon_f2_10', kind: 'MONSTER', col: 85, row: 9, enemies: [{ speciesId: 'mon_z1_raider', tier: 'ELITE' }, { speciesId: 'mon_z1_raider' }] },
-      { id: 'obj_insc_f2_1', type: 'INSCRIPTION', col: 86, row: 41, prop: 'z1_fence', lockedText: 'Pagar kayu tua yang pudar oleh debu bukit berdiri miring di tepi jalan.\nJalur utara menyempit di celah batu. Waspadai Penjarah Padang dan bom asap.' },
-      { id: 'obj_insc_f2_2', type: 'INSCRIPTION', col: 32, row: 60, prop: 'z1_crate', lockedText: 'Kotak kayu kosong dan sisa kayu bakar dingin tertinggal di ujung jalan ini.\nJejak cakar Serigala Padang di tanah berdebu tampak mengarah balik ke semak.' },
-      { id: 'obj_insc_f2_3', type: 'INSCRIPTION', col: 59, row: 64, prop: 'z1_rock_s', lockedText: 'Batu penanda jalur ini tertutup jejak lendir kehijauan yang mulai mengering.\nAroma tajam Lendir Embun masih samar tercium di antara semak kering sekitar.' }
+      { id: 'obj_insc_f2_1', type: 'INSCRIPTION', col: 89, row: 76, prop: 'z1_fence', lockedText: 'Pagar kayu tua yang pudar oleh debu bukit berdiri miring di tepi jalan.\nJalur utara menyempit di celah batu. Waspadai Penjarah Padang dan bom asap.' },
+      { id: 'obj_insc_f2_2', type: 'INSCRIPTION', col: 47, row: 41, prop: 'z1_crate', lockedText: 'Kotak kayu kosong dan sisa kayu bakar dingin tertinggal di ujung jalan ini.\nJejak cakar Serigala Padang di tanah berdebu tampak mengarah balik ke semak.' },
+      { id: 'obj_insc_f2_3', type: 'INSCRIPTION', col: 8, row: 30, prop: 'z1_rock_s', lockedText: 'Batu penanda jalur ini tertutup jejak lendir kehijauan yang mulai mengering.\nAroma tajam Lendir Embun masih samar tercium di antara semak kering sekitar.' }
     ],
     spawns: {
       from_below: { col: 47, row: 46, dir: 'DOWN' },

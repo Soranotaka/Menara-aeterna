@@ -96,7 +96,7 @@ const expOf = (list) => list.reduce((a, o) => a + o.enemies.reduce((b, e) => b +
 const plan = {}; // jalur memutar untuk bagian 9
 function partData() {
   console.log("1. Ukuran dan keterjangkauan");
-  check("BUILD v3.13-66, versi save tetap 3.12", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-66";') && /3\.12/.test(fs.readFileSync(path.join(ROOT, "js/sistem.js"), "utf8")));
+  check("BUILD v3.13-67, versi save tetap 3.12", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-67";') && /3\.12/.test(fs.readFileSync(path.join(ROOT, "js/sistem.js"), "utf8")));
   check("96 x 96, semua baris lengkap, danger false", M.w === 96 && M.h === 96 && M.tiles.length === 96 && M.heights.length === 96 && M.tiles.concat(M.heights).every((l) => l.length === 96) && M.danger === false);
   check("Nama, arena, bgm, backdrop, light tetap", J([M.name, M.arenaId, M.bgm, M.backdrop, M.light]) === J(["Lantai 2 · Bukit Gersang", "z1_forest", "explore", { sky: "z1_sky", far: "z1_far", fg: ["z1_fg_branch_l", "z1_fg_branch_r", "z1_fg_grass"] }, "DAY"]));
   const all = field(spawn("default"), ["BLOCKER", "DOOR"]), closed = field(spawn("default"), GATE); let open = 0, lost = [], lostClosed = [];
@@ -232,7 +232,41 @@ function partData() {
     ["obj_insc_f2_3", "z1_rock_s", "Batu penanda jalur ini tertutup jejak lendir kehijauan yang mulai mengering.\nAroma tajam Lendir Embun masih samar tercium di antara semak kering sekitar."]
   ];
   check("Tiga jejak cerita: prop dan teks persis", M.objects.filter((o) => typeOf(o) === "INSCRIPTION").length === 3 && INSC.every(([id, prop, text]) => obj(id).prop === prop && obj(id).lockedText === text));
-  check("Jejak: pagar di tepi jalur utara, kotak di ujung cabang serigala, batu di sarang lendir", toMain(obj("obj_insc_f2_1")) <= 3 && toMain(obj("obj_insc_f2_2")) > 5 && free.some((m) => /wolf/.test(m.enemies[0].speciesId) && dist(m, obj("obj_insc_f2_2")) <= 5) && slimes.some((m) => dist(m, obj("obj_insc_f2_3")) <= 5));
+  // Peringatan terbaca SEBELUM spesiesnya dilawan. Urutan main: titik masuk -> desa, lalu desa -> tangga.
+  // Spesies yang diperingatkan dibaca dari teksnya. "Dilewati" = ada satu langkah ke-d, sebelum jarak 4 langkah dari kawanan
+  // pertama spesies itu, yang di SEMUA pilihan jalur terpendek menampilkan letaknya di layar (<= 5 sel samping, <= 8 atas/bawah).
+  const NAMES = { wolf: /Serigala/, slime: /Lendir/, raider: /Penjarah/ };
+  const len1 = Math.max(...routes[0].map((x) => x[2])) + 1;
+  const layers = []; routes.forEach((rt) => { const by = []; rt.forEach(([c, r, d]) => (by[d] = by[d] || []).push([c, r])); layers.push(...by); });
+  const zone4 = (list) => { const f = list.map((m) => field([m.col, m.row], ["BLOCKER", "DOOR"])); return layers.findIndex((l) => l.some(([c, r]) => f.some((d) => d[r][c] >= 0 && d[r][c] <= 4))); };
+  const seenAt = (o) => layers.findIndex((l) => l.every(([c, r]) => Math.abs(c - o.col) <= 5 - (o.roam || 0) && Math.abs(r - o.row) <= 8 - (o.roam || 0)));
+  const warns = ALL.map((o) => {
+    const text = o.lockedText || [].concat(o.talk || []).join(" ");
+    return { o, kinds: ["INSCRIPTION", "NPC"].includes(typeOf(o)) ? Object.keys(NAMES).filter((k) => NAMES[k].test(text)) : [] };
+  }).filter((w) => w.kinds.length);
+  const order = warns.map(({ o, kinds }) => [o.id, kinds.join("+"), seenAt(o), Math.min(...kinds.map((k) => zone4(monsters.filter((m) => m.enemies.some((e) => e.speciesId === "mon_z1_" + k)))))]);
+  console.log("    [peringatan, spesies, langkah terlihat, langkah masuk 4 sel kawanan pertama]: " + J(order));
+  check("Lima peringatan spesies dikenali", J(warns.map((w) => w.o.id).sort()) === J(["npc_guard_f2_1", "npc_player_f2_4", "obj_insc_f2_1", "obj_insc_f2_2", "obj_insc_f2_3"]), order);
+  check("Tiap peringatan dilewati sebelum masuk 4 langkah dari kawanan pertama spesiesnya", order.every((x) => x[2] >= 0 && x[3] >= 0 && x[2] < x[3]), order);
+  check("Peringatan di tepi jalur (<= 5 sel) dan minimal 6 sel dari tempat asal kawanan", warns.every(({ o }) => toMain(o) <= 5 && monsters.every((m) => dist(m, o) - (o.roam || 0) >= 6)), warns.map(({ o }) => [o.id, toMain(o), Math.min(...monsters.map((m) => dist(m, o)))]));
+  // P0 8.2d: prasasti berisi peringatan berdiri 6-15 langkah di depan monsternya menurut arah perjalanan, di luar jarak kejar.
+  // "Dilewati" = langkah saat jalur terpendek paling dekat (sejajar) dengan prasasti, di perjalanan yang sama dengan kawanannya.
+  const gaps = warns.filter((w) => typeOf(w.o) === "INSCRIPTION").map(({ o, kinds }) => {
+    const zone = zone4(monsters.filter((m) => m.enemies.some((e) => e.speciesId === "mon_z1_" + kinds[0])));
+    const start = zone < len1 ? 0 : len1, trip = layers.slice(start, start ? layers.length : len1);
+    const near = trip.map((l) => Math.min(...l.map(([c, r]) => Math.hypot(c - o.col, r - o.row)))), best = Math.min(...near);
+    return [o.id, near.map((v, d) => (v === best ? zone - start - d : null)).filter((v) => v !== null)];
+  });
+  console.log("    jarak prasasti -> 4 sel kawanan pertama yang disebutnya (langkah): " + J(gaps));
+  // Pengecualian (disetujui pemilik): obj_insc_f2_2 16 langkah. Ia prasasti ujung cabang di lorong berpintu dekat titik masuk,
+  // dan sel paling dekat ke kawanan serigala pertama yang bisa dipakainya di lorong itu tetap 16 langkah.
+  const MAX_GAP = { obj_insc_f2_2: 16 };
+  gaps.forEach(([id, g]) => check(id + " dilewati 6-" + (MAX_GAP[id] || 15) + " langkah sebelum kawanannya", g.length && g.every((v) => v >= 6 && v <= (MAX_GAP[id] || 15)), g));
+  // Jarak kejar: 4 langkah; kawanan cabang juga mondar-mandir 3.
+  const chased = [];
+  monsters.forEach((m) => { const d = field([m.col, m.row], ["BLOCKER", "DOOR"]); warns.filter((w) => typeOf(w.o) === "INSCRIPTION").forEach(({ o }) => { const b = beside(d, o); if (b && b[2] <= (m.guard ? 4 : 7)) chased.push([o.id, m.id, b[2]]); }); });
+  check("Tempat membaca tiap prasasti di luar jarak kejar semua kawanan", !chased.length, chased);
+  check("Satu prasasti di ujung cabang: kotak di ujung lorong berpintu, di luar jalur utama", toMain(obj("obj_insc_f2_2")) >= 5 && dist(obj("obj_insc_f2_2"), obj("obj_door_f2_1")) <= 2);
 
   // Semua peta: sel prasasti ber-prop tidak ditempati prop atau objek lain (tidak ada benda ganda).
   const twin = [];
