@@ -83,7 +83,7 @@ async function openGame(b, scale) {
 // ---------------------------------------------------------------------------- 1. Gerak
 async function partMove(g) {
   console.log("1. Santai, mengejar, pulang");
-  check("BUILD v3.13-67", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-67";'));
+  check("BUILD v3.13-68", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-68";'));
   const r = await g.ev(async () => {
     const M = __m, out = {}; M.fresh();
     // Santai: pemain di sudut (jauh); kawanan di tengah kotak benda terlarang.
@@ -322,7 +322,7 @@ async function partMap(g) {
     const mons = m.objects.filter((o) => o.kind === "MONSTER"), gates = m.objects.filter((o) => /GATE|STAIRS|PORTAL/.test(o.type || "")).concat(Object.values(m.spawns));
     out.near = Math.min(...mons.flatMap((a) => gates.map((b) => Math.hypot(a.col - b.col, a.row - b.row)))); out.guard = mons.map((o) => [Boolean(o.guard), o.enemies.map((e) => e.tier || "MOB").join("+")]);
     out.reach = Roaming.checkReachability("test_obj").ok; out.camp = m.objects.filter((o) => o.kind === "CAMP").length; out.npc = m.npcs.filter((n) => n.bark && n.roam).length;
-    await M.go({ mapId: "test_obj", spawn: "default" }); await M.sleep(700); out.shown = M.R.actors().filter((a) => a.visible).length;
+    await M.go({ mapId: "test_obj", spawn: "default" }); await M.sleep(700); out.shown = M.R.actors().filter((a) => a.visible && a.type !== "CHEST").length; // peti jebakan juga berbalon, dihitung di peti_uji.js
     // Gambar: baris sprite 1, dibalik saat ke kanan, ELITE 1,15x.
     const C = CanvasRenderingContext2D.prototype, keep = C.drawImage; let log = [];
     C.drawImage = function (im, sx, sy, sw, sh, x, y, w) { if (this.canvas.id === "roaming-canvas" && im.src && /mon_/.test(im.src)) log.push([im.src.split("/").pop(), sy > 0, w, this.getTransform().a < 0]); return keep.apply(this, arguments); };

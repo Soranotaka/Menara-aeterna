@@ -607,7 +607,8 @@
       visible: o._visible !== false, solid: solid, story: Boolean(o._story),
       state: {
         isOpen: o.isOpen, switchOn: o.switchOn, defeated: o.defeated, triggered: o.triggered,
-        gateState: o.gateState, discovered: o.discovered, revealed: Boolean(o._revealed)
+        gateState: o.gateState, discovered: o.discovered, revealed: Boolean(o._revealed),
+        cover: isMdCover(o), coverHint: isCoverHintOn(o), scroll: hasScrollMark(o), label: actionLabel(o)
       }
     };
   }
@@ -2734,12 +2735,13 @@
   // Objek boleh tampil di minimap? Zona Lantai: petaknya terungkap, kecuali gerbang desa dan sasaran cerita
   // ("!") yang selalu tampil. Peta bertingkat lain: selalu. Peta lama lain: selnya sudah terlihat.
   function isOnMinimap(o) {
-    if (o._visible === false) return false;
+    if (o._visible === false || isMdCover(o)) return false;
     if (state.explore) return o.type === 'VILLAGE_GATE' || Boolean(o._story) || isCellExplored(o.c, o.r);
     return state.engine === 'TIERED' || state.explored[o.r][o.c] !== 0;
   }
 
-  // ---------- Rahasia peta (P0 v3.11): gerbang mini dungeon HIDDEN & jebakan ber-insightReq ----------
+  // ---------- Rahasia peta (P0 v3.11): jebakan ber-insightReq ----------
+  // Gerbang mini dungeon HIDDEN tidak muncul sendiri: tertutup batu besar sampai diperiksa (examineMdCover).
   const REVEAL_RADIUS = 5; // sel
   const REVEAL_TEXT = 'Ada yang ganjil di sekitar sini.';
 
@@ -2747,8 +2749,7 @@
   // tidak ada di peta karena showFlag/hideFlag).
   function hiddenRefOf(o, mapId) {
     if (!objectFlagsOk(o)) return null;
-    if (isMdGate(o)) return !o.discovered && o.mdId ? { mdId: o.mdId } : null;
-    if (o.type !== 'TRAP' || o.trapKind || o.triggered || o._revealed || o.visible === true) return null;
+    if (o.type !== 'TRAP' || o.trapKind || o.triggered || o._revealed || o.visible === true || isChestTrap(o)) return null;
     if (o.insightReq === undefined || o.insightReq === null) return null;
     return { mapId: mapId, objectId: o.id, insightReq: o.insightReq };
   }
@@ -3191,6 +3192,83 @@
     return o.type === 'MD_GATE' || o.type === 'MINI_DUNGEON_GATE';
   }
 
+  // ---------- Batu penutup Hidden Dungeon (P0 8.11 butir 5) ----------
+  const COVER_PROP = 'z1_rock_l';
+  const COVER_HINT_RADIUS = 2; // sel
+  const COVER_PLAIN_TEXT = 'Batu besar berlumut. Tidak ada yang istimewa.';
+  const COVER_FOUND_TEXT = 'Ada celah di balik batu ini. Batunya bisa digeser.';
+
+  // Gerbang mini dungeon berakses HIDDEN (isian access kosong = HIDDEN) yang belum ditemukan.
+  function isMdCover(o) {
+    if (!isMdGate(o) || o.discovered) return false;
+    const D = global.AeternaData;
+    const md = D && D.MINI_DUNGEONS && D.MINI_DUNGEONS[o.mdId];
+    return Boolean(md) && String(md.access || 'HIDDEN').toUpperCase() === 'HIDDEN';
+  }
+
+  // Cahaya samar di celah batu: Insight cukup (dihitung di refreshObjects) dan pemain dalam 2 sel.
+  function isCoverHintOn(o) {
+    if (!o._coverHint || !isMdCover(o)) return false;
+    const here = currentPosition();
+    return Math.hypot(o.c - here.col, o.r - here.row) <= COVER_HINT_RADIUS;
+  }
+
+  // Batu diperiksa, tanpa OBJECT_USED: gerbangnya sendiri baru dipakai pada pemeriksaan berikutnya. Batu berganti
+  // gerbang saat balon ditutup (refreshObjects).
+  function examineMdCover(obj) {
+    const ref = { mdId: obj.mdId };
+    let found = false;
+    holdControl();
+    if (callSistem('canReveal', ref) === true) {
+      const res = callSistem('revealHidden', ref);
+      found = Boolean(res && res.ok);
+    }
+    logControl('COVER', { objectId: obj.id, found: found });
+    openTalkBalloon(obj, [found ? COVER_FOUND_TEXT : COVER_PLAIN_TEXT], returnControl);
+  }
+
+  // Teks tombol dan label aksi. Batu penutup tidak menyebut nama mini dungeon.
+  function actionLabel(o) {
+    return (isMdCover(o) ? null : o.label) || 'Periksa';
+  }
+
+  // ---------- Peti jebakan (P0 8.4): TRAP mode WAVE ber-chestId = id CHEST di peta yang sama ----------
+  const CHEST_TRAP_BARK = 'Banyak jejak di sekitar peti itu.';
+  const CHEST_TRAP_CONFIRM = 'Banyak jejak monster di sekitar peti ini. Jika dibuka, beberapa gelombang akan menyerang, tanpa bisa kabur. Buka?';
+
+  // Jebakan milik peti: tidak pernah tampil, terpicu saat diinjak, atau ditemukan. Hanya lewat petinya.
+  function isChestTrap(o) {
+    return o.type === 'TRAP' && !o.trapKind && Boolean(o.chestId) && trapMode(o) === 'WAVE';
+  }
+
+  // Jebakan yang masih aktif di peti yang belum dibuka, atau null (= peti biasa).
+  function chestTrapOf(chest) {
+    if (chest.type !== 'CHEST' || chest.opened) return null;
+    return state.objects.find(function (t) {
+      return isChestTrap(t) && t.chestId === chest.id && !t.triggered && objectFlagsOk(t);
+    }) || null;
+  }
+
+  // Tas diperiksa dulu, lalu konfirmasi. Batal = tidak terjadi apa-apa. Ya = gelombang; petinya dibuka sesudah menang.
+  function askChestTrap(chest, trap) {
+    if (callSistem('canCarry', chestContents(chest).loot) === false) {
+      uiToast('Tas penuh', 'warn');
+      return;
+    }
+    const session = state.sessionId;
+    const text = trap.confirmText || CHEST_TRAP_CONFIRM;
+    holdControl();
+    logControl('TRAP_CONFIRM', { objectId: trap.id });
+    const answer = function (yes) {
+      if (session !== state.sessionId || !state.active) return;
+      if (yes) runTrapZone(trap);
+      else releaseControl();
+    };
+    const UI = global.UI;
+    if (UI && typeof UI.confirm === 'function') UI.confirm(text, answer);
+    else answer(global.confirm(text));
+  }
+
   // Jebakan (TRAP baru) yang tandanya tampil di lantai: visible true, atau tersembunyi yang sudah ditemukan.
   function isTrapShown(o) {
     return o.type === 'TRAP' && !o.trapKind && !o.triggered && o._visible !== false && (o.visible === true || Boolean(o._revealed));
@@ -3213,7 +3291,7 @@
     if (obj && obj.type === 'MONSTER' && monstersHarmless()) return false; // TES: ketuk dan tombol aksi juga tidak memicu tempur
     if (obj._visible === false) return false;
     if (obj.opened || obj.gathered || obj.defeated || obj.disarmed || obj.triggered) return false;
-    if (isMdGate(obj) && !obj.discovered) return false;
+    if (isMdGate(obj) && !obj.discovered) return isMdCover(obj);
     // TRAP lama: dijinakkan bila Insight cukup. TRAP baru (C6): hanya dipicu saat diinjak.
     if (obj.type === 'TRAP') return Boolean(obj.trapKind) && ins >= obj.insThreshold;
     if (obj.type === 'DOOR' && obj.isOpen) return false;
@@ -3231,7 +3309,8 @@
 
   function computeObjectVisible(o) {
     if (!objectFlagsOk(o)) return false;
-    if (isMdGate(o) && !o.discovered) return false;
+    if (isMdGate(o) && !o.discovered) return isMdCover(o);
+    if (isChestTrap(o)) return false;
     if (o.type === 'MATERIAL' && o.gathered) return false;
     if (o.type === 'BOSS' && o.defeated) return false;
     // Kawanan yang kalah hilang sampai peta dimuat lagi. Labirin: hilang setelah checkpoint Safe Spot aktif.
@@ -3309,6 +3388,7 @@
       }
       if (isMdGate(o)) {
         o.discovered = live && typeof S.isMiniDungeonVisible === 'function' ? Boolean(S.isMiniDungeonVisible(o.mdId)) : true;
+        o._coverHint = isMdCover(o) && callSistem('canReveal', { mdId: o.mdId }) === true;
       }
       o._visible = computeObjectVisible(o);
       o._story = live && o._visible && storyReady(o, state.floor, state.mapType);
@@ -3317,9 +3397,9 @@
       }
     }
     if (isTiered) rebuildTieredBlock(tiered.map);
-    if (state.nearbyObj && !isObjectInteractable(state.nearbyObj, getSoraInsight())) {
-      state.nearbyObj = null;
-      updateActionButton();
+    if (state.nearbyObj) {
+      if (!isObjectInteractable(state.nearbyObj, getSoraInsight())) state.nearbyObj = null;
+      updateActionButton(); // labelnya bisa berubah (batu menjadi gerbang)
     }
   }
 
@@ -3354,7 +3434,7 @@
     if (!btn) return;
     if (state.nearbyObj) {
       btn.disabled = false;
-      btn.textContent = state.nearbyObj.label || 'Periksa';
+      btn.textContent = actionLabel(state.nearbyObj);
       btn.classList.add('active', 'has-target');
     } else {
       btn.disabled = true;
@@ -3387,6 +3467,15 @@
   function useObject(obj, ctx) {
     if (obj.type === 'MONSTER') {
       startMonsterBattle(obj); // tanpa OBJECT_USED
+      return;
+    }
+    if (isMdCover(obj)) {
+      examineMdCover(obj);
+      return;
+    }
+    const chestTrap = obj.locked ? null : chestTrapOf(obj);
+    if (chestTrap) {
+      askChestTrap(obj, chestTrap);
       return;
     }
     const context = ctx || {};
@@ -3605,6 +3694,24 @@
     });
   }
 
+  // Isi peti: { loot, extraMsg }. Peti ber-isian loot memakai isian itu; selain itu menurut rarity.
+  function chestContents(obj) {
+    if (obj.loot && typeof obj.loot === 'object') return { loot: obj.loot, extraMsg: '' };
+    const z = state.zone;
+    const loot = { coins: (obj.rarity === 'LEGEND_MAT' ? 140 : (obj.rarity === 'RARE' ? 85 : 45)) * z };
+    if (obj.rarity === 'LEGEND_MAT') {
+      loot.materials = [{ id: 'mat_z' + z + '_l', qty: 1 }];
+      return { loot: loot, extraMsg: ' + 1 Material Langka (L)' };
+    }
+    if (obj.rarity === 'MATERIAL_E' || obj.rarity === 'RARE') {
+      loot.materials = [{ id: 'mat_z' + z + '_e', qty: 1 }];
+      return { loot: loot, extraMsg: ' + 1 Material Elit (E)' };
+    }
+    // Isi peti masuk tas (bukan pouch): pouch hanya terisi dari tas di zona aman (D34).
+    loot.items = [{ id: 'potion', qty: 1 }];
+    return { loot: loot, extraMsg: ' + 1 Potion' };
+  }
+
   const OBJECT_BEHAVIORS = {
     FACILITY: function (obj) {
       return panelHandoff(function () {
@@ -3657,27 +3764,13 @@
 
     CHEST: function (obj) {
       const sistem = getSistem();
-      const z = state.zone;
       if (obj.locked) {
         uiToast('Peti ini masih dijaga musuh kuat!', 'warn');
         return;
       }
       if (obj.loot && typeof obj.loot === 'object') return openLootChest(obj);
-      const coins = (obj.rarity === 'LEGEND_MAT' ? 140 : (obj.rarity === 'RARE' ? 85 : 45)) * z;
-      const loot = { coins: coins };
-
-      let extraMsg = '';
-      if (obj.rarity === 'LEGEND_MAT') {
-        loot.materials = [{ id: 'mat_z' + z + '_l', qty: 1 }];
-        extraMsg = ' + 1 Material Langka (L)';
-      } else if (obj.rarity === 'MATERIAL_E' || obj.rarity === 'RARE') {
-        loot.materials = [{ id: 'mat_z' + z + '_e', qty: 1 }];
-        extraMsg = ' + 1 Material Elit (E)';
-      } else {
-        // Isi peti masuk tas (bukan pouch): pouch hanya terisi dari tas di zona aman (D34).
-        loot.items = [{ id: 'potion', qty: 1 }];
-        extraMsg = ' + 1 Potion';
-      }
+      const contents = chestContents(obj);
+      const loot = contents.loot, coins = loot.coins, extraMsg = contents.extraMsg;
 
       // Peti lewat Sistem.grantLoot sumber CHEST: tas tidak muat = peti tetap tertutup, tidak ada yang hilang.
       const got = callSistem('grantLoot', loot, 'CHEST');
@@ -4239,6 +4332,7 @@
         runTrapWave(obj, waves, idx + 1, session, run);
         return;
       }
+      let chest = null;
       if (outcome === 'WIN') {
         run.held.forEach(function (r) {
           const done = callSistem('applyBattleResult', r);
@@ -4248,6 +4342,7 @@
         callSistem('markObjectUsed', getMapKey(), obj.id);
         if (obj.setFlag) callSistem('setFlag', obj.setFlag, true);
         uiToast('Trap Zone ditaklukkan!', 'success');
+        if (isChestTrap(obj)) chest = state.objects.find(function (o) { return o.type === 'CHEST' && o.id === obj.chestId; }) || null;
       } else if (outcome === 'DEFEAT') {
         applyDefeatConsequence(); // Trap Zone tetap aktif
         return;
@@ -4258,6 +4353,12 @@
       callSistem('save');
       uiUpdateHUD();
       playMapBGM();
+      // Peti jebakan langsung dibuka seperti peti biasa; tas yang penuh oleh drop = tetap tertutup, tanpa laga lagi.
+      if (chest) {
+        chest._barkLeft = 0;
+        useObject(chest);
+        return;
+      }
       returnControl();
     });
   }
@@ -4754,7 +4855,20 @@
       return;
     }
 
-    if (obj.type === 'MINI_DUNGEON_GATE' || obj.type === 'DUNGEON_GATE') {
+    if (isMdGate(obj) || obj.type === 'DUNGEON_GATE') {
+      if (isMdCover(obj)) {
+        const img = kindImage('prop', obj.cover || COVER_PROP);
+        drawSoftShadow(ctx, x, y + 4, 18, 8);
+        if (img) ctx.drawImage(img, x - 28, y - 48, 56, 56);
+        else {
+          ctx.fillStyle = '#7d7460';
+          ctx.beginPath();
+          ctx.ellipse(x, y - 14, 24, 20, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (isCoverHintOn(obj)) drawCoverHint(ctx, x, y + 8, 56 / 128);
+        return;
+      }
       if (obj.type === 'MINI_DUNGEON_GATE' && !obj.discovered) return;
       drawSoftShadow(ctx, x, y + 4, 16, 8);
       if (drawTilesetCell(ctx, tsEntry, 2, 3, x - 24, y - 40, 48, 48)) return;
@@ -5117,7 +5231,7 @@
     if (state.nearbyObj) {
       const ox = Math.round((state.nearbyObj.c + 0.5) * TILE_W);
       const oy = Math.round((state.nearbyObj.r + 0.5) * TILE_H - 34 - pulse * 4);
-      const label = state.nearbyObj.label || 'Periksa';
+      const label = actionLabel(state.nearbyObj);
       ctx.font = 'bold 11px system-ui, sans-serif';
       const tw = Math.ceil(ctx.measureText(label).width) + 16;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
@@ -5138,7 +5252,7 @@
       const o = state.objects[i];
       if (o._visible === false) continue;
       let lift = state.nearbyObj === o ? 66 : 50;
-      if (o.type === 'INSCRIPTION') {
+      if (hasScrollMark(o)) {
         const up = state.nearbyObj === o ? 65 : 34;
         drawScrollMark(ctx, (o.c + 0.5) * TILE_W, (o.r + 0.5) * TILE_H - up - (natureFull() ? pulse * 3 : 0), 0.62);
         lift = up + 24;
@@ -6274,11 +6388,21 @@
         const md = D && D.MINI_DUNGEONS && D.MINI_DUNGEONS[obj.mdId];
         obj.label = 'Masuk ' + ((md && md.name) || 'Mini Dungeon');
       } else if (!obj.label) {
-        obj.label = TIERED_OBJECT_LABELS[obj.type] || 'Periksa';
+        obj.label = (obj.mark !== false && TIERED_OBJECT_LABELS[obj.type]) || 'Periksa';
       }
       if (obj.type === 'TRAP') obj.solid = false; // jebakan diinjak, tidak pernah menghalangi
       if (obj.type === 'MONSTER' && !prepareMonster(tm, obj)) return;
       addEntity(obj, o.col, o.row);
+    });
+
+    // Peti jebakan: balon pendek di atas petinya (bark milik TRAP: teks atau daftar teks).
+    tm.objects.forEach(function (t) {
+      if (t.type !== 'TRAP' || !t.chestId) return;
+      const chest = isChestTrap(t) && tm.objects.find(function (o) { return o.type === 'CHEST' && o.id === t.chestId; });
+      const lines = [].concat(t.bark || []).filter(function (x) { return typeof x === 'string' && x; });
+      delete t.bark;
+      if (chest) chest.bark = lines.length ? lines : [CHEST_TRAP_BARK];
+      else warnMap(tm, t.id + ': chestId butuh mode WAVE dan CHEST ber-id itu di peta yang sama.');
     });
 
     // Uji keterjangkauan memakai sel solid tanpa penghalang yang bisa hilang (pintu, penghadang, bos).
@@ -6385,6 +6509,7 @@
       return !seen[tIdx(tm, s.c, s.r)] || !seen[tIdx(tm, s.c, s.r - 1)];
     });
     const objectsBad = tm.objects.filter(function (o) {
+      if (isChestTrap(o)) return false; // tidak diinjak: selnya bebas, boleh sama dengan petinya
       const i = tIdx(tm, o.c, o.r);
       if (!o.solid) return !seen[i];
       const nb = [[0, -1], [0, 1], [-1, 0], [1, 0]];
@@ -7474,6 +7599,10 @@
     for (let i = 0; i < tm.actors.length; i++) {
       const o = tm.actors[i];
       if (o._visible === false) continue;
+      if (o.type === 'CHEST' && !chestTrapOf(o)) {
+        o._barkLeft = 0;
+        continue;
+      }
       if (o.type !== 'MONSTER') updateNpcActor(tm, o, dt);
       else if (updateMonster(tm, o, dt)) return;
     }
@@ -7487,7 +7616,7 @@
     });
   }
 
-  // Balon pendek di atas orang (kanvas, satu baris, tidak menahan kendali).
+  // Balon pendek di atas orang dan peti jebakan (kanvas, satu baris, tidak menahan kendali).
   function drawBarks(ctx, tm, camX, vw) {
     for (let i = 0; i < tm.actors.length; i++) {
       const o = tm.actors[i];
@@ -7497,7 +7626,8 @@
       let text = o._barkText;
       while (text.length > 4 && ctx.measureText(text).width > vw - 56) text = text.replace(/.…?$/, '…');
       const w = Math.ceil(ctx.measureText(text).width) + 28;
-      const y = o.footY - (o._story ? 196 : 158);
+      // Peti lebih pendek dari orang; saat pemain di sebelahnya, balon di atas label aksi.
+      const y = o.footY - (o._story ? 196 : o.type === 'CHEST' && state.nearbyObj !== o ? 108 : 158);
       const x = clamp(o.x, camX + w / 2 + 12, Math.max(camX + w / 2 + 12, camX + vw - w / 2 - 12));
       ctx.globalAlpha = clamp(o._barkLeft / 0.4, 0, 1);
       ctx.fillStyle = 'rgba(250,246,235,0.95)';
@@ -8010,6 +8140,32 @@
     ctx.globalAlpha = alpha;
   }
 
+  // ---------- Cahaya samar di celah batu penutup ----------
+  // Celah z1_rock_l terhadap titik kaki (piksel logis).
+  const COVER_CRACK = [[8, -71], [13, -57], [21, -47], [23, -34], [19, -17]];
+
+  function drawCoverHint(ctx, x, footY, k) {
+    if (!tiered.caches.coverGlow) {
+      tiered.caches.coverGlow = makeFxSprite(80, 80, function (g) {
+        const gr = g.createRadialGradient(40, 40, 0, 40, 40, 40);
+        gr.addColorStop(0, 'rgba(255,226,150,0.6)');
+        gr.addColorStop(1, 'rgba(255,226,150,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, 80, 80);
+      });
+    }
+    ctx.save();
+    ctx.globalAlpha *= tiered.visualFx === 'LITE' ? 0.6 : 0.6 + 0.2 * Math.sin(state.elapsed * 2.2);
+    ctx.drawImage(tiered.caches.coverGlow, x + (17 - 40) * k, footY - (45 + 40) * k, 80 * k, 80 * k);
+    ctx.strokeStyle = '#ffe9ad';
+    ctx.lineWidth = 2.5 * k;
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.beginPath();
+    COVER_CRACK.forEach(function (p, i) { if (i) ctx.lineTo(x + p[0] * k, footY + p[1] * k); else ctx.moveTo(x + p[0] * k, footY + p[1] * k); });
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // ---------- Penanda prasasti: gulungan kecil di atas objek INSCRIPTION, digambar kode ----------
   const SCROLL_W = 34, SCROLL_H = 32;
 
@@ -8034,6 +8190,11 @@
       bar(g, 2, 23, 30, 7, '#e8bf6a');
     });
     return tiered.caches.scroll;
+  }
+
+  // Prasasti ber-mark: false (mis. batu kosong) tidak diberi gulungan.
+  function hasScrollMark(o) {
+    return o.type === 'INSCRIPTION' && o.mark !== false;
   }
 
   // (x, y) = titik tengah. k = skala.
@@ -8193,6 +8354,12 @@
       drawPropOr(ctx, o, 'z1_town_gate', 104, '#8d8270', '#facc15');
     },
     MD_GATE: function (ctx, o) {
+      if (isMdCover(o)) {
+        kindImage('prop', 'z1_md_gate'); // sudah termuat saat batunya bergeser
+        drawTieredProp(ctx, { name: o.cover || COVER_PROP, x: o.x, footY: o.footY, fw: 1 });
+        if (isCoverHintOn(o)) drawCoverHint(ctx, o.x, o.footY, 1);
+        return;
+      }
       drawShadow(ctx, o.x, o.footY, 34);
       drawPropOr(ctx, o, 'z1_md_gate', 96, '#3f2a4f', '#c084fc');
     },
@@ -8268,7 +8435,7 @@
         ctx.textAlign = 'center';
         ctx.fillText(label, o.x, ly + 6);
         lift = 172;
-      } else if (o.type === 'INSCRIPTION') {
+      } else if (hasScrollMark(o)) {
         // Tetap tampil sesudah dibaca; di atas label aksi saat pemain di sebelahnya. "!" selalu di atas gulungan.
         const up = state.nearbyObj === o ? 142 : 88;
         drawScrollMark(ctx, o.x, o.footY - up + (natureFull() ? bob : 0), 1);
@@ -8466,7 +8633,7 @@
     // Label interaksi & teks mengambang (koordinat dunia).
     if (state.nearbyObj && state.nearbyObj.footY !== undefined) {
       const o = state.nearbyObj;
-      const label = o.label || 'Periksa';
+      const label = actionLabel(o);
       const ly = o.footY - (o.type === 'TEST_BOSS' ? 120 : 92) - ((Math.sin(state.elapsed * 4.2) + 1) * 3);
       ctx.font = 'bold 20px system-ui, sans-serif';
       const lw = Math.ceil(ctx.measureText(label).width) + 24;

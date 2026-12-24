@@ -19,6 +19,9 @@
  *             PE-9a-1: STAIRS_DOWN, VILLAGE_GATE, VILLAGE_EXIT; MD_GATE { mdId }; CHEST { loot: isi
  *             Sistem.grantLoot }; MATERIAL { materialId, qty } atau { loot }; TRAP { confirmText (hanya visible: true),
  *             insightReq (hanya yang tersembunyi) }
+ *             Peti jebakan: TRAP { mode 'WAVE', chestId: id CHEST di peta ini, bark?, confirmText? }; selnya boleh
+ *             sama dengan petinya. MD_GATE berakses HIDDEN { cover? } = batu besar sampai diperiksa.
+ *             INSCRIPTION { prop, lockedText, mark: false = tanpa gulungan }
  *   spawns  : { default: { col, row, dir }, nama: {...} }
  *   arenaId, bgm, backdrop { sky?, far?, fg?: [nama] }, light "DAY" | "DUSK" | "DUNGEON" = suasana bawaan;
  *             tampilan akhirnya mengikuti world.timeOfDay (DUNGEON tidak berubah), lihat LIGHT_MOOD di roaming.js
@@ -328,7 +331,17 @@
         enemies: [{ speciesId: 'mon_z1_wolf' }, { speciesId: 'mon_z1_slime' }] },
       { id: 'uji_mon_test_obj_2', kind: 'MONSTER', col: 7, row: 17,
         enemies: [{ speciesId: 'mon_z1_wolf' }, { speciesId: 'mon_z1_raider', tier: 'ELITE' }] },
-      { id: 'uji_camp_test_obj', kind: 'CAMP', col: 14, row: 28 }
+      { id: 'uji_camp_test_obj', kind: 'CAMP', col: 14, row: 28 },
+      // Kartu Peti Jebakan dan Batu Penutup: peti berjebakan (barat), batu kosong (tengah), gerbang HIDDEN (timur).
+      { id: 'uji_chest_test_obj_trap', type: 'CHEST', col: 2, row: 25, loot: { coins: 80, items: [{ id: 'potion', qty: 1 }] } },
+      { id: 'uji_trap_test_obj_chest', type: 'TRAP', col: 2, row: 25, mode: 'WAVE', chestId: 'uji_chest_test_obj_trap',
+        waves: [
+          [{ speciesId: 'mon_z1_wolf', level: 1 }],
+          [{ speciesId: 'mon_z1_wolf', level: 1 }, { speciesId: 'mon_z1_slime', level: 1 }]
+        ] },
+      { id: 'uji_md_test_obj_hidden', type: 'MD_GATE', col: 19, row: 25, mdId: 'md_z1_2' },
+      { id: 'uji_insc_test_obj_rock', type: 'INSCRIPTION', col: 13, row: 26, prop: 'z1_rock_l', mark: false,
+        lockedText: 'Batu besar berlumut. Tidak ada yang istimewa.' }
     ],
     spawns: {
       default: { col: 11, row: 29, dir: 'UP' },
