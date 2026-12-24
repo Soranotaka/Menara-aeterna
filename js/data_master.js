@@ -4963,7 +4963,7 @@
       "spdBase": 95,
       "spdPerZone": 5,
       "spdPerIndex": 3,
-      "expPerZone": 55,
+      "expPerZone": 40,
       "coinPerZone": 30
     },
     "ELITE": {
@@ -4973,7 +4973,7 @@
       "spdBase": 95,
       "spdPerZone": 5,
       "spdPerIndex": 3,
-      "expPerZone": 130,
+      "expPerZone": 95,
       "coinPerZone": 65,
       "matEDropPct": 25
     },

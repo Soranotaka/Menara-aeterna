@@ -87,7 +87,7 @@ async function openGame(b, w, h) {
 // ---------------------------------------------------------------------------- 1. Waktu di Sistem
 async function partTime(g) {
   console.log("1. Waktu (Sistem)");
-  check("BUILD v3.13-70", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-70";'));
+  check("BUILD v3.13-71", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-71";'));
   const r = await g.ev(() => {
     const S = Sistem, out = {};
     __p.fresh(); out.fresh = [S.state.meta.version, __p.W().timeOfDay, __p.raw().world.timeOfDay];
@@ -220,10 +220,12 @@ async function partNature(g) {
       await __p.go(cfg); const n = T.nature(); out.on[id] = n.on + "/" + (n.birds.length > 1) + "/" + (n.tufts > 0);
     }
     // Acak permainan tidak dipakai, save tidak berubah, sel yang bisa diinjak tidak berubah.
-    await __p.go({ mapId: "floor_1" }); const walk = JSON.stringify(Roaming.getMapInfo().walkable);
+    // PE-9c: orang dan kawanan Lantai 1 berjalan; hanya sel yang sedang mereka tempati yang dianggap bebas di kedua sisi.
+    const land = () => { const g = Roaming.getMapInfo().walkable.map((l) => l.split("")); T.actors().forEach((a) => { g[a.r][a.c] = "."; }); return JSON.stringify(g); };
+    await __p.go({ mapId: "floor_1" }); const walk = land();
     const mr = Math.random; let calls = 0; Math.random = () => { calls++; return mr(); };
     await __p.go({ mapId: "floor_1" }); const save = localStorage.getItem("aeterna_pwa_save_v3"); await __p.sleep(700); Math.random = mr;
-    out.random = calls; out.save = localStorage.getItem("aeterna_pwa_save_v3") === save && !/tuft|bird|nature|mood/.test(save); out.walk = JSON.stringify(Roaming.getMapInfo().walkable) === walk;
+    out.random = calls; out.save = localStorage.getItem("aeterna_pwa_save_v3") === save && !/tuft|bird|nature|mood/.test(save); out.walk = land() === walk;
     // Burung: jauh dari objek, terbang bila didekati.
     const objs = Roaming.getMapInfo().objects; out.birdFar = T.nature().birds.every((b) => objs.every((o) => Math.max(Math.abs(o.c - b.c), Math.abs(o.r - b.r)) > 2));
     const b = T.nature().birds[0]; out.sit = b.mode;

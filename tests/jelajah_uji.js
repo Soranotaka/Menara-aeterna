@@ -71,7 +71,7 @@ function installTools() {
     const pad = Math.max(w / cv.width, h / cv.height) <= 1 && Math.min((cv.width - 6) / w, (cv.height - 6) / h) < 1 ? 0 : 6;
     const s = Math.min((cv.width - pad) / w, (cv.height - pad) / h), ox = (cv.width - w * s) / 2, oy = (cv.height - h * s) / 2;
     const at = (c, r) => [ox + (c + 0.5) * s, oy + (r + 0.5) * s];
-    const pos = Roaming.getPosition(), skip = Roaming.getMinimapMarks().map((x) => at(x.c, x.r)).concat([at(pos.col, pos.row)], m.objects.filter((o) => !["CHEST", "MATERIAL", "TRAP"].includes(o.type)).map((o) => at(o.c, o.r)));
+    const pos = Roaming.getPosition(), skip = Roaming.getMinimapMarks().map((x) => at(x.c, x.r)).concat([at(pos.col, pos.row)], m.objects.filter((o) => !["CHEST", "MATERIAL", "TRAP", "MONSTER", "INSCRIPTION", "DOOR", "SWITCH", "CAMP", "NPC"].includes(o.type)).map((o) => at(o.c, o.r)));
     const seen = {}, hole = {};
     for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
       if (g[r][c] === "." || seen[c + "," + r]) continue;
@@ -122,16 +122,16 @@ async function openGame(browser, base, size, errors, scale) {
 // ---------------------------------------------------------------------------- 1. Penyimpanan
 async function partSave(g) {
   console.log("1. Penyimpanan (world.exploredMaps)");
-  check("BUILD v3.13-70", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-70";'));
+  check("BUILD v3.13-71", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-71";'));
   let r = await g.ev(() => {
     __p.fresh();
     const out = { ver: Sistem.state.meta.version, fresh: JSON.stringify(__p.W().exploredMaps), time: __p.W().timeOfDay, empty: Sistem.getExplored("floor_1") };
     const disk = localStorage.getItem("aeterna_pwa_save_v3");
-    out.a = Sistem.markExplored("floor_1", [0, 9, 142]);
+    out.a = Sistem.markExplored("floor_1", [0, 9, 383]);
     out.code = __p.W().exploredMaps.floor_1;
-    out.again = Sistem.markExplored("floor_1", [9, 142]); out.same = __p.W().exploredMaps.floor_1 === out.code;
+    out.again = Sistem.markExplored("floor_1", [9, 383]); out.same = __p.W().exploredMaps.floor_1 === out.code;
     out.one = Sistem.markExplored("floor_1", 3); out.none = Sistem.markExplored("floor_1", []);
-    out.junk = Sistem.markExplored("floor_1", [-1, 143, 1.5, "x", null, 999]);
+    out.junk = Sistem.markExplored("floor_1", [-1, 384, 1.5, "x", null, 999]);
     out.list = Sistem.getExplored("floor_1");
     out.notWritten = localStorage.getItem("aeterna_pwa_save_v3") === disk;
     Sistem.save(); out.saved = __p.raw().world.exploredMaps;
@@ -140,10 +140,10 @@ async function partSave(g) {
     return out;
   });
   check("meta.version 3.12; permainan baru: exploredMaps {}, timeOfDay DAY (D78)", r.ver === "3.12" && r.fresh === "{}" && r.time === "DAY" && J(r.empty) === "[]", r);
-  // Lantai 1 = 44x52 sel = 11x13 petak = 143 bit = 18 byte.
+  // Lantai 1 = 64x96 sel = 16x24 petak = 384 bit = 48 byte (PE-9c).
   const bytes = [...Buffer.from(r.code, "base64")];
-  check("Satu bit per petak: 143 petak Lantai 1 = 18 byte, tepat tiga bit menyala", bytes.length === 18 && bytes[0] === 1 && bytes[1] === 2 && bytes[17] === 1 << 6 && bytes.filter(Boolean).length === 3, bytes);
-  check("markExplored aman diulang, menerima satu nomor atau daftar, mengabaikan nomor tidak sah", r.a.added === 3 && r.again.added === 0 && r.same && r.one.added === 1 && r.none.ok && r.junk.added === 0 && J(r.list) === "[0,3,9,142]", r);
+  check("Satu bit per petak: 384 petak Lantai 1 = 48 byte, tepat tiga bit menyala", bytes.length === 48 && bytes[0] === 1 && bytes[1] === 2 && bytes[47] === 1 << 7 && bytes.filter(Boolean).length === 3, bytes);
+  check("markExplored aman diulang, menerima satu nomor atau daftar, mengabaikan nomor tidak sah", r.a.added === 3 && r.again.added === 0 && r.same && r.one.added === 1 && r.none.ok && r.junk.added === 0 && J(r.list) === "[0,3,9,383]", r);
   check("markExplored tidak menulis save; ikut save berikutnya", r.notWritten && Object.keys(r.saved).join() === "floor_1", r.saved);
   check("Hanya peta FLOOR yang dicatat", r.other.every((x) => x[0] === false && x[1] === 0) && J(r.keys) === '["floor_1"]', r.other);
 
@@ -224,14 +224,15 @@ async function partMinimap(g) {
     __p.fresh(); const out = {};
     await __p.go({ mapId: "floor_1", spawn: "from_town" });
     const a = Roaming.getPosition();
-    out.start = [Sistem.getExplored("floor_1"), __p.want([[a.col, a.row]], 44, 52)];
+    out.start = [Sistem.getExplored("floor_1"), __p.want([[a.col, a.row]], 64, 96)];
     out.disk0 = JSON.stringify(__p.raw().world.exploredMaps) === JSON.stringify(__p.W().exploredMaps);
     out.shape0 = await __p.checkMinimap(out.start[1]);
     out.marks0 = __p.marks();
     const path = [[a.col, a.row]];
-    for (const d of ["Right", "Right", "Right", "Right"]) { const p = await __p.step(d); path.push([p.col, p.row]); }
-    out.moved = path[path.length - 1][0] - a.col;
-    out.walk = [Sistem.getExplored("floor_1"), __p.want(path, 44, 52)];
+    const go = async (d) => { const p = await __p.step(d); path.push([p.col, p.row]); };
+    for (let i = 0; i < 6; i++) await go("Left"); while (Roaming.getPosition().row < 85) await go("Down"); for (let i = 0; i < 12; i++) await go("Left"); // lewat lorong ke ruang barat
+    out.moved = Math.abs(path[path.length - 1][0] - a.col);
+    out.walk = [Sistem.getExplored("floor_1"), __p.want(path, 64, 96)];
     out.disk1 = JSON.stringify(__p.raw().world.exploredMaps) === JSON.stringify(__p.W().exploredMaps);
     out.shape1 = await __p.checkMinimap(out.walk[1]);
     await __p.go({ mapId: "town_z1" }); out.disk2 = JSON.stringify(__p.raw().world.exploredMaps) === JSON.stringify(__p.W().exploredMaps);
@@ -239,7 +240,7 @@ async function partMinimap(g) {
     return out;
   });
   check("Saat peta dimulai: tepat petak yang punya sel dalam radius 6, langsung ikut save", J(r.start[0]) === J(r.start[1]) && r.disk0, r.start);
-  check("Tiap langkah membuka petak radius 6; petak lama tetap terbuka", r.moved >= 4 && r.walk[0].length > r.start[0].length && J(r.walk[0]) === J(r.walk[1]), r);
+  check("Tiap langkah membuka petak radius 6; petak lama tetap terbuka", r.moved >= 10 && r.walk[0].length > r.start[0].length && J(r.walk[0]) === J(r.walk[1]), r);
   check("Langkah tidak menulis save; pindah peta menyimpannya; kota tidak dicatat", !r.disk1 && r.disk2 && J(r.townKeys) === '["floor_1"]', [r.disk1, r.disk2, r.townKeys]);
   check("Minimap yang digambar = petak terungkap saja (awal dan sesudah berjalan)", r.shape0.ok && r.shape1.ok && r.shape0.hidden > 500 && r.shape1.lit > r.shape0.lit, [r.shape0, r.shape1]);
   check("Lantai 1 baru dimasuki: tangga naik tidak ditandai", !r.marks0.some((m) => /STAIRS_NEXT/.test(m)), r.marks0);
@@ -252,7 +253,7 @@ async function partMinimap(g) {
     out.shape = await __p.checkMinimap(out.load);
     // Insight tinggi (lentera lebih luas) tidak berpengaruh.
     __p.fresh(); Sistem.devAddInsight(60); await __p.go({ mapId: "floor_1", spawn: "from_town" });
-    const p = Roaming.getPosition(); out.ins = [Sistem.getExplored("floor_1"), __p.want([[p.col, p.row]], 44, 52)];
+    const p = Roaming.getPosition(); out.ins = [Sistem.getExplored("floor_1"), __p.want([[p.col, p.row]], 64, 96)];
     return out;
   });
   check("Sesudah pindah peta dan halaman dimuat ulang: petak dan minimap sama", J(r.load) === J(walked) && r.shape.ok, r);
@@ -299,7 +300,7 @@ async function partMinimap(g) {
       await __p.go({ mapId: "floor_1", spawn: { col: o.col, row: o.row + 1, dir: "UP" } }); out.secret.push(...__p.marks().filter((m) => m.includes(id)));
     }
     // Gerbang mini dungeon: aturan lama (tidak pernah di minimap bertingkat).
-    Sistem.devUnlockMiniDungeon("md_z1_1"); Sistem.markExplored("floor_3", Array.from({ length: 256 }, (_, i) => i)); await __p.go({ mapId: "floor_3" });
+    Sistem.devUnlockMiniDungeon("md_z1_1"); Sistem.markExplored("floor_3", Array.from({ length: 576 }, (_, i) => i)); await __p.go({ mapId: "floor_3" });
     out.md = [Roaming.getMapInfo().objects.some((o) => o.type === "MD_GATE" && o.visible), __p.marks().some((m) => /MD_GATE/.test(m))];
     // Peta bertingkat selain lantai tidak berubah: semua jalan keluar dan "!" sejak awal, tanpa catatan.
     out.others = [];
@@ -347,7 +348,7 @@ async function partGlint(g) {
     __p.fresh(); const out = {}, inv = () => Sistem.state.inventory, use = async (id) => { __p.toasts.length = 0; Roaming._test.useObject(id); await __p.free(); };
     const count = () => ({ coins: __p.W().coins, potion: inv().bag.potion || 0, u: inv().materials.mat_z1_u || 0, gear: inv().gearBag.length });
     // materialId + qty di Lantai 1 (ID lama tetap).
-    await __p.go({ mapId: "floor_1", spawn: { col: 6, row: 38, dir: "UP" } }); await __p.sleep(120);
+    await __p.go({ mapId: "floor_1", spawn: { col: 14, row: 60, dir: "UP" } }); await __p.sleep(120);
     out.label = document.getElementById("btn-roam-act").textContent; out.seen = __p.obj("obj_mat_f1_1").visible;
     let a = count(); document.getElementById("btn-roam-act").click(); await __p.free(); let b = count();
     out.mat = [b.u - a.u, __p.toasts.slice(-1)[0], __p.obj("obj_mat_f1_1").visible, Sistem.isObjectUsed("floor_1", "obj_mat_f1_1")];
@@ -382,7 +383,7 @@ async function partGlint(g) {
     const watch = async () => { log = { gem: 0, star: new Set() }; await __p.sleep(900); const x = [log.gem > 0, log.star.size]; log = null; return x; };
     for (const fx of ["FULL", "LITE"]) {
       Roaming.setVisualFx(fx); __p.fresh();
-      await __p.go({ mapId: "floor_1", spawn: { col: 6, row: 39 } }); out[fx] = [await watch()];
+      await __p.go({ mapId: "floor_1", spawn: { col: 14, row: 61 } }); out[fx] = [await watch()];
       await __p.go({ floor: 6, mapType: "FLOOR" }); const o = Roaming.getMapInfo().objects.find((x) => x.type === "MATERIAL");
       await __p.go({ floor: 6, mapType: "FLOOR", spawn: { col: o.c, row: o.r } }); out[fx].push(await watch()); out.label6 = document.getElementById("btn-roam-act").textContent;
     }
@@ -419,8 +420,8 @@ async function photos(browser, base, size) {
   const g = await openGame(browser, base, size, [], 2), shot = (n) => g.page.screenshot({ path: path.join(SHOTS, n + "_" + size.width + "x" + size.height + ".png") });
   fs.mkdirSync(SHOTS, { recursive: true });
   await g.ev(async () => { __p.fresh(); await __p.go({ mapId: "floor_1", spawn: "from_town" }); await __p.sleep(1200); }); await shot("lantai1_baru");
-  await g.ev(async () => { for (const p of [[21, 40], [21, 34], [21, 27], [30, 24], [35, 20]]) await __p.go({ mapId: "floor_1", spawn: { col: p[0], row: p[1], dir: "UP" } }); await __p.sleep(800); }); await shot("lantai1_berjalan");
-  await g.ev(async () => { await __p.go({ mapId: "floor_1", spawn: { col: 6, row: 38, dir: "UP" } }); await __p.sleep(900); }); await shot("kilauan");
+  await g.ev(async () => { for (const p of [[24, 86], [15, 84], [15, 74], [14, 62], [14, 50]]) await __p.go({ mapId: "floor_1", spawn: { col: p[0], row: p[1], dir: "UP" } }); await __p.sleep(800); }); await shot("lantai1_berjalan");
+  await g.ev(async () => { await __p.go({ mapId: "floor_1", spawn: { col: 14, row: 60, dir: "UP" } }); await __p.sleep(900); }); await shot("kilauan");
   await g.close();
 }
 

@@ -126,9 +126,16 @@ function installTools() {
   const mat = (id, materialId) => [id, "MATERIAL", { materialId: materialId || "mat_z1_u", qty: 1 }];
   const trapHp = (id, damage, insightReq) => [id, "TRAP", { mode: "HP", damage, insightReq, visible: undefined }];
   const trapWave = (id, waves, insightReq) => [id, "TRAP", { mode: "WAVE", waves, insightReq, visible: undefined, confirmText: undefined }];
+  // PE-9c: peti jebakan (chestId, tanpa insightReq) dan isi baru tiap lantai (teks, letak, dan aturannya di pe9c_uji.js).
+  const trapChest = (id, waves, chestId) => [id, "TRAP", { mode: "WAVE", waves, chestId, insightReq: undefined, visible: undefined, confirmText: undefined }];
+  const nine = (f, o) => [chest("obj_chest_f" + f + "_3", o.chest)].concat(
+    o.glints.map((loot, i) => ["obj_glint_f" + f + "_" + (i + 1), "MATERIAL", { loot }]), o.insc.map((prop, i) => ["obj_insc_f" + f + "_" + (i + 1), "INSCRIPTION", { prop }]),
+    Array.from({ length: o.mons }, (_, i) => ["obj_mon_f" + f + "_" + (i + 1), "MONSTER", {}]), o.npcs.map((id) => [id, "NPC", { charId: id.replace(/_f\d_\d$/, "") }]),
+    f < 5 ? [["obj_door_f" + f + "_1", "DOOR", { openFlag: "F" + f + "_SHORTCUT_OPEN" }], ["obj_switch_f" + f + "_1", "SWITCH", { setFlag: "F" + f + "_SHORTCUT_OPEN" }]] : [["obj_camp_5", "CAMP", {}]],
+    f === 3 || f === 4 ? [["obj_ruin_f" + f + "_1", "INSCRIPTION", { prop: "z1_rock_l", mark: false }]] : []);
   const RESCUE = { reqFlag: "SEEN_z1_f1_plains_adapt", hideFlag: "SEEN_z1_f1_plains_rescue", charId: "npc_player" };
   const SPEC = {
-    floor_1: { type: "FLOOR", floor: 1, arena: "z1_plains", spawns: ["default", "from_town", "from_above"], ids: [
+    floor_1: { type: "FLOOR", floor: 1, arena: "z1_plains", danger: false, spawns: ["default", "from_town", "from_above"], ids: [
       ["obj_down_1", "STAIRS_DOWN", { reqFlag: undefined }],
       ["obj_stairs_1", "STAIRS_NEXT", { reqFlag: "SEEN_z1_f1_plains_rescue", lockedText: "Terdengar teriakan minta tolong dari sisi timur padang. Lebih baik kuperiksa dulu sebelum naik ke Lantai 2." }],
       ["obj_block_f1", "BLOCKER", { speciesId: "mon_z1_wolf", reqFlag: undefined, showFlag: "SEEN_z1_f1_plains_adapt", hideFlag: "SEEN_z1_f1_plains_rescue" }],
@@ -136,7 +143,9 @@ function installTools() {
       mat("obj_mat_f1_1"), mat("obj_mat_f1_2"), trapHp("obj_trap_f1_1", 15, 8),
       ["npc_player_f1_1", "NPC", Object.assign({ talk: ["Tolong! Serigala-serigala itu mengepung jalur mundur kami!", "Jangan mendekat tanpa senjata siap—mereka menyerang bersamaan!"] }, RESCUE)],
       ["npc_player_f1_2", "NPC", Object.assign({ talk: ["Kakiku gemetar... aku tidak menyangka rasa sakitnya senyata ini.", "Kalau kau mau menolong, hati-hati dengan serigala di depan itu!"] }, RESCUE)],
-      ["npc_player_f1_3", "NPC", Object.assign({ talk: ["Kami cuma mau mundur ke Firstbell, tapi mereka langsung memotong jalan!", "Cepat, habisi mereka sebelum kami kehabisan napas!"] }, RESCUE)]] },
+      ["npc_player_f1_3", "NPC", Object.assign({ talk: ["Kami cuma mau mundur ke Firstbell, tapi mereka langsung memotong jalan!", "Cepat, habisi mereka sebelum kami kehabisan napas!"] }, RESCUE)],
+      chest("obj_chest_f1_2", { coins: 25, items: items(["bandage", 1]) }),
+      ...nine(1, { chest: { materials: items(["mat_z1_u", 2]) }, glints: [{ coins: 15 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }], insc: ["z1_fence", "z1_barrel", "z1_rock_l"], mons: 5, npcs: ["npc_guard_f1_1", "npc_villager_f1_1", "npc_player_f1_4", "npc_player_f1_5"] })] },
     floor_2: { type: "FLOOR", floor: 2, arena: "z1_forest", danger: false, spawns: ["default", "from_below", "from_above", "from_village"], ids: [
       ["obj_down_2", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_vgate_2", "VILLAGE_GATE", {}],
       ["obj_stairs_2", "STAIRS_NEXT", { reqFlag: "F2_PASS_CLEARED", lockedText: "Jalur menuju tangga Lantai 3 masih dihadang Penjarah Padang." }],
@@ -150,33 +159,37 @@ function installTools() {
       ["obj_insc_f2_1", "INSCRIPTION", { prop: "z1_fence" }], ["obj_insc_f2_2", "INSCRIPTION", { prop: "z1_crate" }], ["obj_insc_f2_3", "INSCRIPTION", { prop: "z1_rock_s" }],
       ["npc_guard_f2_1", "NPC", { charId: "npc_guard" }], ["npc_villager_f2_1", "NPC", { charId: "npc_villager" }], ["npc_player_f2_3", "NPC", { charId: "npc_player" }], ["npc_player_f2_4", "NPC", { charId: "npc_player" }],
       ...Array.from({ length: 10 }, (_, i) => ["obj_mon_f2_" + (i + 1), "MONSTER", {}])] },
-    floor_3: { type: "FLOOR", floor: 3, arena: "z1_forest", spawns: ["default", "from_below", "from_above", "from_village", "from_dungeon"], ids: [
+    floor_3: { type: "FLOOR", floor: 3, arena: "z1_forest", danger: false, spawns: ["default", "from_below", "from_above", "from_village", "from_dungeon"], ids: [
       ["obj_down_3", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_vgate_3", "VILLAGE_GATE", {}], ["obj_mdgate_1", "MD_GATE", { mdId: "md_z1_1" }],
       ["obj_stairs_3", "STAIRS_NEXT", { reqFlag: "F3_PATH_CLEARED", lockedText: "Tangga menuju Lantai 4 masih tertutup oleh monster di celah akar utara." }],
       ["obj_block_f3", "BLOCKER", { speciesId: "mon_z1_raider", reqFlag: undefined, showFlag: undefined, hideFlag: "F3_PATH_CLEARED", lockedText: "Celah akar utara tertutup kabut dan dijaga kawanan monster. Terlalu berisiko menerobos sendirian tanpa persiapan dari desa." }],
       chest("obj_chest_f3_1", { coins: 90, items: items(["potion", 1], ["bandage", 1]) }), chest("obj_chest_f3_2", { materials: items(["mat_z1_e", 1]) }),
       mat("obj_mat_f3_1"), mat("obj_mat_f3_2"), mat("obj_mat_f3_3"),
-      trapWave("obj_trap_f3_1", [[w("raider", 3), w("raider", 3)], [w("wolf", 3), w("raider", 3)]], 10), trapHp("obj_trap_f3_2", 25, 10)] },
-    floor_4: { type: "FLOOR", floor: 4, arena: "z1_plains", spawns: ["default", "from_below", "from_above", "from_village"], ids: [
+      trapChest("obj_trap_f3_1", [[w("raider", 3), w("raider", 3)], [w("wolf", 3), w("raider", 3)]], "obj_chest_f3_2"), trapHp("obj_trap_f3_2", 25, 10),
+      ...nine(3, { chest: { coins: 50, items: items(["antidote", 1]) }, glints: [{ coins: 25 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }], insc: ["z1_tree_b", "z1_barrel", "z1_bush"], mons: 10, npcs: ["npc_guard_f3_1", "npc_villager_f3_1", "npc_player_f3_1", "npc_player_f3_2"] })] },
+    floor_4: { type: "FLOOR", floor: 4, arena: "z1_plains", danger: false, spawns: ["default", "from_below", "from_above", "from_village"], ids: [
       ["obj_down_4", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_vgate_4", "VILLAGE_GATE", {}],
       ["obj_stairs_4", "STAIRS_NEXT", { reqFlag: "F4_GATE_CLEARED", lockedText: "Gerbang reruntuhan menuju tangga Lantai 5 masih diduduki monster." }],
       ["obj_block_f4", "BLOCKER", { speciesId: "mon_z1_sentinel", reqFlag: undefined, showFlag: undefined, hideFlag: "F4_GATE_CLEARED", lockedText: "Penjaga Batu Lonceng dan para Penjarah menutup lengkungan gerbang utara. Sebaiknya aku ke Desa Singgah dulu dan atur rencana." }],
       chest("obj_chest_f4_1", { coins: 120, items: items(["smoke_bomb", 1], ["potion", 1]) }), chest("obj_chest_f4_2", { gear: ["acc_z1_u_acc"] }),
       mat("obj_mat_f4_1"), mat("obj_mat_f4_2"), mat("obj_mat_f4_3", "mat_z1_e"),
-      trapWave("obj_trap_f4_1", [[w("wolf", 4), w("wolf", 4)], [w("sentinel", 4), w("raider", 4)]], 10), trapHp("obj_trap_f4_2", 30, 10)] },
-    floor_5: { type: "FLOOR", floor: 5, arena: "z1_plains", light: "DUSK", spawns: ["default", "from_below", "from_above", "from_dungeon"], ids: [
+      trapChest("obj_trap_f4_1", [[w("wolf", 4), w("wolf", 4)], [w("sentinel", 4), w("raider", 4)]], "obj_chest_f4_2"), trapHp("obj_trap_f4_2", 30, 10),
+      ...nine(4, { chest: { coins: 60, items: items(["bandage", 1]) }, glints: [{ coins: 30 }, { items: items(["potion", 1]) }, { items: items(["antidote", 1]) }], insc: ["z1_arch", "z1_crate", "z1_fence"], mons: 10, npcs: ["npc_guard_f4_1", "npc_villager_f4_1", "npc_player_f4_1", "npc_player_f4_2"] })] },
+    floor_5: { type: "FLOOR", floor: 5, arena: "z1_plains", danger: false, light: "DUSK", spawns: ["default", "from_below", "from_above", "from_dungeon"], ids: [
       ["obj_down_5", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_dgate_5", "DUNGEON_GATE", { floor: 5 }],
       ["obj_stairs_5", "STAIRS_NEXT", { reqFlag: "L5_BOSS_CLEARED", lockedText: "Gerbang batu kuno di utara masih menyala mengancam. Lebih baik kutuntaskan urusan di sana bersama yang lain sebelum naik ke Lantai 6." }],
       chest("obj_chest_f5_1", { coins: 140, items: items(["potion", 1], ["bandage", 1]) }), chest("obj_chest_f5_2", { materials: items(["mat_z1_u", 2]) }),
       mat("obj_mat_f5_1"), mat("obj_mat_f5_2"), mat("obj_mat_f5_3", "mat_z1_e"),
-      trapWave("obj_trap_f5_1", [[w("wolf", 5), w("wolf", 5)], [w("wolf", 5, "ELITE"), w("wolf", 5)]], 10), trapHp("obj_trap_f5_2", 35, 10),
+      trapChest("obj_trap_f5_1", [[w("wolf", 5), w("wolf", 5)], [w("wolf", 5, "ELITE"), w("wolf", 5)]], "obj_chest_f5_1"), trapHp("obj_trap_f5_2", 35, 10),
+      ...nine(5, { chest: { coins: 70, items: items(["antidote", 1]) }, glints: [{ coins: 35 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }, { materials: items(["mat_z1_u", 1]) }], insc: ["z1_rock_l", "z1_rock_s", "z1_barrel"], mons: 5, npcs: ["npc_player_f5_1", "npc_player_f5_2", "npc_player_f5_3", "npc_player_f5_4"] }),
       ["kensei", "NPC", { charId: "kensei", hideFlag: "L5_BOSS_CLEARED", talk: ["Semua dua belas orang sudah di posisi masing-masing.", "Begitu perlengkapanmu siap, sentuh gerbang batu itu dan pilih regu intimu."] }],
       ["shiori", "NPC", { charId: "shiori", hideFlag: "L5_BOSS_CLEARED", talk: ["Pastikan potion dan penawar racunmu cukup. Tidak ada titik istirahat di dalam sana.", "Sentuh gerbangnya kapan pun kau siap, Sora."] }]] },
-    md_z1_1: { type: "MINI_DUNGEON", floor: 3, arena: "z1_dungeon", spawns: ["default"], ids: [
+    md_z1_1: { type: "MINI_DUNGEON", floor: 3, arena: "z1_dungeon", danger: false, spawns: ["default"], ids: [
       ["obj_portal_md1_in", "PORTAL_EXIT", { showFlag: undefined }], ["obj_portal_md1", "PORTAL_EXIT", { showFlag: undefined }],
       ["obj_mboss_md1", "BOSS", { speciesId: "mon_z1_raider_chief", tier: "MINI_BOSS", level: 5, breakGauge: 5, customName: "Kepala Penjarah" }],
       chest("obj_chest_md1_1", { coins: 120, materials: items(["mat_z1_l", 1]) }), mat("obj_mat_md1_1"), mat("obj_mat_md1_2"),
-      trapWave("obj_trap_md1_1", [[w("raider", 3), w("raider", 3)], [w("raider", 3, "ELITE")]], 10), trapHp("obj_trap_md1_2", 25, 10)] },
+      trapWave("obj_trap_md1_1", [[w("raider", 3), w("raider", 3)], [w("raider", 3, "ELITE")]], 10), trapHp("obj_trap_md1_2", 25, 10),
+      ["obj_mon_md1_1", "MONSTER", { guard: true }], ["obj_mon_md1_2", "MONSTER", {}], ["obj_insc_md1_1", "INSCRIPTION", { prop: "z1_rock_l", lockedText: "Coretan kasar di batu: \"Pergi saja. Sarang ini bukan buat pendatang.\"" }]] },
     dungeon_l5: { type: "DUNGEON_L5", floor: 5, arena: "z1_dungeon", spawns: ["default"], ids: [
       ["obj_portal_d5", "PORTAL_EXIT", { showFlag: "L5_BOSS_CLEARED" }],
       ["obj_mboss_d5", "BOSS", { speciesId: "mon_z1_sentinel", tier: "MINI_BOSS", level: 6, customName: "Penjaga Lonceng Tua" }],
@@ -218,7 +231,7 @@ function installTools() {
   check("ID tidak berulang antar peta", new Set(allIds).size === allIds.length);
   const texts = []; (function walk(x) { if (typeof x === "string") texts.push(x); else if (x && typeof x === "object") Object.keys(x).forEach((k) => { if (["name", "talk", "lockedText", "fallbackText", "confirmText", "customName", "useText"].includes(k) || Array.isArray(x)) walk(x[k]); else if (typeof x[k] === "object") walk(x[k]); }); })(IDS.map((k) => ({ name: maps[k].name, objects: maps[k].objects, npcs: maps[k].npcs })));
   const SECRET = /jebakan|insight|tersembunyi|rahasia|hidden|mini dungeon|prasasti/i;
-  check("Tidak ada teks peta yang menyebut jebakan, hidden dungeon, atau Insight; md_z1_1 tanpa prasasti", texts.length > 20 && !texts.some((t) => SECRET.test(t)) && !maps.md_z1_1.objects.some((o) => o.type === "INSCRIPTION"), texts.filter((t) => SECRET.test(t)));
+  check("Tidak ada teks peta yang menyebut jebakan, hidden dungeon, atau Insight; md_z1_1 hanya punya coretan kartu PE-9c", texts.length > 20 && !texts.some((t) => SECRET.test(t)) && maps.md_z1_1.objects.filter((o) => o.type === "INSCRIPTION").map((o) => o.id).join() === "obj_insc_md1_1", texts.filter((t) => SECRET.test(t)));
 
   // ------------------------------------------------------------------ Jalur
   console.log("Keterjangkauan dan jalur");
@@ -236,10 +249,12 @@ function installTools() {
   };
   const paths = await ev(async (routes) => {
     const P = __p, out = {}; P.fresh();
+    // Jebakan peti (chestId) berpetak sama dengan petinya yang padat: tidak bisa terinjak, hanya lewat konfirmasi.
+    const chestTraps = {}; Object.keys(routes).forEach((id) => { chestTraps[id] = AeternaMaps[id].objects.filter((o) => o.type === "TRAP" && o.chestId).map((o) => o.id); });
     for (const id of Object.keys(routes)) {
       // Penghadang dan NPC Lantai 1 tampil; gerbang mini dungeon tampil.
       Sistem.setFlag("SEEN_z1_f1_plains_adapt", true); Sistem.devUnlockMiniDungeon("md_z1_1");
-      await P.go({ mapId: id }); const m = Roaming.getMapInfo(), traps = m.objects.filter((o) => o.type === "TRAP"), ban = traps.map((t) => t.c + "|" + t.r);
+      await P.go({ mapId: id }); const m = Roaming.getMapInfo(), traps = m.objects.filter((o) => o.type === "TRAP" && !chestTraps[id].includes(o.id)), ban = traps.map((t) => t.c + "|" + t.r);
       out[id] = routes[id].map(([a, b]) => {
         const s = m.spawns[a], goal = P.obj(b), d = P.dist(s.c, s.r, { gone: P.GATES }), free = P.near(d, goal), safe = P.near(P.dist(s.c, s.r, { gone: P.GATES, ban }), goal);
         // Selisih = langkah tambahan bila pemain sengaja lewat sel jebakan.
@@ -339,7 +354,9 @@ function installTools() {
     for (const id of Object.keys(AeternaMaps).filter((k) => /^(floor_[1-5]|md_z1_1|dungeon_l5)$/.test(k))) {
       await P.go({ mapId: id });
       for (const o of AeternaMaps[id].objects.filter((x) => x.type === "CHEST" || x.type === "MATERIAL")) {
-        Object.keys(inv.bag).forEach((k) => { inv.bag[k] = 0; }); const n = inv.gearBag.length, c = Sistem.state.world.coins; await P.use(o.id);
+        Object.keys(inv.bag).forEach((k) => { inv.bag[k] = 0; }); const n = inv.gearBag.length, c = Sistem.state.world.coins;
+        if (AeternaMaps[id].objects.some((t) => t.chestId === o.id)) { Roaming._test.useObject(o.id); await P.wait(() => P.sheet(), "konfirmasi peti jebakan"); P.answer("Lanjutkan"); await new Promise((r) => setTimeout(r, 60)); await P.free(); } // laga dimenangkan, lalu peti terbuka
+        else await P.use(o.id);
         if (!Sistem.isObjectUsed(id, o.id) || (o.loot && o.loot.coins && Sistem.state.world.coins - c !== o.loot.coins) || inv.gearBag.length - n !== ((o.loot && o.loot.gear) || []).length) out.closed.push(o.id);
       }
     }

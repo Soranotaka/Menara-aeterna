@@ -6390,6 +6390,9 @@
       } else if (!obj.label) {
         obj.label = (obj.mark !== false && TIERED_OBJECT_LABELS[obj.type]) || 'Periksa';
       }
+      // Prasasti ber-prop tinggi (pohon, gapura): berkas _top-nya digambar seperti milik prop peta.
+      const insDef = obj.type === 'INSCRIPTION' && PROP_DEFS[obj.prop];
+      if (insDef && insDef.top) { obj.top = insDef.top; obj.split = insDef.split || 0; obj.topAlpha = 1; obj.def = insDef; }
       if (obj.type === 'TRAP') obj.solid = false; // jebakan diinjak, tidak pernah menghalangi
       if (obj.type === 'MONSTER' && !prepareMonster(tm, obj)) return;
       addEntity(obj, o.col, o.row);
@@ -8572,6 +8575,7 @@
         } else {
           drawTieredEntity(ctx, it);
           st.entitiesDrawn++;
+          if (it.type === 'INSCRIPTION' && it.top && kindImage('prop', it.prop)) topItems.push(it);
         }
       }
     }
