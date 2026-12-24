@@ -307,6 +307,7 @@
   // --- Internal UI State ---
   let currentScreen = "TITLE";
   const TOAST_MS = 4000; // FIX-3
+  const QUEST_TARGET_TOAST_MS = 6000;
   let prevScreen = "TOWN";
   let currentPanel = null;
 
@@ -371,23 +372,82 @@
   }
 
   // --- Core API: UI.toast, UI.updateHUD, UI.switchScreen ---
-  function toast(msg, type) {
+  function toast(msg, type, ms, extraClass) {
     const root = $("toast-root");
     if (!root) return;
     const kind = type || "info";
     const el = document.createElement("div");
-    el.className = "toast " + kind;
+    el.className = "toast " + kind + (extraClass ? " " + extraClass : "");
     el.dataset.type = kind;
     el.textContent = String(msg || "");
     root.appendChild(el);
 
+    // Penuh: buang yang tertua, tetapi notif target quest tidak boleh terdesak sebelum terbaca.
     while (root.children.length > 4) {
-      root.removeChild(root.firstChild);
+      root.removeChild(root.querySelector(".toast:not(.quest-target)") || root.firstChild);
     }
+    placeToasts();
     setTimeout(function () {
       el.classList.add("fade-out");
-      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
-    }, TOAST_MS);
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); placeToasts(); }, 260);
+    }, ms || TOAST_MS);
+  }
+
+  // P0 3.1: selama notif target quest tampil di peta, tumpukan toast turun ke bawah minimap dan baris tujuan.
+  function placeToasts() {
+    const root = $("toast-root");
+    if (!root) return;
+    let top = "";
+    if (currentScreen === "ROAMING" && root.offsetParent && root.querySelector(".toast.quest-target")) {
+      const base = root.offsetParent.getBoundingClientRect().top;
+      let bottom = 0;
+      ["minimap", "quest-line"].forEach(function (id) {
+        const el = $(id);
+        if (el && !el.hidden && el.offsetParent) bottom = Math.max(bottom, el.getBoundingClientRect().bottom - base);
+      });
+      if (bottom) top = Math.ceil(bottom + 6) + "px";
+    }
+    root.style.top = top;
+  }
+
+  // --- Notif target quest papan: antre sampai pemain ada di peta (bukan di tempur, adegan, atau kotak). ---
+  const targetNote = { queue: [], timer: 0, calm: 0, state: null };
+
+  function questTarget(questId) {
+    if (!questId || !Sis.state) return;
+    // Permainan lain (baru / dimuat): antrean lama tidak berlaku.
+    if (targetNote.state !== Sis.state) { targetNote.state = Sis.state; targetNote.queue = []; targetNote.calm = 0; }
+    targetNote.queue.push(questId);
+    if (!targetNote.timer) targetNote.timer = setInterval(pumpQuestTarget, QUEST_POLL_MS);
+  }
+
+  function targetNoteAllowed() {
+    const modal = $("modal-root");
+    return currentScreen === "ROAMING" && (!modal || modal.hidden) && questBoxAllowed() && !isQuestBoxBlocking();
+  }
+
+  function pumpQuestTarget() {
+    placeToasts(); // baris tujuan bisa berubah tinggi selama toast tampil
+    if (targetNote.state !== Sis.state) targetNote.queue = [];
+    if (!targetNote.queue.length) {
+      const root = $("toast-root");
+      if (!root || !root.querySelector(".toast.quest-target")) { clearInterval(targetNote.timer); targetNote.timer = 0; }
+      return;
+    }
+    if (!targetNoteAllowed()) { targetNote.calm = 0; return; }
+    targetNote.calm += 1;
+    if (targetNote.calm < 2) return;
+    targetNote.calm = 0;
+    targetNote.queue.splice(0).forEach(showQuestTarget);
+  }
+
+  function showQuestTarget(questId) {
+    const def = questCatalog()[questId];
+    // Sudah diklaim sebelum sempat tampil: tidak perlu diberitahu lagi.
+    if (!def || !((Sis.state.quests && Sis.state.quests.active) || []).some((q) => q.id === questId)) return;
+    const place = typeof Sis.getSafeMapInfo === "function" ? Sis.getSafeMapInfo(def.board) : null;
+    toast("Target quest " + def.title + " terpenuhi. Klaim di Papan Quest " + (place ? place.name : def.board) + ".",
+      "success", QUEST_TARGET_TOAST_MS, "quest-target");
   }
 
   // --- Kotak quest (FIX-3): "Quest selesai" / "Quest baru" di tengah layar, satu per satu ---
@@ -851,6 +911,7 @@
 
     closeModal({ keepPaused: true });
     currentScreen = key;
+    placeToasts();
 
     document.querySelectorAll("#screens .screen").forEach((sec) => {
       sec.classList.toggle("active", sec.id === targetId);
@@ -2875,6 +2936,7 @@
     hasPanel: hasPanel,
     registerDevAction: registerDevAction,
     questNotice: questNotice,
+    questTarget: questTarget,
     skipQuestBox: skipQuestBox,
     isQuestBoxBlocking: isQuestBoxBlocking
   };
