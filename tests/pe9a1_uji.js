@@ -302,20 +302,21 @@ function installTools() {
     const P = __p, out = {}, W = [[{ speciesId: "mon_z1_wolf", level: 1 }]], MSG = "Ada yang ganjil di sekitar sini.";
     const n = () => P.toasts.filter((t) => t === MSG).length;
     P.fresh(); P.unmap();
-    // Baris 14: gerbang HIDDEN di (12,14). Baris 8: jebakan. Baris 2: jebakan HP.
+    // Baris 14: gerbang HIDDEN di (12,14), sejak v3.13-68 tertutup batu dan tidak muncul sendiri. Baris 8: jebakan. Baris 2: jebakan HP.
     P.map("floor_7", "FLOOR", 7, [
       { id: "gate", type: "MD_GATE", col: 12, row: 14, mdId: "md_z1_2" },
       { id: "tw", type: "TRAP", col: 12, row: 8, mode: "WAVE", insightReq: 10, waves: W },
       { id: "th", type: "TRAP", col: 12, row: 2, mode: "HP", damage: 5, insightReq: 10 },
       { id: "tx", type: "TRAP", col: 3, row: 2, mode: "HP", damage: 5 }
     ], { spawns: { default: { col: 5, row: 14, dir: "RIGHT" }, w: { col: 5, row: 8, dir: "RIGHT" }, near: { col: 11, row: 8, dir: "RIGHT" }, h: { col: 11, row: 2, dir: "RIGHT" }, x: { col: 4, row: 2, dir: "LEFT" } } });
-    P.ins(30); await P.go({ mapId: "floor_7" }); out.far = [P.obj("gate").visible, P.obj("gate").solid, n()];
-    await P.step("RIGHT"); out.six = [P.obj("gate").visible, n()];
-    await P.step("RIGHT"); out.five = [P.at(), P.obj("gate").visible, P.obj("gate").solid, n(), Sistem.state.world.unlockedMiniDungeons.join()];
-    await P.step("RIGHT"); await P.go({ mapId: "floor_7", spawn: { col: 10, row: 14 } }); out.once = n();
+    P.ins(30); await P.go({ mapId: "floor_7" }); await P.step("RIGHT", 5); out.gate = [P.at(), P.obj("gate").state.cover, P.obj("gate").solid, n(), Sistem.state.world.unlockedMiniDungeons.length];
+    await P.go({ mapId: "floor_7", spawn: "w" }); out.far = [P.obj("tw").state.revealed, n()];
+    await P.step("RIGHT"); out.six = [P.obj("tw").state.revealed, n()];
+    await P.step("RIGHT"); out.five = [P.at(), P.obj("tw").state.revealed, n(), Sistem.state.world.revealedObjects.join()];
+    await P.step("RIGHT"); await P.go({ mapId: "floor_7", spawn: { col: 10, row: 8 } }); out.once = n();
     // Insight kurang, lalu naik saat panel terbuka: ditemukan saat kendali kembali.
-    P.fresh(); P.ins(5); await P.go({ mapId: "floor_7", spawn: { col: 10, row: 14 } }); out.low = [P.obj("gate").visible, n()];
-    UI.openPanel("skills"); P.ins(14); UI.closeModal(); await P.free(); out.panel = [P.obj("gate").visible, n()];
+    P.fresh(); P.ins(5); await P.go({ mapId: "floor_7", spawn: { col: 10, row: 8 } }); out.low = [P.obj("tw").state.revealed, n()];
+    UI.openPanel("skills"); P.ins(14); UI.closeModal(); await P.free(); out.panel = [P.obj("tw").state.revealed, n()];
     // Jebakan belum ditemukan: langsung terpicu tanpa peringatan.
     P.fresh(); P.ins(5); await P.go({ mapId: "floor_7", spawn: "near" }); P.clear(); await P.step("RIGHT"); await P.wait(() => P.encs.length === 1, "langsung"); await P.free();
     out.blind = [P.sheet(), P.at(), Sistem.isObjectUsed("floor_7", "tw"), P.obj("tw").state.revealed];
@@ -331,14 +332,16 @@ function installTools() {
     await walk(12, 8); out.tapOn = P.sheet() !== null; UI.closeModal(); await P.free();
     P.fresh(); P.ins(5); await P.go({ mapId: "floor_7", spawn: { col: 10, row: 8 } }); P.clear(); P.tap(14, 8); await P.wait(() => P.encs.length === 1, "jebakan tersembunyi dilewati"); await P.free(); out.tapHidden = P.at();
     // showFlag: rahasia yang belum ada di peta tidak ditemukan.
-    P.fresh(); P.ins(30); AeternaMaps.floor_7.objects[0].showFlag = "UJI_ADA"; await P.go({ mapId: "floor_7", spawn: { col: 10, row: 14 } }); out.flag = [n(), Sistem.state.world.unlockedMiniDungeons.length];
-    // Mesin lama Lantai 7: gerbang md_z1_2 hanya lewat Insight + jarak.
-    P.unmap(); P.fresh(); P.ins(13); await P.go({ mapType: "FLOOR", floor: 7, zone: 1 }); const g = P.obj("gate_md"); await P.go({ mapType: "FLOOR", floor: 7, zone: 1, spawn: { col: g.c, row: g.r + 2 } }); out.leg13 = [P.obj("gate_md").visible, n()];
-    P.ins(14); await P.go({ mapType: "FLOOR", floor: 7, zone: 1 }); out.legFar = P.obj("gate_md").visible; await P.go({ mapType: "FLOOR", floor: 7, zone: 1, spawn: { col: g.c, row: g.r + 2 } }); out.leg14 = [P.obj("gate_md").visible, n()];
+    P.fresh(); P.ins(30); AeternaMaps.floor_7.objects[1].showFlag = "UJI_ADA"; await P.go({ mapId: "floor_7", spawn: { col: 10, row: 8 } }); out.flag = [n(), Sistem.state.world.revealedObjects.length];
+    // Mesin lama Lantai 7: gerbang md_z1_2 juga tertutup batu; dekat saja tidak cukup, harus diperiksa.
+    const legacy = async (ins) => { P.unmap(); P.fresh(); P.ins(ins); await P.go({ mapType: "FLOOR", floor: 7, zone: 1 }); const g = P.obj("gate_md"); await P.go({ mapType: "FLOOR", floor: 7, zone: 1, spawn: { col: g.c, row: g.r + 1 } });
+      const r = [P.obj("gate_md").state.cover, n()]; Roaming._test.useObject("gate_md"); await new Promise((ok) => setTimeout(ok, 40)); r.push((await P.balloon()).length); await P.free(); r.push(P.obj("gate_md").state.cover); return r; };
+    out.leg13 = await legacy(13); out.leg14 = await legacy(14); await P.use("gate_md"); out.legIn = Roaming.getState().mapId;
     await P.go({ mapType: "FLOOR", floor: 3, zone: 1 }); out.leg3 = P.obj("gate_md").visible;
     return out;
   });
-  check("MD_GATE HIDDEN: 6-7 sel belum, tepat 5 sel ditemukan sesudah satu langkah, langsung solid, satu toast", J(d2.far) === "[false,false,0]" && J(d2.six) === "[false,0]" && J(d2.five) === J(["floor_7|7|14", true, true, 1, "md_z1_2"]) && d2.once === 1, d2);
+  check("MD_GATE HIDDEN: tidak muncul sendiri walau Insight tinggi dan tepat di depannya, tanpa toast, tetap batu solid", J(d2.gate) === J(["floor_7|10|14", true, true, 0, 0]), d2.gate);
+  check("Jebakan ber-insightReq: 6-7 sel belum, tepat 5 sel ditemukan sesudah satu langkah, satu toast", J(d2.far) === "[false,0]" && J(d2.six) === "[false,0]" && J(d2.five) === J(["floor_7|7|8", true, 1, "floor_7:tw"]) && d2.once === 1, d2);
   check("Insight naik saat panel terbuka: ditemukan ketika kendali kembali", J(d2.low) === "[false,0]" && J(d2.panel) === "[true,1]", d2);
   check("Jebakan belum ditemukan: langsung terpicu tanpa peringatan, dicatat di usedObjects", J(d2.blind) === J([null, "floor_7|12|8", true, false]), d2.blind);
   check("Jebakan ditemukan: tercatat di revealedObjects; WAVE konfirmasi dengan teks baku; Batal tanpa event", J(d2.shown) === J([true, 1, "floor_7:tw"]) && d2.text === "Kepungan monster menunggu di sini: beberapa gelombang berturut-turut, tanpa bisa kabur. Lanjutkan?" && J(d2.no) === J(["floor_7|11|8", 0]) && J(d2.yes) === J(["floor_7|12|8", true]), d2);
@@ -346,7 +349,7 @@ function installTools() {
   check("Ketuk untuk jalan: memutari jebakan yang tampil, kecuali selnya yang diketuk", d2.tapEnc === 0 && !d2.tap.includes("floor_7|12|8") && d2.tap[d2.tap.length - 1] === "floor_7|14|8" && d2.tapOn, d2);
   check("Ketuk untuk jalan tidak membocorkan jebakan yang belum ditemukan", d2.tapHidden === "floor_7|12|8", d2.tapHidden);
   check("Rahasia yang tertutup showFlag tidak ditemukan", J(d2.flag) === "[0,0]", d2.flag);
-  check("Mesin lama: gerbang Lantai 7 butuh Insight 14 + dekat; gerbang Lantai 3 tertutup sampai questnya ada", J(d2.leg13) === "[false,0]" && !d2.legFar && J(d2.leg14) === "[true,1]" && !d2.leg3, d2);
+  check("Mesin lama: gerbang Lantai 7 tertutup batu, terbuka hanya bila diperiksa dengan Insight 14; gerbang Lantai 3 tertutup sampai questnya ada", J(d2.leg13) === "[true,0,1,true]" && J(d2.leg14) === "[true,0,1,false]" && d2.legIn === "md_z1_2" && !d2.leg3, d2);
 
   const src = ["data_master", "sistem", "roaming", "ui", "cerita_engine", "peta_z1"].map((f) => fs.readFileSync(path.join(ROOT, "js", f + ".js"), "utf8")).join("\n");
   check("Teks lama soal Insight dan rahasia serta detectNearSecret sudah hilang", !/Insight tinggi (mendeteksi|membantumu)|Rahasia Terdeteksi|detectNearSecret/.test(src));
