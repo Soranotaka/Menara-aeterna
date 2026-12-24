@@ -1219,7 +1219,7 @@
       { id: 'obj_mon_f2_8', kind: 'MONSTER', col: 87, row: 90, enemies: [{ speciesId: 'mon_z1_raider' }, { speciesId: 'mon_z1_raider' }, { speciesId: 'mon_z1_wolf' }] },
       { id: 'obj_mon_f2_9', kind: 'MONSTER', col: 17, row: 9, enemies: [{ speciesId: 'mon_z1_wolf', tier: 'ELITE' }, { speciesId: 'mon_z1_wolf' }] },
       { id: 'obj_mon_f2_10', kind: 'MONSTER', col: 85, row: 9, enemies: [{ speciesId: 'mon_z1_raider', tier: 'ELITE' }, { speciesId: 'mon_z1_raider' }] },
-      { id: 'obj_insc_f2_1', type: 'INSCRIPTION', col: 53, row: 76, prop: 'z1_fence', lockedText: 'Pagar kayu tua yang pudar oleh debu bukit berdiri miring di tepi jalan.\nJalur utara menyempit di celah batu. Waspadai Penjarah Padang dan bom asap.' },
+      { id: 'obj_insc_f2_1', type: 'INSCRIPTION', col: 89, row: 76, prop: 'z1_fence', lockedText: 'Pagar kayu tua yang pudar oleh debu bukit berdiri miring di tepi jalan.\nJalur utara menyempit di celah batu. Waspadai Penjarah Padang dan bom asap.' },
       { id: 'obj_insc_f2_2', type: 'INSCRIPTION', col: 47, row: 41, prop: 'z1_crate', lockedText: 'Kotak kayu kosong dan sisa kayu bakar dingin tertinggal di ujung jalan ini.\nJejak cakar Serigala Padang di tanah berdebu tampak mengarah balik ke semak.' },
       { id: 'obj_insc_f2_3', type: 'INSCRIPTION', col: 8, row: 30, prop: 'z1_rock_s', lockedText: 'Batu penanda jalur ini tertutup jejak lendir kehijauan yang mulai mengering.\nAroma tajam Lendir Embun masih samar tercium di antara semak kering sekitar.' }
     ],
