@@ -7585,6 +7585,11 @@
       }
       return;
     }
+    // Prasasti ber-prop: digambar seperti prop peta. Tanpa prop atau gambarnya belum/gagal dimuat: kotak di bawah.
+    if (o.type === 'INSCRIPTION' && o.prop && kindImage('prop', o.prop)) {
+      drawTieredProp(ctx, { name: o.prop, x: o.x, footY: o.footY, fw: 1 });
+      return;
+    }
     const fn = TIERED_ENTITY_DRAW[o.type];
     if (fn) {
       fn(ctx, o);

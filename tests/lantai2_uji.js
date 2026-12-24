@@ -195,6 +195,18 @@ function partData() {
   check("Tiga jejak cerita: prop dan teks persis", M.objects.filter((o) => typeOf(o) === "INSCRIPTION").length === 3 && INSC.every(([id, prop, text]) => obj(id).prop === prop && obj(id).lockedText === text));
   check("Jejak: pagar di tepi jalur utara, kotak di ujung cabang serigala, batu di sarang lendir", toMain(obj("obj_insc_f2_1")) <= 3 && toMain(obj("obj_insc_f2_2")) > 5 && free.some((m) => /wolf/.test(m.enemies[0].speciesId) && dist(m, obj("obj_insc_f2_2")) <= 5) && slimes.some((m) => dist(m, obj("obj_insc_f2_3")) <= 5));
 
+  // Semua peta: sel prasasti ber-prop tidak ditempati prop atau objek lain (tidak ada benda ganda).
+  const twin = [];
+  Object.keys(global.AeternaMaps).filter((k) => k !== "LEGEND").forEach((k) => {
+    const m = global.AeternaMaps[k], ents = (m.objects || []).concat(m.npcs || []);
+    ents.filter((o) => typeOf(o) === "INSCRIPTION").forEach((o) => {
+      const onProp = (m.props || []).some((p) => { const f = p.foot || { w: 1, h: 1 }; return o.col >= p.col && o.col < p.col + f.w && o.row >= p.row && o.row < p.row + f.h; });
+      if (onProp || ents.some((q) => q !== o && q.col === o.col && q.row === o.row)) twin.push(k + "." + o.id);
+      if (o.prop && !fs.existsSync(path.join(ROOT, "assets/props", o.prop + ".webp"))) twin.push(o.prop);
+    });
+  });
+  check("Sel prasasti tidak ditempati benda lain, dan gambar prop-nya ada", !twin.length, twin);
+
   console.log("6. Hitungan untuk laporan");
   const story = CLASS.MOB.expPerZone * 3;
   console.log("    lurus: 4 kawanan + penghadang = 5 laga, EXP " + (expOf(guards) + story) + " (kawanan " + expOf(guards) + " + penghadang " + story + ")");
@@ -371,6 +383,27 @@ async function partPage() {
   });
   check("INSCRIPTION: lockedText di balon, satu ketukan per baris, kendali kembali", [1, 2, 3].every((n) => J(r.lines[n]) === J(obj("obj_insc_f2_" + n).lockedText.split("\n"))) && r.hold === false, r);
   check("Data lama (talk, fallbackText, kosong) tetap jalan; lockedText didahulukan", J(r.old) === J([["Satu.", "Dua."], ["Lama."], ["Tulisan di prasasti sudah pudar."], ["A", "B"]]), r.old);
+  // Gambar prasasti: sama dengan prop peta (ukuran, pijakan); tanpa prop atau berkas rusak = kotak lama.
+  await page.route("**/z1_uji_rusak.webp", (route) => route.fulfill({ status: 200, contentType: "image/webp", body: "rusak" }));
+  r = await ev(async () => {
+    const P = __p, C = CanvasRenderingContext2D.prototype, di = C.drawImage, fr = C.fillRect; let log = null;
+    C.drawImage = function (img, ...a) { const m = log && this.canvas.id === "roaming-canvas" && /props\/(\w+)\.webp/.exec(img.src || ""); if (m) log.push([m[1], a.length, img.naturalWidth, img.naturalHeight, a[0], a[1]]); return di.apply(this, arguments); };
+    C.fillRect = function (x, y, w, h) { if (log && this.fillStyle === "#94a3b8" && w === 32 && h === 36) log.push(["kotak", x, y]); return fr.apply(this, arguments); };
+    const insc = (id, col, prop) => Object.assign({ id, type: "INSCRIPTION", col, row: 4, lockedText: "x" }, prop ? { prop } : {}), out = {};
+    const frame = async (props, objects) => {
+      AeternaMaps.test_gambar = { id: "test_gambar", mapType: "FLOOR", zone: 1, floor: 2, name: "t", w: 12, h: 14, danger: false, legend: "z1", tiles: Array(14).fill("g".repeat(12)), heights: Array(14).fill("0".repeat(12)), stairs: [], npcs: [], props, objects, spawns: { default: { col: 5, row: 8, dir: "DOWN" } } };
+      await P.go({ mapId: "test_gambar" }); await P.sleep(300); log = []; await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      const seen = [...new Set(log.map((x) => JSON.stringify(x)))].map((x) => JSON.parse(x)); log = null; return seen;
+    };
+    try {
+      for (const p of ["z1_fence", "z1_crate", "z1_rock_s"]) out[p] = await frame([{ prop: p, col: 3, row: 4 }], [insc("a", 5, p)]);
+      out.box = await frame([], [insc("a", 5), insc("b", 7, "z1_uji_rusak")]);
+    } finally { C.drawImage = di; C.fillRect = fr; delete AeternaMaps.test_gambar; }
+    return out;
+  });
+  const pair = (l) => l.length === 2 && J(l[0].slice(0, 4)) === J(l[1].slice(0, 4)) && Math.abs(l[0][4] - l[1][4]) === 128 && l[0][5] === l[1][5];
+  check("Prasasti ber-prop digambar satu kali, ukuran dan pijakan sama dengan prop peta, tanpa kotak", ["z1_fence", "z1_crate", "z1_rock_s"].every((p) => pair(r[p])), r);
+  check("Tanpa prop atau gambar rusak: tetap kotak lama", r.box.length === 2 && r.box.every((x) => x[0] === "kotak") && r.box[1][1] - r.box[0][1] === 128, r.box);
   r = await ev(async () => {
     const P = __p, out = {}; P.fresh(["SEEN_z1_f2_dusk_arrival", "F2_PASS_CLEARED"]); await P.go({ mapId: "floor_2" });
     const door = () => P.find("obj_door_f2_1").solid; P.toasts.length = 0; Roaming._test.useObject("obj_door_f2_1"); await P.settle(); out.text = P.toasts.slice(); out.shut = door();
