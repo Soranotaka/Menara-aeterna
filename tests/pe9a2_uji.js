@@ -193,7 +193,7 @@ function installTools() {
   // ------------------------------------------------------------------ A-F: data
   console.log("A-F. Isi peta");
   check("Tepat 7 peta final termuat", J(Object.keys(maps).sort()) === J(IDS.slice().sort()), Object.keys(maps));
-  const LIMIT = { FLOOR: 64, MINI_DUNGEON: 38, DUNGEON_L5: 48 };
+  const LIMIT = { FLOOR: 96, MINI_DUNGEON: 38, DUNGEON_L5: 48 };
   IDS.forEach((id) => {
     const m = maps[id], s = SPEC[id], bad = [], all = m.objects.map((o) => Object.assign({ type: o.kind }, o)).concat(m.npcs.map((n) => Object.assign({ type: "NPC" }, n)));
     const need = (ok, what) => { if (!ok) bad.push(what); };

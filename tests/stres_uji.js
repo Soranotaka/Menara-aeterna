@@ -105,7 +105,7 @@ function density(m) {
     check(id + ": tombol TES membuka peta", await tes("Stress test " + id));
     await page.waitForFunction(() => Roaming.getStressStats().loadMs !== null && Roaming.getStressStats().seconds > 0.6, null, { timeout: 60000 });
     const info = await page.evaluate(() => { const i = Roaming.getMapInfo(); return { id: i.mapId, w: i.w, h: i.h }; });
-    check(id + ": termuat utuh (batas 64 dilonggarkan)", info.id === id && info.w === WANT[id][0] && info.h === WANT[id][0], info);
+    check(id + ": termuat utuh (batas 96 dilonggarkan)", info.id === id && info.w === WANT[id][0] && info.h === WANT[id][0], info);
     const reach = await page.evaluate(() => Roaming.checkReachability());
     check(id + ": semua sel, tangga, dan objek terhubung (" + reach.passable + " sel)", reach.ok && reach.passable === reach.reached, reach);
     const text = await hud();
@@ -177,20 +177,24 @@ function density(m) {
     const out = { bad: [], big: null, hud: null };
     Object.keys(AeternaMaps).filter((k) => k !== "LEGEND").forEach((k) => {
       const m = AeternaMaps[k];
-      if (m.w > 64 || m.h > 64) out.bad.push(k + " lebih dari 64");
+      const max = m.mapType === "FLOOR" ? 96 : 64;
+      if (m.w > max || m.h > max) out.bad.push(k + " lebih dari " + max);
     });
-    // Peta bukan test_* tetap dipotong di 64.
-    const row = "g".repeat(80), rows = Array(80).fill(row);
-    AeternaMaps.floor_99 = { id: "floor_99", mapType: "FLOOR", zone: 1, floor: 1, w: 80, h: 80, legend: "z1", tiles: rows, heights: Array(80).fill("0".repeat(80)), spawns: { default: { col: 5, row: 5 } } };
-    out.big = Roaming.checkReachability("floor_99").passable;
-    delete AeternaMaps.floor_99;
+    // Peta bukan test_* tetap dipotong: FLOOR di 96, jenis lain di 64.
+    const rows = Array(110).fill("g".repeat(110));
+    out.big = ["FLOOR", "TOWN", "VILLAGE", "LABYRINTH", "MINI_DUNGEON", "DUNGEON_L5"].map((mapType) => {
+      AeternaMaps.floor_99 = { id: "floor_99", mapType, zone: 1, floor: 1, w: 110, h: 110, legend: "z1", tiles: rows, heights: Array(110).fill("0".repeat(110)), spawns: { default: { col: 5, row: 5 } } };
+      const n = Roaming.checkReachability("floor_99").passable;
+      delete AeternaMaps.floor_99;
+      return n;
+    });
     Roaming.start({ mapId: "test_big", spawn: "default" });
     out.hud = document.getElementById("roam-stress").hidden;
     return out;
   });
-  check("Peta cerita semuanya <= 64, dan peta bukan test_* tetap dibatasi 64x64", !other.bad.length && other.big === 4096, other);
+  check("Peta cerita: FLOOR <= 96, jenis lain <= 64; peta bukan test_* dipotong di batas jenisnya", !other.bad.length && J(other.big) === J([9216, 4096, 4096, 4096, 4096, 4096]), other);
   check("Hitungan stress test tersembunyi di peta lain", other.hud === true);
-  check("BUILD v3.13-65", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-65";'));
+  check("BUILD v3.13-66", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-66";'));
   check("Tanpa galat halaman", !errors.length, errors);
 
   if (process.argv.includes("ukur")) await measure(page, tes);

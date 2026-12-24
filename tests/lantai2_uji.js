@@ -1,6 +1,7 @@
-/* Uji otomatis KARTU CONTOH LANTAI 2: floor_2 64x64 dengan monster di peta, jalan pintas, kilauan, jejak cerita, dan
+/* Uji otomatis LANTAI 2: floor_2 96x96 dengan monster di peta yang semuanya bisa diputari, jalan pintas, kilauan, jejak cerita, dan
  * INSCRIPTION yang membaca lockedText. Bagian 1-6 memeriksa data (aturan langkah sama dengan mesin); bagian 7-9 di halaman.
- * Jalankan dari akar repo:  node tests/lantai2_uji.js   (Playwright + Chromium)
+ * Jalankan dari akar repo:  node tests/lantai2_uji.js        (Playwright + Chromium)
+ *                           node tests/lantai2_uji.js data   hanya bagian 1-6 (tanpa halaman)
  */
 "use strict";
 const http = require("http");
@@ -92,20 +93,22 @@ const shape = (o) => {
 };
 const expOf = (list) => list.reduce((a, o) => a + o.enemies.reduce((b, e) => b + CLASS[e.tier || "MOB"].expPerZone, 0), 0);
 
+const plan = {}; // jalur memutar untuk bagian 9
 function partData() {
   console.log("1. Ukuran dan keterjangkauan");
-  check("BUILD v3.13-65, versi save tetap 3.12", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-65";') && /3\.12/.test(fs.readFileSync(path.join(ROOT, "js/sistem.js"), "utf8")));
-  check("64 x 64, semua baris lengkap, danger false", M.w === 64 && M.h === 64 && M.tiles.length === 64 && M.heights.length === 64 && M.tiles.concat(M.heights).every((l) => l.length === 64) && M.danger === false);
+  check("BUILD v3.13-66, versi save tetap 3.12", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-66";') && /3\.12/.test(fs.readFileSync(path.join(ROOT, "js/sistem.js"), "utf8")));
+  check("96 x 96, semua baris lengkap, danger false", M.w === 96 && M.h === 96 && M.tiles.length === 96 && M.heights.length === 96 && M.tiles.concat(M.heights).every((l) => l.length === 96) && M.danger === false);
   check("Nama, arena, bgm, backdrop, light tetap", J([M.name, M.arenaId, M.bgm, M.backdrop, M.light]) === J(["Lantai 2 · Bukit Gersang", "z1_forest", "explore", { sky: "z1_sky", far: "z1_far", fg: ["z1_fg_branch_l", "z1_fg_branch_r", "z1_fg_grass"] }, "DAY"]));
   const all = field(spawn("default"), ["BLOCKER", "DOOR"]), closed = field(spawn("default"), GATE); let open = 0, lost = [], lostClosed = [];
   const solid = new Set(ALL.filter((o) => !["TRAP", "MONSTER", "BLOCKER", "DOOR"].includes(typeOf(o))).map((o) => key(o.col, o.row)));
-  for (let r = 0; r < 64; r++) for (let c = 0; c < 64; c++) if (land(c, r) && !propCells.has(key(c, r)) && !solid.has(key(c, r))) { open++; if (all[r][c] < 0) lost.push([c, r]); if (closed[r][c] < 0 && !(c === obj("obj_door_f2_1").col && r === obj("obj_door_f2_1").row)) lostClosed.push([c, r]); }
+  for (let r = 0; r < M.h; r++) for (let c = 0; c < M.w; c++) if (land(c, r) && !propCells.has(key(c, r)) && !solid.has(key(c, r))) { open++; if (all[r][c] < 0) lost.push([c, r]); if (closed[r][c] < 0 && !(c === obj("obj_door_f2_1").col && r === obj("obj_door_f2_1").row)) lostClosed.push([c, r]); }
   check("Semua sel terhubung ke default, juga saat pintu pintas tertutup", !lost.length && !lostClosed.length, [lost, lostClosed]);
-  check("40-50% peta bisa diinjak (" + (open / 40.96).toFixed(1) + "%)", open / 4096 >= 0.4 && open / 4096 <= 0.5);
+  const share = open / (M.w * M.h);
+  check("40-50% peta bisa diinjak (" + (share * 100).toFixed(1) + "%)", share >= 0.4 && share <= 0.5);
   check("Tangga masuk di selatan, tangga naik di utara", obj("obj_down_2").row > 40 && obj("obj_stairs_2").row < 16);
   // Tiap dataran tinggi (gugus sel setingkat) punya tangga; tangga sah.
   const seen = new Set(), flat = []; const levels = new Set();
-  for (let r = 0; r < 64; r++) for (let c = 0; c < 64; c++) {
+  for (let r = 0; r < M.h; r++) for (let c = 0; c < M.w; c++) {
     if (!land(c, r) || propCells.has(key(c, r)) || seen.has(key(c, r))) continue; const h = H(c, r), q = [[c, r]]; seen.add(key(c, r)); levels.add(h); let stair = false;
     for (let i = 0; i < q.length; i++) { const [a, b] = q[i]; if (stairSet.has(key(a, b + 1))) stair = true; STEPS.forEach(([x, y]) => { const n = [a + x, b + y]; if (land(...n) && !propCells.has(key(...n)) && H(...n) === h && !seen.has(key(...n))) { seen.add(key(...n)); q.push(n); } }); }
     if (h > 0 && !stair) flat.push([c, r, q.length]);
@@ -114,16 +117,34 @@ function partData() {
 
   console.log("2. Dua perjalanan dan jalan pintas");
   const len = TRIPS.map(([a, b]) => steps(a, b, GATE));
-  check("Perjalanan 1 (titik masuk -> desa) " + len[0] + " langkah, minimal 100", len[0] >= 100);
-  check("Perjalanan 2 (desa -> tangga) " + len[1] + " langkah, minimal 100", len[1] >= 100);
-  // Area luas: kotak 12 x 6 atau lebih tanpa dinding panjang; dihitung dari lebar bentang sel jalan (hiasan diabaikan).
+  // Peta 64x64 sebelumnya: 113 dan 118 langkah. "Kira-kira 1,5 kali" = 1,35 sampai 1,65 kali.
+  const OLD_LEN = [113, 118];
+  ["titik masuk -> desa", "desa -> tangga"].forEach((n, i) => check("Perjalanan " + (i + 1) + " (" + n + ") " + len[i] + " langkah = " + (len[i] / OLD_LEN[i]).toFixed(2) + " kali yang lama (1,35-1,65)", len[i] / OLD_LEN[i] >= 1.35 && len[i] / OLD_LEN[i] <= 1.65));
+  // Lebar di satu sel = bentang sel jalan terpendek, mendatar atau tegak (hiasan diabaikan).
   const span = (c, r) => { let a = c, b = c; while (land(a - 1, r)) a--; while (land(b + 1, r)) b++; return b - a + 1; };
-  const wide = TRIPS.map(([a, b]) => { const rt = onRoute(a, b, GATE).sort((x, y) => x[2] - y[2]), by = []; rt.forEach(([c, r, d]) => { by[d] = Math.max(by[d] || 0, span(c, r)); }); let n = 0, run = 0; by.forEach((w) => { if (w >= 12) { if (++run === 5) n++; } else run = 0; }); return n; });
-  check("Tiap perjalanan melewati sedikitnya dua ruas area luas (lebar >= 12 sel)", wide.every((n) => n >= 2), wide);
+  const vspan = (c, r) => { let a = r, b = r; while (land(c, a - 1)) a--; while (land(c, b + 1)) b++; return b - a + 1; };
+  const wide = TRIPS.map(([a, b]) => {
+    const by = []; onRoute(a, b, GATE).forEach(([c, r, d]) => { by[d] = Math.max(by[d] || 0, Math.min(span(c, r), vspan(c, r))); });
+    let areas = 0, run = 0, thin = 0, worst = 0, n = 0;
+    by.forEach((w) => { if (w >= 12) { n++; thin = 0; if (++run === 5) areas++; } else { run = 0; worst = Math.max(worst, ++thin); } });
+    return { areas, luas: Math.round(n / by.length * 100), sempit: worst };
+  });
+  console.log("    area luas dilewati, persen jalur di area luas, ruas sempit terpanjang: " + J(wide));
+  check("Tiap perjalanan melewati sedikitnya empat area luas (lebar >= 12 sel ke dua arah), tanpa lorong panjang (ruas sempit <= 12 langkah)", wide.every((w) => w.areas >= 4 && w.sempit <= 12), wide);
+  // Leher >= 3 sel: petak 3x3 bisa digeser sepanjang jalan tanpa menyentuh dinding.
+  const fat = (from, to) => {
+    const ok = (c, r) => { for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if (!land(c + x, r + y)) return false; return true; };
+    const near = (o) => { for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (ok(o.col + x, o.row + y)) return [o.col + x, o.row + y]; return null; };
+    const a = near(from), b = near(to), seen = new Set([key(...a)]), q = [a];
+    for (let i = 0; i < q.length; i++) for (const [x, y] of STEPS) { const n = [q[i][0] + x, q[i][1] + y]; if (!seen.has(key(...n)) && ok(...n)) { seen.add(key(...n)); q.push(n); } }
+    return seen.has(key(...b));
+  };
+  const hub = obj("obj_down_2");
+  check("Semua leher jalan selebar >= 3 sel: jalur utama, pintas, dan jalan ke tiap peti serta prasasti", ["obj_vgate_2", "obj_stairs_2", "obj_chest_f2_1", "obj_chest_f2_2", "obj_chest_f2_3", "obj_insc_f2_1", "obj_insc_f2_2", "obj_insc_f2_3"].every((id) => fat(hub, obj(id))) && M.tiles.every((l, r) => [...l].every((ch, c) => !land(c, r) || (span(c, r) >= 3 && vspan(c, r) >= 3) || span(c, r) >= 12 || vspan(c, r) >= 12)));
   const door = obj("obj_door_f2_1"), sw = obj("obj_switch_f2_1");
   check("Pintu dan tuas: flag dan teks", typeOf(door) === "DOOR" && door.openFlag === "F2_SHORTCUT_OPEN" && door.lockedText === "Jalan ini terpalang dari sisi seberang. Ada tuas pengait dekat tangga naik." && typeOf(sw) === "SWITCH" && sw.setFlag === "F2_SHORTCUT_OPEN");
   const cut = ["default", "from_below"].map((s) => [steps(s, "obj_stairs_2", ["DOOR"]), steps(s, "obj_stairs_2", GATE), steps(s, "obj_stairs_2", [])]);
-  check("Pintas terbuka: titik masuk -> tangga " + cut.map((x) => x[0]).join(" / ") + " langkah, maksimal 40; tertutup: hanya jalan panjang, dan putus selama penghadang ada", cut.every((x) => x[0] > 0 && x[0] <= 40 && x[1] >= 200 && x[2] === -1), cut);
+  check("Pintas terbuka: titik masuk -> tangga " + cut.map((x) => x[0]).join(" / ") + " langkah, maksimal 40; tertutup: hanya jalan panjang, dan putus selama penghadang ada", cut.every((x) => x[0] > 0 && x[0] <= 40 && x[1] >= 300 && x[2] === -1), cut);
   check("Tuas di sisi tangga: dekat tangga naik, tidak tercapai sebelum penghadang kalah", steps("from_above", "obj_switch_f2_1", []) >= 0 && steps("from_above", "obj_switch_f2_1", []) <= 8 && steps("default", "obj_switch_f2_1", []) === -1 && steps("default", "obj_switch_f2_1", GATE) > 0);
   const lane = onRoute("from_below", "obj_stairs_2", ["DOOR"]);
   check("Pintas tanpa monster: tiap kawanan lebih dari 8 sel dari lorong", monsters.every((m) => lane.every(([c, r]) => Math.hypot(c - m.col, r - m.row) > 8)));
@@ -148,7 +169,7 @@ function partData() {
   check("Enam kilauan: tiga material lama, tiga ber-loot", glints.length === 6 && [1, 2, 3].every((n) => obj("obj_mat_f2_" + n).materialId === "mat_z1_u" && obj("obj_mat_f2_" + n).qty === 1) && Object.keys(GL).every((id) => J(obj(id).loot) === J(GL[id])));
   check("Semua kilauan di jalur utama (paling jauh 2 sel)", glints.every((o) => toMain(o) <= 2), glints.map((o) => [o.id, toMain(o)]));
   // Persimpangan = sel jalur utama tempat cabang berpisah, dan kilauan berikutnya sesudahnya.
-  const FORKS = [["titik masuk (pintas / barat)", 28, 46, "obj_mat_f2_1", 0], ["dataran barat laut", 12, 13, "obj_glint_f2_1", 0], ["lajur samping berjebakan", 7, 27, "obj_mat_f2_2", 0], ["sudut barat daya", 11, 52, "obj_glint_f2_2", 0], ["sarang lendir / peti tenggara", 49, 55, "obj_glint_f2_3", 1], ["dataran timur laut", 50, 15, "obj_mat_f2_3", 1]];
+  const FORKS = [["titik masuk (pintas / barat)", 47, 47, "obj_mat_f2_1", 0], ["dataran barat laut (peti 1)", 25, 16, "obj_glint_f2_1", 0], ["cabang serigala berjebakan", 10, 65, "obj_mat_f2_2", 0], ["sudut tenggara (peti 3)", 88, 81, "obj_glint_f2_2", 1], ["sarang lendir", 78, 65, "obj_glint_f2_3", 1], ["dataran timur laut (peti 2)", 70, 15, "obj_mat_f2_3", 1]];
   const forkBad = FORKS.filter(([, c, r, id, trip]) => {
     const near = routes[trip].filter(([x, y]) => Math.abs(x - c) + Math.abs(y - r) <= 2), o = obj(id), next = routes[trip].filter(([x, y]) => Math.hypot(x - o.col, y - o.row) <= 2);
     return !near.length || Math.abs(o.col - c) > 5 || Math.abs(o.row - r) > 8 || !(Math.max(...next.map((x) => x[2])) > Math.min(...near.map((x) => x[2])));
@@ -157,26 +178,44 @@ function partData() {
 
   console.log("4. Monster");
   check("Sepuluh kawanan, ID 1-10, tanpa level, hanya tiga spesies", J(monsters.map((o) => o.id).sort()) === J(Array.from({ length: 10 }, (_, i) => "obj_mon_f2_" + (i + 1)).sort()) && monsters.every((o) => o.enemies.every((e) => PLAIN.includes(e.speciesId) && e.level === undefined)));
-  check("Wajib: 1 L dan 1 M per perjalanan; bebas: L L M M H H", guards.length === 4 && J(free.map(shape).sort()) === J(["H", "H", "L", "L", "M", "M"]), monsters.map((o) => [o.id, shape(o)]));
-  const cutBy = (m) => TRIPS.map(([a, b]) => steps(a, b, GATE, close(m, 2)) === -1);
-  const g = guards.map((m) => [m.id, shape(m), cutBy(m)]);
-  check("Leher jalan: menutup jarak 2 dari tiap monster wajib memutus tepat satu perjalanan, L dan M di masing-masing", [0, 1].every((t) => J(g.filter((x) => x[2][t] && !x[2][1 - t]).map((x) => x[1]).sort()) === '["L","M"]'), g);
-  check("Menutup jarak 2 dari monster bebas tidak memutus apa pun", free.every((m) => !cutBy(m).some(Boolean)));
-  // Bebas benar-benar bisa dihindari: mondar-mandir 3 + mengejar 4 langkah; jalur utama tidak bertambah panjang.
+  check("Susunan sama: empat penjaga jalan (L M L M) dan enam di cabang (L L M M H H)", guards.length === 4 && J(guards.map(shape)) === J(["L", "M", "L", "M"]) && J(free.map(shape).sort()) === J(["H", "H", "L", "L", "M", "M"]), monsters.map((o) => [o.id, shape(o)]));
+  check("Jumlah EXP sepuluh kawanan tetap 1470", expOf(monsters) === 1470, expOf(monsters));
+  // Bisa diputari: SEMUA sel dalam 4 langkah dari tempat asal SEMUA kawanan ditutup sekaligus. Penghadang dianggap kalah, pintas tertutup.
+  const reach = (n) => { const l = monsters.map((m) => field([m.col, m.row], ["BLOCKER", "DOOR"])); return (c, r) => l.some((d) => d[r][c] >= 0 && d[r][c] <= n); };
+  const near4 = reach(4), WAYS = [["from_below", "obj_vgate_2"], ["default", "obj_vgate_2"], ["from_village", "obj_down_2"], ["from_village", "obj_stairs_2"], ["from_above", "obj_vgate_2"]];
+  const round = WAYS.map(([a, b]) => [a + " -> " + b, steps(a, b, GATE), steps(a, b, GATE, near4)]);
+  console.log("    jalur terpendek dan jalur memutar semua kawanan: " + J(round));
+  check("Semua kawanan ditutup sekaligus (4 langkah): titik masuk <-> desa dan desa <-> tangga tetap tersambung", round.every((x) => x[2] > 0), round);
+  check("Memutari semua kawanan paling banyak 20 langkah lebih jauh", round.every((x) => x[2] - x[1] <= 20), round);
+  // Ditutup sendirian: hanya isi yang memang dijaga kawanan itu (peti atau prasasti di belakangnya) yang boleh tertutup.
+  const shut = monsters.map((m) => {
+    const d = field([m.col, m.row], ["BLOCKER", "DOOR"]), f = field(spawn("default"), GATE, (c, r) => d[r][c] >= 0 && d[r][c] <= 4);
+    return [m.id].concat(ALL.filter((o) => !["MONSTER", "TRAP", "BLOCKER", "DOOR"].includes(typeOf(o)) && !beside(f, o)).map((o) => o.id));
+  });
+  check("Tiap kawanan ditutup sendirian: hanya peti atau prasasti yang dijaganya yang ikut tertutup", shut.every((x) => x.slice(1).every((id) => /chest|insc/.test(id) && dist(obj(id), obj(x[0])) <= 5)), shut);
+  check("Tidak ada kawanan di leher jalan (area di sekitarnya lebar >= 12 ke dua arah)", monsters.every((m) => span(m.col, m.row) >= 12 && vspan(m.col, m.row) >= 12), monsters.map((m) => [m.id, span(m.col, m.row), vspan(m.col, m.row)]));
+  // Kawanan di cabang mondar-mandir 3 + mengejar 4 langkah: jalur utama tetap di luar jangkauannya.
   const reach7 = free.map((m) => field([m.col, m.row], ["BLOCKER", "DOOR"]));
-  const calm = TRIPS.map(([a, b]) => steps(a, b, GATE, (c, r) => reach7.some((d) => d[r][c] >= 0 && d[r][c] <= 7)));
-  check("Jalur utama sama panjang tanpa masuk jangkauan monster bebas (7 langkah)", J(calm) === J(len), calm);
-  check("Semua jalur terpendek (termasuk pilihan mode ketuk) minimal 8 langkah dari monster bebas", reach7.every((d) => main.every(([c, r]) => d[r][c] < 0 || d[r][c] >= 8)), reach7.map((d) => Math.min(...main.map(([c, r]) => d[r][c]).filter((x) => x >= 0))));
-  const neck = guards.map((m) => { let a = m.col, b = m.col; while (land(a - 1, m.row)) a--; while (land(b + 1, m.row)) b++; return b - a + 1; });
-  check("Monster wajib berdiri di leher selebar 3-4 sel", neck.every((n) => n >= 3 && n <= 4), neck);
+  check("Semua jalur terpendek (termasuk pilihan mode ketuk) minimal 8 langkah dari kawanan di cabang", reach7.every((d) => main.every(([c, r]) => d[r][c] < 0 || d[r][c] >= 8)), reach7.map((d) => Math.min(...main.map(([c, r]) => d[r][c]).filter((x) => x >= 0))));
   const safe = Object.values(M.spawns).concat(["obj_down_2", "obj_vgate_2", "obj_stairs_2"].map(obj));
   check("Minimal 6 sel dari titik muncul, gerbang, dan tangga lantai", monsters.every((m) => safe.every((s) => dist(m, s) >= 6)));
-  // Tali 8 langkah: seluruh daerah gerak monster wajib tidak menyentuh tangga tingkat.
-  check("Monster wajib tidak bisa dihindari lewat tangga tingkat: tak ada tangga dalam 8 langkah, dan leher tetap satu-satunya jalan", guards.every((m) => { const d = field([m.col, m.row], ["BLOCKER", "DOOR"]); return M.stairs.every((s) => [d[s.row][s.col], d[s.row - 1][s.col]].every((x) => x < 0 || x > 8)); }));
   const bad = new Set([...stairSet, ...M.stairs.map((s) => key(s.col, s.row - 1)), ...propCells, ...ALL.filter((o) => typeOf(o) !== "MONSTER").map((o) => key(o.col, o.row))]);
   check("Monster berdiri di sel yang sah", monsters.every((m) => land(m.col, m.row) && !bad.has(key(m.col, m.row))));
   const slimes = free.filter((m) => m.enemies.some((e) => /slime/.test(e.speciesId)));
   check("Lendir di kawanan bebas minimal 3, sebagian bersarang (dua kawanan <= 6 sel)", slimes.reduce((a, m) => a + m.enemies.filter((e) => /slime/.test(e.speciesId)).length, 0) >= 3 && slimes.some((a) => slimes.some((b) => a !== b && dist(a, b) <= 6)));
+
+  // Jalur memutar untuk dijalankan di mesin (bagian 9): di luar 4 langkah penjaga dan 7 langkah kawanan cabang.
+  const calmBan = (c, r) => near4(c, r) || reach7.some((d) => d[r][c] >= 0 && d[r][c] <= 7);
+  TRIPS.forEach(([a, b], i) => {
+    const f = field(spawn(a), GATE, calmBan), g = beside(f, obj(b)); if (!g) return;
+    const back = field([g[0], g[1]], GATE, calmBan), out = [spawn(a)]; let at = spawn(a), dir = null;
+    while (back[at[1]][at[0]] > 0) {
+      const ok = STEPS.filter(([x, y]) => land(at[0] + x, at[1] + y) && back[at[1] + y][at[0] + x] === back[at[1]][at[0]] - 1 && (H(at[0] + x, at[1] + y) === H(at[0], at[1]) || y !== 0));
+      dir = ok.find((d) => dir && d[0] === dir[0] && d[1] === dir[1]) || ok[0]; at = [at[0] + dir[0], at[1] + dir[1]]; out.push(at);
+    }
+    plan[i] = out;
+  });
+  check("Ada jalur memutar yang juga di luar jangkauan mondar-mandir kawanan cabang", TRIPS.every((_, i) => plan[i] && plan[i].length > 100));
 
   console.log("5. Orang dan jejak cerita");
   const NPC = [
@@ -209,7 +248,8 @@ function partData() {
 
   console.log("6. Hitungan untuk laporan");
   const story = CLASS.MOB.expPerZone * 3;
-  console.log("    lurus: 4 kawanan + penghadang = 5 laga, EXP " + (expOf(guards) + story) + " (kawanan " + expOf(guards) + " + penghadang " + story + ")");
+  console.log("    memutar semua kawanan: hanya penghadang = 1 laga, EXP " + story);
+  console.log("    melawan 4 penjaga jalan: 5 laga, EXP " + (expOf(guards) + story));
   console.log("    dibersihkan: 10 kawanan + penghadang = 11 laga, EXP " + (expOf(monsters) + story) + " (kawanan " + expOf(monsters) + " + penghadang " + story + ")");
 }
 
@@ -404,6 +444,41 @@ async function partPage() {
   const pair = (l) => l.length === 2 && J(l[0].slice(0, 4)) === J(l[1].slice(0, 4)) && Math.abs(l[0][4] - l[1][4]) === 128 && l[0][5] === l[1][5];
   check("Prasasti ber-prop digambar satu kali, ukuran dan pijakan sama dengan prop peta, tanpa kotak", ["z1_fence", "z1_crate", "z1_rock_s"].every((p) => pair(r[p])), r);
   check("Tanpa prop atau gambar rusak: tetap kotak lama", r.box.length === 2 && r.box.every((x) => x[0] === "kotak") && r.box[1][1] - r.box[0][1] === 128, r.box);
+  // Penanda gulungan: di atas tiap prasasti, tidak menumpuk dengan "!" atau label aksi, diam di LITE, tidak di minimap.
+  r = await ev(async () => {
+    const P = __p, C = CanvasRenderingContext2D.prototype, di = C.drawImage, ar = C.arc, rr = C.roundRect, out = {}, ready = Cerita.hasReadyTrigger; let log = null;
+    C.drawImage = function (img, ...a) { if (log && img.tagName === "CANVAS" && img.width === 68 && img.height === 64) (this.canvas.id === "roaming-canvas" ? log.icon : log.mini).push(a); return di.apply(this, arguments); };
+    C.arc = function (x, y, r) { if (log && this.canvas.id === "roaming-canvas" && (r === 17 || r === 9)) log.story.push([x, y, r]); return ar.apply(this, arguments); };
+    C.roundRect = function (x, y, w, h, r) { if (log && this.canvas.id === "roaming-canvas" && ((h === 34 && r === 8) || (h === 20 && r === 6))) log.label.push([y, y + h]); return rr.apply(this, arguments); };
+    const watch = async () => { log = { icon: [], mini: [], story: [], label: [] }; await P.sleep(900); const l = log; log = null; return l; };
+    const sum = (l, x) => {
+      const mine = l.icon.filter((a) => Math.abs(a[0] + a[2] / 2 - x) < 1), st = l.story.filter((a) => Math.abs(a[0] - x) < 1), ys = mine.map((a) => a[1]);
+      return { n: mine.length, mini: l.mini.length, move: ys.length ? Math.max(...ys) - Math.min(...ys) : -1, story: st.length,
+        gap: st.length ? Math.min(...mine.map((a, i) => a[1] - (st[Math.min(i, st.length - 1)][1] + st[0][2]))) : null, label: l.label.length ? Math.min(...mine.map((a, i) => l.label[Math.min(i, l.label.length - 1)][0] - (a[1] + a[3]))) : null };
+    };
+    try {
+      for (const fx of ["FULL", "LITE"]) for (const story of [false, true]) {
+        Roaming.setVisualFx(fx); P.fresh(["SEEN_z1_f2_dusk_arrival", "F2_PASS_CLEARED"]);
+        Cerita.hasReadyTrigger = (e) => story && /obj_insc/.test(e.objectId || "");
+        for (const id of ["obj_insc_f2_1", "obj_insc_f2_2", "obj_insc_town1_bell"]) {
+          const town = /town/.test(id), k = [fx, story ? "cerita" : "biasa", id].join(" ");
+          await P.go({ mapId: town ? "town_z1" : "floor_2" }); const o = P.find(id), m = Roaming.getMapInfo();
+          const cx = m.engine === "TIERED" ? (o.c + 0.5) * 64 : (o.c + 0.5) * 48;
+          const spot = [[0, 1], [0, -1], [-1, 0], [1, 0]].map(([x, y]) => [o.c + x, o.r + y]).find(([c, r]) => m.walkable[r][c] === "." && !m.objects.some((q) => q.c === c && q.r === r));
+          await P.go({ mapId: town ? "town_z1" : "floor_2", spawn: { col: spot[0], row: spot[1] } }); out[k + " dekat"] = sum(await watch(), cx);
+          if (!town) { await P.go({ mapId: "floor_2", spawn: { col: o.c - 3, row: o.r + 2 } }); out[k + " jauh"] = sum(await watch(), cx); }
+        }
+      }
+      // Tetap tampil sesudah dibaca.
+      Cerita.hasReadyTrigger = ready; Roaming.setVisualFx("FULL"); P.fresh(["SEEN_z1_f2_dusk_arrival"]); const o = AeternaMaps.floor_2.objects.find((x) => x.id === "obj_insc_f2_1");
+      await P.go({ mapId: "floor_2", spawn: { col: o.col, row: o.row + 1 } }); Roaming._test.useObject(o.id); await P.settle(); out.read = sum(await watch(), (o.col + 0.5) * 64).n;
+    } finally { C.drawImage = di; C.arc = ar; C.roundRect = rr; Cerita.hasReadyTrigger = ready; Roaming.setVisualFx("FULL"); }
+    return out;
+  });
+  const marks = Object.keys(r).filter((k) => k !== "read");
+  check("Gulungan di atas prasasti (Lantai 2 dan kota), dekat maupun jauh, dan tetap ada sesudah dibaca", marks.length === 20 && marks.every((k) => r[k].n > 3) && r.read > 3, r);
+  check("Gulungan diam di LITE, bergerak pelan di FULL, tidak pernah digambar di minimap", marks.every((k) => r[k].mini === 0 && (/LITE/.test(k) ? r[k].move === 0 : r[k].move > 0.5)), r);
+  check("Gulungan tidak bertumpuk dengan \"!\" dan label aksi", marks.every((k) => (/cerita/.test(k) ? r[k].story > 3 && r[k].gap >= 0 : r[k].story === 0) && (/dekat/.test(k) ? r[k].label !== null && r[k].label >= 0 : true)), r);
   r = await ev(async () => {
     const P = __p, out = {}; P.fresh(["SEEN_z1_f2_dusk_arrival", "F2_PASS_CLEARED"]); await P.go({ mapId: "floor_2" });
     const door = () => P.find("obj_door_f2_1").solid; P.toasts.length = 0; Roaming._test.useObject("obj_door_f2_1"); await P.settle(); out.text = P.toasts.slice(); out.shut = door();
@@ -417,20 +492,35 @@ async function partPage() {
   check("Pintu tertutup menampilkan lockedText", r.shut && r.text.includes(obj("obj_door_f2_1").lockedText), r);
   check("Tuas membuka pintu; jalan dari tangga ke titik masuk tanpa laga; tetap terbuka sesudah peta dimuat lagi", r.open && r.flag && r.way > 0 && r.way <= 45 && r.map === "floor_1" && r.fights === 0 && r.still, r);
 
-  console.log("9. Penjaga leher jalan tidak bisa dilewati begitu saja");
-  // Lari lurus lewat mode ketuk dari tiap lajur leher, dari selatan dan utara, sampai ke seberang.
-  r = await ev(async (list) => {
-    const P = __p, miss = []; let n = 0; P.fresh(["SEEN_z1_f2_dusk_arrival", "F2_PASS_CLEARED"]);
-    for (const [id, col, row] of list) for (const side of [1, -1]) for (const dx of [-1, 0, 1]) {
-      UI.closeModal(); UI.switchScreen("ROAMING"); Roaming.start({ mapId: "floor_2", spawn: { col: col + dx, row: row + side * 5 } });
-      const m = Roaming.getMapInfo(), at = Roaming.getPosition(); if (at.col !== col + dx || at.row !== row + side * 5) continue; // lajur ini berbatu
-      n++; P.wins = 0; await P.sleep(60); P.tapCell(col, row - side * 4);
-      const t0 = performance.now(); while (!P.wins && performance.now() - t0 < 4000) await P.sleep(20);
-      if (!P.wins) miss.push([id, side, dx, Roaming.getPosition().row]); else await P.settle();
+  console.log("9. Kawanan bisa diputari di mesin, dan tetap memicu tempur bila didekati");
+  r = await ev(async ([plan, list, gates]) => {
+    const P = __p, out = { trips: [], hit: [] };
+    const walk = async (way, gate) => {
+      await P.go({ mapId: "floor_2", spawn: { col: way[0][0], row: way[0][1] } }); P.wins = 0;
+      const KEY = { "0,-1": "ArrowUp", "0,1": "ArrowDown", "-1,0": "ArrowLeft", "1,0": "ArrowRight" };
+      for (let i = 0; i < way.length - 1;) {
+        const d = [way[i + 1][0] - way[i][0], way[i + 1][1] - way[i][1]]; let j = i + 1;
+        while (j < way.length - 1 && way[j + 1][0] - way[j][0] === d[0] && way[j + 1][1] - way[j][1] === d[1]) j++;
+        // Ketuk paling jauh 4 sel ke depan di garis lurus: jalurnya hanya satu.
+        j = Math.min(j, i + 4); const code = KEY[d.join()], t0 = performance.now();
+        const at = () => Roaming.getPosition();
+        while ((at().col !== way[j][0] || at().row !== way[j][1]) && performance.now() - t0 < 8000 && !P.wins) { if (!Roaming.getRenderStats().player.moving) P.tapCell(way[j][0], way[j][1]); await P.sleep(16); }
+        if (P.wins || at().col !== way[j][0] || at().row !== way[j][1]) return { ok: false, at: at(), want: way[j], wins: P.wins, code };
+        i = j;
+      }
+      Roaming._test.useObject(gate); return { ok: true, wins: P.wins };
+    };
+    for (const i of [0, 1]) { P.fresh(["SEEN_z1_f2_dusk_arrival", "F2_PASS_CLEARED"]); out.trips.push(await walk(plan[i], gates[i])); await P.settle(); out.trips[i].map = Roaming.getState().mapId; }
+    P.fresh(["SEEN_z1_f2_dusk_arrival", "F2_PASS_CLEARED"]);
+    for (const [id, c, r] of list) {
+      UI.closeModal(); UI.switchScreen("ROAMING"); Roaming.start({ mapId: "floor_2", spawn: { col: c, row: r } });
+      P.wins = 0; const t0 = performance.now(); while (!P.wins && performance.now() - t0 < 5000) await P.sleep(20);
+      out.hit.push([id, P.wins, Roaming.getPosition()]); if (P.wins) await P.settle();
     }
-    return { n, miss };
-  }, guards.map((m) => [m.id, m.col, m.row]));
-  check("Lari lurus melewati tiap penjaga dari dua arah dan semua lajur selalu berujung tempur (" + r.n + " percobaan)", r.n >= 18 && !r.miss.length, r);
+    return out;
+  }, [plan, guards.map((m) => { const d = field([m.col, m.row], ["BLOCKER", "DOOR"]); let p = null; d.forEach((l, y) => l.forEach((v, x) => { if (!p && v === 4 && !ALL.some((o) => o.col === x && o.row === y)) p = [m.id, x, y]; })); return p; }), TRIPS.map((t) => t[1])]);
+  check("Berjalan memutar dari titik masuk ke desa dan dari desa ke tangga: tanpa satu pun laga", r.trips.every((t) => t.ok && t.wins === 0) && r.trips[0].map === "village_2" && r.trips[1].map === "floor_3", r.trips);
+  check("Berdiri 4 langkah dari tiap penjaga jalan tetap berujung tempur", r.hit.length === 4 && r.hit.every((x) => x[1] === 1), r.hit);
 
   console.log("10. Alur cerita Lantai 2");
   r = await ev(async () => {
@@ -443,9 +533,9 @@ async function partPage() {
     P.wins = 0; await P.walk("obj_stairs_2", { ms: 90000 }); await P.settle(); out.trip2 = P.wins; out.map = Roaming.getState().mapId;
     return out;
   });
-  check("Berjalan (ketuk peta) dari titik masuk ke desa: tepat 2 laga wajib", r.village === "village_2" && r.trip1 === 2, r);
+  check("Berjalan (ketuk peta) dari titik masuk ke desa: sampai, paling banyak 2 laga (" + r.trip1 + ")", r.village === "village_2" && r.trip1 <= 2, r);
   check("Tangga terkunci dengan teksnya; penghadang memutar adegan, F2_PASS_CLEARED, lalu hilang", r.before && r.locked.includes(obj("obj_stairs_2").lockedText) && r.scenes.includes("z1_f2_clear_pass") && r.flag && !r.after, r);
-  check("Berjalan dari desa ke tangga: tepat 2 laga wajib, sampai Lantai 3", r.map === "floor_3" && r.trip2 === 2, r);
+  check("Berjalan dari desa ke tangga: sampai Lantai 3, paling banyak 2 laga (" + r.trip2 + ")", r.map === "floor_3" && r.trip2 <= 2, r);
   check("Tanpa galat atau peringatan konsol", !errors.length, errors.slice(0, 5));
   await browser.close();
   srv.close();
@@ -453,7 +543,7 @@ async function partPage() {
 
 (async () => {
   partData();
-  await partPage();
+  if (process.argv[2] !== "data") await partPage();
   const fail = results.filter((r) => !r.ok).length;
   console.log("\nHasil: " + (results.length - fail) + "/" + results.length + " lulus.");
   process.exit(fail ? 1 : 0);
