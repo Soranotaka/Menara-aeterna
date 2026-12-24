@@ -6723,6 +6723,7 @@
       },
       "rewards": {
         "coins": 60,
+        "exp": 100,
         "items": [
           {
             "id": "potion",
@@ -6797,6 +6798,7 @@
       },
       "rewards": {
         "coins": 120,
+        "exp": 150,
         "items": [
           {
             "id": "potion",
@@ -6832,11 +6834,15 @@
       },
       "rewards": {
         "coins": 300,
+        "exp": 300,
         "items": [
           {
             "id": "potion",
             "qty": 2
           }
+        ],
+        "gear": [
+          "wpn_z1_r_sword"
         ],
         "setFlag": "L5_BOSS_CLEARED"
       },
@@ -6894,6 +6900,7 @@
       },
       "rewards": {
         "coins": 150,
+        "exp": 300,
         "items": [
           {
             "id": "potion",
@@ -6954,6 +6961,7 @@
       },
       "rewards": {
         "coins": 150,
+        "exp": 350,
         "items": [
           {
             "id": "high_potion",
@@ -7013,7 +7021,8 @@
         "kind": "STORY"
       },
       "rewards": {
-        "coins": 100
+        "coins": 100,
+        "exp": 350
       },
       "autoComplete": false
     },
@@ -7069,6 +7078,7 @@
       },
       "rewards": {
         "coins": 180,
+        "exp": 450,
         "items": [
           {
             "id": "potion",
@@ -7104,11 +7114,15 @@
       },
       "rewards": {
         "coins": 500,
+        "exp": 500,
         "items": [
           {
             "id": "potion",
             "qty": 3
           }
+        ],
+        "gear": [
+          "arm_z1_r_armor"
         ]
       },
       "autoComplete": true
@@ -7131,40 +7145,365 @@
       "id": "brd_z1_hunt",
       "type": "BOARD",
       "zone": 1,
-      "title": "Pembersihan Padang Lonceng",
-      "desc": "Kalahkan 5 monster di Zona 1 untuk menjaga jalur logistik Firstbell.",
+      "board": "town_z1",
+      "minFloor": 1,
+      "title": "Perburuan Serigala Padang",
+      "desc": "Kawanan Serigala Padang kerap berkeliaran di jalur padang luar Firstbell. Tumbangkan 4 Serigala Padang untuk menjaga keamanan rute awal.",
+      "target": 4,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_wolf"
+      },
+      "rewards": {
+        "coins": 40,
+        "exp": 50,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "brd_z1_raider": {
+      "id": "brd_z1_raider",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "town_z1",
+      "minFloor": 2,
+      "title": "Penertiban Penjarah Padang",
+      "desc": "Penjarah Padang sering menghadang pendaki di jalur padang dan perbukitan. Tumbangkan 4 Penjarah Padang untuk melonggarkan jalur pendakian.",
+      "target": 4,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_raider"
+      },
+      "rewards": {
+        "coins": 60,
+        "exp": 70
+      },
+      "autoComplete": false
+    },
+    "brd_z1_slime": {
+      "id": "brd_z1_slime",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "town_z1",
+      "minFloor": 2,
+      "title": "Pembersihan Lendir Embun",
+      "desc": "Lendir Embun yang beracun mulai menumpuk di jalur lembap sejak Lantai 2. Tumbangkan 5 Lendir Embun agar jalur menuju desa singgah tetap aman.",
       "target": 5,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_slime"
+      },
+      "rewards": {
+        "coins": 75,
+        "exp": 90,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "brd_z1_sentinel": {
+      "id": "brd_z1_sentinel",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "town_z1",
+      "minFloor": 3,
+      "title": "Penghancuran Penjaga Batu",
+      "desc": "Penjaga Batu Lonceng berperisai keras kerap menghalangi jalur reruntuhan mulai Lantai 3. Tumbangkan 3 Penjaga Batu Lonceng untuk membuka ruang gerak pendaki.",
+      "target": 3,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_sentinel"
+      },
+      "rewards": {
+        "coins": 100,
+        "exp": 110,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 1
+          }
+        ],
+        "materials": {
+          "mat_z1_e": 1
+        }
+      },
+      "autoComplete": false
+    },
+    "brd_z1_sweep_mid": {
+      "id": "brd_z1_sweep_mid",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "town_z1",
+      "minFloor": 4,
+      "title": "Sapu Bersih Dataran Mula",
+      "desc": "Tekanan monster di sepanjang Dataran Mula meningkat di berbagai lantai. Tumbangkan 8 monster jenis apa pun di Zona 1 untuk membantu menstabilkan jalur.",
+      "target": 8,
       "objective": {
         "kind": "KILL",
         "zone": 1
       },
       "rewards": {
-        "coins": 160,
-        "exp": 180,
+        "coins": 120,
+        "exp": 130,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 1
+          }
+        ],
         "materials": {
-          "mat_z1_u": 2
+          "mat_z1_e": 1
         }
-      }
+      },
+      "autoComplete": false
     },
-    "brd_z1_herb": {
-      "id": "brd_z1_herb",
+    "brd_z1_vanguard_cull": {
+      "id": "brd_z1_vanguard_cull",
       "type": "BOARD",
       "zone": 1,
-      "title": "Pasokan Material Awal",
-      "desc": "Kumpulkan 3 Material Umum Zona 1 (mat_z1_u) dari eksplorasi.",
-      "target": 3,
+      "board": "town_z1",
+      "minFloor": 6,
+      "title": "Pengamanan Jalur Atas Zona 1",
+      "desc": "Monster di lantai atas Dataran Mula mengganas dan menyulitkan pendaki yang melintas dari jalur Lantai 6. Tumbangkan 12 monster jenis apa pun di Zona 1 untuk mengamankan jalur atas.",
+      "target": 12,
       "objective": {
-        "kind": "COLLECT",
-        "materialId": "mat_z1_u"
+        "kind": "KILL",
+        "zone": 1
       },
       "rewards": {
-        "coins": 140,
-        "exp": 140,
-        "items": {
-          "bandage": 2,
-          "antidote": 2
+        "coins": 150,
+        "exp": 160,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 2
+          }
+        ],
+        "materials": {
+          "mat_z1_e": 2
         }
-      }
+      },
+      "autoComplete": false
+    },
+    "sq_z1_f2_slime": {
+      "id": "sq_z1_f2_slime",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "village_2",
+      "giver": "npc_elder_f2",
+      "title": "Lendir di Tepi Desa",
+      "desc": "Lendir Embun kerap merayap mendekati gerbang Desa Singgah Lantai 2. Tumbangkan 3 Lendir Embun, lalu ambil hadiah di papan quest desa.",
+      "target": 3,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_slime"
+      },
+      "rewards": {
+        "coins": 30,
+        "exp": 30,
+        "items": [
+          {
+            "id": "antidote",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "sq_z1_f3_sentinel": {
+      "id": "sq_z1_f3_sentinel",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "village_3",
+      "giver": "npc_elder_f3",
+      "title": "Langkah Berat di Ceruk Hutan",
+      "desc": "Penjaga Batu Lonceng mulai berkeliaran di sekitar reruntuhan dekat Desa Singgah Lantai 3. Tumbangkan 2 Penjaga Batu Lonceng, lalu ambil hadiah di papan quest desa.",
+      "target": 2,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_sentinel"
+      },
+      "rewards": {
+        "coins": 45,
+        "exp": 40,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "sq_z1_f3_lair": {
+      "id": "sq_z1_f3_lair",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "village_3",
+      "giver": "npc_elder_f3",
+      "title": "Sarang di Reruntuhan Barat",
+      "desc": "Para penjarah di Lantai 3 ternyata punya sarang di reruntuhan sisi barat. Masuki sarang itu dan kalahkan pemimpinnya, lalu ambil hadiah di papan quest desa.",
+      "target": 1,
+      "objective": {
+        "kind": "CLEAR",
+        "mdId": "md_z1_1"
+      },
+      "rewards": {
+        "coins": 60,
+        "exp": 60,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "sq_z1_f4_wolf": {
+      "id": "sq_z1_f4_wolf",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "village_4",
+      "giver": "npc_elder_f4",
+      "title": "Taring di Jalur Tebing",
+      "desc": "Kawanan Serigala Padang kerap turun ke jalur lekuk tebing sekitar Desa Singgah Lantai 4. Tumbangkan 4 Serigala Padang, lalu ambil hadiah di papan quest desa.",
+      "target": 4,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_wolf"
+      },
+      "rewards": {
+        "coins": 60,
+        "exp": 60,
+        "items": [
+          {
+            "id": "bandage",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "sq_z1_f6_raider": {
+      "id": "sq_z1_f6_raider",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "village_6",
+      "giver": "npc_elder_f6",
+      "title": "Penghadang Jalur Hutan",
+      "desc": "Penjarah Padang kerap mengintai pendaki di jalur hutan luar Desa Singgah Lantai 6. Tumbangkan 5 Penjarah Padang, lalu ambil hadiah di papan quest desa.",
+      "target": 5,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_raider"
+      },
+      "rewards": {
+        "coins": 75,
+        "exp": 70,
+        "items": [
+          {
+            "id": "smoke_bomb",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "sq_z1_f7_sentinel": {
+      "id": "sq_z1_f7_sentinel",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "village_7",
+      "giver": "npc_elder_f7",
+      "title": "Reruntuhan yang Terjaga",
+      "desc": "Penjaga Batu Lonceng di sekitar suaka reruntuhan Lantai 7 semakin sering menghadang jalur luar desa. Tumbangkan 4 Penjaga Batu Lonceng, lalu ambil hadiah di papan quest desa.",
+      "target": 4,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_sentinel"
+      },
+      "rewards": {
+        "coins": 90,
+        "exp": 90,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 1
+          },
+          {
+            "id": "bandage",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "sq_z1_f8_slime": {
+      "id": "sq_z1_f8_slime",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "village_8",
+      "giver": "npc_elder_f8",
+      "title": "Embun Racun Dataran Tinggi",
+      "desc": "Lendir Embun pekat menyebar di jalur batu berangin luar Desa Singgah Lantai 8. Tumbangkan 5 Lendir Embun, lalu ambil hadiah di papan quest desa.",
+      "target": 5,
+      "objective": {
+        "kind": "KILL",
+        "speciesId": "mon_z1_slime"
+      },
+      "rewards": {
+        "coins": 105,
+        "exp": 100,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 1
+          },
+          {
+            "id": "antidote",
+            "qty": 1
+          }
+        ]
+      },
+      "autoComplete": false
+    },
+    "sq_z1_f9_clear": {
+      "id": "sq_z1_f9_clear",
+      "type": "BOARD",
+      "zone": 1,
+      "board": "village_9",
+      "giver": "npc_elder_f9",
+      "title": "Menjaga Pos Terakhir",
+      "desc": "Kawanan monster di padang Lantai 9 kerap mendesak hingga dekat gerbang Desa Singgah. Tumbangkan 6 monster di Zona 1, lalu ambil hadiah di papan quest desa.",
+      "target": 6,
+      "objective": {
+        "kind": "KILL",
+        "zone": 1
+      },
+      "rewards": {
+        "coins": 120,
+        "exp": 120,
+        "items": [
+          {
+            "id": "potion",
+            "qty": 2
+          }
+        ],
+        "materials": {
+          "mat_z1_e": 2
+        }
+      },
+      "autoComplete": false
     },
     "bq_toma_1": {
       "id": "bq_toma_1",
