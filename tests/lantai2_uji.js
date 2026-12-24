@@ -179,7 +179,7 @@ function partData() {
   console.log("4. Monster");
   check("Sepuluh kawanan, ID 1-10, tanpa level, hanya tiga spesies", J(monsters.map((o) => o.id).sort()) === J(Array.from({ length: 10 }, (_, i) => "obj_mon_f2_" + (i + 1)).sort()) && monsters.every((o) => o.enemies.every((e) => PLAIN.includes(e.speciesId) && e.level === undefined)));
   check("Susunan sama: empat penjaga jalan (L M L M) dan enam di cabang (L L M M H H)", guards.length === 4 && J(guards.map(shape)) === J(["L", "M", "L", "M"]) && J(free.map(shape).sort()) === J(["H", "H", "L", "L", "M", "M"]), monsters.map((o) => [o.id, shape(o)]));
-  check("Jumlah EXP sepuluh kawanan tetap 1470", expOf(monsters) === 1470, expOf(monsters));
+  check("Jumlah EXP sepuluh kawanan 1070 (PE-9c: MOB 40, ELITE 95; dulu 1470)", expOf(monsters) === 1070, expOf(monsters));
   // Bisa diputari: SEMUA sel dalam 4 langkah dari tempat asal SEMUA kawanan ditutup sekaligus. Penghadang dianggap kalah, pintas tertutup.
   const reach = (n) => { const l = monsters.map((m) => field([m.col, m.row], ["BLOCKER", "DOOR"])); return (c, r) => l.some((d) => d[r][c] >= 0 && d[r][c] <= n); };
   const near4 = reach(4), WAYS = [["from_below", "obj_vgate_2"], ["default", "obj_vgate_2"], ["from_village", "obj_down_2"], ["from_village", "obj_stairs_2"], ["from_above", "obj_vgate_2"]];

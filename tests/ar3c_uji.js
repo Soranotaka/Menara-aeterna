@@ -78,8 +78,8 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   });
   // PE-10a: Break dan slot pindah ke ENEMY_TIER_DEFAULTS (diuji di tests/pe8b_break_uji.js).
   const row = (o) => JSON.stringify(Object.assign({ hp: 0, atk: 0, def: 0, spdBase: 0, spdPerZone: 5, spdPerIndex: 3, expPerZone: 0, coinPerZone: 0 }, o));
-  check("MOB: atk 1 -> 2 (PE-10b) -> 1,7 (FIX-5), expPerZone 40 -> 75 (FIX-3) -> 55 (FIX-4)", data.MOB === row({ hp: 1, atk: 1.7, def: 1, spdBase: 95, expPerZone: 55, coinPerZone: 30 }), data.MOB);
-  check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b), expPerZone 95 -> 180 (FIX-3) -> 130 (FIX-4)", data.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 130, coinPerZone: 65, matEDropPct: 25 }), data.ELITE);
+  check("MOB: atk 1 -> 2 (PE-10b) -> 1,7 (FIX-5), expPerZone 40 -> 75 (FIX-3) -> 55 (FIX-4) -> 40 (PE-9c)", data.MOB === row({ hp: 1, atk: 1.7, def: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), data.MOB);
+  check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b), expPerZone 95 -> 180 (FIX-3) -> 130 (FIX-4) -> 95 (PE-9c)", data.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 95, coinPerZone: 65, matEDropPct: 25 }), data.ELITE);
   check("LABYRINTH_BOSS: hanya atk berubah (1,4 -> 2,45 PE-10b)", data.LABYRINTH_BOSS === row({ hp: 8.5, atk: 2.45, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), data.LABYRINTH_BOSS);
   check("MINI_BOSS: hanya atk (1,53 -> 1,58 -> 2,75 PE-10b), spdBase 114 -> 108, matEDropPct 50 (HP, DEF tetap)",
     data.MINI_BOSS === row({ hp: 4.2, atk: 2.75, def: 1.2, spdBase: 108, expPerZone: 220, coinPerZone: 130, matEDropPct: 50 }), data.MINI_BOSS);

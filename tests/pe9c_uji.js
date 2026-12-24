@@ -376,12 +376,206 @@ function partExp() {
   console.log("\nG. EXP monster");
   check("EXP per zona: MOB 40, ELITE 95; kelas lain tetap", J(Object.keys(CLASS).map((k) => [k, CLASS[k].expPerZone])) === J(EXP_WANT), Object.keys(CLASS).map((k) => [k, CLASS[k].expPerZone]));
 }
+
+// ---------------------------------------------------------------------------- H: di halaman (alatnya sama dengan lantai2_uji.js)
+function installTools() {
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const P = window.__p = { scenes: [], toasts: [], sleep, wins: 0 };
+  const toast = UI.toast; UI.toast = (m, t) => { P.toasts.push(String(m)); toast(m, t); };
+  const start = Tempur.start; Tempur.start = function () { P.wins++; return start.apply(this, arguments); };
+  Cerita.trigger = (e, done) => setTimeout(() => done && done({ played: false }), 0); // peta saja; alur cerita diuji tu5
+  P.screen = () => UI.getScreen();
+  P.box = () => document.getElementById("quest-box");
+  async function fight() {
+    const T = Tempur._test;
+    if (!T.B || !T.B.active || T.B.phase === "ENDED") return;
+    T.manual(true);
+    for (let i = 0; i < 12 && T.B.active && T.B.phase !== "ENDED"; i++) { T.B.actionSeq++; T.killEnemies(); }
+    await sleep(250);
+  }
+  // Jalankan cerita, tempur, balon, dan kotak quest sampai peta menunggu pemain.
+  P.settle = async (opts) => {
+    const o = opts || {}, t0 = Date.now();
+    let calm = 0, lastKey = "";
+    while (Date.now() - t0 < (o.ms || 90000)) {
+      await sleep(25);
+      if (o.stopAt && P.scenes.includes(o.stopAt)) return "stop";
+      const scr = P.screen();
+      if (P.box()) { if (o.stopOnBox) return "box"; calm = 0; document.getElementById("btn-quest-ok").click(); continue; }
+      if (Roaming.getTalkBalloon()) { if (o.stopOnBalloon) return "balloon"; calm = 0; await sleep(260); if (Roaming.getTalkBalloon()) document.getElementById("talk-layer").click(); continue; }
+      const modal = document.getElementById("modal-root");
+      if (modal && !modal.hidden) { calm = 0; UI.closeModal(); continue; }
+      if (scr === "STORY") {
+        calm = 0;
+        const btns = Array.from(document.querySelectorAll("#story-choices button")).filter((x) => !x.disabled);
+        if (btns.length) btns[0].click(); else document.getElementById("story-box").click();
+        continue;
+      }
+      if (scr === "BATTLE") { calm = 0; await fight(); continue; }
+      if (scr === "ROAMING") {
+        const s = Roaming.getState(), still = s.engine !== "TIERED" || !Roaming.getRenderStats().player.moving;
+        const pos = Roaming.getPosition(), key = pos ? pos.mapId + pos.col + "," + pos.row : "-";
+        if (s.active && !s.hold && !s.paused && !UI.isQuestBoxBlocking() && still && key === lastKey) { if (++calm > 14) return "map"; } else calm = 0;
+        lastKey = key;
+        continue;
+      }
+      calm = 0;
+    }
+    throw new Error("tidak tenang: layar " + P.screen() + ", adegan " + P.scenes.slice(-3).join(",") + ", " + JSON.stringify(Roaming.getState()));
+  };
+  const info = () => Roaming.getMapInfo();
+  P.find = (id) => info().objects.find((o) => o.id === id);
+  P.tapCell = (c, r) => {
+    const cv = document.getElementById("roaming-canvas"), b = cv.getBoundingClientRect(), m = info();
+    let x, y;
+    if (m.engine === "TIERED") {
+      const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
+      x = b.left + ((c + 0.5) * 64 - cam.x) * k; y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
+    } else {
+      const cam = Roaming.getState().camera;
+      x = b.left + (c + 0.5) * 48 - cam.x; y = b.top + (r + 0.5) * 38 - cam.y;
+    }
+    cv.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, button: 0 }));
+  };
+  P.go = async (mapId, spawn) => { UI.closeModal(); UI.switchScreen("ROAMING"); Roaming.start(spawn ? { mapId, spawn } : { mapId }); return P.settle(); };
+  P.fresh = (flags) => { Tempur.stop(); Sistem.newGame("STANDARD"); Sistem.state.roster.sora.lv = 30; (flags || []).forEach((f) => Sistem.setFlag(f, true)); P.toasts.length = 0; P.wins = 0; };
+  P.at = () => { const p = Roaming.getPosition(); return [p.col, p.row]; };
+  P.modalBtn = (t) => Array.from(document.querySelectorAll("#modal-root button")).find((b) => b.textContent.trim() === t && b.offsetParent);
+  P.until = async (f, ms) => { const t0 = performance.now(); while (!f() && performance.now() - t0 < (ms || 5000)) await sleep(20); return Boolean(f()); };
+  // Sel bebas di sebelah objek, setingkat.
+  P.spot = (o) => { const m = info(); return [[0, 1], [0, -1], [-1, 0], [1, 0]].map(([x, y]) => [o.c + x, o.r + y]).find(([c, r]) => m.walkable[r][c] === "." && m.heights[r][c] === m.heights[o.r][o.c] && !m.objects.some((q) => q.c === c && q.r === r)); };
+  // Ikuti jalur sel demi sel dengan ketukan (paling jauh 4 sel lurus ke depan); berhenti bila ada laga.
+  P.follow = async (mapId, way) => {
+    await P.go(mapId, { col: way[0][0], row: way[0][1] }); P.wins = 0;
+    for (let i = 0; i < way.length - 1;) {
+      const d = [way[i + 1][0] - way[i][0], way[i + 1][1] - way[i][1]]; let j = i + 1;
+      while (j < way.length - 1 && way[j + 1][0] - way[j][0] === d[0] && way[j + 1][1] - way[j][1] === d[1]) j++;
+      j = Math.min(j, i + 4); const t0 = performance.now(), there = () => P.at().join() === way[j].join();
+      while (!there() && performance.now() - t0 < 8000 && !P.wins) { if (!Roaming.getRenderStats().player.moving) P.tapCell(way[j][0], way[j][1]); await sleep(16); }
+      if (P.wins || !there()) return { ok: false, at: P.at(), want: way[j], wins: P.wins };
+      i = j;
+    }
+    return { ok: true, wins: P.wins };
+  };
+}
+
+async function partPage() {
+  const { chromium } = require("playwright");
+  const srv = await startServer(), browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" }), errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Service Worker/.test(m.text())) errors.push(m.text()); });
+  await page.goto("http://127.0.0.1:" + srv.address().port + "/");
+  await page.waitForFunction(() => window.Sistem && window.Roaming && window.UI && window.Cerita && window.Tempur && window.AeternaStory);
+  await page.waitForTimeout(300);
+  await page.evaluate(installTools);
+  const ev = (f, a) => page.evaluate(f, a), ids = Object.keys(FLOORS), list = (id, t) => MAPS[id].objects.filter((o) => typeOf(o) === t);
+  let r;
+
+  const passed = (id) => list(id, "BLOCKER").map((o) => o.hideFlag); // penghadang sudah kalah
+
+  console.log("\nH1. Mesin membaca peta");
+  r = await ev(async (maps) => {
+    const P = __p, out = {};
+    for (const id of maps) { P.fresh(["F2_PASS_CLEARED"]); if (id === "md_z1_1") Sistem.devUnlockMiniDungeon("md_z1_1"); await P.go(id); const mons = Roaming.getMapInfo().objects.filter((o) => o.type === "MONSTER"); out[id] = { ok: Roaming.checkReachability(id).ok, danger: Roaming.getState().dangerActive, enc: mons.map((o) => [o.id, Roaming._test.monsterEncounter(o.id).enemies.map((e) => (e.tier || "MOB") + e.level)]) }; }
+    return out;
+  }, ids.concat("md_z1_1"));
+  ids.concat("md_z1_1").forEach((id) => { const f = MAPS[id].floor, x = r[id]; check(id + ": semua sel dan objek terjangkau, tanpa Danger Gauge, level MOB " + f + " / ELITE " + (f + 1), x.ok && x.danger === false && x.enc.length === list(id, "MONSTER").length && x.enc.every((e) => e[1].every((v) => v === "MOB" + f || v === "ELITE" + (f + 1))), x); });
+
+  console.log("\nH2. Jejak cerita dan batu kosong");
+  r = await ev(async (all) => {
+    const P = __p, out = {};
+    for (const [map, insc] of all) { P.fresh(["F2_PASS_CLEARED"]); if (map === "md_z1_1") Sistem.devUnlockMiniDungeon("md_z1_1"); await P.go(map);
+      for (const id of insc) { const o = P.find(id), s = P.spot(o), lines = []; await P.go(map, { col: s[0], row: s[1] }); const before = JSON.stringify([Sistem.state.inventory, Sistem.state.world.coins]); Roaming._test.useObject(id); await P.until(() => Roaming.getTalkBalloon());
+        while (Roaming.getTalkBalloon() && lines.length < 6) { lines.push(Roaming.getTalkBalloon().text); await P.sleep(300); document.getElementById("talk-layer").click(); await P.sleep(30); }
+        out[id] = { text: lines.join("\n"), hold: Roaming.getState().hold, same: before === JSON.stringify([Sistem.state.inventory, Sistem.state.world.coins]) }; } }
+    return out;
+  }, ids.concat("md_z1_1").map((m) => [m, list(m, "INSCRIPTION").map((o) => o.id)]));
+  { const bad = ids.concat("md_z1_1").flatMap((m) => list(m, "INSCRIPTION")).filter((o) => !r[o.id] || r[o.id].text !== o.lockedText || r[o.id].hold || !r[o.id].same).map((o) => [o.id, r[o.id]]); check("Semua " + Object.keys(r).length + " bacaan tampil utuh, kendali kembali, tidak memberi barang", !bad.length && Object.keys(r).length === 15, bad); }
+  // Pohon dan gapura: batang dan tajuknya digambar satu kali, sama letaknya dengan prop peta.
+  r = await ev(async () => {
+    const P = __p, C = CanvasRenderingContext2D.prototype, di = C.drawImage; let log = null; const out = {};
+    C.drawImage = function (img, ...a) { const m = log && this.canvas.id === "roaming-canvas" && /props\/(\w+)\.webp/.exec(img.src || ""); if (m) log.push(m[1] + ":" + a[0] + ":" + a[1]); return di.apply(this, arguments); };
+    try { for (const p of ["z1_tree_b", "z1_arch"]) {
+      AeternaMaps.test_tajuk = { id: "test_tajuk", mapType: "FLOOR", zone: 1, floor: 2, name: "t", w: 12, h: 14, danger: false, legend: "z1", tiles: Array(14).fill("g".repeat(12)), heights: Array(14).fill("0".repeat(12)), stairs: [], npcs: [], props: [{ prop: p, col: 3, row: 5 }], objects: [{ id: "a", type: "INSCRIPTION", col: 7, row: 5, prop: p, lockedText: "x" }], spawns: { default: { col: 5, row: 9, dir: "DOWN" } } };
+      await P.go("test_tajuk"); await P.sleep(400); log = []; await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); out[p] = [...new Set(log)].map((x) => x.split(":")).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]); log = null; } }
+    finally { C.drawImage = di; delete AeternaMaps.test_tajuk; }
+    return out;
+  });
+  check("Prasasti pohon dan gapura digambar utuh (batang + tajuk), sama dengan prop peta", ["z1_tree_b", "z1_arch"].every((p) => { const l = r[p]; return l.length === 4 && [0, 2].every((i) => l[i][0] === (i ? p + "_top" : p) && l[i + 1][0] === l[i][0] && l[i + 1][1] - l[i][1] === 256 && l[i][2] === l[i + 1][2]); }), r);
+
+  console.log("\nH3. Peti jebakan");
+  for (const id of ids) for (const t of list(id, "TRAP").filter((o) => o.chestId)) {
+    const chest = MAPS[id].objects.find((o) => o.id === t.chestId);
+    r = await ev(async ([map, chestId]) => {
+      const P = __p, out = {}; P.fresh(["F2_PASS_CLEARED"]); await P.go(map); const o = P.find(chestId), s = P.spot(o); await P.go(map, { col: s[0], row: s[1] });
+      out.bark = await P.until(() => { const a = Roaming._test.actors().find((x) => x.id === chestId); return a && a.bark; }, 3000);
+      const coins = Sistem.state.world.coins; Roaming._test.useObject(chestId); await P.until(() => P.modalBtn("Batal")); P.modalBtn("Batal").click(); await P.sleep(300); out.cancel = [P.wins, P.find(chestId).opened || false, Roaming.getState().hold];
+      Roaming._test.useObject(chestId); await P.until(() => P.modalBtn("Lanjutkan")); P.modalBtn("Lanjutkan").click(); await P.until(() => P.wins); await P.settle(); out.wins = P.wins; out.coins = Sistem.state.world.coins - coins;
+      P.toasts.length = 0; await P.go(map); out.again = !!Roaming.getMapInfo().objects.find((x) => x.id === chestId && x.opened); return out;
+    }, [id, t.chestId]);
+    check(t.id + ": tanda di dekat peti, Batal aman, Lanjutkan = " + t.waves.length + " gelombang lalu peti terbuka", r.bark && J(r.cancel) === "[0,false,false]" && r.wins === t.waves.length && r.coins >= (chest.loot.coins || 0), r);
+  }
+
+  console.log("\nH4. Jalan pintas");
+  for (const id of ids.filter((k) => MAPS[k].objects.some((o) => typeOf(o) === "DOOR"))) {
+    const n = MAPS[id].floor, door = list(id, "DOOR")[0];
+    r = await ev(async ([map, n, flags]) => {
+      const P = __p, D = "obj_door_f" + n + "_1", S = "obj_switch_f" + n + "_1", out = {}, shut = () => P.find(D).solid; P.fresh(flags); await P.go(map); const m = Roaming.getMapInfo();
+      Roaming._test.useObject(D); await P.settle(); out.text = P.toasts.slice(); out.shut = shut();
+      const s = P.spot(P.find(S)); await P.go(map, "from_above"); const a = P.at(), toS = Roaming._test.tapPath(s[0], s[1]); out.toSwitch = toS && toS.length; await P.follow(map, [a].concat(toS.map((x) => Array.isArray(x) ? x : [x.c, x.r]))); out.w1 = P.wins;
+      Roaming._test.useObject(S); await P.settle(); out.open = !shut(); out.flag = Sistem.hasFlag("F" + n + "_SHORTCUT_OPEN");
+      const d = AeternaMaps[map].spawns.default, way = Roaming._test.tapPath(d.col, d.row); out.way = way && way.length; const from = P.at();
+      out.walk = way && await P.follow(map, [from].concat(way.map((x) => Array.isArray(x) ? x : [x.c, x.r]))); await P.go(map); out.still = !shut(); return out;
+    }, [id, n, passed(id)]);
+    check(id + ": pintu tertutup memberi teksnya; tuas membuka; jalan dari tangga ke titik masuk (" + r.way + " langkah) tanpa laga; tetap terbuka", r.shut && r.text.includes(door.lockedText) && r.w1 === 0 && r.open && r.flag && r.way > 0 && r.way <= 45 && r.walk.ok && r.walk.wins === 0 && r.still, r);
+  }
+
+  console.log("\nH5. Kawanan: bisa diputari, tetap memicu tempur bila didekati");
+  for (const id of ids) {
+    r = await ev(async ([map, ways, flags]) => { const P = __p, out = []; for (const w of ways) { P.fresh(flags); out.push(await P.follow(map, w)); } return out; }, [id, plans[id], passed(id)]);
+    check(id + ": berjalan memutar sampai tujuan (" + plans[id].map((p) => p.length - 1).join(" + ") + " langkah) tanpa satu pun laga", r.every((t) => t.ok && t.wins === 0), r);
+  }
+  for (const id of ids.concat("md_z1_1")) {
+    const Z = tool(MAPS[id]), spots = list(id, "MONSTER").filter((o) => o.guard).map((m) => { const d = Z.field([m.col, m.row], ["BLOCKER", "DOOR"]); let p = null; d.forEach((l, y) => l.forEach((v, x) => { if (!p && v === (id === "md_z1_1" ? 3 : 4) && !MAPS[id].objects.concat(MAPS[id].npcs).some((o) => o.col === x && o.row === y)) p = [m.id, x, y]; })); return p; });
+    r = await ev(async ([map, spots]) => { const P = __p, out = []; P.fresh(["F2_PASS_CLEARED"]); if (map === "md_z1_1") Sistem.devUnlockMiniDungeon("md_z1_1"); for (const [id, c, r] of spots) { UI.closeModal(); UI.switchScreen("ROAMING"); Roaming.start({ mapId: map, spawn: { col: c, row: r } }); P.wins = 0; await P.until(() => P.wins, 6000); out.push([id, P.wins]); if (P.wins) await P.settle(); } return out; }, [id, spots]);
+    check(id + ": berdiri dekat tiap penjaga jalan berujung tempur", r.length === spots.length && r.length > 0 && r.every((x) => x[1] === 1), r);
+  }
+
+  console.log("\nH6. Pos istirahat dan kilauan");
+  r = await ev(async (maps) => {
+    const P = __p, out = { camp: {}, glint: {} };
+    for (const [map, camp, glints] of maps) {
+      P.fresh(["F2_PASS_CLEARED"]); await P.go(map);
+      if (camp) { const s = P.spot(P.find(camp)); await P.go(map, { col: s[0], row: s[1] }); Sistem.state.world.coins = 9999; Sistem.state.roster.sora.hp = 5; Roaming._test.useObject(camp); await P.until(() => P.modalBtn("Lanjutkan"), 3000); const b = P.modalBtn("Lanjutkan"); if (b) b.click(); await P.sleep(400); out.camp[map] = [Boolean(b), Sistem.state.roster.sora.hp > 5, Sistem.state.world.coins < 9999, Roaming.getState().hold]; await P.settle(); }
+      out.glint[map] = []; for (const id of glints) { const g = P.find(id), s = P.spot(g); await P.go(map, { col: s[0], row: s[1] }); P.toasts.length = 0; Roaming._test.useObject(id); await P.settle(); out.glint[map].push([id, Sistem.isObjectUsed(map, id), P.toasts.filter((t) => /^Mendapat /.test(t)).length]); }
+      await P.go(map); P.toasts.length = 0; for (const x of out.glint[map]) { const g = P.find(x[0]), s = g && P.spot(g); if (s) await P.go(map, { col: s[0], row: s[1] }); document.getElementById("btn-roam-act").click(); await P.settle(); } out.glint[map].push(["ulang", P.toasts.filter((t) => /^Mendapat /.test(t)).length === 0, 1]);
+    }
+    return out;
+  }, ids.map((id) => [id, (list(id, "CAMP")[0] || {}).id || null, list(id, "MATERIAL").map((o) => o.id)]));
+  Object.keys(r.camp).forEach((id) => check(id + ": pos istirahat memulihkan HP dengan koin, kendali kembali", J(r.camp[id]) === "[true,true,true,false]", r.camp[id]));
+  check("Pos istirahat ada di setiap peta yang datanya memuatnya", Object.keys(r.camp).length === ids.filter((id) => list(id, "CAMP").length).length && r.camp.floor_5, r.camp);
+  check("Semua kilauan dan bahan diambil sekali dan tidak muncul lagi", ids.every((id) => r.glint[id].length && r.glint[id].every((x) => x[1] === true && x[2] === 1)), r.glint);
+
+  console.log("\nH7. Beban gambar dibanding Lantai 2 (yang lolos uji HP)");
+  r = await ev(async (maps) => {
+    const P = __p, C = CanvasRenderingContext2D.prototype, di = C.drawImage; let n = 0; const out = {};
+    C.drawImage = function () { if (this.canvas.id === "roaming-canvas") n++; return di.apply(this, arguments); };
+    try { for (const [map, pts] of maps) { P.fresh(["F2_PASS_CLEARED"]); let max = 0; for (const [c, r] of pts) { UI.closeModal(); UI.switchScreen("ROAMING"); Roaming.start({ mapId: map, spawn: { col: c, row: r } }); await P.sleep(350); if (P.screen() !== "ROAMING") { await P.settle(); continue; } const f = Roaming.getRenderStats(); n = 0; await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); max = Math.max(max, f.cellsDrawn + f.propsDrawn + f.entitiesDrawn + (f.topsDrawn || 0)); } out[map] = max; } }
+    finally { C.drawImage = di; }
+    return out;
+  }, [["floor_2", tool(MAPS.floor_2).route("from_below", "obj_vgate_2", GATE).concat(tool(MAPS.floor_2).route("from_village", "obj_stairs_2", GATE)).filter((x, i) => i % 12 === 0)]].concat(ids.map((id) => [id, plans[id].flat().filter((x, i) => i % 12 === 0)])));
+  check("Benda yang digambar per layar tidak lebih dari 115% Lantai 2 (" + J(r) + ")", ids.every((id) => r[id] > 0 && r[id] <= r.floor_2 * 1.15), r);
+  check("Tidak ada galat atau peringatan di konsol", !errors.length, errors);
+  await browser.close(); srv.close();
+}
 module.exports = { tool, FLOORS };
 
 if (require.main === module) (async () => {
   Object.keys(FLOORS).filter((k) => !ONLY || k === ONLY).forEach(partFloor);
   if (!ONLY || ONLY === "md_z1_1") partMd();
   if (!ONLY) partExp();
+  if (process.argv[2] !== "data") await partPage();
   const fail = results.filter((r) => !r.ok).length;
   console.log("\nHasil: " + (results.length - fail) + "/" + results.length + " lulus.");
   process.exit(fail ? 1 : 0);

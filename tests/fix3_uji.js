@@ -35,7 +35,7 @@ function partData() {
   const texts = skills.map((s) => s.desc + " " + ((s.milestoneLv5 && s.milestoneLv5.desc) || ""));
   check("Teks skill (termasuk Lv5) tanpa BREAK[ ], tanpa rahasia, peti, atau jebakan", !texts.some((t) => /BREAK\[|rahasia|\bpeti\b|jebakan/i.test(t)), texts.filter((t) => /BREAK\[|rahasia|\bpeti\b|jebakan/i.test(t)));
   const M = D.ENEMY_CLASS_MULTS;
-  check("EXP per zona: MOB 55, ELITE 130 (FIX-4), MINI_BOSS tetap 220", J([M.MOB.expPerZone, M.ELITE.expPerZone, M.MINI_BOSS.expPerZone]) === "[55,130,220]");
+  check("EXP per zona: MOB 40, ELITE 95 (PE-9c), MINI_BOSS tetap 220", J([M.MOB.expPerZone, M.ELITE.expPerZone, M.MINI_BOSS.expPerZone]) === "[40,95,220]");
   check("Koin per zona tidak berubah (MOB 30, ELITE 65)", M.MOB.coinPerZone === 30 && M.ELITE.coinPerZone === 65);
   const roam = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
   check("Danger Gauge (FIX-4): 0,032 / 0,041 / 0,055", roam.includes("? 0.032 : (state.mapType === 'FLOOR' ? 0.041 : 0.055)"));
