@@ -302,12 +302,15 @@ function installTools() {
     const p = Roaming.getPosition();
     throw new Error("tidak sampai ke " + id + " di " + map + " (posisi " + p.col + "," + p.row + ", objek " + P.find(id).c + "," + P.find(id).r + ")");
   };
-  // Mondar-mandir sampai pengukur bahaya memicu laga, sampai syarat terpenuhi.
+  // Berburu sampai syarat terpenuhi: kawanan di peta, atau mondar-mandir bila peta memakai pengukur bahaya.
   P.hunt = async (done) => {
     for (let i = 0; i < 120; i++) {
       await P.settle();
       if (done()) return i;
       const m = info(), p = Roaming.getPosition();
+      // PE-9c: lantai tanpa pertemuan acak; datangi kawanan terdekat yang terlihat di peta.
+      const pack = m.objects.filter((o) => o.type === "MONSTER" && o.visible).sort((a, b) => Math.hypot(a.c - p.col, a.r - p.row) - Math.hypot(b.c - p.col, b.r - p.row))[0];
+      if (pack) { P.tapCell(pack.c, pack.r); continue; }
       const free = (c, r) => m.walkable[r] && m.walkable[r][c] === "." && !m.objects.some((o) => o.c === c && o.r === r) && m.heights[r][c] === m.heights[p.row][p.col];
       const cells = [];
       for (let d = 4; d >= 1 && !cells.length; d--) [[d, 0], [-d, 0], [0, d], [0, -d]].forEach(([x, y]) => { if (free(p.col + x, p.row + y)) cells.push([p.col + x, p.row + y]); });

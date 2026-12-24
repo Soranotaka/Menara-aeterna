@@ -39,7 +39,7 @@ function partData() {
   check("Koin per zona tidak berubah (MOB 30, ELITE 65)", M.MOB.coinPerZone === 30 && M.ELITE.coinPerZone === 65);
   const roam = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
   check("Danger Gauge (FIX-4): 0,032 / 0,041 / 0,055", roam.includes("? 0.032 : (state.mapType === 'FLOOR' ? 0.041 : 0.055)"));
-  check("BUILD v3.13-70 (Kartu Jelajah)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-70";'));
+  check("BUILD v3.13-71 (Kartu Jelajah)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-71";'));
   check("index.html dan roaming.js tanpa tombol btn-roam-exit", !/btn-roam-exit/.test(roam + fs.readFileSync(path.join(ROOT, "index.html"), "utf8")));
 }
 
@@ -134,6 +134,9 @@ function installTools() {
       await P.settle();
       if (done()) return i;
       const m = info(), p = Roaming.getPosition();
+      // PE-9c: lantai tanpa pertemuan acak; datangi kawanan terdekat yang terlihat di peta.
+      const pack = m.objects.filter((o) => o.type === "MONSTER" && o.visible).sort((a, b) => Math.hypot(a.c - p.col, a.r - p.row) - Math.hypot(b.c - p.col, b.r - p.row))[0];
+      if (pack) { P.tapCell(pack.c, pack.r); continue; }
       const free = (c, r) => m.walkable[r] && m.walkable[r][c] === "." && !m.objects.some((o) => o.c === c && o.r === r) && m.heights[r][c] === m.heights[p.row][p.col];
       const cells = [];
       for (let d = 4; d >= 1 && !cells.length; d--) [[d, 0], [-d, 0], [0, d], [0, -d]].forEach(([x, y]) => { if (free(p.col + x, p.row + y)) cells.push([p.col + x, p.row + y]); });
@@ -233,7 +236,7 @@ async function partFlow(browser, base, size) {
     await __p.settle();
     const block = __p.find("obj_block_f1");
     // Kartu Jelajah: tangga naik (jauh di utara) baru ditandai sesudah petaknya terungkap.
-    const up = __p.find("obj_stairs_1"), open = Sistem.getExplored("floor_1").includes(Math.floor(up.r / 4) * 11 + Math.floor(up.c / 4));
+    const up = __p.find("obj_stairs_1"), open = Sistem.getExplored("floor_1").includes(Math.floor(up.r / 4) * 16 + Math.floor(up.c / 4));
     return { story: block.story, up: up.visible, open, marks: __p.marks(), line: document.getElementById("quest-line").textContent, hidden: document.getElementById("quest-line").hidden };
   });
   check("Lantai 1: penghadang dengan adegan siap diberi \"!\" (dunia dan minimap)", r.story && r.marks.some((m) => m.kind === "STORY" && m.id === "obj_block_f1"), r);

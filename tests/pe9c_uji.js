@@ -1,0 +1,355 @@
+/* Uji otomatis PE-9c: peta Lantai 1, 3, 4, 5 yang digambar ulang, md_z1_1 dengan kawanan di peta, dan EXP monster.
+ * Bagian A-G memeriksa data (aturan langkah sama dengan mesin); bagian H berjalan di halaman.
+ * Jalankan dari akar repo:  node tests/pe9c_uji.js          (Playwright + Chromium)
+ *                           node tests/pe9c_uji.js data     hanya data (tanpa halaman)
+ *                           node tests/pe9c_uji.js data floor_3   satu peta
+ */
+"use strict";
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+
+const ROOT = path.resolve(__dirname, "..");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+  ".png": "image/png", ".webp": "image/webp", ".mp3": "audio/mpeg" };
+const J = JSON.stringify;
+global.window = global;
+require(path.join(ROOT, "js/data_master.js"));
+require(process.env.PETA || path.join(ROOT, "js/peta_z1.js"));
+const MAPS = global.AeternaMaps, LEGEND = MAPS.LEGEND.z1, D = global.AeternaData, CLASS = D.ENEMY_CLASS_MULTS;
+const ONLY = process.argv[3];
+
+const results = [];
+function check(name, cond, info) {
+  results.push({ name, ok: !!cond });
+  console.log((cond ? "  LULUS " : "  GAGAL ") + name + (cond || info === undefined ? "" : "  -> " + J(info).slice(0, 900)));
+}
+function startServer() {
+  return new Promise((resolve) => {
+    const srv = http.createServer((req, res) => {
+      const u = decodeURIComponent(new URL(req.url, "http://x").pathname);
+      const f = path.join(ROOT, u === "/" ? "index.html" : u);
+      if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end("404"); return; }
+      res.writeHead(200, { "Content-Type": TYPES[path.extname(f)] || "application/octet-stream" });
+      fs.createReadStream(f).pipe(res);
+    });
+    srv.listen(0, "127.0.0.1", () => resolve(srv));
+  });
+}
+
+// ---------------------------------------------------------------------------- Isi yang diminta kartu
+const items = (...a) => a.map(([id, qty]) => ({ id, qty }));
+const T2 = (a, b) => a + "\n" + b;
+const ROCK_TEXT = "Batu besar berlumut. Tidak ada yang istimewa.";
+const FLOORS = {
+  floor_1: {
+    maxW: 72, trips: [["from_town", "obj_stairs_1"]], starts: ["default"], must: ["obj_down_1", "obj_stairs_1", "obj_block_f1"],
+    gates: ["obj_down_1", "obj_stairs_1"], spawns: ["default", "from_above", "from_town"], short: { from: ["default", "from_town"], to: "obj_stairs_1", text: "Pintu ini terkunci rapat dari sisi seberang. Tuas pembukanya ada dekat tangga." },
+    guards: "L L", free: "L L M", species: ["wolf"],
+    chests: { obj_chest_f1_1: { coins: 45, items: items(["potion", 1]), materials: items(["mat_z1_u", 1]) }, obj_chest_f1_2: { coins: 25, items: items(["bandage", 1]) }, obj_chest_f1_3: { materials: items(["mat_z1_u", 2]) } }, best: "obj_chest_f1_1",
+    glints: 5, glintLoot: [{ coins: 15 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }], mats: { obj_mat_f1_1: "mat_z1_u", obj_mat_f1_2: "mat_z1_u" },
+    hp: ["obj_trap_f1_1", 15, 8],
+    npcs: [
+      ["npc_guard_f1_1", "npc_guard", "Angin padang ini terasa cukup kencang.", ["Serigala Padang sering bergerak berkelompok di balik bukit rendah. Jangan lengah saat melintas.", "Kalau butuh istirahat atau mengisi perbekalan, Kota Firstbell masih dekat di arah selatan."]],
+      ["npc_villager_f1_1", "npc_villager", "Rumput di sekitar jalan makin tinggi.", ["Aku biasa memetik herbal di dekat semak hijau sini, tapi tidak berani terlalu jauh ke utara.", "Jalan setapak ini selalu jadi jalur paling aman buat keluar masuk gerbang kota."]],
+      ["npc_player_f1_4", "npc_player", "Padang rumputnya luas sekali, ya.", ["Dari atas bukit rendah ini, gerbang Kota Firstbell di selatan masih kelihatan jelas.", "Aku sedang mengatur napas sebentar sebelum lanjut menyusuri jalan setapak ke utara."]],
+      ["npc_player_f1_5", "npc_player", "Gerak Serigala Padang cukup lincah.", ["Kalau cuma melihat semak hijau yang bergoyang, kadang susah menebak arah lompatan serigala.", "Lebih aman menjaga jarak dulu daripada langsung maju tanpa memperhatikan sekitar."]]
+    ],
+    insc: [
+      ["obj_insc_f1_1", "z1_fence", T2("Pagar kayu tua berdiri di tepi jalan setapak yang berumput.", "Ada ukiran panah: selatan ke Kota Firstbell, utara ke tangga Lantai 2."), "road"],
+      ["obj_insc_f1_2", "z1_barrel", T2("Sebuah tong kayu retak tergeletak di ujung jalur buntu ini.", "Rumput liar sudah tumbuh tinggi di sekelilingnya. Isinya kosong."), "end"],
+      ["obj_insc_f1_3", "z1_rock_l", T2("Permukaan batu besar ini rata dan halus seperti sering diduduki pelintas.", "Dari sini, hamparan padang rumput dan semak hijau terlihat membentang luas."), "hill"]
+    ], warn: []
+  },
+  floor_3: {
+    maxW: 96, trips: [["from_below", "obj_vgate_3"], ["from_village", "obj_stairs_3"]], starts: ["default"], must: ["obj_down_3", "obj_stairs_3", "obj_vgate_3", "obj_mdgate_1", "obj_block_f3"],
+    gates: ["obj_down_3", "obj_stairs_3", "obj_vgate_3", "obj_mdgate_1"], spawns: ["default", "from_above", "from_below", "from_dungeon", "from_village"], short: { from: ["default", "from_below"], to: "obj_stairs_3", text: "Pintu ini terkunci dari sisi seberang. Ada tuas pembuka di dekat tangga naik." },
+    block: "obj_block_f3", guards: "L M L M", free: "L L M M H H", species: ["wolf", "raider", "slime", "sentinel"], quest: "sq_z1_f3_sentinel",
+    chests: { obj_chest_f3_1: { coins: 90, items: items(["potion", 1], ["bandage", 1]) }, obj_chest_f3_2: { materials: items(["mat_z1_e", 1]) }, obj_chest_f3_3: { coins: 50, items: items(["antidote", 1]) } }, best: "obj_chest_f3_2", trapChest: ["obj_trap_f3_1", "obj_chest_f3_2"],
+    glints: 6, glintLoot: [{ coins: 25 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }], mats: { obj_mat_f3_1: "mat_z1_u", obj_mat_f3_2: "mat_z1_u", obj_mat_f3_3: "mat_z1_u" },
+    hp: ["obj_trap_f3_2", 25, 10], ruin: "obj_ruin_f3_1",
+    npcs: [
+      ["npc_guard_f3_1", "npc_guard", "Kabut di hutan ini cepat menebal.", ["Akar besar di jalur ini sering tertutup lumut licin. Perhatikan pijakanmu saat melangkah.", "Kalau mendengar getaran berat dari balik kabut, besar kemungkinan Penjaga Batu Lonceng mendekat."]],
+      ["npc_villager_f3_1", "npc_villager", "Lumut basah di akar ini licin sekali.", ["Udara hutan ini selalu lembap, jadi aku hanya mengambil lumut kering di dekat tepi jalan utama.", "Lendir Embun sering bersembunyi di sela akar lembap. Jangan sampai kakimu salah menginjaknya."]],
+      ["npc_player_f3_1", "npc_player", "Jarak pandang di balik kabut pendek.", ["Pepohonan di lantai ini rapat sekali. Aku berhenti sebentar buat mengingat arah tangga di utara.", "Penjarah Padang kadang memanfaatkan kabut tipis untuk menyergap dari balik batang pohon."]],
+      ["npc_player_f3_2", "npc_player", "Suara langkah di hutan ini bergema.", ["Aku membawa penawar racun tambahan sejak melihat banyak Lendir Embun di jalur lembap ini.", "Serigala Padang juga kadang menyelinap di semak. Di hutan begini, telinga harus tetap peka."]]
+    ],
+    insc: [
+      ["obj_insc_f3_1", "z1_tree_b", T2("Batang pohon besar ini berlumut tebal, ada goresan panah mengarah ke utara.", "Akarnya yang melintang di tanah tampak basah dan licin oleh embun hutan."), "road"],
+      ["obj_insc_f3_2", "z1_barrel", T2("Sebuah tong kayu tua yang lembap tergeletak miring di ujung jalan cabang ini.", "Isinya sudah kosong, hanya menyisakan bau kayu basah dan daun gugur."), "end"],
+      ["obj_insc_f3_3", "z1_bush", T2("Rimbunan semak basah ini rebah ke tanah, tertimpa air dan daun gugur.", "Jejak lendir samar menempel di daunnya, tanda Lendir Embun pernah lewat."), "road"]
+    ], warn: ["obj_insc_f3_3"]
+  },
+  floor_4: {
+    maxW: 96, trips: [["from_below", "obj_vgate_4"], ["from_village", "obj_stairs_4"]], starts: ["default"], must: ["obj_down_4", "obj_stairs_4", "obj_vgate_4", "obj_block_f4"],
+    gates: ["obj_down_4", "obj_stairs_4", "obj_vgate_4"], spawns: ["default", "from_above", "from_below", "from_village"], short: { from: ["default", "from_below"], to: "obj_stairs_4", text: "Pintu ini terkunci rapat dari sisi seberang. Ada tuas pengait di dekat tangga." },
+    block: "obj_block_f4", guards: "L M L M", free: "L L M M H H", species: ["wolf", "raider", "slime", "sentinel"], quest: "sq_z1_f4_wolf",
+    chests: { obj_chest_f4_1: { coins: 120, items: items(["smoke_bomb", 1], ["potion", 1]) }, obj_chest_f4_2: { gear: ["acc_z1_u_acc"] }, obj_chest_f4_3: { coins: 60, items: items(["bandage", 1]) } }, best: "obj_chest_f4_2", trapChest: ["obj_trap_f4_1", "obj_chest_f4_2"],
+    glints: 6, glintLoot: [{ coins: 30 }, { items: items(["potion", 1]) }, { items: items(["antidote", 1]) }], mats: { obj_mat_f4_1: "mat_z1_u", obj_mat_f4_2: "mat_z1_u", obj_mat_f4_3: "mat_z1_e" },
+    hp: ["obj_trap_f4_2", 30, 10], ruin: "obj_ruin_f4_1",
+    npcs: [
+      ["npc_guard_f4_1", "npc_guard", "Angin tebing di sini kencang sekali.", ["Jalur tebing ini sempit dan berangin. Jangan sampai terlalu mepet ke tepi saat menghindar.", "Penjaga Batu Lonceng sering berpatroli di sekitar pilar reruntuhan batu menuju utara."]],
+      ["npc_villager_f4_1", "npc_villager", "Batu di pinggir tebing mudah rontok.", ["Embusan angin dari lembah kadang membawa debu batu. Aku selalu berjalan merapat ke dinding tebing.", "Serigala Padang kadang berlari cepat di jalur sempit ini, jadi tetap awas dengan sekelilingmu."]],
+      ["npc_player_f4_1", "npc_player", "Zirah Penjaga Batu keras sekali.", ["Tebasan biasa sering memantul di tameng Penjaga Batu Lonceng. Lenganku sampai terasa pegal.", "Aku sedang mengatur napas di balik pilar reruntuhan ini sebelum lanjut menyusuri arah utara."]],
+      ["npc_player_f4_2", "npc_player", "Pilar batu ini cocok buat berlindung.", ["Penjarah Padang suka mengintai dari balik pilar reruntuhan, lalu melempar asap di jalan sempit.", "Lendir Embun juga kadang menempel di sela batu lembap. Harus benar-benar cermat melihat pijakan."]]
+    ],
+    insc: [
+      ["obj_insc_f4_1", "z1_arch", T2("Gapura batu tua ini berdiri kokoh di tengah jalur tebing yang terus berangin.", "Ukirannya sudah aus dimakan cuaca, menyisakan bekas goresan tameng batu."), "road"],
+      ["obj_insc_f4_2", "z1_crate", T2("Sebuah peti kayu tua yang tutupnya sudah terlepas tergeletak di ujung cabang.", "Bagian dalamnya kosong dan berdebu, tampaknya bekas kotak bekal pelintas."), "end"],
+      ["obj_insc_f4_3", "z1_fence", T2("Deretan pagar kayu pembatas tepi tebing ini tampak miring diterpa angin kuat.", "Beberapa pasaknya mulai longgar, menandakan pinggiran jalur ini tidak kokoh."), "road"]
+    ], warn: []
+  },
+  floor_5: {
+    maxW: 72, trips: [["from_below", "obj_dgate_5"]], starts: ["default"], must: ["obj_down_5", "obj_stairs_5", "obj_dgate_5", "obj_camp_5"], extra: [["from_dungeon", "obj_stairs_5"], ["from_below", "obj_stairs_5"]],
+    gates: ["obj_down_5", "obj_stairs_5", "obj_dgate_5"], spawns: ["default", "from_above", "from_below", "from_dungeon"],
+    guards: "L M", free: "L M H", species: ["wolf", "raider", "slime", "sentinel"],
+    chests: { obj_chest_f5_1: { coins: 140, items: items(["potion", 1], ["bandage", 1]) }, obj_chest_f5_2: { materials: items(["mat_z1_u", 2]) }, obj_chest_f5_3: { coins: 70, items: items(["antidote", 1]) } }, best: "obj_chest_f5_1", trapChest: ["obj_trap_f5_1", "obj_chest_f5_1"],
+    glints: 7, glintLoot: [{ coins: 35 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }, { materials: items(["mat_z1_u", 1]) }], mats: { obj_mat_f5_1: "mat_z1_u", obj_mat_f5_2: "mat_z1_u", obj_mat_f5_3: "mat_z1_e" },
+    hp: ["obj_trap_f5_2", 35, 10], old: ["kensei", "shiori"], camp: "obj_camp_5",
+    npcs: [
+      ["npc_player_f5_1", "npc_player", "Tidak ada desa di lembah batu ini.", ["Lantai ini tidak punya penginapan. Untung ada pos istirahat dekat gerbang batu besar di utara.", "Aku memeriksa persediaan ramuan dulu di sini sebelum lanjut menyusuri jalur menuju tangga timur."]],
+      ["npc_player_f5_2", "npc_player", "Kabut tipis lembah ini terasa dingin.", ["Penjaga Batu Lonceng di lembah sempit ini terasa berat. Lenganku masih pegal menahan pukulannya.", "Di celah batu begini, ruang menghindar tidak banyak. Lebih aman menjaga jarak sejak awal."]],
+      ["npc_player_f5_3", "npc_player", "Gerbang batu di utara itu besar sekali.", ["Ukirannya tampak sangat tua. Dari arah gerbang batu besar itu, udaranya terasa jauh lebih dingin.", "Gerbang batu ada di utara, tangga ada di timur. Siapkan bekal sebelum memilih arah."]],
+      ["npc_player_f5_4", "npc_player", "Jalur ke tangga timur cukup berliku.", ["Penjarah Padang dan Serigala Padang sering muncul di tikungan batu menuju arah timur.", "Lendir Embun juga kadang menempel di sudut lembap lembah. Jangan lengah meski kabutnya tipis."]]
+    ],
+    insc: [
+      ["obj_insc_f5_1", "z1_rock_l", T2("Sebuah batu besar berdiri di tengah persimpangan lembah batu yang berkabut.", "Goresan kasar di sisinya menunjuk utara ke gerbang dan timur ke arah tangga."), "road"],
+      ["obj_insc_f5_2", "z1_rock_s", T2("Tumpukan batu kecil tersusun rapi di ujung jalan cabang yang sepi ini.", "Tampaknya sengaja ditumpuk pelintas sebagai penanda agar tidak salah berbelok."), "end"],
+      ["obj_insc_f5_3", "z1_barrel", T2("Sebuah tong kayu kosong diletakkan miring di tepi pos istirahat dekat gerbang.", "Permukaannya lembap dan dingin, berbintik embun dari kabut tipis lembah."), "camp"]
+    ], warn: []
+  }
+};
+
+// ---------------------------------------------------------------------------- Alat peta (aturan langkah mesin)
+const typeOf = (o) => o.type || o.kind;
+const key = (c, r) => c + "|" + r;
+const STEPS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+const dist = (a, b) => Math.hypot(a.col - b.col, a.row - b.row);
+const GATE = ["BLOCKER", "BOSS"]; // penghadang dianggap kalah, pintu pintas TERTUTUP
+const OPEN = ["BLOCKER", "BOSS", "DOOR"];
+function tool(M) {
+  const ALL = M.objects.concat(M.npcs.map((n) => Object.assign({ type: "NPC" }, n)));
+  const Z = { M, ALL };
+  Z.obj = (id) => ALL.find((o) => o.id === id);
+  Z.spawn = (n) => [M.spawns[n].col, M.spawns[n].row];
+  Z.propCells = new Set([].concat(...M.props.filter((p) => p.solid !== false).map((p) => { const f = p.foot || { w: 1, h: 1 }, l = []; for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) l.push(key(p.col + x, p.row + y)); return l; })));
+  Z.stairs = new Set(M.stairs.map((s) => key(s.col, s.row)));
+  const H = Z.H = (c, r) => +M.heights[r][c];
+  const land = Z.land = (c, r) => c >= 0 && r >= 0 && c < M.w && r < M.h && LEGEND[M.tiles[r][c]].walk;
+  Z.step = (c, r, x, y) => { const a = H(c, r), b = H(x, y); return a === b || (y === r - 1 && b === a + 1 && Z.stairs.has(key(c, r))) || (y === r + 1 && a === b + 1 && Z.stairs.has(key(x, y))); };
+  // gone = jenis atau ID objek yang dianggap hilang; ban(c, r) = sel ditutup; from = satu sel atau daftar sel.
+  Z.field = (from, gone, ban) => {
+    const solid = new Set(ALL.filter((o) => !["TRAP", "MONSTER"].includes(typeOf(o)) && !(gone || []).some((g) => g === typeOf(o) || g === o.id)).map((o) => key(o.col, o.row)));
+    const list = Array.isArray(from[0]) ? from : [from], d = Array.from({ length: M.h }, () => Array(M.w).fill(-1)), q = list.slice(); list.forEach(([c, r]) => { d[r][c] = 0; });
+    for (let i = 0; i < q.length; i++) {
+      const [c, r] = q[i];
+      for (const [dx, dy] of STEPS) {
+        const x = c + dx, y = r + dy;
+        if (!land(x, y) || d[y][x] >= 0 || Z.propCells.has(key(x, y)) || solid.has(key(x, y)) || (ban && ban(x, y)) || !Z.step(c, r, x, y)) continue;
+        d[y][x] = d[r][c] + 1; q.push([x, y]);
+      }
+    }
+    return d;
+  };
+  Z.beside = (d, o) => STEPS.map(([x, y]) => [o.col + x, o.row + y]).filter(([c, r]) => land(c, r) && d[r][c] >= 0 && H(c, r) === H(o.col, o.row)).map(([c, r]) => [c, r, d[r][c]]).sort((a, b) => a[2] - b[2])[0] || null;
+  Z.steps = (from, to, gone, ban) => { const b = Z.beside(Z.field(Z.spawn(from), gone, ban), Z.obj(to)); return b ? b[2] : -1; };
+  // Semua sel yang dilewati salah satu jalur terpendek: [c, r, langkah].
+  Z.route = (from, to, gone) => {
+    const a = Z.field(Z.spawn(from), gone), g = Z.beside(a, Z.obj(to)), out = []; if (!g) return out; const b = Z.field([g[0], g[1]], gone);
+    for (let r = 0; r < M.h; r++) for (let c = 0; c < M.w; c++) if (a[r][c] >= 0 && b[r][c] >= 0 && a[r][c] + b[r][c] === g[2]) out.push([c, r, a[r][c]]);
+    return out;
+  };
+  // Lebar di satu sel = bentang sel jalan, mendatar atau tegak (hiasan diabaikan, sama dengan lantai2_uji).
+  Z.span = (c, r) => { let a = c, b = c; while (land(a - 1, r)) a--; while (land(b + 1, r)) b++; return b - a + 1; };
+  Z.vspan = (c, r) => { let a = r, b = r; while (land(c, a - 1)) a--; while (land(c, b + 1)) b++; return b - a + 1; };
+  Z.wide = (o) => Math.min(Z.span(o.col, o.row), Z.vspan(o.col, o.row));
+  // Badan 3x3 setingkat (atau tepat di tangga 3 sel) bisa digeser dari satu benda ke benda lain, hiasan ikut dihitung.
+  // Hiasan yang mengapit pintu pintas dan penghadang cerita dikecualikan (celah 1 sel memang di sana).
+  const narrow = ALL.filter((o) => ["DOOR", "BLOCKER"].includes(typeOf(o)));
+  const flank = (c, r) => narrow.some((o) => o.row === r && Math.abs(o.col - c) <= 2);
+  const body = (c, r) => {
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if (!land(c + x, r + y) || (Z.propCells.has(key(c + x, r + y)) && !flank(c + x, r + y))) return false;
+    for (let y = -1; y <= 1; y++) if (H(c - 1, r + y) !== H(c, r + y) || H(c + 1, r + y) !== H(c, r + y)) return false;
+    for (let y = 0; y <= 1; y++) if (H(c, r + y) !== H(c, r + y - 1) && ![-1, 0, 1].every((x) => Z.stairs.has(key(c + x, r + y)))) return false;
+    return true;
+  };
+  Z.fatField = (o) => {
+    let a = null; for (let n = 0; n <= 4 && !a; n++) for (let y = -n; y <= n && !a; y++) for (let x = -n; x <= n; x++) if (land(o.col + x, o.row + y) && body(o.col + x, o.row + y)) { a = [o.col + x, o.row + y]; break; }
+    const seen = new Set(); if (!a) return seen; seen.add(key(...a)); const q = [a];
+    for (let i = 0; i < q.length; i++) for (const [x, y] of STEPS) { const n = [q[i][0] + x, q[i][1] + y]; if (!seen.has(key(...n)) && land(...n) && body(...n)) { seen.add(key(...n)); q.push(n); } }
+    return seen;
+  };
+  Z.fatNear = (seen, o, n) => { for (let y = -n; y <= n; y++) for (let x = -n; x <= n; x++) if (seen.has(key(o.col + x, o.row + y))) return true; return false; };
+  return Z;
+}
+const shape = (o) => {
+  const e = o.enemies, n = new Set(e.map((x) => x.speciesId)).size, elite = e.filter((x) => x.tier === "ELITE").length;
+  if (e.some((x) => x.level !== undefined)) return "?";
+  if (elite) return e.length === 2 && elite === 1 ? "H" : "?";
+  return e.length === 2 && n === 1 ? "L" : e.length === 3 && n <= 2 ? "M" : "?";
+};
+const has = (m, s) => m.enemies.some((e) => e.speciesId === "mon_z1_" + s);
+const NAMES = { wolf: /Serigala/, slime: /Lendir/, raider: /Penjarah/, sentinel: /Penjaga Batu/ };
+const plans = {}; // jalur memutar untuk bagian H
+
+function partFloor(id) {
+  const C = FLOORS[id], M = MAPS[id], Z = tool(M), { obj, field, spawn, steps, beside, ALL } = Z, F = M.floor;
+  const mons = M.objects.filter((o) => typeOf(o) === "MONSTER"), guards = mons.filter((o) => o.guard), free = mons.filter((o) => !o.guard);
+  console.log("\n" + id + " (" + M.w + " x " + M.h + ")");
+  // ---------------------------------------------------------------- A
+  check("A1 danger false, ukuran " + M.w + "x" + M.h + ", semua baris lengkap", M.danger === false && M.w <= C.maxW && M.h <= 96 && M.tiles.length === M.h && M.heights.length === M.h && M.tiles.concat(M.heights).every((l) => l.length === M.w));
+  check("Nama titik muncul lengkap, ID tidak ganda", J(Object.keys(M.spawns).sort()) === J(C.spawns) && new Set(ALL.map((o) => o.id)).size === ALL.length, Object.keys(M.spawns));
+  const all = field(spawn("default"), OPEN), closed = field(spawn("default"), GATE), door = ALL.find((o) => typeOf(o) === "DOOR"); let open = 0; const lost = [], lostClosed = [];
+  const solid = new Set(ALL.filter((o) => !["TRAP", "MONSTER", "BLOCKER", "DOOR"].includes(typeOf(o))).map((o) => key(o.col, o.row)));
+  for (let r = 0; r < M.h; r++) for (let c = 0; c < M.w; c++) if (Z.land(c, r) && !Z.propCells.has(key(c, r)) && !solid.has(key(c, r))) { open++; if (all[r][c] < 0) lost.push([c, r]); if (closed[r][c] < 0 && !(door && door.col === c && door.row === r)) lostClosed.push([c, r]); }
+  check("A8 semua sel terhubung ke default, juga saat pintu pintas tertutup", !lost.length && !lostClosed.length, [lost.length, lost.slice(0, 9), lostClosed.length, lostClosed.slice(0, 9)]);
+  const share = open / (M.w * M.h);
+  check("A2 40-50% peta bisa diinjak (" + (share * 100).toFixed(1) + "%)", share >= 0.4 && share <= 0.505);
+  const seen = new Set(), flat = [], levels = new Set();
+  for (let r = 0; r < M.h; r++) for (let c = 0; c < M.w; c++) {
+    if (!Z.land(c, r) || Z.propCells.has(key(c, r)) || seen.has(key(c, r))) continue; const h = Z.H(c, r), q = [[c, r]]; seen.add(key(c, r)); levels.add(h); let stair = false;
+    for (let i = 0; i < q.length; i++) { const [a, b] = q[i]; if (Z.stairs.has(key(a, b + 1))) stair = true; STEPS.forEach(([x, y]) => { const n = [a + x, b + y]; if (Z.land(...n) && !Z.propCells.has(key(...n)) && Z.H(...n) === h && !seen.has(key(...n))) { seen.add(key(...n)); q.push(n); } }); }
+    if (h > 0 && !stair) flat.push([c, r, q.length]);
+  }
+  check("A3 tingkat " + [...levels].sort().join(",") + "; tiap dataran tinggi punya tangga; semua tangga sah", levels.size >= 2 && !flat.length && M.stairs.every((s) => Z.land(s.col, s.row) && Z.land(s.col, s.row - 1) && Z.H(s.col, s.row - 1) === Z.H(s.col, s.row) + 1), flat);
+  const hiddenCells = []; // sel jalan tidak tertutup tebing yang lebih tinggi di selatannya
+  for (let r = 0; r < M.h; r++) for (let c = 0; c < M.w; c++) if (Z.land(c, r)) for (let k = 1; k <= 2 && r + k < M.h; k++) if (M.tiles[r + k][c] !== "." && Z.H(c, r + k) - Z.H(c, r) >= k) hiddenCells.push([c, r]);
+  check("Tidak ada sel jalan yang tertutup tebing di selatannya", !hiddenCells.length, hiddenCells.slice(0, 9));
+
+  const routes = C.trips.map(([a, b]) => Z.route(a, b, GATE)), len = C.trips.map(([a, b]) => steps(a, b, GATE)), main = [].concat(...routes);
+  const toMain = (o) => Math.min(...main.map(([c, r]) => Math.hypot(c - o.col, r - o.row)));
+  const fromMain = field(main.map(([c, r]) => [c, r]), GATE), offMain = (o) => { if (typeOf(o) === "MONSTER" || typeOf(o) === "TRAP") return fromMain[o.row][o.col]; const b = beside(fromMain, o); return b ? b[2] : -1; };
+  C.trips.forEach(([a, b], i) => check("A4 perjalanan " + a + " -> " + b + ": " + len[i] + " langkah (150-190)", len[i] >= 150 && len[i] <= 190));
+  const wide = routes.map((rt) => { const by = []; rt.forEach(([c, r, d]) => { by[d] = Math.max(by[d] || 0, Math.min(Z.span(c, r), Z.vspan(c, r))); }); let areas = 0, run = 0, thin = 0, worst = 0; by.forEach((w) => { if (w >= 12) { thin = 0; if (++run === 5) areas++; } else { run = 0; worst = Math.max(worst, ++thin); } }); return { areas, sempit: worst }; });
+  check("A2 minimal 4 area luas, ruas sempit <= 12: " + J(wide), wide.every((w) => w.areas >= 4 && w.sempit <= 12), wide);
+  const fatFrom = Z.fatField(obj(C.gates[0])), goals = ALL.filter((o) => ["CHEST", "INSCRIPTION", "STAIRS_NEXT", "STAIRS_DOWN", "VILLAGE_GATE", "DUNGEON_GATE", "MD_GATE", "MONSTER", "CAMP", "SWITCH", "NPC", "MATERIAL"].includes(typeOf(o)));
+  const thinTo = goals.filter((o) => !Z.fatNear(fatFrom, o, 3)).map((o) => o.id), lean = []; M.tiles.forEach((l, r) => [...l].forEach((ch, c) => { if (Z.land(c, r) && (Z.span(c, r) < 3 || Z.vspan(c, r) < 3)) lean.push([c, r]); }));
+  check("A2 leher jalan >= 3 sel (hiasan dan tingkat ikut dihitung) ke semua benda", !thinTo.length && !lean.length, [thinTo, lean.slice(0, 9)]);
+  // A5: peta tanpa leher jalan (bentang <= 6 sel) terpisah menjadi ruang dan dataran; yang tidak dilewati jalur utama harus berisi sesuatu.
+  const POI = ALL.filter((o) => ["CHEST", "MONSTER", "INSCRIPTION", "MD_GATE", "STAIRS_NEXT", "SWITCH", "NPC", "CAMP"].includes(typeOf(o))), inMain = new Set(main.map(([c, r]) => key(c, r))), seen5 = new Set(), empty = [], neck = (c, r) => Math.min(Z.span(c, r), Z.vspan(c, r)) <= 6; let side = 0;
+  for (let r = 0; r < M.h; r++) for (let c = 0; c < M.w; c++) {
+    if (!Z.land(c, r) || seen5.has(key(c, r))) continue; const k = neck(c, r), h = Z.H(c, r), q = [[c, r]]; seen5.add(key(c, r));
+    for (let i = 0; i < q.length; i++) STEPS.forEach(([x, y]) => { const n = [q[i][0] + x, q[i][1] + y]; if (Z.land(...n) && neck(...n) === k && (k || Z.H(...n) === h) && !seen5.has(key(...n))) { seen5.add(key(...n)); q.push(n); } });
+    if (q.some(([x, y]) => inMain.has(key(x, y)))) continue; side++;
+    const joins = new Set(); if (k) q.forEach(([x, y]) => STEPS.forEach(([a, b]) => { if (Z.land(x + a, y + b) && !neck(x + a, y + b)) joins.add(a + "," + b); }));
+    if (q.length >= 9 && !(k && joins.size >= 2) && !POI.some((o) => q.some(([x, y]) => Math.abs(x - o.col) + Math.abs(y - o.row) <= 1))) empty.push([c, r, q.length, k]);
+  }
+  check("A5 tiap cabang dan dataran (" + side + " di luar jalur utama) berisi peti, kawanan, jejak cerita, orang, atau batu", side >= 3 && !empty.length, empty);
+  check("A8 semua gerbang, tangga, dan objek wajib tercapai saat pintu tertutup", C.must.concat(Object.keys(C.chests), C.ruin || [], C.insc.map((x) => x[0]), C.short ? ["obj_switch_f" + F + "_1"] : []).every((x) => obj(x) && steps("default", x, GATE) >= 0), C.must.filter((x) => steps("default", x, GATE) < 0));
+  if (C.short) {
+    const flag = "F" + F + "_SHORTCUT_OPEN", dr = obj("obj_door_f" + F + "_1"), sw = obj("obj_switch_f" + F + "_1");
+    check("A6 pintu dan tuas: ID, flag, teks", dr && sw && typeOf(dr) === "DOOR" && dr.openFlag === flag && dr.lockedText === C.short.text && typeOf(sw) === "SWITCH" && sw.setFlag === flag);
+    const cut = C.short.from.map((s) => [steps(s, C.short.to, OPEN), steps(s, C.short.to, GATE)]);
+    check("A6 lewat pintas " + cut.map((x) => x[0]).join(" / ") + " langkah (maks 40); tertutup: jalan panjang", cut.every((x) => x[0] > 0 && x[0] <= 40 && x[1] >= 150), cut);
+    check("A6 tuas di sisi tangga", steps("from_above", sw.id, GATE) >= 0 && steps("from_above", sw.id, GATE) <= 10 && steps("default", sw.id, GATE) >= 140);
+    const lane = Z.route(C.short.from[1], C.short.to, OPEN);
+    check("A6 pintas tanpa monster (tiap kawanan > 8 sel dari lorong)", mons.every((m) => lane.every(([c, r]) => Math.hypot(c - m.col, r - m.row) > 8)), mons.map((m) => [m.id, Math.min(...lane.map(([c, r]) => Math.round(Math.hypot(c - m.col, r - m.row))))]));
+  } else check("A6 tanpa jalan pintas", !door && !ALL.some((o) => typeOf(o) === "SWITCH"));
+  if (C.block) {
+    const vil = C.trips[1][0], vg = C.trips[0][1];
+    check("A7 penghadang menutup satu-satunya jalan ke tangga; desa tidak tertutup", steps(vil, C.block, []) > 0 && steps(vil, C.short.to, []) === -1 && steps("from_below", vg, []) === len[0] && steps("from_above", "obj_switch_f" + F + "_1", []) >= 0);
+  }
+
+  // ---------------------------------------------------------------- B
+  const sorted = (l) => l.map(shape).sort().join(" ");
+  check("B kawanan di jalan " + C.guards + ", di cabang " + C.free, sorted(guards) === C.guards.split(" ").sort().join(" ") && sorted(free) === C.free.split(" ").sort().join(" "), mons.map((m) => [m.id, shape(m)]));
+  const order = guards.map((m) => { for (let i = 0, base = 0; i < routes.length; base += len[i++] + 1) { const d = field([m.col, m.row], OPEN), hit = routes[i].filter(([c, r]) => d[r][c] >= 0 && d[r][c] <= 4).map((x) => x[2]); if (hit.length) return [base + Math.min(...hit), i, shape(m), m.id]; } return [1e9, -1, "?", m.id]; }).sort((a, b) => a[0] - b[0]);
+  check("B urutan di jalan per perjalanan: " + order.map((x) => x[2]).join(" ") + " (tiap penjaga <= 4 langkah dari jalur utama)", order.map((x) => x[2]).join(" ") === C.guards && order.every((x, k) => x[1] === (routes.length === 1 ? 0 : Math.floor(k / 2))), order);
+  const sp = new Set([].concat(...mons.map((m) => m.enemies.map((e) => e.speciesId.replace("mon_z1_", "")))));
+  check("B spesies: " + C.species.join(", "), J([...sp].sort()) === J(C.species.slice().sort()));
+  check("B M = 2 sejenis + 1 lain (Lantai 1 hanya punya serigala)", F === 1 || mons.filter((m) => shape(m) === "M").every((m) => new Set(m.enemies.map((e) => e.speciesId)).size === 2));
+  if (C.quest) {
+    const q = D.QUEST_CATALOG[C.quest], s = q.objective.speciesId, l = free.filter((m) => m.enemies.some((e) => e.speciesId === s)), n = l.reduce((a, m) => a + m.enemies.filter((e) => e.speciesId === s).length, 0);
+    check("B " + C.quest + ": " + n + " target di cabang (butuh " + q.target + "), sebagian bersarang", n >= q.target && l.some((a) => l.some((b) => a !== b && dist(a, b) <= 7)), l.map((m) => m.id));
+  }
+  const near = mons.map((m) => field([m.col, m.row], OPEN)), near4 = (c, r) => near.some((d) => d[r][c] >= 0 && d[r][c] <= 4);
+  const ways = []; C.trips.concat(C.extra || []).forEach(([a, b]) => ways.push([a, b])); C.starts.forEach((s) => ways.push([s, C.trips[0][1]])); if (C.block) ways.push([C.trips[1][0], C.gates[0]], ["from_above", C.trips[0][1]]); else ways.push(["from_above", C.gates[0]]);
+  const round = ways.map(([a, b]) => [a + " -> " + b, steps(a, b, GATE), steps(a, b, GATE, near4)]);
+  check("B semua kawanan ditutup sekaligus (4 langkah): tersambung, memutar maks +20: " + round.map((x) => x[2] - x[1]).join(", "), round.every((x) => x[1] > 0 && x[2] > 0 && x[2] - x[1] <= 20), round);
+  const shut = mons.map((m, i) => { const f = field(spawn("default"), GATE, (c, r) => near[i][r][c] >= 0 && near[i][r][c] <= 4); return [m.id].concat(ALL.filter((o) => !["MONSTER", "TRAP", "BLOCKER", "DOOR"].includes(typeOf(o)) && !beside(f, o)).map((o) => o.id)); });
+  check("B ditutup sendirian: hanya peti atau prasasti yang dijaganya yang ikut tertutup", shut.every((x) => x.slice(1).every((i) => /chest|insc|ruin/.test(i) && dist(obj(i), obj(x[0])) <= 7)), shut.filter((x) => x.length > 1));
+  check("B tidak ada kawanan di leher jalan (sekitarnya >= 12 sel dua arah)", mons.every((m) => Z.wide(m) >= 12), mons.map((m) => [m.id, Z.span(m.col, m.row), Z.vspan(m.col, m.row)]).filter((x) => x[1] < 12 || x[2] < 12));
+  check("B kawanan di cabang minimal 8 langkah dari jalur utama", free.every((m) => offMain(m) >= 8), free.map((m) => [m.id, offMain(m)]));
+  const safe = Object.values(M.spawns).concat(C.gates.map(obj));
+  check("B minimal 6 sel dari titik muncul, gerbang, dan tangga lantai", mons.every((m) => safe.every((s) => dist(m, s) >= 6)), mons.map((m) => [m.id, Math.min(...safe.map((s) => Math.round(dist(m, s) * 10) / 10))]).filter((x) => x[1] < 6));
+  const bad = new Set([...Z.stairs, ...M.stairs.map((s) => key(s.col, s.row - 1)), ...Z.propCells, ...ALL.filter((o) => typeOf(o) !== "MONSTER").map((o) => key(o.col, o.row))]);
+  check("B monster berdiri di sel yang sah, ID obj_mon_f" + F + "_1.." + mons.length, mons.every((m) => Z.land(m.col, m.row) && !bad.has(key(m.col, m.row))) && J(mons.map((m) => m.id).sort()) === J(mons.map((_, i) => "obj_mon_f" + F + "_" + (i + 1)).sort()));
+
+  // ---------------------------------------------------------------- C
+  const chests = M.objects.filter((o) => typeOf(o) === "CHEST"), glints = M.objects.filter((o) => typeOf(o) === "MATERIAL");
+  check("C tiga peti dengan isi kartu", chests.length === 3 && Object.keys(C.chests).every((i) => obj(i) && J(obj(i).loot) === J(C.chests[i])), chests.map((o) => [o.id, o.loot]));
+  check("C ketiga peti di cabang (>= 8 langkah dari jalur utama)", chests.every((o) => offMain(o) >= 8), chests.map((o) => [o.id, offMain(o)]));
+  const guardOf = (o) => mons.filter((m) => dist(m, o) <= 7).reduce((a, m) => a + (shape(m) === "H" ? 3 : shape(m) === "M" ? 2 : 1), 0) + (C.trapChest && C.trapChest[1] === o.id ? 3 : 0);
+  check("C peti terbaik (" + C.best + ") paling jauh atau paling dijaga", chests.every((o) => o.id === C.best || guardOf(o) < guardOf(obj(C.best)) || steps("default", o.id, GATE) < steps("default", C.best, GATE)), chests.map((o) => [o.id, guardOf(o), steps("default", o.id, GATE)]));
+  check("C kilauan total " + C.glints + ", isi sesuai", glints.length === C.glints && Object.keys(C.mats).every((i) => obj(i).materialId === C.mats[i] && obj(i).qty === 1) && J(C.glintLoot) === J(C.glintLoot.map((_, i) => (obj("obj_glint_f" + F + "_" + (i + 1)) || {}).loot)), glints.map((o) => o.id));
+  check("C semua kilauan di jalur utama (<= 2 sel)", glints.every((o) => toMain(o) <= 2), glints.map((o) => [o.id, Math.round(toMain(o) * 10) / 10]).filter((x) => x[1] > 2));
+  // Persimpangan = sel jalur utama tempat cabang (peti, kawanan, prasasti jauh, gerbang) berpisah. Kilauan berikutnya harus di layar.
+  const forks = new Map();
+  ALL.filter((o) => ["CHEST", "MD_GATE", "INSCRIPTION", "DOOR"].includes(typeOf(o)) || (typeOf(o) === "MONSTER" && !o.guard) || (F === 5 && o.id === "obj_stairs_5")).forEach((o) => {
+    const start = typeOf(o) === "MONSTER" ? [o.col, o.row] : (beside(fromMain, o) || []).slice(0, 2); if (!start.length || (offMain(o) < 8 && typeOf(o) !== "DOOR")) return;
+    const back = field(start, OPEN); let best = null;
+    routes.forEach((rt, i) => rt.forEach(([c, r, d]) => { const v = back[r][c]; if (v >= 0 && (!best || v < best[0])) best = [v, c, r, i, d]; })); if (best) forks.set(o.id, best);
+  });
+  const dark = []; forks.forEach(([, c, r, i, d], who) => {
+    // Pemain di titik percabangan (atau 2 langkah di sekitarnya di jalur) melihat kilauan yang ada di depan.
+    const spots = routes[i].filter(([x, y]) => Math.abs(x - c) + Math.abs(y - r) <= 2);
+    const next = glints.filter((g) => { const at = routes[i].filter(([x, y]) => Math.hypot(x - g.col, y - g.row) <= 2); return at.length && Math.max(...at.map((x) => x[2])) > d; });
+    if (!spots.some(([x, y]) => next.some((g) => Math.abs(g.col - x) <= 5 && Math.abs(g.row - y) <= 8))) dark.push([who, c, r, i, d]);
+  });
+  check("C dari tiap persimpangan (" + forks.size + " cabang) kilauan berikutnya terlihat di layar", forks.size >= 3 && !dark.length, dark);
+  if (C.camp) {
+    const camp = obj(C.camp), dg = obj("obj_dgate_5");
+    check("C pos istirahat di depan gerbang dungeon, tanpa monster dalam 8 sel", camp && typeOf(camp) === "CAMP" && camp.prop === "z1_safe_spot" && dist(camp, dg) <= 6 && mons.every((m) => dist(m, camp) > 8), camp);
+  }
+
+  // ---------------------------------------------------------------- D
+  if (C.trapChest) {
+    const [t, c] = C.trapChest.map(obj);
+    check("D peti jebakan: " + t.id + " -> " + c.id + ", tanpa insightReq, peti terbaik", t.chestId === c.id && !("insightReq" in t) && t.mode === "WAVE" && t.waves.length === 2 && c.id === C.best && t.col === c.col && t.row === c.row);
+  }
+  const hp = obj(C.hp[0]), isHp = (c, r) => c === hp.col && r === hp.row, noHp = field(spawn("default"), GATE, isHp); let stuck = 0; closed.forEach((l, r) => l.forEach((v, c) => { if (v >= 0 && noHp[r][c] < 0 && !isHp(c, r)) stuck++; }));
+  check("D " + hp.id + " (HP " + C.hp[1] + ", insight " + C.hp[2] + ") di jalur samping yang bisa diputari", hp.mode === "HP" && hp.damage === C.hp[1] && hp.insightReq === C.hp[2] && stuck === 0 && offMain(hp) >= 4 && ALL.filter((o) => typeOf(o) === "TRAP" && !o.chestId).length === 1, [stuck, offMain(hp)]);
+  if (C.ruin) { const o = obj(C.ruin); check("D batu kosong " + C.ruin + " di cabang", o && typeOf(o) === "INSCRIPTION" && o.prop === "z1_rock_l" && o.mark === false && o.lockedText === ROCK_TEXT && offMain(o) >= 8, o && offMain(o)); }
+
+  // ---------------------------------------------------------------- E
+  check("E empat orang: sosok, langkah, teks persis", C.npcs.every(([i, ch, bark, talk]) => { const n = obj(i); return n && n.charId === ch && (n.roam || 0) === (ch === "npc_player" ? 0 : 2) && J([].concat(n.bark)) === J([bark]) && J(n.talk) === J(talk); }) && M.npcs.length === 4 + (F === 1 ? 3 : (C.old || []).length), M.npcs.map((n) => n.id));
+  const folk = C.npcs.map((x) => obj(x[0]));
+  check("E orang di area luas dan tidak menutup jalan", folk.every((n) => Z.span(n.col, n.row) >= 12 && Z.vspan(n.col, n.row) >= 8 && ways.every(([a, b]) => steps(a, b, GATE, (c, r) => Math.hypot(c - n.col, r - n.row) <= (n.roam || 0)) > 0) && toMain(n) <= 8), folk.map((n) => [n.id, Z.span(n.col, n.row), Z.vspan(n.col, n.row), Math.round(toMain(n))]));
+
+  // ---------------------------------------------------------------- F
+  check("F jejak cerita: prop dan teks persis", C.insc.every(([i, prop, text]) => obj(i) && typeOf(obj(i)) === "INSCRIPTION" && obj(i).prop === prop && obj(i).lockedText === text && fs.existsSync(path.join(ROOT, "assets/props", prop + ".webp"))) && ALL.filter((o) => typeOf(o) === "INSCRIPTION").length === C.insc.length + (C.ruin ? 1 : 0));
+  check("F letak: tepi jalur <= 4 sel, ujung cabang >= 8 langkah", C.insc.every(([i, , , where]) => (where === "road" ? toMain(obj(i)) <= 4 : where === "end" ? offMain(obj(i)) >= 8 : where === "hill" ? Z.H(obj(i).col, obj(i).row) > Math.min(...levels) : dist(obj(i), obj(C.camp)) <= 5)), C.insc.map(([i]) => [i, Math.round(toMain(obj(i))), offMain(obj(i))]));
+  const layers = []; routes.forEach((rt) => { const by = []; rt.forEach(([c, r, d]) => (by[d] = by[d] || []).push([c, r])); layers.push(...by); });
+  const zone4 = (l) => { const f = l.map((m) => field([m.col, m.row], OPEN)); return layers.findIndex((x) => x.some(([c, r]) => f.some((d) => d[r][c] >= 0 && d[r][c] <= 4))); };
+  C.warn.forEach((i) => {
+    const o = obj(i), k = Object.keys(NAMES).filter((n) => NAMES[n].test(o.lockedText)), b = beside(field(spawn("default"), GATE), o), d = field([b[0], b[1]], GATE);
+    const list = mons.filter((m) => has(m, k[0])).map((m) => [d[m.row][m.col], m.id]).sort((x, y) => x[0] - y[0]);
+    const zone = zone4(mons.filter((m) => has(m, k[0]))), at = layers.map((l) => Math.min(...l.map(([c, r]) => Math.hypot(c - o.col, r - o.row)))), step = at.indexOf(Math.min(...at));
+    check("F " + i + " dibaca 6-15 langkah sebelum kawanan pertama " + k[0] + " (" + J(list[0]) + "; di jalur " + (zone - step) + " langkah sebelum jarak kejarnya)", list[0][0] >= 6 && list[0][0] <= 15 && zone - step >= 1, [list, step, zone]);
+  });
+  // Orang yang menyebut monster dilewati sebelum kawanan pertama spesies itu di jalur utama.
+  const talkers = folk.map((n) => { const text = n.talk.join(" "), kinds = Object.keys(NAMES).filter((k) => NAMES[k].test(text) && mons.some((m) => has(m, k))); if (!kinds.length) return null; const at = layers.map((l) => Math.min(...l.map(([c, r]) => Math.hypot(c - n.col, r - n.row)))), step = at.indexOf(Math.min(...at)); return [n.id, kinds.join("+"), step, Math.min(...kinds.map((k) => { const z = zone4(guards.filter((m) => has(m, k))); return z < 0 ? 1e9 : z; }))]; }).filter(Boolean);
+  check("E/F orang yang menyebut monster ditemui sebelum kawanan jalan pertama spesies itu", talkers.every((x) => x[2] < x[3]), talkers);
+  const chased = []; mons.forEach((m, i) => ALL.filter((o) => typeOf(o) === "INSCRIPTION" && o.mark !== false || typeOf(o) === "NPC").forEach((o) => { const b = beside(near[i], o); if (b && b[2] <= 4) chased.push([o.id, m.id, b[2]]); }));
+  check("F tempat membaca dan orang di luar jarak kejar (4 langkah) semua kawanan", !chased.length, chased);
+  const twin = ALL.filter((o) => Z.propCells.has(key(o.col, o.row)) || ALL.some((q) => q !== o && q.col === o.col && q.row === o.row && !(o.chestId === q.id || q.chestId === o.id))).map((o) => o.id);
+  check("Tidak ada benda yang bertumpuk", !twin.length, twin);
+
+  // Jalur memutar untuk dijalankan di mesin: di luar 4 langkah semua kawanan dan 7 langkah kawanan cabang.
+  const calm = (c, r) => near4(c, r) || mons.some((m, i) => !m.guard && near[i][r][c] >= 0 && near[i][r][c] <= 7);
+  plans[id] = C.trips.map(([a, b]) => {
+    const f = field(spawn(a), GATE, calm), g = beside(f, obj(b)); if (!g) return null;
+    const back = field([g[0], g[1]], GATE, calm), out = [spawn(a)]; let at = spawn(a), dir = null;
+    while (back[at[1]][at[0]] > 0) { const ok = STEPS.filter(([x, y]) => Z.land(at[0] + x, at[1] + y) && back[at[1] + y][at[0] + x] === back[at[1]][at[0]] - 1 && Z.step(at[0], at[1], at[0] + x, at[1] + y)); dir = ok.find((d) => dir && d[0] === dir[0] && d[1] === dir[1]) || ok[0]; at = [at[0] + dir[0], at[1] + dir[1]]; out.push(at); }
+    return out;
+  });
+  check("Ada jalur memutar di luar jangkauan mondar-mandir kawanan cabang", plans[id].every((p) => p && p.length > 100));
+}
+module.exports = { tool, FLOORS };
+
+(async () => {
+  Object.keys(FLOORS).filter((k) => !ONLY || k === ONLY).forEach(partFloor);
+  const fail = results.filter((r) => !r.ok).length;
+  console.log("\nHasil: " + (results.length - fail) + "/" + results.length + " lulus.");
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });
