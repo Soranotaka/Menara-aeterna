@@ -133,7 +133,7 @@ q = load([{ id: "brd_z1_hunt", type: "BOARD", progress: 5, target: 5 }], []);
 check("progres dibatasi target", q.active[0].progress === 4, q.active[0]);
 q = load([], ["brd_z1_hunt"]);
 check("yang sudah selesai tetap selesai", J(q.completed) === J(["brd_z1_hunt"]) && !ids("town_z1").includes("brd_z1_hunt"));
-check("BUILD v3.13-69", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-69";'));
+check("BUILD v3.13-70", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-70";'));
 
 function startServer() {
   return new Promise((resolve) => {
@@ -190,6 +190,100 @@ function startServer() {
     });
   });
   check("kotak hadiah menulis nama gear, bukan ID", t.includes("Pedang") && !t.includes("wpn_z1"), t);
+
+  console.log("E. Notif target quest");
+  const MSG = (title, place) => "Target quest " + title + " terpenuhi. Klaim di Papan Quest " + place + ".";
+  const notes = () => page.evaluate(() => [...document.querySelectorAll("#toast-root .toast.quest-target")].map((e) => e.textContent));
+  const appear = () => page.waitForSelector(".toast.quest-target", { timeout: 3000 }).catch(() => {});
+  const kill = (species, n) => page.evaluate(([species, n]) => {
+    for (let i = 0; i < n; i++) Sistem.recordEvent({ type: "ENEMY_DEFEATED", zone: 1, speciesId: "mon_z1_" + species });
+  }, [species, n]);
+  const sleep = (ms) => page.waitForTimeout(ms);
+  const clearToasts = () => page.evaluate(() => { document.getElementById("toast-root").innerHTML = ""; });
+  // Tutup semua kotak quest dan jendela supaya peta bersih.
+  const settle = async () => {
+    for (let i = 0; i < 40; i++) {
+      await page.evaluate(() => { const b = document.getElementById("btn-quest-ok"); if (b) b.click(); document.getElementById("modal-root").hidden = true; });
+      await sleep(100);
+    }
+  };
+  // Permainan baru, ambil quest di papannya [lantai, id], lalu berdiri di peta kota.
+  const setup = async (list) => {
+    await page.evaluate((list) => {
+      Sistem.newGame();
+      Sistem.state.world.highestFloor = 9;
+      UI.switchScreen("TOWN");
+      Sistem.startQuest("mq_z1_f3_clear_north"); // agar baris tujuan quest tampil
+      list.forEach(([floor, id]) => {
+        Sistem.setLocation({ floor, zone: 1, locationType: floor === 1 ? "TOWN" : "VILLAGE" });
+        Sistem.startQuest(id);
+      });
+      Sistem.setLocation({ floor: 1, zone: 1, locationType: "TOWN" });
+    }, list);
+    await settle();
+    await clearToasts();
+  };
+  await setup([[1, "brd_z1_hunt"]]);
+  await kill("wolf", 3);
+  await sleep(600);
+  check("belum penuh: tanpa notif", !(await notes()).length);
+  await page.evaluate(() => UI.switchScreen("BATTLE"));
+  await kill("wolf", 1);
+  await sleep(600);
+  check("di dalam laga: notif ditahan", !(await notes()).length);
+  await page.evaluate(() => UI.switchScreen("ROAMING"));
+  await appear();
+  let n = await notes();
+  check("kembali ke peta: teks benar", J(n) === J([MSG("Perburuan Serigala Padang", "Firstbell")]), n);
+  await sleep(400); // tunggu animasi masuk selesai
+  const box = await page.evaluate(() => {
+    const r = (s) => { const e = document.querySelector(s); return e && !e.hidden && e.offsetParent ? e.getBoundingClientRect() : null; };
+    const t = r(".toast.quest-target"), m = r("#minimap"), l = r("#quest-line");
+    return { jenis: document.querySelector(".toast.quest-target").classList.contains("success"),
+      t: t && t.top, m: m && m.bottom, l: l && l.bottom };
+  });
+  check("jenis success", box.jenis);
+  check("tidak menutupi minimap dan baris tujuan", box.m && box.l && box.t >= box.m && box.t >= box.l, box);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await sleep(4600);
+  check("masih tampil mendekati detik ke-6", (await notes()).length === 1);
+  await sleep(1600);
+  check("hilang sendiri setelah 6 detik", !(await notes()).length);
+  check("posisi toast kembali normal", await page.evaluate(() => document.getElementById("toast-root").style.top === ""));
+  await clearToasts();
+  await page.evaluate(() => UI.toast("biasa", "info"));
+  await sleep(4600);
+  check("toast lain tetap 4 detik", await page.evaluate(() => !document.getElementById("toast-root").children.length));
+  await kill("wolf", 2);
+  await page.evaluate(() => { Sistem.save(); Sistem.load(); UI.switchScreen("TOWN"); UI.openPanel("quest", "VIEW"); });
+  await settle();
+  check("tidak muncul lagi: kill tambahan, muat save, buka panel", !(await notes()).length);
+  await setup([[1, "brd_z1_slime"], [2, "sq_z1_f2_slime"]]);
+  await kill("slime", 5);
+  await appear();
+  await page.evaluate(() => { for (let i = 0; i < 4; i++) UI.toast("lain " + i, "info"); });
+  n = await notes();
+  check("dua quest sekaligus: keduanya terbaca, tidak terdesak toast lain", n.length === 2 &&
+    n.includes(MSG(CAT.brd_z1_slime.title, "Firstbell")) && n.includes(MSG(CAT.sq_z1_f2_slime.title, "Desa Lantai 2")), n);
+  await setup([[3, "sq_z1_f3_lair"]]);
+  await page.evaluate(() => Sistem.markDungeonCleared("md_z1_1"));
+  await appear();
+  n = await notes();
+  check("CLEAR (sarang): notif muncul", J(n) === J([MSG(CAT.sq_z1_f3_lair.title, "Desa Lantai 3")]), n);
+  await setup([]);
+  await page.evaluate(() => {
+    ["MAIN", "BOND"].forEach((type) => {
+      const id = "uji_" + type.toLowerCase();
+      AeternaData.QUEST_CATALOG[id] = { id, type, title: id, target: 1, objective: { kind: "KILL", zone: 1 } };
+      Sistem.startQuest(id);
+    });
+  });
+  await settle();
+  await clearToasts();
+  await kill("wolf", 1);
+  await sleep(1000);
+  check("quest MAIN dan BOND: tanpa notif", !(await notes()).length &&
+    await page.evaluate(() => Sistem.state.quests.active.filter((q) => q.id.startsWith("uji_")).map((q) => q.progress).join() === "1,1"));
   check("tanpa galat halaman", !errors.length, errors);
   await browser.close();
   srv.close();

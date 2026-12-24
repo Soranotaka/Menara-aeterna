@@ -82,6 +82,13 @@
     }
   }
 
+  // Target quest papan baru saja terpenuhi: toast ditampilkan UI saat pemain di peta.
+  function notifyQuestTarget(questId) {
+    if (global.UI && typeof global.UI.questTarget === "function") {
+      global.UI.questTarget(questId);
+    }
+  }
+
   // FIX-3: nama gear tampil tanpa akhiran zona (" Z1" dst.). ID tidak berubah.
   function cleanGearName(name) {
     return typeof name === "string" ? name.replace(/\s+Z(?:10|[1-9])$/, "") : name;
@@ -3043,6 +3050,8 @@
       q.progress = after;
       changed = true;
       updated.push(q.id);
+      // Hanya pada peralihan "belum penuh" -> "penuh", jadi sekali per quest (bukan saat memuat save).
+      if (def.type === "BOARD" && before < target && after >= target) notifyQuestTarget(q.id);
       if (after >= target && def.autoComplete === true) {
         const res = completeQuest(q.id, { source: "AUTO" });
         if (res && res.ok) completed.push(q.id);
