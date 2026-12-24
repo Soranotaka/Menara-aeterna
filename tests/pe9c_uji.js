@@ -352,10 +352,36 @@ function partFloor(id) {
   });
   check("Ada jalur memutar di luar jangkauan mondar-mandir kawanan cabang", plans[id].every((p) => p && p.length > 100));
 }
+
+// ---------------------------------------------------------------------------- md_z1_1 (peta tidak digambar ulang)
+function partMd() {
+  const M = MAPS.md_z1_1, Z = tool(M), { obj, field, spawn, steps, beside } = Z, mons = M.objects.filter((o) => typeOf(o) === "MONSTER"), at = (i) => [obj(i).col, obj(i).row].join();
+  console.log("\nmd_z1_1 (" + M.w + " x " + M.h + ")");
+  check("md_z1_1: danger false, ukuran dan letak isi lama tetap", M.danger === false && M.w === 34 && M.h === 38 && J(["obj_portal_md1_in", "obj_portal_md1", "obj_mboss_md1", "obj_chest_md1_1", "obj_mat_md1_1", "obj_mat_md1_2", "obj_trap_md1_1", "obj_trap_md1_2"].map(at)) === J(["14,25", "20,3", "17,6", "15,3", "3,16", "30,7", "29,13", "5,18"]) && J(M.spawns) === J({ default: { col: 17, row: 27, dir: "UP" } }));
+  check("md_z1_1: peti 120 koin + 1 mat_z1_l; kedua jebakan tetap insight 10", J(obj("obj_chest_md1_1").loot) === J({ coins: 120, materials: items(["mat_z1_l", 1]) }) && ["obj_trap_md1_1", "obj_trap_md1_2"].every((i) => obj(i).insightReq === 10 && !obj(i).chestId));
+  const L = mons.filter((m) => shape(m) === "L"), X = mons.filter((m) => shape(m) === "M"), rt = Z.route("default", "obj_mboss_md1", GATE);
+  check("md_z1_1: tepat dua kawanan, L dan M, penjarah", mons.length === 2 && L.length === 1 && X.length === 1 && L[0].enemies.every((e) => e.speciesId === "mon_z1_raider") && X[0].enemies.filter((e) => e.speciesId === "mon_z1_raider").length === 2, mons);
+  const [l, m] = [L[0], X[0]], wall = (o, n) => (c, r) => Math.hypot(c - o.col, r - o.row) <= n;
+  check("md_z1_1: L di lorong sempit; menutup sel dalam jarak 2 memutus perjalanan ke mini bos", Z.wide(l) <= 4 && rt.some(([c, r]) => c === l.col && r === l.row) && steps("default", "obj_mboss_md1", GATE) > 0 && steps("default", "obj_mboss_md1", GATE, wall(l, 2)) === -1, [Z.wide(l), steps("default", "obj_mboss_md1", GATE)]);
+  const off = field(rt.map(([c, r]) => [c, r]), GATE)[m.row][m.col];
+  check("md_z1_1: M di cabang (" + off + " langkah dari jalur) dan bisa diputari", off >= 8 && steps("default", "obj_mboss_md1", GATE, wall(m, 4)) === steps("default", "obj_mboss_md1", GATE));
+  check("md_z1_1: kawanan minimal 6 sel dari titik muncul dan portal", mons.every((o) => [M.spawns.default, obj("obj_portal_md1_in"), obj("obj_portal_md1")].every((x) => dist(o, x) >= 6)));
+  const w = obj("obj_insc_md1_1"), b = w && beside(field(spawn("default"), GATE), w), d = b && field([b[0], b[1]], GATE);
+  check("md_z1_1: coretan 6-15 langkah sebelum L (" + (d && d[l.row][l.col]) + "), teks persis", w && typeOf(w) === "INSCRIPTION" && w.lockedText === 'Coretan kasar di batu: "Pergi saja. Sarang ini bukan buat pendatang."' && d[l.row][l.col] >= 6 && d[l.row][l.col] <= 15 && Math.min(...rt.map(([c, r]) => Math.hypot(c - w.col, r - w.row))) <= 4);
+}
+
+// ---------------------------------------------------------------------------- G
+const EXP_WANT = [["MOB", 40], ["ELITE", 95], ["MINI_BOSS", 220], ["EXTRA_BOSS", 420], ["LABYRINTH_BOSS", 750]];
+function partExp() {
+  console.log("\nG. EXP monster");
+  check("EXP per zona: MOB 40, ELITE 95; kelas lain tetap", J(Object.keys(CLASS).map((k) => [k, CLASS[k].expPerZone])) === J(EXP_WANT), Object.keys(CLASS).map((k) => [k, CLASS[k].expPerZone]));
+}
 module.exports = { tool, FLOORS };
 
 if (require.main === module) (async () => {
   Object.keys(FLOORS).filter((k) => !ONLY || k === ONLY).forEach(partFloor);
+  if (!ONLY || ONLY === "md_z1_1") partMd();
+  if (!ONLY) partExp();
   const fail = results.filter((r) => !r.ok).length;
   console.log("\nHasil: " + (results.length - fail) + "/" + results.length + " lulus.");
   process.exit(fail ? 1 : 0);

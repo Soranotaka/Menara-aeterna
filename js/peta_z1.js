@@ -3210,7 +3210,7 @@
 
   AeternaMaps.md_z1_1 = {
     id: 'md_z1_1', mapType: 'MINI_DUNGEON', zone: 1, floor: 3, name: 'Sarang Penjarah Reruntuhan',
-    w: 34, h: 38, danger: true, legend: 'z1',
+    w: 34, h: 38, danger: false, legend: 'z1',
     tiles: [
       "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK",
       "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK",
@@ -3313,7 +3313,10 @@
       { id: 'obj_mat_md1_1', type: 'MATERIAL', col: 3, row: 16, materialId: 'mat_z1_u', qty: 1 },
       { id: 'obj_mat_md1_2', type: 'MATERIAL', col: 30, row: 7, materialId: 'mat_z1_u', qty: 1 },
       { id: 'obj_trap_md1_1', type: 'TRAP', col: 29, row: 13, mode: 'WAVE', insightReq: 10, waves: [[{ speciesId: 'mon_z1_raider', level: 3 }, { speciesId: 'mon_z1_raider', level: 3 }], [{ speciesId: 'mon_z1_raider', level: 3, tier: 'ELITE' }]] },
-      { id: 'obj_trap_md1_2', type: 'TRAP', col: 5, row: 18, mode: 'HP', insightReq: 10, damage: 25 }
+      { id: 'obj_trap_md1_2', type: 'TRAP', col: 5, row: 18, mode: 'HP', insightReq: 10, damage: 25 },
+      { id: 'obj_mon_md1_1', kind: 'MONSTER', col: 17, row: 13, guard: true, enemies: [{ speciesId: 'mon_z1_raider' }, { speciesId: 'mon_z1_raider' }] },
+      { id: 'obj_mon_md1_2', kind: 'MONSTER', col: 5, row: 16, enemies: [{ speciesId: 'mon_z1_raider' }, { speciesId: 'mon_z1_raider' }, { speciesId: 'mon_z1_wolf' }] },
+      { id: 'obj_insc_md1_1', type: 'INSCRIPTION', col: 15, row: 19, prop: 'z1_rock_l', lockedText: 'Coretan kasar di batu: "Pergi saja. Sarang ini bukan buat pendatang."' }
     ],
     spawns: {
       default: { col: 17, row: 27, dir: 'UP' }

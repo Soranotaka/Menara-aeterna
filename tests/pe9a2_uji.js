@@ -184,11 +184,12 @@ function installTools() {
       ...nine(5, { chest: { coins: 70, items: items(["antidote", 1]) }, glints: [{ coins: 35 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }, { materials: items(["mat_z1_u", 1]) }], insc: ["z1_rock_l", "z1_rock_s", "z1_barrel"], mons: 5, npcs: ["npc_player_f5_1", "npc_player_f5_2", "npc_player_f5_3", "npc_player_f5_4"] }),
       ["kensei", "NPC", { charId: "kensei", hideFlag: "L5_BOSS_CLEARED", talk: ["Semua dua belas orang sudah di posisi masing-masing.", "Begitu perlengkapanmu siap, sentuh gerbang batu itu dan pilih regu intimu."] }],
       ["shiori", "NPC", { charId: "shiori", hideFlag: "L5_BOSS_CLEARED", talk: ["Pastikan potion dan penawar racunmu cukup. Tidak ada titik istirahat di dalam sana.", "Sentuh gerbangnya kapan pun kau siap, Sora."] }]] },
-    md_z1_1: { type: "MINI_DUNGEON", floor: 3, arena: "z1_dungeon", spawns: ["default"], ids: [
+    md_z1_1: { type: "MINI_DUNGEON", floor: 3, arena: "z1_dungeon", danger: false, spawns: ["default"], ids: [
       ["obj_portal_md1_in", "PORTAL_EXIT", { showFlag: undefined }], ["obj_portal_md1", "PORTAL_EXIT", { showFlag: undefined }],
       ["obj_mboss_md1", "BOSS", { speciesId: "mon_z1_raider_chief", tier: "MINI_BOSS", level: 5, breakGauge: 5, customName: "Kepala Penjarah" }],
       chest("obj_chest_md1_1", { coins: 120, materials: items(["mat_z1_l", 1]) }), mat("obj_mat_md1_1"), mat("obj_mat_md1_2"),
-      trapWave("obj_trap_md1_1", [[w("raider", 3), w("raider", 3)], [w("raider", 3, "ELITE")]], 10), trapHp("obj_trap_md1_2", 25, 10)] },
+      trapWave("obj_trap_md1_1", [[w("raider", 3), w("raider", 3)], [w("raider", 3, "ELITE")]], 10), trapHp("obj_trap_md1_2", 25, 10),
+      ["obj_mon_md1_1", "MONSTER", { guard: true }], ["obj_mon_md1_2", "MONSTER", {}], ["obj_insc_md1_1", "INSCRIPTION", { prop: "z1_rock_l", lockedText: "Coretan kasar di batu: \"Pergi saja. Sarang ini bukan buat pendatang.\"" }]] },
     dungeon_l5: { type: "DUNGEON_L5", floor: 5, arena: "z1_dungeon", spawns: ["default"], ids: [
       ["obj_portal_d5", "PORTAL_EXIT", { showFlag: "L5_BOSS_CLEARED" }],
       ["obj_mboss_d5", "BOSS", { speciesId: "mon_z1_sentinel", tier: "MINI_BOSS", level: 6, customName: "Penjaga Lonceng Tua" }],
@@ -230,7 +231,7 @@ function installTools() {
   check("ID tidak berulang antar peta", new Set(allIds).size === allIds.length);
   const texts = []; (function walk(x) { if (typeof x === "string") texts.push(x); else if (x && typeof x === "object") Object.keys(x).forEach((k) => { if (["name", "talk", "lockedText", "fallbackText", "confirmText", "customName", "useText"].includes(k) || Array.isArray(x)) walk(x[k]); else if (typeof x[k] === "object") walk(x[k]); }); })(IDS.map((k) => ({ name: maps[k].name, objects: maps[k].objects, npcs: maps[k].npcs })));
   const SECRET = /jebakan|insight|tersembunyi|rahasia|hidden|mini dungeon|prasasti/i;
-  check("Tidak ada teks peta yang menyebut jebakan, hidden dungeon, atau Insight; md_z1_1 tanpa prasasti", texts.length > 20 && !texts.some((t) => SECRET.test(t)) && !maps.md_z1_1.objects.some((o) => o.type === "INSCRIPTION"), texts.filter((t) => SECRET.test(t)));
+  check("Tidak ada teks peta yang menyebut jebakan, hidden dungeon, atau Insight; md_z1_1 hanya punya coretan kartu PE-9c", texts.length > 20 && !texts.some((t) => SECRET.test(t)) && maps.md_z1_1.objects.filter((o) => o.type === "INSCRIPTION").map((o) => o.id).join() === "obj_insc_md1_1", texts.filter((t) => SECRET.test(t)));
 
   // ------------------------------------------------------------------ Jalur
   console.log("Keterjangkauan dan jalur");
