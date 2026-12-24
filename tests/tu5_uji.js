@@ -613,7 +613,7 @@ async function partD3(browser, base) {
   const applied = await (await w.page.waitForFunction(() => window.__applied, null, { timeout: 60000, polling: 20 })).jsonValue();
   await w.reload();
   s = await w.snap();
-  const once = (x) => x.coins - w0.coins - applied.coins === 300 && x.potions - w0.potions === 2 && x.gear === w0.gear && x.done.filter((q) => q === "mq_z1_dungeon_l5").length === 1;
+  const once = (x) => x.coins - w0.coins - applied.coins === 300 && x.potions - w0.potions === 2 && x.gear - w0.gear === 1 && x.done.filter((q) => q === "mq_z1_dungeon_l5").length === 1;
   check("Jendela bos aman: ditutup sebelum BATTLE_END, quest selesai dan L5_BOSS_CLEARED tersimpan, hadiah sekali", s.flags.includes("L5_BOSS_CLEARED") && once(s) && !s.active.includes("mq_z1_dungeon_l5"), s);
   await w.run(stepIndex("bos lantai"), stepIndex("bos lantai"));
   s = await w.snap();
