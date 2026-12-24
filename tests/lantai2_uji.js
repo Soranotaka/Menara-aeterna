@@ -258,7 +258,10 @@ function partData() {
     return [o.id, near.map((v, d) => (v === best ? zone - start - d : null)).filter((v) => v !== null)];
   });
   console.log("    jarak prasasti -> 4 sel kawanan pertama yang disebutnya (langkah): " + J(gaps));
-  gaps.forEach(([id, g]) => check(id + " dilewati 6-15 langkah sebelum kawanannya", g.length && g.every((v) => v >= 6 && v <= 15), g));
+  // Pengecualian (disetujui pemilik): obj_insc_f2_2 16 langkah. Ia prasasti ujung cabang di lorong berpintu dekat titik masuk,
+  // dan sel paling dekat ke kawanan serigala pertama yang bisa dipakainya di lorong itu tetap 16 langkah.
+  const MAX_GAP = { obj_insc_f2_2: 16 };
+  gaps.forEach(([id, g]) => check(id + " dilewati 6-" + (MAX_GAP[id] || 15) + " langkah sebelum kawanannya", g.length && g.every((v) => v >= 6 && v <= (MAX_GAP[id] || 15)), g));
   // Jarak kejar: 4 langkah; kawanan cabang juga mondar-mandir 3.
   const chased = [];
   monsters.forEach((m) => { const d = field([m.col, m.row], ["BLOCKER", "DOOR"]); warns.filter((w) => typeOf(w.o) === "INSCRIPTION").forEach(({ o }) => { const b = beside(d, o); if (b && b[2] <= (m.guard ? 4 : 7)) chased.push([o.id, m.id, b[2]]); }); });
