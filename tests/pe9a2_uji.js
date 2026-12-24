@@ -159,13 +159,14 @@ function installTools() {
       ["obj_insc_f2_1", "INSCRIPTION", { prop: "z1_fence" }], ["obj_insc_f2_2", "INSCRIPTION", { prop: "z1_crate" }], ["obj_insc_f2_3", "INSCRIPTION", { prop: "z1_rock_s" }],
       ["npc_guard_f2_1", "NPC", { charId: "npc_guard" }], ["npc_villager_f2_1", "NPC", { charId: "npc_villager" }], ["npc_player_f2_3", "NPC", { charId: "npc_player" }], ["npc_player_f2_4", "NPC", { charId: "npc_player" }],
       ...Array.from({ length: 10 }, (_, i) => ["obj_mon_f2_" + (i + 1), "MONSTER", {}])] },
-    floor_3: { type: "FLOOR", floor: 3, arena: "z1_forest", spawns: ["default", "from_below", "from_above", "from_village", "from_dungeon"], ids: [
+    floor_3: { type: "FLOOR", floor: 3, arena: "z1_forest", danger: false, spawns: ["default", "from_below", "from_above", "from_village", "from_dungeon"], ids: [
       ["obj_down_3", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_vgate_3", "VILLAGE_GATE", {}], ["obj_mdgate_1", "MD_GATE", { mdId: "md_z1_1" }],
       ["obj_stairs_3", "STAIRS_NEXT", { reqFlag: "F3_PATH_CLEARED", lockedText: "Tangga menuju Lantai 4 masih tertutup oleh monster di celah akar utara." }],
       ["obj_block_f3", "BLOCKER", { speciesId: "mon_z1_raider", reqFlag: undefined, showFlag: undefined, hideFlag: "F3_PATH_CLEARED", lockedText: "Celah akar utara tertutup kabut dan dijaga kawanan monster. Terlalu berisiko menerobos sendirian tanpa persiapan dari desa." }],
       chest("obj_chest_f3_1", { coins: 90, items: items(["potion", 1], ["bandage", 1]) }), chest("obj_chest_f3_2", { materials: items(["mat_z1_e", 1]) }),
       mat("obj_mat_f3_1"), mat("obj_mat_f3_2"), mat("obj_mat_f3_3"),
-      trapWave("obj_trap_f3_1", [[w("raider", 3), w("raider", 3)], [w("wolf", 3), w("raider", 3)]], 10), trapHp("obj_trap_f3_2", 25, 10)] },
+      trapChest("obj_trap_f3_1", [[w("raider", 3), w("raider", 3)], [w("wolf", 3), w("raider", 3)]], "obj_chest_f3_2"), trapHp("obj_trap_f3_2", 25, 10),
+      ...nine(3, { chest: { coins: 50, items: items(["antidote", 1]) }, glints: [{ coins: 25 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }], insc: ["z1_tree_b", "z1_barrel", "z1_bush"], mons: 10, npcs: ["npc_guard_f3_1", "npc_villager_f3_1", "npc_player_f3_1", "npc_player_f3_2"] })] },
     floor_4: { type: "FLOOR", floor: 4, arena: "z1_plains", spawns: ["default", "from_below", "from_above", "from_village"], ids: [
       ["obj_down_4", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_vgate_4", "VILLAGE_GATE", {}],
       ["obj_stairs_4", "STAIRS_NEXT", { reqFlag: "F4_GATE_CLEARED", lockedText: "Gerbang reruntuhan menuju tangga Lantai 5 masih diduduki monster." }],
@@ -350,7 +351,9 @@ function installTools() {
     for (const id of Object.keys(AeternaMaps).filter((k) => /^(floor_[1-5]|md_z1_1|dungeon_l5)$/.test(k))) {
       await P.go({ mapId: id });
       for (const o of AeternaMaps[id].objects.filter((x) => x.type === "CHEST" || x.type === "MATERIAL")) {
-        Object.keys(inv.bag).forEach((k) => { inv.bag[k] = 0; }); const n = inv.gearBag.length, c = Sistem.state.world.coins; await P.use(o.id);
+        Object.keys(inv.bag).forEach((k) => { inv.bag[k] = 0; }); const n = inv.gearBag.length, c = Sistem.state.world.coins;
+        if (AeternaMaps[id].objects.some((t) => t.chestId === o.id)) { Roaming._test.useObject(o.id); await P.wait(() => P.sheet(), "konfirmasi peti jebakan"); P.answer("Lanjutkan"); await new Promise((r) => setTimeout(r, 60)); await P.free(); } // laga dimenangkan, lalu peti terbuka
+        else await P.use(o.id);
         if (!Sistem.isObjectUsed(id, o.id) || (o.loot && o.loot.coins && Sistem.state.world.coins - c !== o.loot.coins) || inv.gearBag.length - n !== ((o.loot && o.loot.gear) || []).length) out.closed.push(o.id);
       }
     }

@@ -300,7 +300,7 @@ async function partMinimap(g) {
       await __p.go({ mapId: "floor_1", spawn: { col: o.col, row: o.row + 1, dir: "UP" } }); out.secret.push(...__p.marks().filter((m) => m.includes(id)));
     }
     // Gerbang mini dungeon: aturan lama (tidak pernah di minimap bertingkat).
-    Sistem.devUnlockMiniDungeon("md_z1_1"); Sistem.markExplored("floor_3", Array.from({ length: 256 }, (_, i) => i)); await __p.go({ mapId: "floor_3" });
+    Sistem.devUnlockMiniDungeon("md_z1_1"); Sistem.markExplored("floor_3", Array.from({ length: 576 }, (_, i) => i)); await __p.go({ mapId: "floor_3" });
     out.md = [Roaming.getMapInfo().objects.some((o) => o.type === "MD_GATE" && o.visible), __p.marks().some((m) => /MD_GATE/.test(m))];
     // Peta bertingkat selain lantai tidak berubah: semua jalan keluar dan "!" sejak awal, tanpa catatan.
     out.others = [];

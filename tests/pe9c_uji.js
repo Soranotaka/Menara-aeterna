@@ -347,7 +347,7 @@ function partFloor(id) {
 }
 module.exports = { tool, FLOORS };
 
-(async () => {
+if (require.main === module) (async () => {
   Object.keys(FLOORS).filter((k) => !ONLY || k === ONLY).forEach(partFloor);
   const fail = results.filter((r) => !r.ok).length;
   console.log("\nHasil: " + (results.length - fail) + "/" + results.length + " lulus.");
