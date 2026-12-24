@@ -39,7 +39,7 @@ function partData() {
   check("Koin per zona tidak berubah (MOB 30, ELITE 65)", M.MOB.coinPerZone === 30 && M.ELITE.coinPerZone === 65);
   const roam = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
   check("Danger Gauge (FIX-4): 0,032 / 0,041 / 0,055", roam.includes("? 0.032 : (state.mapType === 'FLOOR' ? 0.041 : 0.055)"));
-  check("BUILD v3.13-65 (Kartu Jelajah)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-65";'));
+  check("BUILD v3.13-66 (Kartu Jelajah)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-66";'));
   check("index.html dan roaming.js tanpa tombol btn-roam-exit", !/btn-roam-exit/.test(roam + fs.readFileSync(path.join(ROOT, "index.html"), "utf8")));
 }
 
@@ -380,7 +380,7 @@ async function partFlow(browser, base, size) {
     const storyTypes = ["NPC", "FACILITY", "BLOCKER", "BOSS", "INSCRIPTION", "DOOR", "SWITCH", "WARP", "STAIRS", "STAIRS_NEXT", "DUNGEON_GATE", "VILLAGE_GATE", "VILLAGE_EXIT", "TOWN_GATE"];
     const bad = [], seen = {}, buttons = [];
     // Kartu Jelajah: semua petak lantai dibuka agar semua penanda yang boleh tampil ikut diperiksa.
-    for (let f = 1; f <= 5; f++) Sistem.markExplored("floor_" + f, Array.from({ length: 256 }, (_, i) => i));
+    for (let f = 1; f <= 5; f++) Sistem.markExplored("floor_" + f, Array.from({ length: 576 }, (_, i) => i));
     for (const mapId of ["town_z1", "floor_1", "floor_2", "floor_3", "floor_4", "floor_5", "village_2", "village_3", "village_4", "md_z1_1", "dungeon_l5"]) {
       await __p.go({ mapId });
       const objects = Roaming.getMapInfo().objects, byId = {};

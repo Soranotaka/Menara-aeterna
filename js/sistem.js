@@ -526,7 +526,8 @@
    * floor(n / 8). */
   const EXPLORE_PATCH = 4;     // sel per sisi petak
   const GENERATED_FLOOR = 48;  // sisi peta lantai hasil generator Roaming (lantai tanpa AeternaMaps)
-  const EXPLORED_CODE = /^[A-Za-z0-9+/]{1,64}={0,2}$/;
+  const MAX_FLOOR_SIDE = 96;   // batas sisi peta lantai; sama dengan MAX_FLOOR_SIDE di roaming.js
+  const EXPLORED_CODE = /^[A-Za-z0-9+/]{1,96}={0,2}$/; // 96x96 sel = 576 petak = 72 byte = 96 huruf
 
   function isFloorMapId(id) {
     return /^floor_\d+$/.test(String(id || "")) && isOfficialMapId(id);
@@ -536,7 +537,7 @@
   function explorePatchCount(mapId) {
     const maps = global.AeternaMaps;
     const src = maps && Object.prototype.hasOwnProperty.call(maps, mapId) ? maps[mapId] : null;
-    const size = (v) => Math.ceil(clamp(Math.floor(Number(v)) || 1, 1, 64) / EXPLORE_PATCH);
+    const size = (v) => Math.ceil(clamp(Math.floor(Number(v)) || 1, 1, MAX_FLOOR_SIDE) / EXPLORE_PATCH);
     return src ? size(src.w) * size(src.h) : size(GENERATED_FLOOR) * size(GENERATED_FLOOR);
   }
 

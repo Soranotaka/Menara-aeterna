@@ -68,7 +68,8 @@ function installTools() {
     await sleep(80);
     const cv = document.getElementById("minimap").tagName === "CANVAS" ? document.getElementById("minimap") : document.querySelector("#minimap canvas");
     const m = Roaming.getMapInfo(), g = m.walkable, h = g.length, w = g[0].length, px = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
-    const s = Math.min((cv.width - 6) / w, (cv.height - 6) / h), ox = (cv.width - w * s) / 2, oy = (cv.height - h * s) / 2;
+    const pad = Math.max(w / cv.width, h / cv.height) <= 1 && Math.min((cv.width - 6) / w, (cv.height - 6) / h) < 1 ? 0 : 6;
+    const s = Math.min((cv.width - pad) / w, (cv.height - pad) / h), ox = (cv.width - w * s) / 2, oy = (cv.height - h * s) / 2;
     const at = (c, r) => [ox + (c + 0.5) * s, oy + (r + 0.5) * s];
     const pos = Roaming.getPosition(), skip = Roaming.getMinimapMarks().map((x) => at(x.c, x.r)).concat([at(pos.col, pos.row)], m.objects.filter((o) => !["CHEST", "MATERIAL", "TRAP"].includes(o.type)).map((o) => at(o.c, o.r)));
     const seen = {}, hole = {};
@@ -87,6 +88,7 @@ function installTools() {
     const set = new Set(open), bad = [], out = { lit: 0, dark: 0, holes: 0, big: 0, hidden: 0 };
     for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
       const [x, y] = at(c, r);
+      if (!pad && (r < 2 || c < 2 || r > h - 3 || c > w - 3)) continue; // di bawah garis bingkai minimap (2 piksel), tidak pernah lantai
       if (skip.some((k) => Math.abs(k[0] - x) < 9 && Math.abs(k[1] - y) < 9)) continue;
       const i = (Math.floor(y) * cv.width + Math.floor(x)) * 4, lit = !(px[i] === 7 && px[i + 1] === 11 && px[i + 2] === 20);
       const isOpen = set.has(Math.floor(r / 4) * Math.ceil(w / 4) + Math.floor(c / 4)), floor = g[r][c] === "." || !!hole[c + "," + r];
@@ -120,7 +122,7 @@ async function openGame(browser, base, size, errors, scale) {
 // ---------------------------------------------------------------------------- 1. Penyimpanan
 async function partSave(g) {
   console.log("1. Penyimpanan (world.exploredMaps)");
-  check("BUILD v3.13-65", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-65";'));
+  check("BUILD v3.13-66", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-66";'));
   let r = await g.ev(() => {
     __p.fresh();
     const out = { ver: Sistem.state.meta.version, fresh: JSON.stringify(__p.W().exploredMaps), time: __p.W().timeOfDay, empty: Sistem.getExplored("floor_1") };
@@ -171,6 +173,50 @@ async function partSave(g) {
   check("Sesudah catatan yang tidak cocok, penandaan mulai dari awal", r.restart.added === 1 && J(r.after) === "[7]", r);
 }
 
+// Lantai 2 (96x96 = 576 petak): catatan bertahan, dan save dari peta 64x64 lama tetap bisa dipakai.
+async function partBig(g) {
+  console.log("1b. Lantai 2 berukuran 96x96");
+  const some = [0, 7, 8, 23, 24, 255, 256, 300, 431, 575];
+  let r = await g.ev(async (some) => {
+    __p.fresh(); const out = {};
+    await __p.go({ mapId: "floor_2" }); const p = Roaming.getPosition();
+    out.start = [Sistem.getExplored("floor_2"), __p.want([[p.col, p.row]], 96, 96)];
+    out.mark = Sistem.markExplored("floor_2", some.concat([576, 999])); out.walk = Sistem.getExplored("floor_2");
+    out.code = __p.W().exploredMaps.floor_2; await __p.go({ mapId: "town_z1" }); Sistem.save(); out.disk = __p.raw().world.exploredMaps.floor_2 === out.code;
+    return out;
+  }, some);
+  check("Petak radius 6 di peta 96x96 tercatat; petak terakhir 575, petak 576 ditolak", J(r.start[0]) === J(r.start[1]) && some.every((n) => r.walk.includes(n)) && Math.max(...r.walk) === 575, r);
+  check("Satu bit per petak: 576 petak = 72 byte = 96 huruf, ikut ditulis ke save", r.code.length === 96 && Buffer.from(r.code, "base64").length === 72 && r.disk, r.code);
+  const before = r.walk;
+  await g.reload();
+  r = await g.ev(async () => {
+    Sistem.load(); const out = { load: Sistem.getExplored("floor_2") };
+    await __p.go({ mapId: "floor_2" }); out.after = Sistem.getExplored("floor_2"); out.shape = await __p.checkMinimap(out.after);
+    const code = Sistem.exportCode(); Sistem.newGame("STANDARD"); out.imp = Sistem.importCode(code).ok; out.rt = Sistem.getExplored("floor_2");
+    Sistem.markExplored("floor_2", Array.from({ length: 576 }, (_, i) => i)); out.full = Sistem.getExplored("floor_2").length; Sistem.save(); return out;
+  });
+  check("Sesudah simpan dan muat ulang halaman: semua petak Lantai 2 tetap terbuka, minimap sama", J(r.load) === J(before) && before.every((n) => r.after.includes(n)) && r.shape.ok, r);
+  check("Ekspor lalu impor: petak Lantai 2 utuh", r.imp && J(r.rt) === J(r.after) && r.full === 576, r);
+  await g.reload();
+  r = await g.ev(async () => {
+    const out = {}; Sistem.load(); out.full = Sistem.getExplored("floor_2").length;
+    // Save dari peta 64x64: 32 byte catatan, posisi yang sekarang tebing, peti dan kilauan sudah diambil.
+    __p.fresh(); await __p.go({ mapId: "floor_2" });
+    const M = AeternaMaps.floor_2, used = ["obj_chest_f2_1", "obj_glint_f2_1", "obj_mat_f2_2"], bad = [];
+    used.forEach((id) => Sistem.markObjectUsed("floor_2", id)); Sistem.save();
+    const old = __p.raw(); old.world.exploredMaps = { floor_2: btoa(String.fromCharCode.apply(null, new Uint8Array(32).fill(255))) };
+    localStorage.setItem("aeterna_pwa_save_v3", JSON.stringify(old)); out.loaded = !!Sistem.load();
+    out.closed = Sistem.getExplored("floor_2").length;
+    for (const [col, row] of [[0, 0], [2, 2], [63, 63], [36, 57]]) { await __p.go({ mapId: "floor_2", spawn: { col, row, dir: "DOWN" } }); const p = Roaming.getPosition(); if (p.col !== M.spawns.default.col || p.row !== M.spawns.default.row) bad.push([col, row, p]); }
+    out.bad = bad; out.taken = used.map((id) => { const o = __p.obj(id); return o.type === "CHEST" ? o.opened : !o.visible; }); out.still = used.every((id) => Sistem.isObjectUsed("floor_2", id));
+    return out;
+  });
+  check("Peta terbuka penuh (576 petak) juga bertahan sesudah muat ulang", r.full === 576, r);
+  check("Save peta 64x64 lama: jelajah Lantai 2 mulai tertutup, tanpa galat", r.loaded && r.closed === 0, r);
+  check("Posisi lama yang sekarang tebing atau di balik penghadang jatuh ke titik masuk", !r.bad.length, r.bad);
+  check("Peti dan kilauan yang sudah diambil tetap terambil", r.still && r.taken.every(Boolean), r);
+}
+
 // ---------------------------------------------------------------------------- 2. Terungkap, penanda, bentuk
 async function partMinimap(g) {
   console.log("2. Minimap Zona Lantai");
@@ -213,7 +259,7 @@ async function partMinimap(g) {
   check("Insight tidak memperluas petak yang terbuka", J(r.ins[0]) === J(r.ins[1]), r.ins);
 
   r = await g.ev(async () => {
-    __p.fresh(); const out = { shapes: {} }, all = Array.from({ length: 256 }, (_, i) => i);
+    __p.fresh(); const out = { shapes: {} }, all = Array.from({ length: 576 }, (_, i) => i);
     // Semua lantai: tertutup lebih dulu (penanda), lalu dibuka semua (bentuk).
     out.closed = {}; out.open = {}; out.types = {};
     for (const f of [1, 2, 3, 4, 5]) {
@@ -332,7 +378,7 @@ async function partGlint(g) {
   r = await g.ev(async () => {
     // Kilauan digambar di kedua mesin; LITE diam, FULL bergerak.
     const out = {}, P = CanvasRenderingContext2D.prototype, draw = P.drawImage; let log = null;
-    P.drawImage = function (img) { if (log && this.canvas.id === "roaming-canvas" && img.width === 72 && img.height === 76) log.gem++; if (log && this.canvas.id === "roaming-canvas" && img.width === 32 && img.height === 32 && img.tagName === "CANVAS" && arguments.length === 5) log.star.add(Math.round(arguments[3] * 10)); return draw.apply(this, arguments); };
+    P.drawImage = function (img) { if (log && this.canvas.id === "roaming-canvas" && img.width === 152 && img.height === 152) log.gem++; if (log && this.canvas.id === "roaming-canvas" && img.width === 80 && img.height === 80 && img.tagName === "CANVAS" && arguments.length === 5) log.star.add(Math.round(arguments[3] * 10)); return draw.apply(this, arguments); };
     const watch = async () => { log = { gem: 0, star: new Set() }; await __p.sleep(900); const x = [log.gem > 0, log.star.size]; log = null; return x; };
     for (const fx of ["FULL", "LITE"]) {
       Roaming.setVisualFx(fx); __p.fresh();
@@ -344,6 +390,27 @@ async function partGlint(g) {
     return out;
   });
   check("Kilauan digambar di peta bertingkat dan peta lama; efek LITE tanpa animasi", r.FULL.every((x) => x[0] && x[1] > 10) && r.LITE.every((x) => x[0] && x[1] === 0) && r.label6 === "Ambil", r);
+  // Hanya cahaya: tanpa permata; terlihat di tanah terang (setapak) dan tanah lain, di FULL dan LITE.
+  r = await g.ev(async () => {
+    const out = {}, tiles = { p: "setapak", d: "tanah", c: "batu", g: "rumput", b: "rumput kering", f: "bunga" };
+    const cv = document.getElementById("roaming-canvas"), ctx = cv.getContext("2d");
+    const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    for (const fx of ["FULL", "LITE"]) for (const t of Object.keys(tiles)) {
+      Roaming.setVisualFx(fx); __p.fresh();
+      AeternaMaps.test_kilau = { id: "test_kilau", mapType: "FLOOR", zone: 1, floor: 1, name: "t", w: 12, h: 14, danger: false, legend: "z1", tiles: Array(14).fill(t.repeat(12)), heights: Array(14).fill("0".repeat(12)), stairs: [], props: [], npcs: [], spawns: { default: { col: 2, row: 10, dir: "DOWN" } }, objects: [{ id: "k", type: "MATERIAL", col: 6, row: 7, loot: { coins: 1 } }] };
+      await __p.go({ mapId: "test_kilau" }); await __p.sleep(250);
+      // Kotak 76x76 di sekitar kilauan dibandingkan dengan kotak sama tiga sel ke kiri: beda terang antar titik.
+      const k = cv.width / 720, cam = Roaming.getRenderStats().camera, box = (c) => ctx.getImageData(Math.round(((c + 0.5) * 64 - 38 - cam.x) * k), Math.round((8 * 64 - 70 - cam.y) * k), Math.round(76 * k), Math.round(76 * k)).data;
+      let least = 999; for (let n = 0; n < 5; n++) { const a = box(6); let lo = 999, hi = 0; for (let i = 0; i < a.length; i += 4) { const v = lum(a, i); lo = Math.min(lo, v); hi = Math.max(hi, v); } least = Math.min(least, hi - lo); await __p.sleep(170); }
+      const e = box(3); let lo = 999, hi = 0; for (let i = 0; i < e.length; i += 4) { const v = lum(e, i); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      out[fx + " " + tiles[t]] = [Math.round(least), Math.round(hi - lo)];
+    }
+    delete AeternaMaps.test_kilau; Roaming.setVisualFx("FULL");
+    return out;
+  });
+  console.log("    beda terang [kilauan, tanah kosong]: " + J(r));
+  check("Kilauan jelas di semua jenis tanah, FULL dan LITE: beda terang minimal 100 dan lebih besar dari tanahnya", Object.values(r).every((x) => x[0] >= 100 && x[0] > x[1] + 20), r);
+  check("Tidak ada lagi gambar permata di kode", !/paintGem|\bgem\b|permata/i.test(fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8")));
   check("Gambar material_node tidak diminta lagi", !g.urls.some((u) => /material_node/.test(u)) && !/material_node/.test(fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8")));
 }
 
@@ -362,7 +429,7 @@ async function photos(browser, base, size) {
   const browser = await chromium.launch();
   const errors = [];
   try {
-    for (const [part, size] of [[partSave, { width: 390, height: 844 }], [partMinimap, { width: 390, height: 844 }], [partGlint, { width: 360, height: 780 }]]) {
+    for (const [part, size] of [[partSave, { width: 390, height: 844 }], [partBig, { width: 390, height: 844 }], [partMinimap, { width: 390, height: 844 }], [partGlint, { width: 360, height: 780 }]]) {
       const g = await openGame(browser, base, size, errors);
       try { await part(g); } catch (err) { check(part.name + " selesai tanpa galat", false, String(err && err.stack || err)); }
       await g.close();

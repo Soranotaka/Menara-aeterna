@@ -4803,7 +4803,6 @@
 
     if (obj.type === 'MATERIAL') {
       if (obj.gathered) return;
-      drawSoftShadow(ctx, x, y + 4, 8, 4);
       drawGlint(ctx, x, y + 7, 0.75, obj);
       return;
     }
@@ -5134,11 +5133,17 @@
       ctx.fillText(label, ox, oy + 2);
     }
 
-    // Tanda "!" di atas sasaran cerita.
+    // Gulungan di atas prasasti, dan tanda "!" di atas sasaran cerita (di atas gulungan bila keduanya ada).
     for (let i = 0; i < state.objects.length; i++) {
       const o = state.objects[i];
-      if (!o._story || o._visible === false) continue;
-      const lift = state.nearbyObj === o ? 66 : 50;
+      if (o._visible === false) continue;
+      let lift = state.nearbyObj === o ? 66 : 50;
+      if (o.type === 'INSCRIPTION') {
+        const up = state.nearbyObj === o ? 65 : 34;
+        drawScrollMark(ctx, (o.c + 0.5) * TILE_W, (o.r + 0.5) * TILE_H - up - (natureFull() ? pulse * 3 : 0), 0.62);
+        lift = up + 24;
+      }
+      if (!o._story) continue;
       drawStoryMark(ctx, (o.c + 0.5) * TILE_W, (o.r + 0.5) * TILE_H - lift - pulse * 3, 9);
     }
 
@@ -5874,6 +5879,7 @@
   const LOGICAL_W = 720;
   const MAX_TIER = 2;
   const MAX_MAP_SIDE = 64;        // P0 8.1: batas resmi sisi peta (sel)
+  const MAX_FLOOR_SIDE = 96;      // jenis FLOOR (keputusan pemilik 24 Des); sama dengan MAX_FLOOR_SIDE di sistem.js
   const MAX_TEST_MAP_SIDE = 160;  // hanya peta uji test_* (Stress Test Peta)
   const VIEW_MARGIN = 2;
   const NORTH_OVERSCROLL = 4 * TT;
@@ -6082,13 +6088,13 @@
     const legends = M.LEGEND || {};
     const zone = clamp(Math.floor(Number(src.zone)) || 1, 1, 10);
     const legend = legends[src.legend || ('z' + zone)] || legends.z1 || {};
-    const maxSide = isTestMapId(src.id) ? MAX_TEST_MAP_SIDE : MAX_MAP_SIDE;
-    const w = clamp(Math.floor(Number(src.w)) || 1, 1, maxSide);
-    const h = clamp(Math.floor(Number(src.h)) || 1, 1, maxSide);
-    const n = w * h;
     const light = ['DAY', 'DUSK', 'DUNGEON'].indexOf(String(src.light || '').toUpperCase()) !== -1
       ? String(src.light).toUpperCase() : 'DAY';
     const mapType = MAP_TYPES_KNOWN.indexOf(src.mapType) !== -1 ? src.mapType : 'FLOOR';
+    const maxSide = isTestMapId(src.id) ? MAX_TEST_MAP_SIDE : mapType === 'FLOOR' ? MAX_FLOOR_SIDE : MAX_MAP_SIDE;
+    const w = clamp(Math.floor(Number(src.w)) || 1, 1, maxSide);
+    const h = clamp(Math.floor(Number(src.h)) || 1, 1, maxSide);
+    const n = w * h;
     const tm = {
       id: String(src.id || 'test_tanpa_id'),
       mapType: mapType,
@@ -6631,7 +6637,7 @@
   }
 
   // ---------- Stress Test Peta: test_96, test_128, test_160 (generator, seed tetap) ----------
-  // Kepadatan disamakan dengan floor_2 (64x64): tiap angka di STRESS_PER_64 = jumlah di floor_2, dikali luas.
+  // Kepadatan disamakan dengan floor_2: tiap angka di STRESS_PER_64 = jumlah per 64x64 sel, dikali luas.
   // Bentuk: kisi petak 16x16, satu ruangan per petak, lorong selebar 3 sel, sisanya tebing 'D' satu tingkat lebih tinggi.
   const STRESS_MAPS = {
     test_96: { side: 96, monsters: 22, npcs: 9 },
@@ -7930,62 +7936,57 @@
     ctx.fillRect(Math.round(o.x - 16), Math.round(o.footY - 40), 32, 36);
   }
 
-  // ---------- Kilauan (objek MATERIAL): permata kecil bercahaya, digambar kode ----------
-  const GLINT_W = 72, GLINT_H = 76; // dasar permata di (36, 60)
-  // Letak bintang terhadap dasar permata: [x, y, ukuran, fase].
-  const GLINT_STARS = [[10, -34, 26, 0], [-15, -20, 18, 2.1], [15, -8, 14, 4.2]];
+  // ---------- Kilauan (objek MATERIAL): hanya cahaya dan bintang berkelip, tanpa gambar benda ----------
+  const FX_RES = 2; // gambar dibuat dua kali ukuran tampilnya agar tajam di layar HP
+  const GLINT_W = 76, GLINT_H = 76; // dasar kilauan di (38, 62)
+  // Letak bintang terhadap dasar kilauan: [x, y, ukuran, fase, redup terendah].
+  const GLINT_STARS = [[0, -24, 40, 0, 0.6], [17, -41, 24, 2.1, 0], [-17, -9, 20, 4.2, 0]];
 
-  // Dibuat sekali seukuran tampilnya: gem = permata + cahaya, lite = gem + bintang diam, star = satu bintang.
+  // Kanvas kecil berukuran tampil w x h.
+  function makeFxSprite(w, h, paint) {
+    const cv = document.createElement('canvas');
+    cv.width = w * FX_RES; cv.height = h * FX_RES;
+    const g = cv.getContext('2d');
+    g.scale(FX_RES, FX_RES);
+    paint(g);
+    return cv;
+  }
+
+  // Dibuat sekali: glow = cahaya, star = satu bintang, lite = cahaya + bintang diam.
   function getGlintSprites() {
     if (tiered.caches.glint) return tiered.caches.glint;
-    function sprite(w, h, paint) {
-      const cv = document.createElement('canvas');
-      cv.width = w; cv.height = h;
-      paint(cv.getContext('2d'));
-      return cv;
-    }
-    function poly(g, pts, color) {
+    const star = makeFxSprite(40, 40, function (g) {
       g.beginPath();
-      pts.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
+      [[20, 1], [23, 17], [39, 20], [23, 23], [20, 39], [17, 23], [1, 20], [17, 17]].forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
       g.closePath();
-      g.fillStyle = color;
+      // Tepi cokelat tua: bintang putih tetap terbaca di setapak dan tanah terang.
+      g.lineJoin = 'round';
+      g.lineWidth = 3;
+      g.strokeStyle = 'rgba(110,52,0,0.8)';
+      g.stroke();
+      g.fillStyle = '#ffffff';
       g.fill();
-    }
-    const star = sprite(32, 32, function (g) {
-      const grad = g.createRadialGradient(16, 16, 0.5, 16, 16, 9);
-      grad.addColorStop(0, 'rgba(255,255,255,0.9)');
-      grad.addColorStop(1, 'rgba(255,236,150,0)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 32, 32);
-      poly(g, [[16, 0], [18, 14], [32, 16], [18, 18], [16, 32], [14, 18], [0, 16], [14, 14]], '#ffffff');
+      const core = g.createRadialGradient(20, 20, 0, 20, 20, 8);
+      core.addColorStop(0, 'rgba(255,255,255,1)');
+      core.addColorStop(1, 'rgba(255,240,170,0)');
+      g.fillStyle = core;
+      g.fillRect(8, 8, 24, 24);
     });
-    function paintGem(g) {
-      const grad = g.createRadialGradient(36, 46, 2, 36, 46, 34);
-      grad.addColorStop(0, 'rgba(255,250,214,0.8)');
-      grad.addColorStop(0.35, 'rgba(255,226,130,0.42)');
-      grad.addColorStop(1, 'rgba(255,214,90,0)');
+    function paintGlow(g) {
+      const grad = g.createRadialGradient(38, 38, 2, 38, 38, 37);
+      grad.addColorStop(0, 'rgba(255,253,232,0.95)');
+      grad.addColorStop(0.28, 'rgba(255,214,74,0.8)');
+      grad.addColorStop(0.55, 'rgba(236,128,10,0.5)');
+      grad.addColorStop(1, 'rgba(176,72,0,0)');
       g.fillStyle = grad;
       g.fillRect(0, 0, GLINT_W, GLINT_H);
-      const top = [36, 29.5], left = [24.5, 40], right = [47.5, 40], mid = [36, 40], tip = [36, 58.5];
-      g.beginPath();
-      [top, right, tip, left].forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
-      g.closePath();
-      g.lineJoin = 'round';
-      g.lineWidth = 4;
-      g.strokeStyle = '#0b2a45';
-      g.stroke();
-      poly(g, [top, right, tip, left], '#22d3ee');
-      poly(g, [top, mid, left], '#cffafe');
-      poly(g, [top, right, mid], '#67e8f9');
-      poly(g, [left, mid, tip], '#38bdf8');
-      poly(g, [right, mid, tip], '#0284c7');
     }
     tiered.caches.glint = {
       star: star,
-      gem: sprite(GLINT_W, GLINT_H, paintGem),
-      lite: sprite(GLINT_W, GLINT_H, function (g) {
-        paintGem(g);
-        GLINT_STARS.slice(0, 2).forEach(function (st) { g.drawImage(star, 36 + st[0] - st[2] / 2, 60 + st[1] - st[2] / 2, st[2], st[2]); });
+      glow: makeFxSprite(GLINT_W, GLINT_H, paintGlow),
+      lite: makeFxSprite(GLINT_W, GLINT_H, function (g) {
+        paintGlow(g);
+        GLINT_STARS.forEach(function (st) { g.drawImage(star, 38 + st[0] - st[2] / 2, 62 + st[1] - st[2] / 2, st[2], st[2]); });
       })
     };
     return tiered.caches.glint;
@@ -7995,18 +7996,49 @@
   function drawGlint(ctx, x, footY, k, o) {
     const sp = getGlintSprites();
     const still = tiered.visualFx === 'LITE';
-    ctx.drawImage(still ? sp.lite : sp.gem, Math.round(x - 36 * k), Math.round(footY - 60 * k), GLINT_W * k, GLINT_H * k);
+    ctx.drawImage(still ? sp.lite : sp.glow, Math.round(x - 38 * k), Math.round(footY - 62 * k), GLINT_W * k, GLINT_H * k);
     if (still) return;
     const t = state.elapsed * 2.6 + (o.c * 7 + o.r * 3) % 6;
     const alpha = ctx.globalAlpha;
     GLINT_STARS.forEach(function (st) {
-      const v = Math.sin(t + st[3]);
+      const v = Math.max(st[4], Math.sin(t + st[3]));
       if (v < 0.1) return;
       const d = st[2] * (0.6 + 0.4 * v) * k;
       ctx.globalAlpha = alpha * Math.min(1, v * 1.4);
       ctx.drawImage(sp.star, x + st[0] * k - d / 2, footY + st[1] * k - d / 2, d, d);
     });
     ctx.globalAlpha = alpha;
+  }
+
+  // ---------- Penanda prasasti: gulungan kecil di atas objek INSCRIPTION, digambar kode ----------
+  const SCROLL_W = 34, SCROLL_H = 32;
+
+  function getScrollSprite() {
+    if (tiered.caches.scroll) return tiered.caches.scroll;
+    function bar(g, x, y, w, h, color) {
+      g.beginPath();
+      if (g.roundRect) g.roundRect(x, y, w, h, h / 2); else g.rect(x, y, w, h);
+      g.fillStyle = color;
+      g.fill();
+      g.stroke();
+    }
+    tiered.caches.scroll = makeFxSprite(SCROLL_W, SCROLL_H, function (g) {
+      g.lineWidth = 2;
+      g.strokeStyle = '#3b2208';
+      g.fillStyle = '#fdf0c8';
+      g.fillRect(6, 6, 22, 20);
+      g.strokeRect(6, 6, 22, 20);
+      g.fillStyle = '#7c4a17';
+      [[10, 12, 14], [10, 16, 14], [10, 20, 9]].forEach(function (l) { g.fillRect(l[0], l[1], l[2], 2); });
+      bar(g, 2, 2, 30, 7, '#e8bf6a');
+      bar(g, 2, 23, 30, 7, '#e8bf6a');
+    });
+    return tiered.caches.scroll;
+  }
+
+  // (x, y) = titik tengah. k = skala.
+  function drawScrollMark(ctx, x, y, k) {
+    ctx.drawImage(getScrollSprite(), x - SCROLL_W * k / 2, y - SCROLL_H * k / 2, SCROLL_W * k, SCROLL_H * k);
   }
 
   // ---------- PE-6b: gambar objek baru (berkas belum ada = blok warna / siluet, tanpa galat) ----------
@@ -8165,7 +8197,6 @@
       drawPropOr(ctx, o, 'z1_md_gate', 96, '#3f2a4f', '#c084fc');
     },
     MATERIAL: function (ctx, o) {
-      drawShadow(ctx, o.x, o.footY - 6, 18);
       drawGlint(ctx, o.x, o.footY - 8, 1, o);
     },
     PORTAL_EXIT: function (ctx, o) {
@@ -8215,7 +8246,8 @@
     ctx.fillRect(x - r * 0.16, y + r * 0.3, r * 0.32, r * 0.3);
   }
 
-  // Label "Desa Singgah" di atas gerbang desa dan "!" di atas sasaran cerita (peta bertingkat).
+  // Label "Desa Singgah" di atas gerbang desa, gulungan di atas prasasti, dan "!" di atas sasaran cerita (peta
+  // bertingkat).
   function drawTieredMarks(ctx, tm) {
     const bob = Math.sin(state.elapsed * 4.2) * 3;
     for (let i = 0; i < tm.objects.length; i++) {
@@ -8236,6 +8268,11 @@
         ctx.textAlign = 'center';
         ctx.fillText(label, o.x, ly + 6);
         lift = 172;
+      } else if (o.type === 'INSCRIPTION') {
+        // Tetap tampil sesudah dibaca; di atas label aksi saat pemain di sebelahnya. "!" selalu di atas gulungan.
+        const up = state.nearbyObj === o ? 142 : 88;
+        drawScrollMark(ctx, o.x, o.footY - up + (natureFull() ? bob : 0), 1);
+        lift = up + 42;
       } else if (state.nearbyObj === o && o.type !== 'BOSS') {
         lift = 142; // di atas label aksi ("Bicara", "Periksa", ...)
       }
@@ -8700,9 +8737,11 @@
     mctx.imageSmoothingEnabled = false;
     mctx.fillStyle = '#070b14';
     mctx.fillRect(0, 0, mw, mh);
-    const s = Math.min((mw - 6) / tm.w, (mh - 6) / tm.h);
+    // Pinggiran 3 piksel, kecuali bila tanpa pinggiran tiap sel dapat satu piksel utuh (peta 96 sel di minimap 96 piksel).
+    const pad = Math.max(tm.w / mw, tm.h / mh) <= 1 && Math.min((mw - 6) / tm.w, (mh - 6) / tm.h) < 1 ? 0 : 6;
+    const s = Math.min((mw - pad) / tm.w, (mh - pad) / tm.h);
     const ox = (mw - tm.w * s) / 2, oy = (mh - tm.h * s) / 2;
-    if (s < 1) mctx.imageSmoothingEnabled = true; // peta uji > 64: kurang dari satu piksel per sel, jangan ada lorong hilang
+    if (s < 1) mctx.imageSmoothingEnabled = true; // peta uji > 96: kurang dari satu piksel per sel, jangan ada lorong hilang
     mctx.drawImage(tm.minimap, ox, oy, tm.w * s, tm.h * s);
     const marks = minimapMarks();
     // Jalan keluar dulu, "!" di atasnya (digeser ke atas bila menumpuk dengan penanda jalan keluar).
@@ -9180,7 +9219,7 @@
         g.stroke();
       });
     });
-    // Kunang-kunang: titik hijau redup tanpa bintang, tanpa bayangan (beda jelas dari permata kilauan).
+    // Kunang-kunang: titik hijau redup tanpa bintang, tanpa bayangan (beda jelas dari kilauan).
     art.fly = natureCanvas(24, 24, function (g) {
       const grad = g.createRadialGradient(12, 12, 0.5, 12, 12, 11);
       grad.addColorStop(0, 'rgba(232,255,150,1)');
