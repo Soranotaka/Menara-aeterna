@@ -3616,10 +3616,11 @@
       return panelHandoff(function () { useWarpPoint(obj); });
     },
 
-    // Prasasti tanpa adegan: balon seperti talk NPC.
+    // Prasasti tanpa adegan: lockedText di balon, tiap "\n" = satu ketukan. Tanpa lockedText: talk / fallbackText.
     INSCRIPTION: function (obj, info) {
       if (info.played) return undefined;
-      openTalkBalloon(obj, npcTalkLines(obj, 'Tulisan di prasasti sudah pudar.'), returnControl);
+      const lines = String(obj.lockedText || '').split('\n').map(function (t) { return t.trim(); }).filter(Boolean);
+      openTalkBalloon(obj, lines.length ? lines : npcTalkLines(obj, 'Tulisan di prasasti sudah pudar.'), returnControl);
       return HANDOFF;
     },
 
@@ -7582,6 +7583,11 @@
         ctx.fillRect(Math.round(o.x - 12), Math.round(o.footY - 80), 7, 5);
         ctx.fillRect(Math.round(o.x + 5), Math.round(o.footY - 80), 7, 5);
       }
+      return;
+    }
+    // Prasasti ber-prop: digambar seperti prop peta. Tanpa prop atau gambarnya belum/gagal dimuat: kotak di bawah.
+    if (o.type === 'INSCRIPTION' && o.prop && kindImage('prop', o.prop)) {
+      drawTieredProp(ctx, { name: o.prop, x: o.x, footY: o.footY, fw: 1 });
       return;
     }
     const fn = TIERED_ENTITY_DRAW[o.type];

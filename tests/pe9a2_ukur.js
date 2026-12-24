@@ -75,13 +75,16 @@ function simulate(p, stray) {
       n++; danger = 0; grace = 2.4; let r = Math.random() * tot, c = w[w.length - 1]; for (const x of w) { r -= x.weight; if (r < 0) { c = x; break; } } exp += compExp(c.composition);
     });
   });
+  // Kawanan di peta (MONSTER): jalur wajib melawan yang guard saja, penjelajah semuanya.
+  (p.packs || []).forEach((o) => { n++; exp += compExp(o.enemies.map((e) => e.tier || "MOB")); });
   return { n, exp };
 }
+const packs = (p, all) => Object.assign(p, { packs: p.m.objects.filter((o) => (o.type || o.kind) === "MONSTER" && (all || o.guard)) });
 const levelOf = (exp) => { let lv = 1; while (exp >= 200 * lv) { exp -= 200 * lv; lv++; } return lv + exp / (200 * lv); };
 
 const WAJIB = [
   plan("floor_1", [["from_town", "obj_block_f1", "obj_stairs_1"]]),
-  plan("floor_2", [["from_below", "obj_vgate_2"], ["from_village", "obj_block_f2", "obj_vgate_2"], ["from_village", "obj_stairs_2"]]), // kembali melapor ke Sesepuh
+  packs(plan("floor_2", [["from_below", "obj_vgate_2"], ["from_village", "obj_block_f2", "obj_vgate_2"], ["from_village", "obj_stairs_2"]])), // kembali melapor ke Sesepuh
   plan("floor_3", [["from_below", "obj_vgate_3"], ["from_village", "obj_block_f3", "obj_stairs_3"]]),
   plan("floor_4", [["from_below", "obj_vgate_4"], ["from_village", "obj_block_f4", "obj_stairs_4"]]),
   plan("floor_5", [["from_below", "obj_dgate_5"]])
@@ -89,7 +92,7 @@ const WAJIB = [
 const MD = [plan("floor_3", [["from_village", "obj_mdgate_1"], ["from_dungeon", "obj_vgate_3"]]), plan("md_z1_1", [["default", "obj_mboss_md1", "obj_portal_md1"]])];
 const SEMUA = [
   plan("floor_1", [tour("floor_1", "from_town", ["obj_block_f1", "obj_stairs_1"])]),
-  plan("floor_2", [["from_below", "obj_vgate_2"], tour("floor_2", "from_village", ["obj_block_f2", "obj_vgate_2"]), ["from_village", "obj_stairs_2"]]),
+  packs(plan("floor_2", [["from_below", "obj_vgate_2"], tour("floor_2", "from_village", ["obj_block_f2", "obj_vgate_2"]), ["from_village", "obj_stairs_2"]]), true),
   plan("floor_3", [["from_below", "obj_vgate_3"], tour("floor_3", "from_village", ["obj_block_f3", "obj_stairs_3"])]),
   plan("floor_4", [["from_below", "obj_vgate_4"], tour("floor_4", "from_village", ["obj_block_f4", "obj_stairs_4"])]),
   plan("floor_5", [tour("floor_5", "from_below", ["obj_dgate_5"])])
