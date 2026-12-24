@@ -3210,6 +3210,7 @@
 
   // Objek yang bisa dipakai lewat tombol aksi / ketuk / Enter.
   function isObjectInteractable(obj, ins) {
+    if (obj && obj.type === 'MONSTER' && monstersHarmless()) return false; // TES: ketuk dan tombol aksi juga tidak memicu tempur
     if (obj._visible === false) return false;
     if (obj.opened || obj.gathered || obj.defeated || obj.disarmed || obj.triggered) return false;
     if (isMdGate(obj) && !obj.discovered) return false;
@@ -5592,10 +5593,12 @@
     // rafId dikosongkan di awal bingkai: jeda+lanjut di dalam bingkai ini tidak membuat dua rantai rAF.
     state.rafId = null;
     if (!state.active || state.paused) return;
-    const realDt = state.lastTime ? (now - state.lastTime) / 1000 : 0.016;
+    const resumed = !state.lastTime;
+    const realDt = resumed ? 0.016 : (now - state.lastTime) / 1000;
     const dt = Math.min(realDt, 0.05);
     state.lastTime = now;
     updateFpsCounter(realDt);
+    countStressFrame(realDt, resumed);
 
     // PE-6a jalur ganda: peta AeternaMaps memakai mesin bertingkat, peta lain penggambar lama.
     const isTiered = state.engine === 'TIERED' && tiered.map;
@@ -5606,6 +5609,10 @@
 
     if (!state.paused && state.active) {
       renderFrame();
+      if (stress.loadMs === null && onStressMap()) {
+        stress.loadMs = nowMs() - stress.t0 - stress.genMs;
+        drawStressHud();
+      }
       if (!state.rafId) state.rafId = global.requestAnimationFrame(loop);
     }
   }
@@ -5866,6 +5873,8 @@
   const TL = 64;
   const LOGICAL_W = 720;
   const MAX_TIER = 2;
+  const MAX_MAP_SIDE = 64;        // P0 8.1: batas resmi sisi peta (sel)
+  const MAX_TEST_MAP_SIDE = 160;  // hanya peta uji test_* (Stress Test Peta)
   const VIEW_MARGIN = 2;
   const NORTH_OVERSCROLL = 4 * TT;
   const SETTINGS_KEY = 'aeterna_pwa_settings';
@@ -6018,6 +6027,7 @@
   function getTieredSource(mapId) {
     if (typeof mapId !== 'string' || !mapId) return null;
     if (mapId === 'test_big') return getTestBigSource();
+    if (isStressMapId(mapId)) return getStressSource(mapId);
     const M = getAeternaMaps();
     const src = M && Object.prototype.hasOwnProperty.call(M, mapId) ? M[mapId] : null;
     return src && Array.isArray(src.tiles) && Array.isArray(src.heights) ? src : null;
@@ -6072,8 +6082,9 @@
     const legends = M.LEGEND || {};
     const zone = clamp(Math.floor(Number(src.zone)) || 1, 1, 10);
     const legend = legends[src.legend || ('z' + zone)] || legends.z1 || {};
-    const w = clamp(Math.floor(Number(src.w)) || 1, 1, 64);
-    const h = clamp(Math.floor(Number(src.h)) || 1, 1, 64);
+    const maxSide = isTestMapId(src.id) ? MAX_TEST_MAP_SIDE : MAX_MAP_SIDE;
+    const w = clamp(Math.floor(Number(src.w)) || 1, 1, maxSide);
+    const h = clamp(Math.floor(Number(src.h)) || 1, 1, maxSide);
     const n = w * h;
     const light = ['DAY', 'DUSK', 'DUNGEON'].indexOf(String(src.light || '').toUpperCase()) !== -1
       ? String(src.light).toUpperCase() : 'DAY';
@@ -6619,6 +6630,324 @@
     };
   }
 
+  // ---------- Stress Test Peta: test_96, test_128, test_160 (generator, seed tetap) ----------
+  // Kepadatan disamakan dengan floor_2 (64x64): tiap angka di STRESS_PER_64 = jumlah di floor_2, dikali luas.
+  // Bentuk: kisi petak 16x16, satu ruangan per petak, lorong selebar 3 sel, sisanya tebing 'D' satu tingkat lebih tinggi.
+  const STRESS_MAPS = {
+    test_96: { side: 96, monsters: 22, npcs: 9 },
+    test_128: { side: 128, monsters: 40, npcs: 16 },
+    test_160: { side: 160, monsters: 62, npcs: 25 }
+  };
+  const STRESS_PER_64 = {
+    stairs: 10, chests: 3, glints: 6, inscriptions: 3,
+    wallProps: [['z1_rock_l', 11], ['z1_tree_b', 70], ['z1_bush', 191], ['z1_rock_s', 349]],
+    floorProps: [['z1_tree_b', 16], ['z1_fence', 6], ['torch', 3], ['lamp_post', 2], ['z1_crate', 1], ['z1_rock_s', 53], ['z1_bush', 46]]
+  };
+  const stressSources = {};
+  const stress = {
+    calm: false,         // TES "monster tidak memicu tempur"
+    t0: 0, genMs: 0, loadMs: null, // lama memuat: dari Roaming.start sampai bingkai pertama selesai digambar
+    fx: '', warm: 0, frames: 0, time: 0, winFrames: 0, winTime: 0, now: 0, min: 0
+  };
+
+  function isStressMapId(id) {
+    return Object.prototype.hasOwnProperty.call(STRESS_MAPS, String(id || ''));
+  }
+
+  function getStressSource(mapId) {
+    if (!stressSources[mapId]) {
+      const t = nowMs();
+      stressSources[mapId] = generateStressMap(mapId, STRESS_MAPS[mapId]);
+      stress.genMs += nowMs() - t; // peta cerita berupa data jadi: waktu generator tidak dihitung sebagai muat
+    }
+    return stressSources[mapId];
+  }
+
+  function generateStressMap(mapId, cfg) {
+    const N = cfg.side, CELL = 16, B = N / CELL, area = (N * N) / 4096;
+    const rng = createRNG(hashString(mapId + ':stres:v1'));
+    function ri(a, b) { return a + Math.floor(rng() * (b - a + 1)); }
+    function quota(n) { return Math.round(n * area); }
+    const n = N * N;
+    const floor = new Uint8Array(n), level = new Uint8Array(n), stairZone = new Uint8Array(n), used = new Uint8Array(n);
+    const tile = new Array(n).fill('d');
+    const at = function (c, r) { return r * N + c; };
+    function carve(c, r, lv) { const i = at(c, r); if (!floor[i]) { floor[i] = 1; level[i] = lv; } }
+
+    // Ruangan. Tiap kolom petak: tingkat 1 di utara, tingkat 0 di selatan (batasnya berbeda per kolom).
+    const upper = [];
+    for (let j = 0; j < B; j++) upper.push(ri(Math.floor(B / 4), Math.floor(B * 0.4)));
+    const rooms = [];
+    for (let i = 0; i < B; i++) {
+      rooms.push([]);
+      for (let j = 0; j < B; j++) {
+        const w = ri(11, 13), h = ri(10, 12);
+        const x0 = j * CELL + ri(1, 15 - w), y0 = i * CELL + (i ? ri(1, 15 - h) : 3);
+        const R = { x0: x0, y0: y0, x1: x0 + w - 1, y1: y0 + h - 1, cx: x0 + (w >> 1), cy: y0 + (h >> 1), lv: i < upper[j] ? 1 : 0 };
+        rooms[i].push(R);
+        for (let r = R.y0; r <= R.y1; r++) {
+          for (let c = R.x0; c <= R.x1; c++) {
+            const ex = c === R.x0 || c === R.x1, ey = r === R.y0 || r === R.y1;
+            if ((ex && ey) || ((ex || ey) && rng() < 0.4)) continue; // tepi tidak rata
+            carve(c, r, R.lv);
+          }
+        }
+      }
+    }
+    // Lorong. Tegak: selalu ada; beda tingkat = tangga. Mendatar: hanya ruangan setingkat.
+    const stairs = [], trails = [];
+    function addStairs(c, r, wide) {
+      for (let k = 0; k < wide; k++) stairs.push({ col: c + k, row: r });
+      for (let rr = r - 2; rr <= r + 1; rr++) for (let cc = c - 1; cc <= c + wide; cc++) stairZone[at(cc, rr)] = 1;
+    }
+    for (let i = 0; i < B; i++) {
+      for (let j = 0; j < B; j++) {
+        const R = rooms[i][j], S = rooms[i + 1] && rooms[i + 1][j], E = rooms[i][j + 1];
+        if (S) {
+          const c = ri(Math.max(R.x0, S.x0) + 1, Math.min(R.x1, S.x1) - 3);
+          for (let r = R.cy; r <= S.cy; r++) for (let k = 0; k < 3; k++) carve(c + k, r, r < S.y0 ? R.lv : S.lv);
+          if (R.lv !== S.lv) addStairs(c, S.y0, 2);
+          for (let r = R.cy; r <= S.cy; r++) trails.push([c, r], [c + 1, r]);
+          for (let x = Math.min(c, R.cx); x <= Math.max(c, R.cx); x++) trails.push([x, R.cy]);
+          for (let x = Math.min(c, S.cx); x <= Math.max(c, S.cx); x++) trails.push([x, S.cy]);
+        }
+        if (E && E.lv === R.lv && (i === 0 || i === B - 1 || rng() < 0.5)) {
+          const r = ri(Math.max(R.y0, E.y0) + 1, Math.min(R.y1, E.y1) - 3);
+          for (let c = R.cx; c <= E.cx; c++) for (let k = 0; k < 3; k++) carve(c, r + k, R.lv);
+          if (rng() < 0.3) for (let c = R.cx; c <= E.cx; c++) trails.push([c, r + 1]);
+        }
+      }
+    }
+    const start = rooms[B - 1][B >> 1];
+    const spawn = { col: start.cx, row: start.cy, dir: 'UP' };
+    const nearSpawn = function (c, r, d) { return Math.hypot(c - spawn.col, r - spawn.row) < d; };
+
+    trails.forEach(function (p) { const i = at(p[0], p[1]); if (floor[i]) tile[i] = 'p'; });
+    function patch(ch, count, share) {
+      for (let made = 0, tries = 0; made < count && tries < count * 60; tries++) {
+        const c = ri(2, N - 3), r = ri(3, N - 3), rad = 1.2 + rng() * 1.4;
+        if (!floor[at(c, r)] || tile[at(c, r)] !== 'd') continue;
+        for (let rr = Math.floor(r - rad); rr <= r + rad; rr++) {
+          for (let cc = Math.floor(c - rad); cc <= c + rad; cc++) {
+            const i = rr > 0 && cc > 0 && rr < N && cc < N ? at(cc, rr) : -1;
+            if (i < 0 || !floor[i] || Math.hypot(cc - c, rr - r) > rad || (tile[i] === 'p' && !share)) continue;
+            tile[i] = ch;
+            if (++made >= count) return;
+          }
+        }
+      }
+    }
+    patch('b', quota(148), false);
+    patch('c', quota(24), true);
+
+    // Dataran kecil di dalam ruangan (satu tingkat lebih tinggi, tangga di selatan) sampai jumlah tangga terpenuhi.
+    const wantStairs = quota(STRESS_PER_64.stairs);
+    for (let tries = 0; tries < 20000 && stairs.length < wantStairs; tries++) {
+      const pw = ri(4, 6), ph = ri(3, 4), c = ri(2, N - 9), r = ri(4, N - 8);
+      const lv = level[at(c, r)];
+      let ok = !nearSpawn(c + 2, r + 2, 9);
+      // Seluruh tapak dan sekelilingnya harus lantai setingkat: jalan memutar selalu ada.
+      for (let rr = r - 1; rr <= r + ph + 1 && ok; rr++) {
+        for (let cc = c - 1; cc <= c + pw; cc++) {
+          const i = at(cc, rr);
+          if (!floor[i] || level[i] !== lv || stairZone[i]) { ok = false; break; }
+        }
+      }
+      if (!ok) continue;
+      for (let rr = r; rr < r + ph; rr++) for (let cc = c; cc < c + pw; cc++) { level[at(cc, rr)] = lv + 1; tile[at(cc, rr)] = 'd'; }
+      const wide = Math.min(2, wantStairs - stairs.length);
+      addStairs(ri(c, c + pw - wide), r + ph, wide);
+    }
+
+    // Tebing: satu tingkat di atas lantai terdekat.
+    const high = new Uint8Array(n), seen = new Uint8Array(n), queue = [];
+    for (let i = 0; i < n; i++) if (floor[i]) { seen[i] = 1; high[i] = level[i]; queue.push(i); }
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head], c = i % N, r = (i - c) / N;
+      const up = floor[i] ? Math.min(MAX_TIER, level[i] + 1) : high[i];
+      [c > 0 ? i - 1 : -1, c < N - 1 ? i + 1 : -1, r > 0 ? i - N : -1, r < N - 1 ? i + N : -1].forEach(function (k) {
+        if (k < 0 || seen[k]) return;
+        seen[k] = 1;
+        high[k] = up;
+        queue.push(k);
+      });
+    }
+
+    // Sel lantai c,r boleh ditutup? Lantai setingkat di sekelilingnya harus tetap tersambung satu sama lain.
+    const RING = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+    function canClose(c, r) {
+      const i = at(c, r);
+      if (!floor[i] || used[i] || stairZone[i] || nearSpawn(c, r, 3)) return false;
+      const open = RING.map(function (d) {
+        const k = at(c + d[0], r + d[1]);
+        return floor[k] === 1 && level[k] === level[i] && used[k] !== 2;
+      });
+      let cuts = 0, sides = 0;
+      for (let k = 0; k < 8; k++) {
+        if (k % 2 === 0) continue;
+        if (!open[k]) continue;
+        sides++;
+        // Sisi berikutnya tersambung lewat sudut di antaranya?
+        if (!(open[(k + 1) % 8] && open[(k + 2) % 8])) cuts++;
+      }
+      return sides > 0 && cuts <= 1;
+    }
+    // used: 1 = ada isinya tetapi bisa dilewati, 2 = tertutup benda solid.
+    function pickFloor(test) {
+      for (let tries = 0; tries < 4000; tries++) {
+        const c = ri(2, N - 3), r = ri(3, N - 3);
+        if (test(c, r)) return { col: c, row: r };
+      }
+      return null;
+    }
+    const objects = [], npcs = [], props = [];
+    function put(list, count, solid, minGap, make) {
+      const mine = [];
+      for (let k = 1; k <= count; k++) {
+        const p = pickFloor(function (c, r) {
+          if (nearSpawn(c, r, 8) || mine.some(function (q) { return Math.hypot(q.col - c, q.row - r) < minGap; })) return false;
+          return solid ? canClose(c, r) : Boolean(floor[at(c, r)]) && !used[at(c, r)] && !stairZone[at(c, r)];
+        });
+        if (!p) continue;
+        mine.push(p);
+        used[at(p.col, p.row)] = solid ? 2 : 1;
+        list.push(Object.assign({ id: mapId + '_' }, p, make(k)));
+      }
+    }
+    const TEAMS = [['wolf', 'wolf'], ['raider', 'raider'], ['slime', 'slime'], ['wolf', 'wolf', 'slime'], ['raider', 'raider', 'wolf']];
+    put(objects, cfg.monsters, false, 6, function (k) {
+      const elite = k % 5 === 0; // floor_2: 2 dari 10 kawanan ber-ELITE
+      const team = elite ? TEAMS[k % 2] : TEAMS[k % TEAMS.length];
+      return {
+        id: mapId + '_mon_' + k, type: 'MONSTER',
+        enemies: team.map(function (s, e) { return Object.assign({ speciesId: 'mon_z1_' + s }, elite && e === 0 ? { tier: 'ELITE' } : {}); })
+      };
+    });
+    put(npcs, cfg.npcs, true, 8, function (k) {
+      return {
+        id: mapId + '_npc_' + k, charId: ['npc_villager', 'npc_guard', 'npc_player'][k % 3], dir: 'DOWN',
+        name: 'Orang Uji ' + k, roam: 1 + (k % 2), bark: ['Orang uji nomor ' + k + '.'], talk: ['Peta ini hanya untuk uji beban.']
+      };
+    });
+    put(objects, 1, true, 0, function () { return { id: mapId + '_stairs', type: 'STAIRS_NEXT' }; });
+    put(objects, 1, true, 0, function () { return { id: mapId + '_down', type: 'STAIRS_DOWN' }; });
+    put(objects, quota(STRESS_PER_64.chests), true, 8, function (k) { return { id: mapId + '_chest_' + k, type: 'CHEST', loot: { coins: 1 } }; });
+    put(objects, quota(STRESS_PER_64.glints), true, 8, function (k) { return { id: mapId + '_glint_' + k, type: 'MATERIAL', loot: { coins: 1 } }; });
+    put(objects, quota(STRESS_PER_64.inscriptions), true, 8, function (k) {
+      return { id: mapId + '_insc_' + k, type: 'INSCRIPTION', prop: ['z1_fence', 'z1_crate', 'z1_rock_s'][k % 3], lockedText: 'Prasasti uji ' + k + '.' };
+    });
+
+    STRESS_PER_64.floorProps.forEach(function (d) {
+      for (let k = quota(d[1]); k > 0; k--) {
+        const p = pickFloor(canClose);
+        if (!p) break;
+        used[at(p.col, p.row)] = 2;
+        props.push({ prop: d[0], col: p.col, row: p.row });
+      }
+    });
+    STRESS_PER_64.wallProps.forEach(function (d) {
+      const wide = d[0] === 'z1_rock_l' ? 2 : 1;
+      for (let k = quota(d[1]), tries = 0; k > 0 && tries < n * 4; tries++) {
+        const c = ri(0, N - wide), r = ri(1, N - 1), i = at(c, r), j = i + wide - 1;
+        if (floor[i] || used[i] || floor[j] || used[j] || high[i] !== high[j]) continue;
+        used[i] = used[j] = 2;
+        props.push(wide > 1 ? { prop: d[0], col: c, row: r, foot: { w: 2, h: 1 } } : { prop: d[0], col: c, row: r });
+        k--;
+      }
+    });
+
+    const tiles = [], heights = [];
+    for (let r = 0; r < N; r++) {
+      let t = '', h = '';
+      for (let c = 0; c < N; c++) {
+        const i = at(c, r);
+        t += r === 0 ? '.' : floor[i] ? tile[i] : 'D'; // baris 0 = tepi langit, seperti floor_2
+        h += high[i];
+      }
+      tiles.push(t);
+      heights.push(h);
+    }
+    return {
+      id: mapId, mapType: 'FLOOR', zone: 1, floor: 1, name: 'Stress Test ' + N + 'x' + N,
+      w: N, h: N, danger: false, legend: 'z1', tiles: tiles, heights: heights,
+      stairs: stairs, props: props, npcs: npcs, objects: objects, spawns: { default: spawn },
+      arenaId: 'arena_z1_field', bgm: 'explore',
+      backdrop: { sky: 'z1_sky', far: 'z1_far', fg: ['z1_fg_branch_l', 'z1_fg_branch_r', 'z1_fg_grass'] },
+      light: 'DAY'
+    };
+  }
+
+  // ---------- Stress Test Peta: hitungan di layar ----------
+  const STRESS_WARM = 1;     // detik pertama sesudah muat, ulang, atau kembali dari layar lain tidak dihitung
+  const STRESS_WINDOW = 0.5; // FPS sekarang dan terendah = rata-rata tiap jendela setengah detik
+
+  function onStressMap() {
+    return state.engine === 'TIERED' && Boolean(tiered.map) && isStressMapId(tiered.map.id);
+  }
+
+  // TES "monster tidak memicu tempur": hanya berlaku di test_96/128/160.
+  function monstersHarmless() {
+    return stress.calm && onStressMap();
+  }
+
+  function resetStressCount() {
+    stress.warm = STRESS_WARM;
+    stress.frames = stress.time = stress.winFrames = stress.winTime = stress.now = stress.min = 0;
+    stress.fx = tiered.visualFx;
+    drawStressHud();
+  }
+
+  // Dipanggil tiap bingkai. resumed = bingkai pertama sesudah jeda (tempur, menu, app di belakang).
+  function countStressFrame(realDt, resumed) {
+    if (!onStressMap()) return;
+    if (stress.fx !== tiered.visualFx) resetStressCount(); // FULL dan LITE tidak dicampur
+    if (resumed) {
+      stress.warm = STRESS_WARM;
+      stress.winFrames = stress.winTime = 0;
+      return;
+    }
+    if (stress.warm > 0) { stress.warm -= realDt; return; }
+    stress.frames++;
+    stress.time += realDt;
+    stress.winFrames++;
+    stress.winTime += realDt;
+    if (stress.winTime < STRESS_WINDOW) return;
+    stress.now = stress.winFrames / stress.winTime;
+    stress.min = stress.min ? Math.min(stress.min, stress.now) : stress.now;
+    stress.winFrames = stress.winTime = 0;
+    drawStressHud();
+  }
+
+  function stressStats() {
+    return {
+      now: stress.now, avg: stress.time ? stress.frames / stress.time : 0, min: stress.min,
+      loadMs: stress.loadMs, seconds: stress.time, calm: stress.calm
+    };
+  }
+
+  function drawStressHud() {
+    let el = document.getElementById('roam-stress');
+    if (!onStressMap()) {
+      if (el) el.hidden = true;
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'roam-stress';
+      Object.assign(el.style, {
+        position: 'absolute', right: '8px', top: '58px', zIndex: '55', padding: '4px 8px', borderRadius: '6px',
+        background: 'rgba(0,0,0,0.7)', color: '#86efac', font: '600 12px/1.45 ui-monospace, monospace',
+        textAlign: 'right', whiteSpace: 'pre', pointerEvents: 'none'
+      });
+      (document.getElementById('screen-roaming') || document.body).appendChild(el);
+    }
+    const s = stressStats(), num = function (v) { return v ? v.toFixed(1) : '...'; };
+    el.hidden = false;
+    el.textContent = 'FPS sekarang ' + num(s.now) + '\nrata-rata ' + num(s.avg) + '\nterendah ' + num(s.min) +
+      '\nmuat ' + (s.loadMs === null ? '...' : Math.round(s.loadMs) + ' ms') +
+      '\n' + tiered.map.w + 'x' + tiered.map.h + ' ' + tiered.visualFx + '\ntempur ' + (s.calm ? 'MATI' : 'nyala');
+  }
+
   // ---------- Gerak per sel ----------
   function tieredPlayerFoot() {
     const p = tiered.player;
@@ -6676,7 +7005,7 @@
     p.dir = dir;
     const nc = p.c + v[0], nr = p.r + v[1];
     if (tCanStep(tm, p.c, p.r, nc, nr)) {
-      const mon = monsterAt(tm, nc, nr);
+      const mon = monstersHarmless() ? null : monsterAt(tm, nc, nr);
       if (mon) {
         startMonsterBattle(mon);
         return false;
@@ -6764,7 +7093,7 @@
     const avoid = new Uint8Array(n);
     tm.objects.forEach(function (o) {
       if (isTrapShown(o) && (obj || o.c !== goalC || o.r !== goalR)) avoid[tIdx(tm, o.c, o.r)] = 1;
-      if (o.type !== 'MONSTER' || o === obj || o._visible === false) return;
+      if (o.type !== 'MONSTER' || o === obj || o._visible === false || monstersHarmless()) return;
       for (let dr = -monGap; dr <= monGap; dr++) {
         for (let dc = -monGap; dc <= monGap; dc++) {
           const j = Math.abs(dc) + Math.abs(dr) <= monGap ? tIdx(tm, o.c + dc, o.r + dr) : -1;
@@ -6861,7 +7190,7 @@
         tieredTryStep(input);
       } else if (tiered.path.length) {
         const next = tiered.path.shift();
-        const blocked = monsterAt(tm, next.c, next.r); // monster menghadang jalur ketuk: berhenti
+        const blocked = !monstersHarmless() && monsterAt(tm, next.c, next.r); // monster menghadang jalur ketuk: berhenti
         const dir = next.r < p.r ? 'UP' : next.r > p.r ? 'DOWN' : next.c < p.c ? 'LEFT' : 'RIGHT';
         if (blocked || !tieredTryStep(dir)) stopTapWalk();
       } else if (tiered.autoTarget) {
@@ -7069,7 +7398,7 @@
     o.wait = 0;
     o.homeField = walkField(tm, o.homeC, o.homeR, MON.leash, null);
     if (o.step) o.step.dur = Math.min(o.step.dur, MON.chaseStep);
-    stopTapWalk(); // mode ketuk berhenti saat ada yang mulai mengejar
+    if (!monstersHarmless()) stopTapWalk(); // mode ketuk berhenti saat ada yang mulai mengejar
   }
 
   // true = tempur dimulai.
@@ -7090,6 +7419,7 @@
         // Pemain di sel terlarang (gerbang, tangga, jebakan): monster menunggu di luarnya.
         if (tm.noGo[tIdx(tm, at.c, at.r)]) return false;
         if (at.c !== o.c) o.faceRight = at.c > o.c;
+        if (monstersHarmless()) return false; // tetap menempel dan mengejar
         startMonsterBattle(o);
         return true;
       }
@@ -8372,6 +8702,7 @@
     mctx.fillRect(0, 0, mw, mh);
     const s = Math.min((mw - 6) / tm.w, (mh - 6) / tm.h);
     const ox = (mw - tm.w * s) / 2, oy = (mh - tm.h * s) / 2;
+    if (s < 1) mctx.imageSmoothingEnabled = true; // peta uji > 64: kurang dari satu piksel per sel, jangan ada lorong hilang
     mctx.drawImage(tm.minimap, ox, oy, tm.w * s, tm.h * s);
     const marks = minimapMarks();
     // Jalan keluar dulu, "!" di atasnya (digeser ke atas bila menumpuk dengan penanda jalan keluar).
@@ -8679,6 +9010,22 @@
     if (!global.UI || typeof global.UI.registerDevAction !== 'function') return;
     global.UI.registerDevAction('Peta uji test_f1', function () { openTieredTestMap('test_f1'); });
     global.UI.registerDevAction('Peta uji test_big', function () { openTieredTestMap('test_big'); });
+    Object.keys(STRESS_MAPS).forEach(function (id) {
+      global.UI.registerDevAction('Stress test ' + id, function () { openTieredTestMap(id); });
+    });
+    global.UI.registerDevAction('Stress test: ulang hitungan FPS', function () {
+      if (!onStressMap()) { uiToast('Buka test_96, test_128, atau test_160 dulu.', 'warn'); return; }
+      resetStressCount();
+      uiToast('Hitungan FPS diulang.', 'info');
+    });
+    global.UI.registerDevAction('Stress test: ganti FULL/LITE', function () {
+      uiToast('Efek visual: ' + setVisualFx(getVisualFx() === 'FULL' ? 'LITE' : 'FULL'), 'info');
+    });
+    global.UI.registerDevAction('Stress test: monster tidak memicu tempur', function () {
+      stress.calm = !stress.calm;
+      drawStressHud();
+      uiToast('Tempur di peta stress test: ' + (stress.calm ? 'MATI (monster tetap mengejar)' : 'nyala'), 'info');
+    });
     global.UI.registerDevAction('Buka peta uji objek', openObjectTestMap);
     global.UI.registerDevAction('Nyalakan/Matikan flag uji TEST_*', openTestFlagPanel);
     global.UI.registerDevAction('Nyalakan flag cerita', storyDevAction(function (S) {
@@ -9325,15 +9672,20 @@
       Roaming.pause();
 
       // PE-6a: peta berformat AeternaMaps (dan test_big) memakai mesin peta bertingkat.
+      stress.t0 = nowMs();
+      stress.genMs = 0;
+      stress.loadMs = null;
       const tieredId = resolveTieredMapId(cfg);
       if (tieredId) {
         enterTestMapCleanup(prevMap, tieredId);
         startTieredMap(cfg, tieredId);
         finishMapStart(prevMap);
+        resetStressCount();
         return;
       }
       state.engine = 'LEGACY';
       tiered.map = null;
+      drawStressHud(); // sembunyikan
 
       state.config = cfg;
       state.floor = clamp(cfg.floor || (sistem.state.world && sistem.state.world.floor) || 1, 1, 100);
@@ -9713,7 +10065,10 @@
     getVisualFx: getVisualFx,
     setVisualFx: setVisualFx,
     /** PE-6a: angka FPS di sudut layar (tombol TES "Tampilkan FPS"). */
-    setShowFps: setShowFps
+    setShowFps: setShowFps,
+    /** Stress Test Peta (uji): data peta buatan generator, dan hitungan FPS { now, avg, min, loadMs, seconds, calm }. */
+    getStressSource: function (mapId) { return isStressMapId(mapId) ? getStressSource(mapId) : null; },
+    getStressStats: stressStats
   };
 
   if (document.readyState === 'loading') {

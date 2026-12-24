@@ -94,7 +94,7 @@ const expOf = (list) => list.reduce((a, o) => a + o.enemies.reduce((b, e) => b +
 
 function partData() {
   console.log("1. Ukuran dan keterjangkauan");
-  check("BUILD v3.13-64, versi save tetap 3.12", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-64";') && /3\.12/.test(fs.readFileSync(path.join(ROOT, "js/sistem.js"), "utf8")));
+  check("BUILD v3.13-65, versi save tetap 3.12", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-65";') && /3\.12/.test(fs.readFileSync(path.join(ROOT, "js/sistem.js"), "utf8")));
   check("64 x 64, semua baris lengkap, danger false", M.w === 64 && M.h === 64 && M.tiles.length === 64 && M.heights.length === 64 && M.tiles.concat(M.heights).every((l) => l.length === 64) && M.danger === false);
   check("Nama, arena, bgm, backdrop, light tetap", J([M.name, M.arenaId, M.bgm, M.backdrop, M.light]) === J(["Lantai 2 · Bukit Gersang", "z1_forest", "explore", { sky: "z1_sky", far: "z1_far", fg: ["z1_fg_branch_l", "z1_fg_branch_r", "z1_fg_grass"] }, "DAY"]));
   const all = field(spawn("default"), ["BLOCKER", "DOOR"]), closed = field(spawn("default"), GATE); let open = 0, lost = [], lostClosed = [];
