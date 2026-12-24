@@ -30,6 +30,8 @@
   const OBSOLETE_QUEST_PREFIXES = ["bq_z1_", "bond_"];
   // ID quest persis yang sudah dihapus dari katalog (PE-4a). Dibuang dari save versi apa pun saat dimuat.
   const REMOVED_QUEST_IDS = ["mq_z1_boss"];
+  // TU-4b: quest papan yang sudah dihapus (brd_z1_herb dan kontrak dinamis brd_z<Z>_patrol).
+  const isRemovedQuestId = (id) => REMOVED_QUEST_IDS.indexOf(id) !== -1 || /^brd_z1_herb$|^brd_z\d+_patrol$/.test(id);
   // Jenis peta yang dikenal posisi pemain (Bab 2.4).
   const MAP_TYPES = ["TOWN", "VILLAGE", "FLOOR", "LABYRINTH", "MINI_DUNGEON", "DUNGEON_L5"];
   // Peta dungeon yang memakai party dungeon (Bab 9.1). Mini dungeon: Sora solo.
@@ -745,8 +747,15 @@
     }
 
     // PE-4a: quest yang dihapus dari katalog dibuang untuk semua versi save (skema tidak berubah).
-    base.quests.active = base.quests.active.filter((q) => REMOVED_QUEST_IDS.indexOf(q.id) === -1);
-    base.quests.completed = base.quests.completed.filter((id) => REMOVED_QUEST_IDS.indexOf(id) === -1);
+    base.quests.active = base.quests.active.filter((q) => !isRemovedQuestId(q.id));
+    base.quests.completed = base.quests.completed.filter((id) => !isRemovedQuestId(id));
+    // TU-4b: quest papan aktif mengikuti judul dan target katalog; progres dipertahankan (maks target).
+    base.quests.active = base.quests.active.map((q) => {
+      const def = D.QUEST_CATALOG[q.id];
+      if (!def || def.type !== "BOARD") return q;
+      const progress = clamp(Math.floor(Number(q.progress) || 0), 0, def.target);
+      return Object.assign({}, q, { title: def.title, target: def.target, progress });
+    });
 
     if (isLegacy) {
       // v3.4: quest ber-ID lama dibuang dari daftar aktif dan selesai.
@@ -2896,6 +2905,10 @@
     }
 
     const def = customDef || D.QUEST_CATALOG[questId];
+    // Quest papan hanya bisa diambil di papan miliknya, saat sudah terbuka (TU-4b).
+    if (isRemovedQuestId(questId) || (def && def.type === "BOARD" && !getAvailableBoardQuests().some((q) => q.id === questId))) {
+      return { ok: false, questId, message: "Quest tidak tersedia di papan ini." };
+    }
     if (!def) {
       // Buat kerangka dinamis agar naskah cerita bisa memicu quest ID baru tanpa error
       const fallback = { id: questId, type: "MAIN", progress: 0, target: 1 };
@@ -3107,6 +3120,11 @@
       if (!full) {
         return { ok: false, message: "Target quest belum tercapai." };
       }
+      if (qType === "BOARD" && cdef && cdef.board && getBoardMapId() !== cdef.board) {
+        const place = getSafeMapInfo(cdef.board);
+        const name = place ? place.name : cdef.board;
+        return { ok: false, wrongPlace: true, questId, message: "Klaim quest ini di Papan Quest " + name + "." };
+      }
     }
 
     if (idx !== -1) {
@@ -3157,36 +3175,25 @@
     return { ok: true, questId, rewards: granted };
   }
 
-  function getAvailableBoardQuests(zoneOverride) {
+  // ID peta kota/desa tempat pemain berada ("town_z1", "village_3"). Di tempat lain = null. Hanya membaca.
+  function getBoardMapId() {
     const st = ensureState();
-    const D = getData();
-    const z = D.helpers.clampZone(zoneOverride || st.world.zone);
+    if (!st || !st.world) return null;
+    if (st.world.locationType === "TOWN") return "town_z" + st.world.zone;
+    if (st.world.locationType === "VILLAGE") return "village_" + st.world.floor;
+    return null;
+  }
 
-    const staticQuests = Object.values(D.QUEST_CATALOG).filter(
-      (q) => q.type === "BOARD" && q.zone === z && !st.quests.completed.includes(q.id)
-    );
-
-    // Tambah kontrak Papan Misi parametrik agar Zona 2..10 selalu punya Board Quest
-    const dynamicId = "brd_z" + z + "_patrol";
-    if (!staticQuests.some((q) => q.id === dynamicId) && !st.quests.completed.includes(dynamicId)) {
-      const dynQuest = {
-        id: dynamicId,
-        type: "BOARD",
-        zone: z,
-        title: "Patroli Menara Zona " + z,
-        desc: "Kalahkan 5 monster di Zona " + z + " untuk pasokan garis depan.",
-        target: 5,
-        rewards: {
-          coins: 150 * z,
-          exp: 160 * z,
-          materials: { [getMaterialKey(z, "u")]: 2, [getMaterialKey(z, "e")]: 1 }
-        }
-      };
-      D.QUEST_CATALOG[dynamicId] = dynQuest;
-      staticQuests.push(dynQuest);
-    }
-
-    return staticQuests;
+  // Quest BOARD milik papan peta mapId (kosong = peta sekarang) yang bisa diambil. Hanya membaca.
+  function getAvailableBoardQuests(mapId) {
+    const st = ensureState();
+    if (!st) return [];
+    const info = getSafeMapInfo(mapId || getBoardMapId());
+    if (!info) return [];
+    const highest = Number(st.world.highestFloor) || 1;
+    return Object.values(getData().QUEST_CATALOG).filter((q) =>
+      q.type === "BOARD" && q.board === info.mapId && (Number(q.minFloor) || 1) <= highest &&
+      !st.quests.completed.includes(q.id) && !st.quests.active.some((a) => a.id === q.id));
   }
 
   /* --------------------------------------------------------------------------
@@ -4722,6 +4729,7 @@
     updateQuestProgress,
     completeQuest,
     getAvailableBoardQuests,
+    getBoardMapId,
     recordEvent,
     getDungeonGateState,
 

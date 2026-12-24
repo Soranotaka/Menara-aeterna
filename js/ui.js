@@ -483,6 +483,15 @@
     showQuestBox(questBox.current);
   }
 
+  // Nama gear dari ID dasar ("wpn_z1_r_sword" -> "Pedang Satu Tangan Perintis"). Tak dikenal = "".
+  function gearLabel(baseId) {
+    const D = global.AeternaData || {};
+    const m = /^[a-z]{3}_z\d+_([a-z])_([a-z_]+)$/i.exec(baseId);
+    const sub = m && D.GEAR_SUBTYPES && D.GEAR_SUBTYPES[m[2]];
+    const grade = m && { c: "COMMON", u: "UNCOMMON", r: "RARE", e: "EPIC", l: "LEGEND", m: "MASTER" }[m[1]];
+    return sub ? sub.name + " " + ((D.GEAR_NAME_PREFIXES || {})[grade] || "") : "";
+  }
+
   function questRewardTexts(def) {
     const r = (def && def.rewards) || {};
     const list = [];
@@ -498,7 +507,7 @@
     entries(r.items).forEach((it) => list.push(consumableName(it.id) + " x" + it.qty));
     entries(r.materials).forEach((it) => list.push(materialLabel(it.id) + " x" + it.qty));
     (r.gear ? [].concat(r.gear) : []).forEach((g) => {
-      const label = typeof g === "string" ? g : (g && g.name);
+      const label = typeof g === "string" ? gearLabel(g) : (g && g.name);
       list.push(label || "Perlengkapan baru");
     });
     if (r.trust) list.push("Kepercayaan +" + r.trust);
@@ -1093,7 +1102,7 @@
   // BOARD (dari objek Papan Quest): ambil quest papan (Sistem.getAvailableBoardQuests + startQuest) dan klaim
   // quest BOARD/BOND yang progresnya penuh (Sistem.completeQuest). VIEW (menu cepat): hanya daftar aktif.
   // Quest MAIN tidak pernah bisa diklaim dari panel (selesai lewat cerita): tombol Klaim tidak ditampilkan.
-  // Quest tanpa objective di QUEST_CATALOG (mis. brd_z<Z>_patrol dinamis) tidak ditampilkan.
+  // Quest tanpa objective di QUEST_CATALOG tidak ditampilkan. Mode Papan: hanya quest milik papan peta ini.
   function questCatalog() {
     return (global.AeternaData && global.AeternaData.QUEST_CATALOG) || {};
   }
@@ -1137,8 +1146,10 @@
     if (!st) return;
 
     const catalog = questCatalog();
+    const boardMapId = boardMode && typeof Sis.getBoardMapId === "function" ? Sis.getBoardMapId() : null;
     const active = ((st.quests && st.quests.active) || [])
-      .filter((q) => questTypeOf(q) === tab && questHasObjective(q.id));
+      .filter((q) => questTypeOf(q) === tab && questHasObjective(q.id))
+      .filter((q) => !boardMode || tab !== "BOARD" || (catalog[q.id] || {}).board === boardMapId);
     const doneIds = (st.quests && st.quests.completed) || [];
 
     const noteLi = function (text) {
@@ -1184,7 +1195,12 @@
       head.className = "muted";
       head.textContent = "Tersedia di papan";
       listEl.appendChild(head);
-      if (!avail.length) noteLi("Tidak ada quest baru di papan.");
+      // Papan kota: masih ada quest yang menunggu lantai lebih tinggi.
+      const highest = Number(st.world && st.world.highestFloor) || 1;
+      const locked = String(boardMapId).indexOf("town_") === 0 && Object.values(catalog).some((q) =>
+        q.type === "BOARD" && q.board === boardMapId && (Number(q.minFloor) || 1) > highest &&
+        activeIds.indexOf(q.id) === -1 && doneIds.indexOf(q.id) === -1);
+      if (!avail.length && !locked) noteLi("Tidak ada quest baru di papan.");
       avail.forEach((q) => {
         const sub = ["Target: " + (Number(q.target) || 1)];
         if (q.desc) sub.push(q.desc);
@@ -1196,6 +1212,7 @@
           }
         }])));
       });
+      if (locked) noteLi("Quest baru muncul saat kamu naik lebih tinggi.");
     }
 
     if (doneIds.length) noteLi("Selesai total: " + doneIds.length + " quest");
