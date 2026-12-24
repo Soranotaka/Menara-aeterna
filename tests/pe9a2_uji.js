@@ -167,13 +167,14 @@ function installTools() {
       mat("obj_mat_f3_1"), mat("obj_mat_f3_2"), mat("obj_mat_f3_3"),
       trapChest("obj_trap_f3_1", [[w("raider", 3), w("raider", 3)], [w("wolf", 3), w("raider", 3)]], "obj_chest_f3_2"), trapHp("obj_trap_f3_2", 25, 10),
       ...nine(3, { chest: { coins: 50, items: items(["antidote", 1]) }, glints: [{ coins: 25 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }], insc: ["z1_tree_b", "z1_barrel", "z1_bush"], mons: 10, npcs: ["npc_guard_f3_1", "npc_villager_f3_1", "npc_player_f3_1", "npc_player_f3_2"] })] },
-    floor_4: { type: "FLOOR", floor: 4, arena: "z1_plains", spawns: ["default", "from_below", "from_above", "from_village"], ids: [
+    floor_4: { type: "FLOOR", floor: 4, arena: "z1_plains", danger: false, spawns: ["default", "from_below", "from_above", "from_village"], ids: [
       ["obj_down_4", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_vgate_4", "VILLAGE_GATE", {}],
       ["obj_stairs_4", "STAIRS_NEXT", { reqFlag: "F4_GATE_CLEARED", lockedText: "Gerbang reruntuhan menuju tangga Lantai 5 masih diduduki monster." }],
       ["obj_block_f4", "BLOCKER", { speciesId: "mon_z1_sentinel", reqFlag: undefined, showFlag: undefined, hideFlag: "F4_GATE_CLEARED", lockedText: "Penjaga Batu Lonceng dan para Penjarah menutup lengkungan gerbang utara. Sebaiknya aku ke Desa Singgah dulu dan atur rencana." }],
       chest("obj_chest_f4_1", { coins: 120, items: items(["smoke_bomb", 1], ["potion", 1]) }), chest("obj_chest_f4_2", { gear: ["acc_z1_u_acc"] }),
       mat("obj_mat_f4_1"), mat("obj_mat_f4_2"), mat("obj_mat_f4_3", "mat_z1_e"),
-      trapWave("obj_trap_f4_1", [[w("wolf", 4), w("wolf", 4)], [w("sentinel", 4), w("raider", 4)]], 10), trapHp("obj_trap_f4_2", 30, 10)] },
+      trapChest("obj_trap_f4_1", [[w("wolf", 4), w("wolf", 4)], [w("sentinel", 4), w("raider", 4)]], "obj_chest_f4_2"), trapHp("obj_trap_f4_2", 30, 10),
+      ...nine(4, { chest: { coins: 60, items: items(["bandage", 1]) }, glints: [{ coins: 30 }, { items: items(["potion", 1]) }, { items: items(["antidote", 1]) }], insc: ["z1_arch", "z1_crate", "z1_fence"], mons: 10, npcs: ["npc_guard_f4_1", "npc_villager_f4_1", "npc_player_f4_1", "npc_player_f4_2"] })] },
     floor_5: { type: "FLOOR", floor: 5, arena: "z1_plains", light: "DUSK", spawns: ["default", "from_below", "from_above", "from_dungeon"], ids: [
       ["obj_down_5", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_dgate_5", "DUNGEON_GATE", { floor: 5 }],
       ["obj_stairs_5", "STAIRS_NEXT", { reqFlag: "L5_BOSS_CLEARED", lockedText: "Gerbang batu kuno di utara masih menyala mengancam. Lebih baik kutuntaskan urusan di sana bersama yang lain sebelum naik ke Lantai 6." }],
