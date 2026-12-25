@@ -48,7 +48,7 @@ function helpers() {
   H.btn = (re) => H.btns().find((b) => re.test(b.textContent));
   H.press = (re) => { const b = H.btn(re); if (!b) throw new Error("tidak ada tombol " + re + " di " + H.btns().map((x) => x.textContent).join("|")); b.click(); };
   // Pakai lewat tombol: Item -> barang -> nama yang tumbang.
-  H.use = (name) => { H.press(/^Item/); H.press(/^Barang Kebangkitan/); H.press(new RegExp("^" + name)); };
+  H.use = (name) => { H.press(/^Item/); H.press(/^Garam Sadar Firstbell/); H.press(new RegExp("^" + name)); };
   H.log = () => document.getElementById("battle-log").textContent;
   H.floats = () => T.B.floats.map((f) => f.text);
   H.win = () => { for (let i = 0; i < 12 && T.B.active && T.B.phase !== "ENDED"; i++) { T.B.actionSeq++; T.killEnemies(); } };
@@ -61,7 +61,7 @@ function helpers() {
   const src = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 
   console.log("1. Data dan batas pouch");
-  check("BUILD v3.13-75, versi save tetap 3.12", src("sw.js").includes('const BUILD = "v3.13-75";') && /SAVE_VERSION = "3\.12"/.test(src("js/sistem.js")));
+  check("BUILD v3.13-76, versi save tetap 3.12", src("sw.js").includes('const BUILD = "v3.13-76";') && /SAVE_VERSION = "3\.12"/.test(src("js/sistem.js")));
   const s1 = await ev(() => {
     const H = __k, D = AeternaData, out = { limits: D.BAG_LIMITS, item: Object.assign({}, D.CONSUMABLES.revive_item), belt: [] };
     out.text = [typeof out.item.name, typeof out.item.desc]; delete out.item.name; delete out.item.desc;
@@ -135,7 +135,7 @@ function helpers() {
     const H = __k, out = {}; H.fresh("STANDARD", ["sora"]); H.st().world.coins = 5000; UI.switchScreen("TOWN"); UI.openPanel("gear"); await H.sleep(150);
     out.text = document.getElementById("pouch-list").textContent; return out;
   });
-  check("Layar Tas: tiga kantong dengan batasnya", ["Pouch Potion 4/7", "Pouch Obat 4/5", "Pouch Kebangkitan 1/3", "Barang Kebangkitan"].every((t) => s3b.text.includes(t)), s3b);
+  check("Layar Tas: tiga kantong dengan batasnya", ["Pouch Ramuan 4/7", "Pouch Obat 4/5", "Pouch Kebangkitan 1/3", "Garam Sadar Firstbell"].every((t) => s3b.text.includes(t)), s3b);
   await ev(() => UI.closeModal());
 
   console.log("4. Pemakaian di laga");
@@ -143,7 +143,7 @@ function helpers() {
     const H = __k, T = H.T, B = T.B, out = {};
     H.fresh(); H.st().inventory.pouch.revive_item = 3; H.fight();
     // Tidak ada yang tumbang: tombol mati, stok tetap.
-    H.turn("sora"); H.press(/^Item/); const b = H.btn(/^Barang Kebangkitan/); out.off = [b.disabled, b.textContent]; b.click();
+    H.turn("sora"); H.press(/^Item/); const b = H.btn(/^Garam Sadar Firstbell/); out.off = [b.disabled, b.textContent]; b.click();
     T.useItem("sora", "revive_item", "toma"); T.useItem("sora", "revive_item"); out.offStock = [H.inv()[0], B.phase];
     // Toma: penuh efek, lalu tumbang.
     const t = H.a("toma"), n = H.a("nata"), e = B.enemies.map((x) => [x.maxHp, x.maxBreak, x.breakGauge, x.slots]);
@@ -154,7 +154,7 @@ function helpers() {
     out.dead = [t.alive, B.ctbTokens.some((k) => k.unit === t)];
     H.st().roster.sora.skills.sora_quick_med = 2; // bonus Potion tidak boleh ikut
     // Pemakai: Nata, di gilirannya.
-    H.turn("nata"); H.press(/^Item/); const b2 = H.btn(/^Barang Kebangkitan/); out.on = [b2.disabled, b2.textContent]; b2.click();
+    H.turn("nata"); H.press(/^Item/); const b2 = H.btn(/^Garam Sadar Firstbell/); out.on = [b2.disabled, b2.textContent]; b2.click();
     out.list = H.btns().map((x) => x.textContent);
     B.manualPendingTurn = 0; H.press(/^Toma/);
     out.hp = [t.alive, t.hp, Math.max(1, Math.round(t.maxHp * 0.3)), H.st().roster.toma.hp === t.hp];
@@ -167,12 +167,12 @@ function helpers() {
     await H.wait(() => T.getRiseSheet(t), "lembar tempur"); out.pose = [T.getRiseSheet(t).img.src.split("/").pop()]; t.poseAct = { col: 3, until: B.time + 1 }; out.pose.push(T.getRiseSheet(t)); t.poseAct = null;
     T.step(1000, 10); out.pose.push(T.getRiseSheet(t)); out.noSheet = T.getRiseSheet({ side: "ALLY", id: "aoi", riseUntil: B.time + 5 });
     // Tanpa jeda pakai: giliran berikutnya langsung bisa lagi. Yang bangkit bisa bertindak dan bisa tumbang lagi.
-    H.turn("toma"); out.acts = [B.phase, B.activeUnit.id]; H.kill("toma", "nata"); H.turn("sora"); H.press(/^Item/); H.press(/^Barang Kebangkitan/); out.list2 = H.btns().map((x) => x.textContent);
+    H.turn("toma"); out.acts = [B.phase, B.activeUnit.id]; H.kill("toma", "nata"); H.turn("sora"); H.press(/^Item/); H.press(/^Garam Sadar Firstbell/); out.list2 = H.btns().map((x) => x.textContent);
     H.press(/^Batal/); out.cancel = [B.phase, H.inv()[0]]; H.use("Nata"); H.turn("nata"); H.use("Toma"); out.again = [H.inv()[0], n.alive, t.alive, B.potCd, B.medCd];
-    H.kill("toma"); H.turn("sora"); H.press(/^Item/); out.empty = [H.btn(/^Barang Kebangkitan/).disabled, H.btn(/^Barang Kebangkitan/).textContent];
+    H.kill("toma"); H.turn("sora"); H.press(/^Item/); out.empty = [H.btn(/^Garam Sadar Firstbell/).disabled, H.btn(/^Garam Sadar Firstbell/).textContent];
     return out;
   });
-  check("Tidak ada yang tumbang: tombol mati, stok dan giliran tetap", s4.off[0] && s4.off[1] === "Barang Kebangkitan x3" && J(s4.offStock) === '[3,"PLAYER_INPUT"]', s4);
+  check("Tidak ada yang tumbang: tombol mati, stok dan giliran tetap", s4.off[0] && s4.off[1] === "Garam Sadar Firstbell x3" && J(s4.offStock) === '[3,"PLAYER_INPUT"]', s4);
   check("Tumbang: tulisan TUMBANG!, giliran hilang", s4.fallFloat === "TUMBANG!" && J(s4.dead) === "[false,false]", s4);
   check("Ada yang tumbang: tombol hidup, daftar hanya yang tumbang", s4.on[0] === false && J(s4.list) === '["Toma (Tumbang)","Batal"]', s4);
   check("HP 30% maksimal tanpa WOUNDED dan tanpa bonus Potion", s4.hp[0] && s4.hp[1] === s4.hp[2] && s4.hp[3], s4.hp);
@@ -188,7 +188,7 @@ function helpers() {
   eq("Dua yang tumbang: keduanya di daftar", s4.list2, ["Toma (Tumbang)", "Nata (Tumbang)", "Batal"]);
   eq("Batal: giliran dan stok tetap", s4.cancel, ["PLAYER_INPUT", 2]);
   eq("Tanpa jeda pakai: dua kali berturut-turut, jeda Potion dan obat tidak tersentuh", s4.again, [0, true, true, 0, 0]);
-  eq("Stok habis: tombol mati", s4.empty, [true, "Barang Kebangkitan x0"]);
+  eq("Stok habis: tombol mati", s4.empty, [true, "Garam Sadar Firstbell x0"]);
 
   console.log("5. Sora tumbang, semua tumbang, KO sebelum laga");
   const s5 = await ev(async () => {
@@ -202,7 +202,7 @@ function helpers() {
     // Semua tumbang = kalah walau barang masih ada.
     H.fresh("STANDARD"); H.fight({ retry: "NONE" }); H.kill("sora", "toma", "nata"); T.nextTurn(); out.wipe = [B.phase, H.inv()[0]]; await H.done(); out.wipe.push(H.finished[0].outcome);
     // Sudah KO sebelum laga: tidak ikut laga, tidak bisa ditolong. Di luar laga: tidak ada pemakaian.
-    H.fresh(); H.st().roster.nata.hp = 0; H.fight(); H.turn("sora"); H.press(/^Item/); out.pre = [B.allies.map((a) => a.id), H.btn(/^Barang Kebangkitan/).disabled];
+    H.fresh(); H.st().roster.nata.hp = 0; H.fight(); H.turn("sora"); H.press(/^Item/); out.pre = [B.allies.map((a) => a.id), H.btn(/^Garam Sadar Firstbell/).disabled];
     H.kill("toma"); H.win(); await H.done(); out.post = [H.finished[0].outcome, H.st().roster.toma.hp, H.inv()[0]];
     return out;
   });
@@ -225,7 +225,7 @@ function helpers() {
     H.fresh(); UI.switchScreen("ROAMING"); Roaming.start({ zone: 1, mapId: "test_obj", spawn: "default" }); await free(); Sistem.setActiveParty(["sora", "toma", "nata"], "SCENE");
     Roaming._test.useObject("trap_test_obj_wave", { stepped: true }); await H.wait(() => B.active && B.phase !== "ENDED", "gelombang 1"); T.manual(true); const id1 = B.sessionId;
     H.kill("toma", "nata"); H.turn("sora"); H.use("Nata"); H.win(); await H.wait(() => B.active && B.phase !== "ENDED" && B.sessionId !== id1, "gelombang 2"); T.manual(true);
-    H.turn("sora"); H.press(/^Item/); out.wave = [B.allies.map((a) => a.id), H.inv()[0], H.btn(/^Barang Kebangkitan/).disabled];
+    H.turn("sora"); H.press(/^Item/); out.wave = [B.allies.map((a) => a.id), H.inv()[0], H.btn(/^Garam Sadar Firstbell/).disabled];
     Roaming.stop && Roaming.stop();
     return out;
   });

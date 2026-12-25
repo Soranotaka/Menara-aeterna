@@ -129,6 +129,14 @@
     return Math.max(0, Math.floor(Number(st.inventory.materials[key]) || 0));
   }
 
+  // { U, E, L } -> "2 Bijih Besi Padang + 1 Pecahan Batu Lonceng".
+  function materialNeedText(zone, mats) {
+    return ["U", "E", "L"]
+      .filter((t) => (mats[t] || 0) > 0)
+      .map((t) => mats[t] + " " + getData().helpers.getMaterialName(getMaterialKey(zone, t)))
+      .join(" + ");
+  }
+
   function addMaterial(zone, tier, delta) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -193,8 +201,6 @@
     const zone = D.helpers.clampZone(o.zone || 1);
     const grade = String(o.grade || "COMMON").toUpperCase();
     const gradeInfo = D.helpers.getGradeInfo(grade);
-    const subInfo = D.GEAR_SUBTYPES[subtype] || D.GEAR_SUBTYPES.sword;
-    const prefix = D.GEAR_NAME_PREFIXES[grade] || "Besi";
 
     let uniqueEffect = o.uniqueEffect !== undefined ? o.uniqueEffect : null;
     if (o.rollUnique && gradeInfo.uniqueSlots > 0 && !uniqueEffect) {
@@ -202,7 +208,7 @@
     }
 
     const baseId = o.baseId || (slot.slice(0, 3) + "_z" + zone + "_" + grade.toLowerCase().slice(0, 1) + "_" + subtype);
-    const name = cleanGearName(o.name || (subInfo.name + " " + prefix));
+    const name = cleanGearName(o.name || D.helpers.getGearName(zone, subtype, gradeInfo.id));
 
     return {
       uid: o.uid || nextUid("gear"),
@@ -831,15 +837,25 @@
       base.world.activeParty = party;
     }
 
+    // Nama gear di save lama disusun ulang: gear awal dan gear bernama mengikuti datanya, gear biasa dari
+    // zona, jenis, dan tingkat (hanya bila ada di GEAR_NAMES). Field lain tidak diubah.
+    const officialName = (g) => {
+      if (!g || typeof g !== "object" || typeof g.name !== "string") return;
+      const fixed = D.STARTER_GEAR[g.baseId] || D.NAMED_GEAR[g.baseId];
+      const name = fixed ? fixed.name : D.helpers.findGearName(g.zone || 1, g.subtype, g.grade);
+      if (name) g.name = name;
+    };
     // FIX-3: barang di save lama kehilangan akhiran zona pada namanya (terpasang, tas, belum dinilai).
     const stripName = (g) => {
       if (g && typeof g === "object" && typeof g.name === "string") g.name = cleanGearName(g.name);
     };
     Object.keys(base.roster).forEach((cid) => {
       const equip = base.roster[cid] && base.roster[cid].equip;
-      if (equip && typeof equip === "object") Object.keys(equip).forEach((slot) => stripName(equip[slot]));
+      if (equip && typeof equip === "object") {
+        Object.keys(equip).forEach((slot) => { stripName(equip[slot]); officialName(equip[slot]); });
+      }
     });
-    base.inventory.gearBag.forEach(stripName);
+    base.inventory.gearBag.forEach((g) => { stripName(g); officialName(g); });
     base.inventory.unappraised.forEach(stripName);
 
     return base;
@@ -2308,7 +2324,7 @@
           zone: z,
           grade,
           price,
-          previewName: (D.GEAR_SUBTYPES[tpl.subtype].name) + " " + D.GEAR_NAME_PREFIXES[grade]
+          previewName: D.helpers.getGearName(z, tpl.subtype, grade)
         });
       });
     });
@@ -2593,7 +2609,7 @@
     if (getMaterialCount(z, "u") < needU || getMaterialCount(z, "e") < needE || getMaterialCount(z, "l") < needL) {
       return {
         ok: false,
-        reason: "Material Zona " + z + " kurang (butuh " + needU + "U / " + needE + "E / " + needL + "L)."
+        reason: "Material kurang (butuh " + materialNeedText(z, gInfo.materials) + ")."
       };
     }
 
@@ -2721,7 +2737,7 @@
     const needE = info.materials.E || 0;
     if (getMaterialCount(info.zone, "u") < needU || getMaterialCount(info.zone, "e") < needE) {
       playSfx("fail");
-      return { ok: false, message: "Material Zona " + info.zone + " kurang (butuh " + needU + "U / " + needE + "E)." };
+      return { ok: false, message: "Material kurang (butuh " + materialNeedText(info.zone, info.materials) + ")." };
     }
 
     st.world.coins -= info.coins;
@@ -3285,7 +3301,6 @@
           subtype,
           zone: targetZone,
           grade: "UNCOMMON",
-          name: (D.GEAR_SUBTYPES[subtype].name) + " Guild",
           rollUnique: false
         });
         upgraded = true;

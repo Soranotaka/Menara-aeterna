@@ -550,13 +550,10 @@
     showQuestBox(questBox.current);
   }
 
-  // Nama gear dari ID dasar ("wpn_z1_r_sword" -> "Pedang Satu Tangan Perintis"). Tak dikenal = "".
+  // Nama gear dari ID dasar ("wpn_z1_r_sword" -> "Pedang Taring Lembah"). Tak dikenal = "".
   function gearLabel(baseId) {
-    const D = global.AeternaData || {};
-    const m = /^[a-z]{3}_z\d+_([a-z])_([a-z_]+)$/i.exec(baseId);
-    const sub = m && D.GEAR_SUBTYPES && D.GEAR_SUBTYPES[m[2]];
-    const grade = m && { c: "COMMON", u: "UNCOMMON", r: "RARE", e: "EPIC", l: "LEGEND", m: "MASTER" }[m[1]];
-    return sub ? sub.name + " " + ((D.GEAR_NAME_PREFIXES || {})[grade] || "") : "";
+    const H = global.AeternaData && global.AeternaData.helpers;
+    return H && H.getGearNameByBaseId ? H.getGearNameByBaseId(baseId) : "";
   }
 
   function questRewardTexts(def) {
@@ -1422,7 +1419,6 @@
     { slot: "acc",     subtype: "acc",    label: "Aksesori" }
   ];
 
-  const MAT_TIER_LABEL = { u: "Umum", e: "Elit", l: "Legenda" };
 
   function sisCall(fnName) {
     const S = Sis;
@@ -1435,11 +1431,11 @@
   }
 
   function materialLabel(key) {
-    const m = /^mat_z(\d+)_([uel])$/i.exec(String(key || ""));
-    return m ? "Material " + MAT_TIER_LABEL[m[2].toLowerCase()] + " Z" + m[1] : String(key);
+    const H = global.AeternaData && global.AeternaData.helpers;
+    return H && H.getMaterialName ? H.getMaterialName(key) : String(key);
   }
 
-  // { U, E, L } dari hasil Sistem → "3 Material Umum Z1 + 2 Material Elit Z1".
+  // { U, E, L } dari hasil Sistem → "3 Bijih Besi Padang + 2 Pecahan Batu Lonceng".
   function materialsText(mats, zone) {
     const parts = [];
     ["U", "E", "L"].forEach((t) => {
@@ -2350,7 +2346,7 @@
       } else {
         // #pouch-list = grid 2 kolom (style.css): dua kotak isi pouch, lalu blok selebar penuh (kantong Kebangkitan,
         // daftar barang, material).
-        addNote(pouchEl, "Pouch Potion " + pouchSt.potUsed + "/" + pouchSt.potMax, "div");
+        addNote(pouchEl, "Pouch Ramuan " + pouchSt.potUsed + "/" + pouchSt.potMax, "div");
         addNote(pouchEl, "Pouch Obat " + pouchSt.medUsed + "/" + pouchSt.medMax, "div");
         const wide = function () {
           const d = document.createElement("div");

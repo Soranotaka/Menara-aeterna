@@ -3613,9 +3613,8 @@
 
   // ---------- Isi peti & titik material ----------
   function materialText(id) {
-    const m = /^mat_z(\d+)_([uel])$/i.exec(String(id || ''));
-    if (!m) return String(id || 'Material');
-    return 'Material ' + { u: 'Umum (U)', e: 'Elit (E)', l: 'Langka (L)' }[m[2].toLowerCase()] + ' Zona ' + m[1];
+    const H = global.AeternaData && global.AeternaData.helpers;
+    return H && H.getMaterialName ? H.getMaterialName(id) : String(id || 'Material');
   }
 
   // Daftar teks dari isian granted Sistem.grantLoot (gear = uid di tas).
@@ -3702,15 +3701,16 @@
     const loot = { coins: (obj.rarity === 'LEGEND_MAT' ? 140 : (obj.rarity === 'RARE' ? 85 : 45)) * z };
     if (obj.rarity === 'LEGEND_MAT') {
       loot.materials = [{ id: 'mat_z' + z + '_l', qty: 1 }];
-      return { loot: loot, extraMsg: ' + 1 Material Langka (L)' };
+      return { loot: loot, extraMsg: ' + 1 ' + materialText(loot.materials[0].id) };
     }
     if (obj.rarity === 'MATERIAL_E' || obj.rarity === 'RARE') {
       loot.materials = [{ id: 'mat_z' + z + '_e', qty: 1 }];
-      return { loot: loot, extraMsg: ' + 1 Material Elit (E)' };
+      return { loot: loot, extraMsg: ' + 1 ' + materialText(loot.materials[0].id) };
     }
     // Isi peti masuk tas (bukan pouch): pouch hanya terisi dari tas di zona aman (D34).
     loot.items = [{ id: 'potion', qty: 1 }];
-    return { loot: loot, extraMsg: ' + 1 Potion' };
+    const potion = global.AeternaData && global.AeternaData.CONSUMABLES && global.AeternaData.CONSUMABLES.potion;
+    return { loot: loot, extraMsg: ' + 1 ' + ((potion && potion.name) || 'potion') };
   }
 
   const OBJECT_BEHAVIORS = {

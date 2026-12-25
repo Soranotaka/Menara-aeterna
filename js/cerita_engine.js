@@ -958,6 +958,16 @@
     return (c && c.name) || id;
   }
 
+  function materialName(id) {
+    const H = global.AeternaData && global.AeternaData.helpers;
+    return H && H.getMaterialName ? H.getMaterialName(id) : id;
+  }
+
+  function gearName(baseId) {
+    const H = global.AeternaData && global.AeternaData.helpers;
+    return (H && H.getGearNameByBaseId && H.getGearNameByBaseId(baseId)) || baseId;
+  }
+
   // Baris hadiah quest untuk notice (hanya teks).
   function questRewardLines(def) {
     const r = (def && def.rewards) || {};
@@ -966,10 +976,10 @@
     if (r.exp) lines.push(r.exp + " EXP");
     if (r.sp) lines.push(r.sp + " SP");
     qtyEntries(r.items).forEach((it) => lines.push(consumableName(it.id) + " x" + it.qty));
-    qtyEntries(r.materials).forEach((it) => lines.push(consumableName(it.id) + " x" + it.qty));
+    qtyEntries(r.materials).forEach((it) => lines.push(materialName(it.id) + " x" + it.qty));
     if (r.gear) {
       (Array.isArray(r.gear) ? r.gear : [r.gear]).forEach((g) => {
-        const label = typeof g === "string" ? g : (g && (g.name || g.baseId));
+        const label = typeof g === "string" ? gearName(g) : (g && (g.name || gearName(g.baseId)));
         if (label) lines.push(label);
       });
     }

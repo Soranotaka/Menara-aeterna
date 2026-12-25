@@ -39,7 +39,7 @@ function partData() {
   check("Koin per zona tidak berubah (MOB 30, ELITE 65)", M.MOB.coinPerZone === 30 && M.ELITE.coinPerZone === 65);
   const roam = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
   check("Danger Gauge (FIX-4): 0,032 / 0,041 / 0,055", roam.includes("? 0.032 : (state.mapType === 'FLOOR' ? 0.041 : 0.055)"));
-  check("BUILD v3.13-75 (Kartu Jelajah)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-75";'));
+  check("BUILD v3.13-76 (Kartu Jelajah)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-76";'));
   check("index.html dan roaming.js tanpa tombol btn-roam-exit", !/btn-roam-exit/.test(roam + fs.readFileSync(path.join(ROOT, "index.html"), "utf8")));
 }
 
@@ -445,7 +445,7 @@ async function partFlow(browser, base, size) {
     const s = Sistem.state;
     return [s.inventory.gearBag.find((x) => x.uid === "g_lama"), s.inventory.unappraised.find((x) => x.uid === "u_lama"), s.roster.sora.equip.accessory].map((x) => x && [x.name, x.baseId || x.uid]);
   });
-  check("Save lama: nama gear tanpa akhiran zona, ID tetap", J(r) === J([["Pedang Besi", "wea_z1_c_sword"], ["Relik [Belum Dinilai]", "u_lama"], ["Cincin Guild", "acc_z1_c_ring"]]), r);
+  check("Save lama: nama gear tanpa akhiran zona, ID tetap", J(r) === J([["Pedang Rintis Padang", "wea_z1_c_sword"], ["Relik [Belum Dinilai]", "u_lama"], ["Cincin Guild", "acc_z1_c_ring"]]), r);
 
   check("Tidak ada error atau warning konsol", !errors.length, errors.slice(0, 8));
   await g.close();

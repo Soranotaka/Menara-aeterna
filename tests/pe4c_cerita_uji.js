@@ -305,7 +305,7 @@ function installHarness() {
     return { text: el && el.textContent, coins: Sistem.state.world.coins, items: JSON.stringify(Sistem.state.inventory) };
   });
   check("notice questId: \"Main Quest selesai: <judul>\" + daftar hadiah dari QUEST_CATALOG",
-    /Main Quest selesai: Menembus Labirin Lantai 10/.test(n2.text || "") && /500 Koin/.test(n2.text || "") && /Potion x3/.test(n2.text || ""), n2);
+    /Main Quest selesai: Menembus Labirin Lantai 10/.test(n2.text || "") && /500 Koin/.test(n2.text || "") && /Ramuan Embun Padang x3/.test(n2.text || ""), n2);
   await page.click("#story-notice");
   await page.waitForTimeout(200);
   const n3 = await H(() => ({ gone: !document.getElementById("story-notice"), boxShown: getComputedStyle(document.getElementById("story-box")).display !== "none",

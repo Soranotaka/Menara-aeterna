@@ -1160,7 +1160,7 @@
       "owner": "sora",
       "branch": "fieldcraft",
       "name": "Sabuk Logistik",
-      "desc": "Menambah kapasitas simpan Potion dan Med di Pouch lapangan.",
+      "desc": "Menambah kapasitas simpan ramuan dan obat di Pouch lapangan.",
       "kind": "PASSIVE",
       "maxLv": 3,
       "spCost": 1,
@@ -1178,7 +1178,7 @@
       "owner": "sora",
       "branch": "fieldcraft",
       "name": "Tangan Cekatan",
-      "desc": "Mempercepat jeda pakai Potion dan Med serta meningkatkan pemulihan Potion.",
+      "desc": "Mempercepat jeda pakai ramuan dan obat serta meningkatkan pemulihan ramuan.",
       "kind": "PASSIVE",
       "maxLv": 2,
       "spCost": 1,
@@ -6363,7 +6363,7 @@
     "wpn_z1_c_sword": {
       "uid": "wpn_z1_c_sword",
       "baseId": "wpn_z1_c_sword",
-      "name": "Pedang Latihan Besi",
+      "name": "Pedang Uji Firstbell",
       "slot": "weapon",
       "subtype": "sword",
       "zone": 1,
@@ -6374,7 +6374,7 @@
     "arm_z1_c_vest": {
       "uid": "arm_z1_c_vest",
       "baseId": "arm_z1_c_vest",
-      "name": "Rompi Penjelajah Dasar",
+      "name": "Rompi Kelana Firstbell",
       "slot": "armor",
       "subtype": "armor",
       "zone": 1,
@@ -6407,6 +6407,23 @@
     "MASTER": "Adipati",
     "LEGEND": "Kronik",
     "MYTH": "Aeterna"
+  },
+  // Nama resmi per zona, jenis, dan tingkat (P0 v3.13 Bab 6.8). Dibaca lewat helpers.getGearName dan
+  // helpers.getMaterialName; yang tidak ada di tabel memakai pola lama.
+  "GEAR_NAMES": {
+    "z1": {
+      "sword": { "COMMON": "Pedang Rintis Padang", "UNCOMMON": "Pedang Tempa Cadas", "RARE": "Pedang Taring Lembah" },
+      "rapier": { "COMMON": "Rapier Duri Ilalang", "UNCOMMON": "Rapier Sepuh Embun", "RARE": "Rapier Penembus Kabut" },
+      "katana": { "COMMON": "Katana Rantau Bukit", "UNCOMMON": "Katana Lipat Abu", "RARE": "Katana Pembelah Angin" },
+      "shield": { "COMMON": "Perisai Papan Gerbang", "UNCOMMON": "Perisai Lapis Perunggu", "RARE": "Perisai Benteng Lonceng" },
+      "armor": { "COMMON": "Zirah Samak Lembah", "UNCOMMON": "Zirah Sisik Kelabu", "RARE": "Zirah Dentang Lembah" },
+      "acc": { "COMMON": "Bros Timah Firstbell", "UNCOMMON": "Liontin Serpih Batu", "RARE": "Bandul Lidah Lonceng" }
+    }
+  },
+  "MATERIAL_NAMES": {
+    "mat_z1_u": "Bijih Besi Padang",
+    "mat_z1_e": "Pecahan Batu Lonceng",
+    "mat_z1_l": "Inti Taring Padang"
   },
   "GEAR_SUBTYPES": {
     "sword": {
@@ -6504,27 +6521,27 @@
   "CONSUMABLES": {
     "potion": {
       "id": "potion",
-      "name": "Potion",
+      "name": "Ramuan Embun Padang",
       "pouchGroup": "potion",
       "minZone": 1,
       "pricePerZone": 35,
       "baseCd": 3,
       "healPct": 30,
-      "desc": "Memulihkan 30% Max HP."
+      "desc": "Ramuan herba segar khas padang. Memulihkan 30% HP."
     },
     "high_potion": {
       "id": "high_potion",
-      "name": "High Potion",
+      "name": "Ramuan Embun Pekat",
       "pouchGroup": "potion",
       "minZone": 2,
       "pricePerZone": 70,
       "baseCd": 3,
       "healPct": 50,
-      "desc": "Memulihkan 50% Max HP (Zona 2+)."
+      "desc": "Ramuan pekat yang memulihkan 50% HP."
     },
     "antidote": {
       "id": "antidote",
-      "name": "Antidote",
+      "name": "Penawar Kabut Padang",
       "pouchGroup": "med",
       "minZone": 1,
       "pricePerZone": 30,
@@ -6532,11 +6549,11 @@
       "cures": [
         "POISON"
       ],
-      "desc": "Menghapus status POISON."
+      "desc": "Cairan penawar jernih yang langsung menghapus efek racun dan kebutaan dari satu rekan."
     },
     "bandage": {
       "id": "bandage",
-      "name": "Bandage",
+      "name": "Perban Kain Padang",
       "pouchGroup": "med",
       "minZone": 1,
       "pricePerZone": 25,
@@ -6546,27 +6563,27 @@
         "WOUNDED"
       ],
       "healPct": 10,
-      "desc": "Menghapus BLEED/WOUNDED & pulihkan 10% HP."
+      "desc": "Perban lapangan untuk menghentikan pendarahan serta luka dalam, sekaligus memulihkan 10% HP."
     },
     "smoke_bomb": {
       "id": "smoke_bomb",
-      "name": "Smoke Bomb",
+      "name": "Bom Asap Padang",
       "pouchGroup": "med",
       "minZone": 1,
       "pricePerZone": 40,
       "baseCd": 1,
       "guaranteedFlee": true,
-      "desc": "Menjamin 100% kabur dari monster biasa."
+      "desc": "Bola asap pekat pengalih pandangan yang menjamin tim dapat kabur dari monster biasa."
     },
     "revive_item": {
       "id": "revive_item",
-      "name": "Barang Kebangkitan",
+      "name": "Garam Sadar Firstbell",
       "pouchGroup": "revive",
       "minZone": 1,
       "pricePerZone": 200,
       "baseCd": 0,
       "revivePct": 30,
-      "desc": "Pertolongan darurat untuk rekan yang tumbang: pulih dengan 30% Max HP. Hanya selama laga masih berjalan."
+      "desc": "Aroma tajam yang menyadarkan rekan tumbang selama laga berjalan, pulih dengan 30% HP."
     }
   },
   "QUEST_CATALOG": {
@@ -7731,7 +7748,45 @@
     return DATA.GEAR_GRADES[String(grade || "COMMON").toUpperCase()] || DATA.GEAR_GRADES.COMMON;
   }
 
+  // Nama resmi gear biasa dari GEAR_NAMES, atau null bila tidak ada di tabel.
+  function findGearName(zone, subtype, grade) {
+    const zoneTable = DATA.GEAR_NAMES["z" + clampZone(zone)];
+    const row = zoneTable && Object.prototype.hasOwnProperty.call(zoneTable, subtype) ? zoneTable[subtype] : null;
+    const key = String(grade || "COMMON").toUpperCase();
+    return row && Object.prototype.hasOwnProperty.call(row, key) ? row[key] : null;
+  }
+
+  // Satu-satunya pembuat nama gear biasa. Tidak ada di tabel = pola lama (jenis + awalan tingkat).
+  function getGearName(zone, subtype, grade) {
+    const official = findGearName(zone, subtype, grade);
+    if (official) return official;
+    const sub = DATA.GEAR_SUBTYPES[subtype] || DATA.GEAR_SUBTYPES.sword;
+    return sub.name + " " + (DATA.GEAR_NAME_PREFIXES[String(grade || "COMMON").toUpperCase()] || "Besi");
+  }
+
+  // Nama gear dari ID dasar: gear awal, gear bernama, lalu pola "<slot3>_z<zona>_<grade>_<subtipe>".
+  // Tak dikenal = "".
+  function getGearNameByBaseId(baseId) {
+    const fixed = DATA.STARTER_GEAR[baseId] || DATA.NAMED_GEAR[baseId];
+    if (fixed) return fixed.name;
+    const m = /^[a-z]{3}_z(\d+)_([curelm])_([a-z_]+)$/i.exec(String(baseId || ""));
+    if (!m || !DATA.GEAR_SUBTYPES[m[3].toLowerCase()]) return "";
+    const grade = { c: "COMMON", u: "UNCOMMON", r: "RARE", e: "EPIC", l: "LEGEND", m: "MASTER" }[m[2].toLowerCase()];
+    return getGearName(Number(m[1]), m[3].toLowerCase(), grade);
+  }
+
+  // Satu-satunya pembuat nama material. Tidak ada di tabel = pola lama.
+  function getMaterialName(id) {
+    if (Object.prototype.hasOwnProperty.call(DATA.MATERIAL_NAMES, id)) return DATA.MATERIAL_NAMES[id];
+    const m = /^mat_z(\d+)_([uel])$/i.exec(String(id || ""));
+    return m ? "Material " + { u: "Umum", e: "Elit", l: "Langka" }[m[2].toLowerCase()] + " Z" + m[1] : String(id);
+  }
+
   DATA.helpers = {
+    findGearName,
+    getGearName,
+    getGearNameByBaseId,
+    getMaterialName,
     clampZone,
     floorToZone,
     calcBaseEnemyUnit,

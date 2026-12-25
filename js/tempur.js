@@ -249,13 +249,14 @@
   const DEFAULT_STRIKE_POINT = { xPct: 20, yPct: 55 };
   const FALLBACK_SOLO_TEMPO = { spdPct: 15 };
 
+  // name di sini hanya cadangan uji mandiri; nama tampil dibaca dari AeternaData.CONSUMABLES (getItemData).
   const ITEM_DEFS = {
     potion:      { id: "potion",      name: "Potion",      cat: "POT", desc: "Pulih 30% HP",            target: "ALLY" },
     high_potion: { id: "high_potion", name: "High Potion", cat: "POT", desc: "Pulih 50% HP",            target: "ALLY" },
     antidote:    { id: "antidote",    name: "Antidote",    cat: "MED", desc: "Hapus Poison & Blind",    target: "ALLY" },
     bandage:     { id: "bandage",     name: "Bandage",     cat: "MED", desc: "Hapus Bleed & +10% HP",   target: "ALLY" },
     smoke_bomb:  { id: "smoke_bomb",  name: "Smoke Bomb",  cat: "UTIL",desc: "Kabur 100% (non-Boss)",   target: "NONE" },
-    // Nama dan revivePct resmi dibaca dari AeternaData.CONSUMABLES (getItemData).
+    // revivePct resmi juga dibaca dari AeternaData.CONSUMABLES.
     revive_item: { id: "revive_item", name: "Barang Kebangkitan", cat: "REVIVE", desc: "Rekan tumbang pulih 30% HP", target: "FALLEN", revivePct: 30 }
   };
 
@@ -3920,6 +3921,8 @@
     const item = ITEM_DEFS[itemId];
     if (!item) return;
 
+    const itemName = getItemData(itemId).name || item.name;
+
     // Cek CD Potion / Med (dimodifikasi oleh Tangan Cekatan Sora)
     // Tangan Cekatan (FIELD_MOD potCdDeltaLv1 / medCdDeltaLv2 / potEffPctLv2, SKILLS) milik Sora.
     const soraRaw = sis.state.roster.sora || {};
@@ -3934,12 +3937,12 @@
     const medBaseCd = Math.max(0, 2 + medCdDelta);
     const potBonus = 1 + potEffPct / 100;
 
-    if (item.cat === "POT" && B.potCd > 0) { setLog("Potion masih cooldown (" + B.potCd + " giliran)."); return; }
-    if (item.cat === "MED" && B.medCd > 0) { setLog("Med masih cooldown (" + B.medCd + " giliran)."); return; }
+    if (item.cat === "POT" && B.potCd > 0) { setLog("Ramuan masih cooldown (" + B.potCd + " giliran)."); return; }
+    if (item.cat === "MED" && B.medCd > 0) { setLog("Obat masih cooldown (" + B.medCd + " giliran)."); return; }
 
     // Smoke Bomb dicek sebelum stok dikurangi (tidak ada pengembalian stok ke pouch).
     if (itemId === "smoke_bomb" && !canFleeBattle()) {
-      setLog("Smoke Bomb tidak mempan di pertarungan ini!");
+      setLog(itemName + " tidak mempan di pertarungan ini!");
       return;
     }
     // Barang Kebangkitan: hanya anggota yang tumbang di laga ini. Semua penolakan sebelum stok dikurangi.
@@ -3951,7 +3954,7 @@
       }
     }
     if (!consumeBattleItem(sis, itemId)) {
-      setLog("Stok " + item.name + " habis.");
+      setLog("Stok " + itemName + " habis.");
       return;
     }
 
@@ -3959,7 +3962,7 @@
     renderActions();
 
     if (itemId === "smoke_bomb") {
-      setLog(actor.name + " melempar Smoke Bomb! Party berhasil kabur 100%!");
+      setLog(actor.name + " melempar " + itemName + "! Party berhasil kabur 100%!");
       scheduleTimer(function () { finishBattle("FLEE"); }, 520);
       return;
     }
@@ -3968,19 +3971,19 @@
     if (itemId === "potion") {
       B.potCd = potBaseCd;
       healUnit(t, t.maxHp * 0.30 * potBonus);
-      setLog(actor.name + " memakai Potion pada " + t.name + ".");
+      setLog(actor.name + " memakai " + itemName + " pada " + t.name + ".");
     } else if (itemId === "high_potion") {
       B.potCd = potBaseCd;
       healUnit(t, t.maxHp * 0.50 * potBonus);
-      setLog(actor.name + " memakai High Potion pada " + t.name + ".");
+      setLog(actor.name + " memakai " + itemName + " pada " + t.name + ".");
     } else if (itemId === "antidote") {
       B.medCd = medBaseCd;
       t.ailments = t.ailments.filter(function (a) { return a.type !== "POISON" && a.type !== "BLIND"; });
-      spawnFloat(t, "ANTIDOTE", "#a8e6cf", 14);
+      spawnFloat(t, "PENAWAR", "#a8e6cf", 14);
       setLog(actor.name + " menetralkan racun/buta pada " + t.name + ".");
     } else if (itemId === "bandage") {
       B.medCd = medBaseCd;
-      t.ailments = t.ailments.filter(function (a) { return a.type !== "BLEED"; });
+      t.ailments = t.ailments.filter(function (a) { return a.type !== "BLEED" && a.type !== "WOUNDED"; });
       healUnit(t, t.maxHp * 0.10);
       setLog(actor.name + " membalut luka " + t.name + ".");
     } else if (item.target === "FALLEN") {
