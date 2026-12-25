@@ -5918,7 +5918,6 @@
       "access": "QUEST",
       "questId": "sq_z1_f3_lair",
       "bonusSp": 1,
-      "miniBossName": "Kepala Penjarah",
       "bossSpeciesId": "mon_z1_raider_chief",
       "archetypeId": "arch_skirmisher",
       "ledgerCost": 150
@@ -5931,7 +5930,6 @@
       "access": "HIDDEN",
       "insightReq": 14,
       "bonusSp": 2,
-      "miniBossName": "Penjaga Batu Lonceng", // nama tampil akhir (customName) menyusul, menunggu kartu PU-1c
       "bossSpeciesId": "mon_z1_sentinel",
       "archetypeId": "arch_armored",
       "ledgerCost": 150
@@ -5942,7 +5940,6 @@
       "floor": 13,
       "name": "Sumur Spora Gelap",
       "insightReq": 10,
-      "miniBossName": "Jamur Induk Rawa",
       "archetypeId": "arch_ooze",
       "ledgerCost": 300
     },
@@ -5952,7 +5949,6 @@
       "floor": 17,
       "name": "Makam Kabut Terlupakan",
       "insightReq": 12,
-      "miniBossName": "Ksatria Tulang Rawa",
       "archetypeId": "arch_undead",
       "ledgerCost": 300
     },
@@ -5962,7 +5958,6 @@
       "floor": 23,
       "name": "Sarang Pasir Berduri",
       "insightReq": 14,
-      "miniBossName": "Kalajengking Emas",
       "archetypeId": "arch_insect",
       "ledgerCost": 450
     },
@@ -5972,7 +5967,6 @@
       "floor": 28,
       "name": "Kuil Batu Terkubur",
       "insightReq": 16,
-      "miniBossName": "Penjaga Monolit Kecil",
       "archetypeId": "arch_armored",
       "ledgerCost": 450
     },
@@ -5982,7 +5976,6 @@
       "floor": 33,
       "name": "Lorong Cermin Terbalik",
       "insightReq": 18,
-      "miniBossName": "Rekaman Pengembara",
       "archetypeId": "arch_phantom",
       "ledgerCost": 600
     },
@@ -5992,7 +5985,6 @@
       "floor": 38,
       "name": "Ruang Mesin Pendulum",
       "insightReq": 20,
-      "miniBossName": "Automaton Jam",
       "archetypeId": "arch_mech",
       "ledgerCost": 600
     },
@@ -6002,7 +5994,6 @@
       "floor": 43,
       "name": "Tebing Sarang Harpy",
       "insightReq": 22,
-      "miniBossName": "Harpy Penjaga Badai",
       "archetypeId": "arch_avian",
       "ledgerCost": 750
     },
@@ -6012,7 +6003,6 @@
       "floor": 48,
       "name": "Dermaga Awan Runtuh",
       "insightReq": 24,
-      "miniBossName": "Wyvern Muda Langit",
       "archetypeId": "arch_colossus",
       "ledgerCost": 750
     },
@@ -6022,7 +6012,6 @@
       "floor": 53,
       "name": "Gua Es Bergema",
       "insightReq": 26,
-      "miniBossName": "Serigala Salju Purba",
       "archetypeId": "arch_beast",
       "ledgerCost": 900
     },
@@ -6032,7 +6021,6 @@
       "floor": 58,
       "name": "Benteng Beku Terkubur",
       "insightReq": 28,
-      "miniBossName": "Raksasa Gletser",
       "archetypeId": "arch_brute",
       "ledgerCost": 900
     },
@@ -6042,7 +6030,6 @@
       "floor": 63,
       "name": "Tungku Uap Terlarang",
       "insightReq": 30,
-      "miniBossName": "Golem Tungku",
       "archetypeId": "arch_mech",
       "ledgerCost": 1050
     },
@@ -6052,7 +6039,6 @@
       "floor": 68,
       "name": "Gudang Zirah Pengawas",
       "insightReq": 32,
-      "miniBossName": "Ksatria Roda Baja",
       "archetypeId": "arch_armored",
       "ledgerCost": 1050
     },
@@ -6062,7 +6048,6 @@
       "floor": 73,
       "name": "Arsip Gema Pecah",
       "insightReq": 34,
-      "miniBossName": "Bayangan Tanpa Nama",
       "archetypeId": "arch_phantom",
       "ledgerCost": 1200
     },
@@ -6072,7 +6057,6 @@
       "floor": 78,
       "name": "Sarang Lonceng Merah",
       "insightReq": 36,
-      "miniBossName": "Algojo Crimson Chime",
       "archetypeId": "arch_pk",
       "ledgerCost": 1200
     },
@@ -6082,7 +6066,6 @@
       "floor": 83,
       "name": "Kubah Batu Sunyi",
       "insightReq": 38,
-      "miniBossName": "Titan Penjaga Gerbang",
       "archetypeId": "arch_brute",
       "ledgerCost": 1350
     },
@@ -6092,7 +6075,6 @@
       "floor": 88,
       "name": "Puncak Sarang Naga",
       "insightReq": 40,
-      "miniBossName": "Wyvern Badai Sunyi",
       "archetypeId": "arch_colossus",
       "ledgerCost": 1350
     },
@@ -6102,7 +6084,6 @@
       "floor": 94,
       "name": "Ruang Kalibrasi Awal",
       "insightReq": 42,
-      "miniBossName": "Unit Prototipe Zero",
       "archetypeId": "arch_mech",
       "ledgerCost": 1500
     },
@@ -6112,7 +6093,6 @@
       "floor": 98,
       "name": "Galeri Memori Aeterna",
       "insightReq": 45,
-      "miniBossName": "Gema Para Perintis",
       "archetypeId": "arch_phantom",
       "ledgerCost": 1500
     }
