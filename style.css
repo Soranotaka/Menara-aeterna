@@ -169,6 +169,7 @@ h3{color:var(--gold);font-size:16px;margin:18px 0 8px}
 .stepper output{min-width:90px;text-align:center;font:700 44px var(--serif);color:var(--gold-hi)}
 #pouch-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #pouch-list>*{padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg2)}
+#pouch-list .list li{flex-wrap:wrap}
 .switch{display:grid;grid-template-columns:auto 1fr;column-gap:14px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--bg2)}
 .switch input{grid-row:span 2;width:28px;height:28px;accent-color:var(--gold)}
 .switch span{font-weight:600}.switch small{color:var(--muted)}

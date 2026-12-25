@@ -103,8 +103,8 @@
         }
       },
       inventory: {
-        pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 0 },
-        bag: { potion: 3, high_potion: 1, antidote: 1, bandage: 2, smoke_bomb: 1 },
+        pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 0, revive_item: 1 },
+        bag: { potion: 3, high_potion: 1, antidote: 1, bandage: 2, smoke_bomb: 1, revive_item: 0 },
         materials: { mat_z1_u: 3, mat_z1_e: 1, mat_z1_l: 0 },
         gearBag: [
           { uid: "g_demo_1", baseId: "wpn_z1_u_blade", name: "Pedang Baja Firstbell", slot: "weapon", zone: 1, grade: "Uncommon", reinforce: 0, atk: 18, uniqueEffect: null },
@@ -166,7 +166,9 @@
 
       getDerivedStats: function (charId) {
         const ch = this.state.roster[charId];
-        if (!ch) return { maxHp: 100, maxFp: 8, atk: 10, def: 5, spd: 100, crit: 5, eva: 5, res: 5, lanternRadius: 3, pouchPotMax: 6, pouchMedMax: 4 };
+        const pouch = (global.AeternaData && global.AeternaData.BAG_LIMITS && global.AeternaData.BAG_LIMITS.pouch) || {};
+        const potBase = pouch.potion || 0, medBase = pouch.med || 0, pouchReviveMax = pouch.revive || 0;
+        if (!ch) return { maxHp: 100, maxFp: 8, atk: 10, def: 5, spd: 100, crit: 5, eva: 5, res: 5, lanternRadius: 3, pouchPotMax: potBase, pouchMedMax: medBase, pouchReviveMax };
         const s = ch.stats || { might: 5, agi: 5, end: 5, ins: 5, res: 5 };
         const pouchBonus = (ch.skills && ch.skills.sora_pouch) || 0;
         const maxHp = 80 + (ch.lv * 10) + (s.end * 8);
@@ -181,8 +183,9 @@
           eva: Math.min(45, 3 + Math.floor(s.agi * 0.8)),
           res: Math.min(75, s.end * 2 + s.res),
           lanternRadius: 3 + Math.floor(s.ins / 3),
-          pouchPotMax: 6 + pouchBonus,
-          pouchMedMax: 4 + pouchBonus
+          pouchPotMax: potBase + pouchBonus,
+          pouchMedMax: medBase + pouchBonus,
+          pouchReviveMax
         };
       },
 
@@ -224,6 +227,7 @@
         };
         fillGroup(["potion", "high_potion"], d.pouchPotMax);
         fillGroup(["antidote", "bandage", "smoke_bomb"], d.pouchMedMax);
+        fillGroup(["revive_item"], d.pouchReviveMax);
         this.save();
         return { ok: true, totalMoved: 0, message: "Pouch diisi ulang (uji mandiri)." };
       },
@@ -2337,7 +2341,8 @@
       if (!bag || !pouchSt) {
         addNote(pouchEl, "Isi tas membutuhkan sistem permainan (js/sistem.js).");
       } else {
-        // #pouch-list = grid 2 kolom (style.css): dua kotak isi pouch, lalu blok selebar penuh.
+        // #pouch-list = grid 2 kolom (style.css): dua kotak isi pouch, lalu blok selebar penuh (kantong Kebangkitan,
+        // daftar barang, material).
         addNote(pouchEl, "Pouch Potion " + pouchSt.potUsed + "/" + pouchSt.potMax, "div");
         addNote(pouchEl, "Pouch Obat " + pouchSt.medUsed + "/" + pouchSt.medMax, "div");
         const wide = function () {
@@ -2346,6 +2351,9 @@
           pouchEl.appendChild(d);
           return d;
         };
+        const reviveBox = wide();
+        reviveBox.className = "muted";
+        reviveBox.textContent = "Pouch Kebangkitan " + pouchSt.reviveUsed + "/" + pouchSt.reviveMax;
         const consWrap = wide();
         addNote(consWrap, safe
           ? "Zona aman: barang bisa dipindah antara tas dan pouch."

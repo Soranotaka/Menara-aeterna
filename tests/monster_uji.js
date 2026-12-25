@@ -64,12 +64,16 @@ function installTools() {
     AeternaMaps[id] = Object.assign({ id, mapType: "FLOOR", zone: 1, floor: 3, name: id, danger: false, legend: "z1", tiles: rows.map((r) => r.join("")),
       heights: Array(o.h).fill("0".repeat(o.w)), stairs: [], props: [], npcs: [], objects: [], bgm: "explore", light: "DAY" }, o, { spawns: Object.assign({ default: { col: 1, row: 1, dir: "DOWN" } }, o.spawns) });
   };
+  // Orang ber-roam di sebelah peti (13,12) dan tangga (12,11); n9 meminta jari-jari 9, batasnya 3.
+  M.roamMap = () => M.map("test_mon", { npcs: [{ id: "n1", name: "Uji", col: 12, row: 12, roam: 2, talk: ["Obrolan."] }, { id: "n9", col: 20, row: 20, roam: 9 }], objects: [{ id: "p1", kind: "CHEST", col: 13, row: 12 }], heights: Array.from({ length: 24 }, (_, r) => r === 10 ? "000000000000100000000000" : "0".repeat(24)), stairs: [{ col: 12, row: 11 }] });
   M.wolf = (extra) => Object.assign({ id: "m1", kind: "MONSTER", col: 12, row: 12, enemies: [{ speciesId: "mon_z1_wolf" }] }, extra);
 }
 
-async function openGame(b, scale) {
+// seed: jam dibekukan selama skrip game dimuat, jadi benih langkah acak (Date.now di roaming.js) selalu sama.
+async function openGame(b, scale, seed) {
   const srv = await startServer();
   const page = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: scale || 1, serviceWorkers: "block" });
+  if (seed) await page.addInitScript((t) => { const real = Date.now; Date.now = () => t; window.addEventListener("load", () => { Date.now = real; }); }, seed);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -83,7 +87,7 @@ async function openGame(b, scale) {
 // ---------------------------------------------------------------------------- 1. Gerak
 async function partMove(g) {
   console.log("1. Santai, mengejar, pulang");
-  check("BUILD v3.13-72", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-72";'));
+  check("BUILD v3.13-73", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-73";'));
   const r = await g.ev(async () => {
     const M = __m, out = {}; M.fresh();
     // Santai: pemain di sudut (jauh); kawanan di tengah kotak benda terlarang.
@@ -285,13 +289,8 @@ async function partPeople(g) {
     for (let i = 0; i < 3; i++) await M.step("ArrowLeft"); await M.sleep(80); for (let i = 0; i < 3; i++) await M.step("ArrowRight"); await M.sleep(80); out.six = b(); // hanya sampai 6 sel
     for (let i = 0; i < 4; i++) await M.step("ArrowLeft"); await M.sleep(80); for (let i = 0; i < 4; i++) await M.step("ArrowRight"); await M.sleep(80); out.back = b(); // 7 sel
 
-    // roam: dalam jari-jari, tidak ke objek/tangga/pemain; tetap bisa diajak bicara.
-    M.map("test_mon", { npcs: [{ id: "n1", name: "Uji", col: 12, row: 12, roam: 2, talk: ["Obrolan."] }, { id: "n9", col: 20, row: 20, roam: 9 }], objects: [{ id: "p1", kind: "CHEST", col: 13, row: 12 }], heights: Array.from({ length: 24 }, (_, r) => r === 10 ? "000000000000100000000000" : "0".repeat(24)), stairs: [{ col: 12, row: 11 }] });
-    await M.go({ mapId: "test_mon", spawn: { col: 11, row: 13 } }); const cells = new Set(); let far = 0, far9 = 0; const end = performance.now() + 14000;
-    while (performance.now() < end) { const a = M.mon("n1"), z = M.mon("n9"); cells.add(a.c + "," + a.r); far = Math.max(far, Math.hypot(a.c - 12, a.r - 12)); far9 = Math.max(far9, Math.hypot(z.c - 20, z.r - 20)); await M.sleep(30); }
-    out.roam = { n: cells.size, far, far9, bad: ["13,12", "12,11", "12,10", "11,13"].filter((x) => cells.has(x)) };
-    const a = M.mon("n1");
-    out.solid = Roaming.getMapInfo().walkable[a.r][a.c] === "#";
+    // Orang ber-roam (langkahnya diuji di partRoam) tetap bisa diajak bicara.
+    M.roamMap();
     // Bicara: berdiri di sebelahnya lalu Periksa.
     await M.go({ mapId: "test_mon", spawn: { col: 12, row: 13, dir: "UP" } }); await M.sleep(80); document.getElementById("btn-roam-act").click(); await M.wait(() => Roaming.getTalkBalloon(), "bicara"); out.talk = Roaming.getTalkBalloon().text;
     document.getElementById("talk-layer").click(); await M.sleep(300); if (document.getElementById("talk-layer")) document.getElementById("talk-layer").click(); await M.free();
@@ -308,10 +307,33 @@ async function partPeople(g) {
   });
   check("bark: muncul dalam 3 sel, satu baris di kanvas, tidak menahan gerak, hilang sekitar 3 detik", r.far === null && r.four === null && r.near === "Satu" && r.drawn && r.free && r.time > 2300 && r.time < 3600 && r.once === null, r);
   check("bark: muncul lagi hanya sesudah menjauh lebih dari 6 sel", r.six === null && r.back === "Dua", r);
-  check("roam: di dalam jari-jari (maks 3), tidak masuk objek, tangga, atau sel pemain; selnya tetap solid", r.roam.n > 2 && r.roam.far > 0 && r.roam.far <= 2 && r.roam.far9 <= 3 && !r.roam.bad.length && r.solid, r.roam);
   check("NPC yang berjalan tetap bisa diajak bicara", r.talk === "Obrolan.", r.talk);
   check("INSCRIPTION tanpa adegan memakai balon, bukan toast", J(r.insc) === '["Baris satu.",2,0,true]', r.insc);
   check("Bar Danger Gauge: tersembunyi saat danger false, tampil saat true (kedua mesin)", J(r.bar) === J({ off: false, town: false, on: true, legacy: true, test: true }), r.bar);
+}
+
+// Langkah acak NPC. Hasilnya pasti: benih acak tetap (openGame) dan bingkai dijalankan satu per satu, 50 ms tiap bingkai,
+// selama 60 detik waktu permainan. Posisi diperiksa di SETIAP bingkai.
+const ROAM_SEED = 20261225;
+async function partRoam(g) {
+  const r = await g.ev(async () => {
+    const M = __m, out = {}; M.fresh(); M.roamMap();
+    const real = window.requestAnimationFrame; let queue = [], now = 1000;
+    window.requestAnimationFrame = (f) => queue.push(f);
+    const frame = () => { const q = queue; queue = []; now += 50; q.forEach((f) => f(now)); };
+    UI.closeModal(); UI.switchScreen("ROAMING"); Roaming.start({ mapId: "test_mon", spawn: { col: 11, row: 13 } });
+    await M.wait(() => { const s = Roaming.getState(); if (s.active && !s.hold && !s.paused) return true; frame(); return false; }, "kendali peta");
+    const cells = new Set(); let far = 0, far9 = 0, solid = true;
+    for (let i = 0; i < 1200; i++) {
+      frame(); const a = M.mon("n1"), z = M.mon("n9"); cells.add(a.c + "," + a.r);
+      far = Math.max(far, Math.hypot(a.c - 12, a.r - 12)); far9 = Math.max(far9, Math.hypot(z.c - 20, z.r - 20));
+      if (i % 20 === 0) solid = solid && Roaming.getMapInfo().walkable[a.r][a.c] === "#";
+    }
+    window.requestAnimationFrame = real; queue.forEach((f) => real(f));
+    return Object.assign(out, { n: cells.size, far, far9, bad: ["13,12", "12,11", "12,10", "11,13"].filter((x) => cells.has(x)), solid });
+  });
+  check("roam: di dalam jari-jari (maks 3), tidak masuk objek, tangga, atau sel pemain; selnya tetap solid", r.n > 2 && r.far > 0 && r.far <= 2 && r.far9 <= 3 && !r.bad.length && r.solid, r);
+  if (process.env.ROAM_INFO) console.log("  " + J(r));
 }
 
 // ---------------------------------------------------------------------------- 6. test_obj, gambar, beban
@@ -365,8 +387,8 @@ async function shots(b) {
   const b = await chromium.launch();
   try {
     if (SHOTS) { await shots(b); return; }
-    for (const part of [partMove, partBattle, partHold, partCamp, partPeople, partMap]) {
-      const g = await openGame(b);
+    for (const part of [partMove, partBattle, partHold, partCamp, partPeople, partRoam, partMap]) {
+      const g = await openGame(b, 1, part === partRoam ? ROAM_SEED : 0);
       try { await part(g); } catch (e) { check(part.name + " berjalan", false, String(e.stack || e)); }
       check(part.name + ": tanpa galat konsol", g.errors.length === 0, g.errors);
       await g.close();
