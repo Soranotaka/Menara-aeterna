@@ -162,6 +162,7 @@ function installTools() {
     floor_3: { type: "FLOOR", floor: 3, arena: "z1_forest", danger: false, spawns: ["default", "from_below", "from_above", "from_village", "from_dungeon"], ids: [
       ["obj_down_3", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_vgate_3", "VILLAGE_GATE", {}], ["obj_mdgate_1", "MD_GATE", { mdId: "md_z1_1" }],
       ["obj_stairs_3", "STAIRS_NEXT", { reqFlag: "F3_PATH_CLEARED", lockedText: "Tangga menuju Lantai 4 masih tertutup oleh monster di celah akar utara." }],
+      ...["obj_door_f3_2", "obj_door_f3_3"].map((i) => [i, "DOOR", { openFlag: "F3_PATH_CLEARED", lockedText: "Jalan ini masih terpalang dari sisi seberang." }]),
       ["obj_block_f3", "BLOCKER", { speciesId: "mon_z1_raider", reqFlag: undefined, showFlag: undefined, hideFlag: "F3_PATH_CLEARED", lockedText: "Celah akar utara tertutup kabut dan dijaga kawanan monster. Terlalu berisiko menerobos sendirian tanpa persiapan dari desa." }],
       chest("obj_chest_f3_1", { coins: 90, items: items(["potion", 1], ["bandage", 1]) }), chest("obj_chest_f3_2", { materials: items(["mat_z1_e", 1]) }),
       mat("obj_mat_f3_1"), mat("obj_mat_f3_2"), mat("obj_mat_f3_3"),

@@ -64,6 +64,7 @@ const FLOORS = {
   floor_3: {
     maxW: 96, trips: [["from_below", "obj_vgate_3"], ["from_village", "obj_stairs_3"]], starts: ["default"], must: ["obj_down_3", "obj_stairs_3", "obj_vgate_3", "obj_mdgate_1", "obj_block_f3"],
     gates: ["obj_down_3", "obj_stairs_3", "obj_vgate_3", "obj_mdgate_1"], spawns: ["default", "from_above", "from_below", "from_dungeon", "from_village"], short: { from: ["default", "from_below"], to: "obj_stairs_3", text: "Pintu ini terkunci dari sisi seberang. Ada tuas pembuka di dekat tangga naik." },
+    home: { doors: ["obj_door_f3_2", "obj_door_f3_3"], gate: "obj_vgate_3", max: 70, text: "Jalan ini masih terpalang dari sisi seberang." },
     block: "obj_block_f3", guards: "L M L M", free: "L L M M H H", species: ["wolf", "raider", "slime", "sentinel"], quest: "sq_z1_f3_sentinel",
     chests: { obj_chest_f3_1: { coins: 90, items: items(["potion", 1], ["bandage", 1]) }, obj_chest_f3_2: { materials: items(["mat_z1_e", 1]) }, obj_chest_f3_3: { coins: 50, items: items(["antidote", 1]) } }, best: "obj_chest_f3_2", trapChest: ["obj_trap_f3_1", "obj_chest_f3_2"],
     glints: 6, glintLoot: [{ coins: 25 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }], mats: { obj_mat_f3_1: "mat_z1_u", obj_mat_f3_2: "mat_z1_u", obj_mat_f3_3: "mat_z1_u" },
@@ -199,9 +200,9 @@ function partFloor(id) {
   // ---------------------------------------------------------------- A
   check("A1 danger false, ukuran " + M.w + "x" + M.h + ", semua baris lengkap", M.danger === false && M.w <= C.maxW && M.h <= 96 && M.tiles.length === M.h && M.heights.length === M.h && M.tiles.concat(M.heights).every((l) => l.length === M.w));
   check("Nama titik muncul lengkap, ID tidak ganda", J(Object.keys(M.spawns).sort()) === J(C.spawns) && new Set(ALL.map((o) => o.id)).size === ALL.length, Object.keys(M.spawns));
-  const all = field(spawn("default"), OPEN), closed = field(spawn("default"), GATE), door = ALL.find((o) => typeOf(o) === "DOOR"); let open = 0; const lost = [], lostClosed = [];
+  const all = field(spawn("default"), OPEN), closed = field(spawn("default"), GATE), door = ALL.find((o) => typeOf(o) === "DOOR"), doorAt = new Set(ALL.filter((o) => typeOf(o) === "DOOR").map((o) => key(o.col, o.row))); let open = 0; const lost = [], lostClosed = [];
   const solid = new Set(ALL.filter((o) => !["TRAP", "MONSTER", "BLOCKER", "DOOR"].includes(typeOf(o))).map((o) => key(o.col, o.row)));
-  for (let r = 0; r < M.h; r++) for (let c = 0; c < M.w; c++) if (Z.land(c, r) && !Z.propCells.has(key(c, r)) && !solid.has(key(c, r))) { open++; if (all[r][c] < 0) lost.push([c, r]); if (closed[r][c] < 0 && !(door && door.col === c && door.row === r)) lostClosed.push([c, r]); }
+  for (let r = 0; r < M.h; r++) for (let c = 0; c < M.w; c++) if (Z.land(c, r) && !Z.propCells.has(key(c, r)) && !solid.has(key(c, r))) { open++; if (all[r][c] < 0) lost.push([c, r]); if (closed[r][c] < 0 && !doorAt.has(key(c, r))) lostClosed.push([c, r]); }
   check("A8 semua sel terhubung ke default, juga saat pintu pintas tertutup", !lost.length && !lostClosed.length, [lost.length, lost.slice(0, 9), lostClosed.length, lostClosed.slice(0, 9)]);
   const share = open / (M.w * M.h);
   check("A2 40-50% peta bisa diinjak (" + (share * 100).toFixed(1) + "%)", share >= 0.4 && share <= 0.505);
@@ -248,6 +249,18 @@ function partFloor(id) {
   if (C.block) {
     const vil = C.trips[1][0], vg = C.trips[0][1];
     check("A7 penghadang menutup satu-satunya jalan ke tangga; desa tidak tertutup", steps(vil, C.block, []) > 0 && steps(vil, C.short.to, []) === -1 && steps("from_below", vg, []) === len[0] && steps("from_above", "obj_switch_f" + F + "_1", []) >= 0);
+  }
+
+  if (C.home) {
+    // Pintas pulang: terbuka oleh flag penghadang saja. Tuas pintas lama (obj_door_f3_1) belum ditarik.
+    const { doors, gate, max, text } = C.home, bl = obj(C.block), from = [bl.col, bl.row], to = (gone, ban) => { const b = beside(field(from, gone, ban), obj(gate)); return b ? b[2] : -1; };
+    check("A9 pintu pulang " + doors.join(", ") + ": flag penghadang, teks, tanpa tuas", doors.every((i) => { const o = obj(i); return o && typeOf(o) === "DOOR" && o.openFlag === bl.hideFlag && o.lockedText === text; }) && !ALL.some((o) => typeOf(o) === "SWITCH" && o.setFlag === bl.hideFlag));
+    const before = to(GATE), after = to(GATE.concat(doors));
+    check("A9 penghadang -> " + gate + ": " + before + " langkah menjadi " + after + " (maks " + max + ")", before > max && after > 0 && after <= max, [before, after]);
+    const chase = mons.map((m) => field([m.col, m.row], OPEN));
+    check("A9 jalur pulang tidak masuk jarak kejar kawanan (4 langkah)", to(GATE.concat(doors), (c, r) => chase.some((d) => d[r][c] >= 0 && d[r][c] <= 4)) === after);
+    const shutNow = field(spawn("default"), []), noDoor = field(spawn("default"), [], (c, r) => doors.some((i) => obj(i).col === c && obj(i).row === r)); // penghadang masih ada
+    check("A9 sebelum penghadang kalah: pintu tertutup, tidak ada jalan baru; tangga dan sisi utara tetap tertutup", J(shutNow) === J(noDoor) && doors.every((i) => shutNow[obj(i).row][obj(i).col] < 0) && shutNow[M.spawns.from_above.row][M.spawns.from_above.col] < 0 && steps("from_below", gate, []) === len[0]);
   }
 
   // ---------------------------------------------------------------- B
