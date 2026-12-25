@@ -358,6 +358,52 @@ async function partB(browser) {
   check("AudioFX asli tanpa berkas jingle: BGM kembali sesudah nada cadangan", r === "town", r);
   check("Berkas tidak ada: tanpa galat konsol, termasuk baris 404", !errors.length, errors);
   await page.context().close(); srv.close();
+
+  const errors4 = [], srv4 = await serve({});
+  console.log("B4. levelup hanya saat naik level (AudioFX asli)");
+  const p4 = await open(browser, srv4, errors4);
+  await p4.evaluate(() => Cerita.stop());
+  await p4.evaluate(helpers);
+  await p4.evaluate(() => {
+    // Catat panggilan dan teruskan ke AudioFX asli.
+    const H = __j, A = H.real;
+    window.AudioFX = Object.assign({}, A, {
+      playSFX: (id) => { if (id === "levelup") H.calls.push("S:levelup"); return A.playSFX(id); },
+      playJingle: (id) => { H.calls.push("J:" + id); return A.playJingle(id); }
+    });
+    // Waktu mulai nada cadangan: 554,37 = levelup, 830,61 = quest_done.
+    const set = AudioParam.prototype.setValueAtTime;
+    H.tones = {};
+    AudioParam.prototype.setValueAtTime = function (v, t) {
+      const id = Math.abs(v - 554.37) < 0.01 ? "levelup" : Math.abs(v - 830.61) < 0.01 ? "quest_done" : null;
+      if (id && !(id in H.tones)) H.tones[id] = { at: t, asked: performance.now() };
+      return set.apply(this, arguments);
+    };
+  });
+  for (const up of [false, true]) {
+    const r4 = await p4.evaluate(async (up) => {
+      const H = __j, ok = async () => { await H.sleep(330); document.getElementById("btn-quest-ok").click(); };
+      H.fresh(); UI.switchScreen("ROAMING"); Roaming.start({ mapId: "floor_1", spawn: "default" }); await H.free(); await H.sleep(300); while (H.box()) await ok();
+      Sistem.startQuest("mq_z1_reach_f2_village"); await H.wait(() => H.box(), "kotak baru"); await ok(); await H.sleep(2500);
+      const c = Sistem.state.roster.sora;
+      c.lv = up ? 1 : 30; c.exp = up ? Sistem.expToNextLevel(1) - 1 : 0;
+      const lv = c.lv; H.calls.length = 0; H.tones = {};
+      const res = Sistem.completeQuest("mq_z1_reach_f2_village", { source: "SCRIPT" });
+      await H.wait(() => H.box() === "done:mq_z1_reach_f2_village", "kotak selesai");
+      const shown = performance.now();
+      await H.wait(() => H.tones.quest_done, "nada quest_done");
+      const out = { exp: res.rewards.exp, gained: c.lv - lv, calls: H.calls.slice(), wait: Math.round(H.tones.quest_done.asked - shown),
+        gap: H.tones.levelup ? H.tones.quest_done.at - H.tones.levelup.at : null };
+      await ok(); await H.sleep(2500); out.after = H.calls.slice();
+      return out;
+    }, up);
+    if (!up) check("Quest selesai tanpa naik level: tanpa levelup, quest_done berbunyi saat kotaknya tampil",
+      r4.exp > 0 && r4.gained === 0 && J(r4.after) === '["J:quest_done"]' && r4.gap === null && r4.wait < 200, r4);
+    else check("Quest selesai yang menaikkan level: levelup tepat sekali, lalu quest_done",
+      r4.gained > 0 && J(r4.after) === '["S:levelup","J:quest_done"]' && r4.gap > 0.3, r4);
+  }
+  check("B4 tanpa galat konsol", !errors4.length, errors4);
+  await p4.context().close(); srv4.close();
 }
 
 async function partC(browser) {

@@ -87,7 +87,7 @@ async function openGame(b, w, h) {
 // ---------------------------------------------------------------------------- 1. Waktu di Sistem
 async function partTime(g) {
   console.log("1. Waktu (Sistem)");
-  check("BUILD v3.13-74", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-74";'));
+  check("BUILD v3.13-75", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-75";'));
   const r = await g.ev(() => {
     const S = Sistem, out = {};
     __p.fresh(); out.fresh = [S.state.meta.version, __p.W().timeOfDay, __p.raw().world.timeOfDay];

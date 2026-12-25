@@ -3199,7 +3199,6 @@
       }
     }
 
-    playSfx("levelup");
     save();
     refreshHUD();
     // Semua sumber, termasuk autoComplete (FIX-3).

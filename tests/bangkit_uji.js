@@ -61,7 +61,7 @@ function helpers() {
   const src = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 
   console.log("1. Data dan batas pouch");
-  check("BUILD v3.13-74, versi save tetap 3.12", src("sw.js").includes('const BUILD = "v3.13-74";') && /SAVE_VERSION = "3\.12"/.test(src("js/sistem.js")));
+  check("BUILD v3.13-75, versi save tetap 3.12", src("sw.js").includes('const BUILD = "v3.13-75";') && /SAVE_VERSION = "3\.12"/.test(src("js/sistem.js")));
   const s1 = await ev(() => {
     const H = __k, D = AeternaData, out = { limits: D.BAG_LIMITS, item: Object.assign({}, D.CONSUMABLES.revive_item), belt: [] };
     out.text = [typeof out.item.name, typeof out.item.desc]; delete out.item.name; delete out.item.desc;
