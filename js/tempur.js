@@ -317,6 +317,12 @@
     }
   }
 
+  function playJingle(id) {
+    if (global.AudioFX && typeof global.AudioFX.playJingle === "function") {
+      try { global.AudioFX.playJingle(id); } catch (_) {}
+    }
+  }
+
   // Sistem dummy ringan HANYA untuk uji mandiri tanpa sistem.js (P0 Bab 5.2). Bila sistem.js dimuat,
   // Sistem asli selalu dipakai (state null = tidak ada permainan; tempur tidak dimulai). Dummy tidak menyimpan.
   function getSistemBridge() {
@@ -5370,6 +5376,14 @@
     const fallenMsg = announceFallen();
     setLog(msg + (fallenMsg ? " " + fallenMsg : ""));
     showBanner(outcome === "WIN" ? "VICTORY" : outcome, outcome === "WIN" ? "#69db7c" : "#ff6b6b");
+    // Jingle (D119). Tanpa jingle: kabur, gelombang bukan terakhir (silentWin), kalah duel, dan kalah lunak
+    // (kecuali kalah lunak itu mengakhiri run).
+    const encJ = B.encounter || {};
+    if (outcome === "WIN") {
+      if (!encJ.silentWin) playJingle("victory");
+    } else if (outcome === "DEFEAT" && !B.duel && (!encJ.softLose || B.soraFellIronman)) {
+      playJingle("defeat");
+    }
 
     // Susun hasil tempur sesuai kontrak (K2)
     const enemyLevel = B.enemies.reduce(function (m, e) { return Math.max(m, e.lv || 0); }, 0) || B.floor || 1;
@@ -5634,6 +5648,10 @@
       initCTB();
       renderTimeline();
       playBGM(enc.isBoss ? "boss" : "battle");
+      // Sesudah playBGM: jingle laga sebelumnya berhenti dan yang langsung main adalah BGM laga ini.
+      if (global.AudioFX && typeof global.AudioFX.stopJingle === "function") {
+        try { global.AudioFX.stopJingle(); } catch (_) {}
+      }
 
       const scaleTxt = "Skala Party " + B.allies.length + "p (HP x" + getDynamicScale(B.allies.length).toFixed(2) + ")";
       setLog("Pertarungan dimulai! " + scaleTxt + (B.isSolo ? " · Solo Tempo SPD +" + getSoloTempoSpdPct() + "%" : ""));

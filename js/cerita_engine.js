@@ -939,6 +939,7 @@
     const n = _notice;
     if (!n) return;
     _notice = null;
+    if (n.cancelJingle) n.cancelJingle(); // hanya jingle yang masih menunggu
     if (n.el && n.el.parentNode) n.el.parentNode.removeChild(n.el);
     const d = getDOM();
     if (d.box) d.box.style.display = n.boxDisplay;
@@ -1031,6 +1032,9 @@
     if (d.box) d.box.style.display = "none";
     if (d.portrait) d.portrait.hidden = true;
     (d.screen || document.body).appendChild(el);
+    if (cmd.questId && global.AudioFX && typeof global.AudioFX.playJingle === "function") {
+      try { _notice.cancelJingle = global.AudioFX.playJingle("quest_done"); } catch (_) { /* ignore */ }
+    }
     _waitingInput = true;
   }
 
