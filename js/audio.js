@@ -20,11 +20,13 @@
     currentTrack: null,
     pendingTrack: null,
     bgmElement: null,
+    bgmRetryTimer: null,  // percobaan ulang berkas selama nada cadangan dipakai
+    bgmRetryCount: 0,
+    bgmStallTimer: null,  // berkas belum juga berbunyi: pakai nada cadangan dulu
     procBgmTimer: null,
     procBgmStep: 0,
     procBgmNodes: [],
 
-    missingBgm: new Set(),
     missingSfx: new Set(),
     sfxBufferCache: new Map(),
     sfxLoading: new Set()
@@ -110,17 +112,35 @@
       const trackToStart = state.pendingTrack;
       state.pendingTrack = null;
       playBGM(trackToStart);
+    } else {
+      reviveBGM();
     }
   }
 
-  function bindAutoUnlock() {
-    if (typeof global.addEventListener !== "function") return;
-    const events = ["pointerdown", "touchstart", "keydown", "click"];
-    const handler = () => {
-      unlockAudio();
-      events.forEach((ev) => global.removeEventListener(ev, handler, true));
-    };
-    events.forEach((ev) => global.addEventListener(ev, handler, { capture: true, passive: true }));
+  // Sentuhan berikutnya membuka kunci audio. Dipasang lagi setiap kali peramban menolak atau
+  // menghentikan musik (NotAllowedError, fokus audio direbut aplikasi lain).
+  const UNLOCK_EVENTS = ["pointerdown", "touchstart", "keydown", "click"];
+  let unlockArmed = false;
+
+  function onUnlockGesture() {
+    unlockArmed = false;
+    UNLOCK_EVENTS.forEach((ev) => global.removeEventListener(ev, onUnlockGesture, true));
+    unlockAudio();
+  }
+
+  function armUnlock() {
+    if (unlockArmed || typeof global.addEventListener !== "function") return;
+    unlockArmed = true;
+    UNLOCK_EVENTS.forEach((ev) => global.addEventListener(ev, onUnlockGesture, { capture: true, passive: true }));
+  }
+
+  // Jaringan kembali atau aplikasi dibuka lagi dari latar belakang: lagu yang seharusnya berbunyi dicoba lagi.
+  function bindRevive() {
+    if (typeof global.addEventListener === "function") global.addEventListener("online", reviveBGM);
+    const doc = global.document;
+    if (doc && typeof doc.addEventListener === "function") {
+      doc.addEventListener("visibilitychange", () => { if (!doc.hidden) reviveBGM(); });
+    }
   }
 
   let cachedNoiseBuffer = null;
@@ -573,6 +593,7 @@
 
   function fadeOutBGM(ms) {
     finishFade();
+    clearBgmTimers();
     const dur = Math.max(0, Number(ms) || 0);
     state.currentTrack = null;
     state.pendingTrack = null;
@@ -605,8 +626,17 @@
     job.timer = global.setTimeout(() => { if (fadeJob === job) finishFade(); }, dur);
   }
 
+  function clearBgmTimers() {
+    if (state.bgmRetryTimer !== null) global.clearTimeout(state.bgmRetryTimer);
+    if (state.bgmStallTimer !== null) global.clearTimeout(state.bgmStallTimer);
+    state.bgmRetryTimer = null;
+    state.bgmStallTimer = null;
+  }
+
   function stopBGM() {
     finishFade();
+    clearBgmTimers();
+    state.bgmRetryCount = 0;
     state.currentTrack = null;
     state.pendingTrack = null;
     stopProceduralBGM();
@@ -632,7 +662,10 @@
     // Trek baru saat pemudaran berjalan: pemudaran diselesaikan dulu (gain BGM kembali normal).
     finishFade();
 
-    if (state.currentTrack === trackId) return;
+    if (state.currentTrack === trackId) {
+      ensureSounding();
+      return;
+    }
 
     if (!state.unlocked) {
       state.pendingTrack = trackId;
@@ -641,45 +674,78 @@
 
     stopBGM();
     state.currentTrack = trackId;
+    startBgmFile(trackId);
+  }
 
-    if (state.missingBgm.has(trackId) || typeof global.Audio !== "function") {
-      startProceduralBGM(trackId);
+  const BGM_STALL_MS = 4000;                        // batas menunggu berkas sebelum nada cadangan
+  const BGM_RETRY_MS = [3000, 6000, 12000, 30000];  // jeda percobaan ulang; yang terakhir diulang terus
+
+  // Coba berkas lagu yang sedang diminta. Nada cadangan (bila ada) terus berjalan sampai berkas berbunyi.
+  // Lagu tidak pernah dicatat "hilang": setiap percobaan memeriksa berkasnya lagi.
+  function startBgmFile(trackId) {
+    clearBgmTimers();
+    if (typeof global.Audio !== "function") {
+      if (state.procBgmTimer === null) startProceduralBGM(trackId);
       return;
     }
 
     const audio = new global.Audio();
+    // Elemen lama (sudah diganti lagu lain) tidak boleh mengubah apa pun: pembatalannya bukan kegagalan.
+    const isLive = () => state.bgmElement === audio;
+    const onStarted = () => {
+      if (!isLive()) return;
+      clearBgmTimers();
+      state.bgmRetryCount = 0;
+      stopProceduralBGM();
+    };
+    const onFailed = () => {
+      if (!isLive()) return;
+      state.bgmElement = null;
+      clearBgmTimers();
+      if (state.procBgmTimer === null) startProceduralBGM(trackId);
+      const wait = BGM_RETRY_MS[Math.min(state.bgmRetryCount, BGM_RETRY_MS.length - 1)];
+      state.bgmRetryCount += 1;
+      state.bgmRetryTimer = global.setTimeout(() => startBgmFile(trackId), wait);
+    };
+    const onRejected = (err) => {
+      if (!isLive()) return;
+      if (!err || err.name !== "NotAllowedError") {
+        onFailed();
+        return;
+      }
+      stopBGM();
+      state.pendingTrack = trackId;
+      armUnlock();
+    };
+
     audio.loop = true;
     audio.preload = "auto";
     audio.volume = state.muted ? 0 : state.bgmVolume;
     audio.src = "assets/bgm/" + encodeURIComponent(trackId) + ".mp3";
-
-    let fallbackTriggered = false;
-    const triggerFallback = () => {
-      if (fallbackTriggered) return;
-      fallbackTriggered = true;
-      state.missingBgm.add(trackId);
-      if (state.bgmElement === audio) {
-        state.bgmElement = null;
-      }
-      if (state.currentTrack === trackId) {
-        startProceduralBGM(trackId);
-      }
-    };
-
-    audio.addEventListener("error", triggerFallback, { once: true });
+    audio.addEventListener("error", onFailed);
+    audio.addEventListener("playing", onStarted);
+    // Dihentikan dari luar (telepon, aplikasi lain): dilanjutkan pada sentuhan berikutnya.
+    audio.addEventListener("pause", () => { if (isLive()) armUnlock(); });
     state.bgmElement = audio;
+    state.bgmStallTimer = global.setTimeout(() => {
+      state.bgmStallTimer = null;
+      if (isLive() && state.procBgmTimer === null) startProceduralBGM(trackId);
+    }, BGM_STALL_MS);
 
     const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === "function") {
-      playPromise.catch((err) => {
-        if (err && err.name === "NotAllowedError") {
-          state.currentTrack = null;
-          state.pendingTrack = trackId;
-        } else {
-          triggerFallback();
-        }
-      });
-    }
+    if (playPromise && typeof playPromise.then === "function") playPromise.then(onStarted, onRejected);
+  }
+
+  // Lagu yang diminta sudah tercatat: pastikan benar-benar berbunyi, bukan hanya tercatat.
+  function ensureSounding() {
+    if (state.ctx && state.ctx.state !== "running") state.ctx.resume().catch(() => {});
+    const el = state.bgmElement;
+    if (el && !el.paused && !el.error) return; // berbunyi atau sedang diunduh
+    startBgmFile(state.currentTrack);
+  }
+
+  function reviveBGM() {
+    if (state.currentTrack) ensureSounding();
   }
 
   function setVolume(bgmVol, sfxVol) {
@@ -708,7 +774,8 @@
   }
 
   loadPrefs();
-  bindAutoUnlock();
+  armUnlock();
+  bindRevive();
 
   global.AudioFX = Object.freeze({
     playBGM,
