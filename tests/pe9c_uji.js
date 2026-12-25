@@ -128,7 +128,7 @@ const STEPS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 const dist = (a, b) => Math.hypot(a.col - b.col, a.row - b.row);
 const GATE = ["BLOCKER", "BOSS"]; // penghadang dianggap kalah, pintu pintas TERTUTUP
 const OPEN = ["BLOCKER", "BOSS", "DOOR"];
-function tool(M) {
+function tool(M, opt) { // opt.sisiTegak: penghadang juga boleh di lorong mendatar (diapit di atas dan bawahnya)
   const ALL = M.objects.concat(M.npcs.map((n) => Object.assign({ type: "NPC" }, n)));
   const Z = { M, ALL };
   Z.obj = (id) => ALL.find((o) => o.id === id);
@@ -167,7 +167,7 @@ function tool(M) {
   // Badan 3x3 setingkat (atau tepat di tangga 3 sel) bisa digeser dari satu benda ke benda lain, hiasan ikut dihitung.
   // Hiasan yang mengapit pintu pintas dan penghadang cerita dikecualikan (celah 1 sel memang di sana).
   const narrow = ALL.filter((o) => ["DOOR", "BLOCKER"].includes(typeOf(o)));
-  const flank = (c, r) => narrow.some((o) => o.row === r && Math.abs(o.col - c) <= 2);
+  const flank = (c, r) => narrow.some((o) => (o.row === r && Math.abs(o.col - c) <= 2) || (opt && opt.sisiTegak && o.col === c && Math.abs(o.row - r) <= 2));
   const body = (c, r) => {
     for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if (!land(c + x, r + y) || (Z.propCells.has(key(c + x, r + y)) && !flank(c + x, r + y))) return false;
     for (let y = -1; y <= 1; y++) if (H(c - 1, r + y) !== H(c, r + y) || H(c + 1, r + y) !== H(c, r + y)) return false;
@@ -582,7 +582,7 @@ async function partPage() {
   check("Tidak ada galat atau peringatan di konsol", !errors.length, errors);
   await browser.close(); srv.close();
 }
-module.exports = { tool, FLOORS };
+module.exports = { tool, FLOORS, installTools, startServer };
 
 if (require.main === module) (async () => {
   Object.keys(FLOORS).filter((k) => !ONLY || k === ONLY).forEach(partFloor);
