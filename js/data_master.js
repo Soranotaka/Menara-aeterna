@@ -4249,7 +4249,7 @@
       "appraiseMaxGrade": "MYTH"
     }
   },
-  "BAG_LIMITS": {"perConsumable":10,"gearSlots":12},
+  "BAG_LIMITS": {"perConsumable":10,"gearSlots":12,"pouch":{"potion":7,"med":5,"revive":3}},
   "BEAT_TEMPOS": {
     "LAMBAT": {
       "windup": 380,
@@ -6557,6 +6557,16 @@
       "baseCd": 1,
       "guaranteedFlee": true,
       "desc": "Menjamin 100% kabur dari monster biasa."
+    },
+    "revive_item": {
+      "id": "revive_item",
+      "name": "Barang Kebangkitan",
+      "pouchGroup": "revive",
+      "minZone": 1,
+      "pricePerZone": 200,
+      "baseCd": 0,
+      "revivePct": 30,
+      "desc": "Pertolongan darurat untuk rekan yang tumbang: pulih dengan 30% Max HP. Hanya selama laga masih berjalan."
     }
   },
   "QUEST_CATALOG": {

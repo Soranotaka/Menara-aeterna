@@ -179,7 +179,7 @@ function installTools() {
     floor_5: { type: "FLOOR", floor: 5, arena: "z1_plains", danger: false, light: "DUSK", spawns: ["default", "from_below", "from_above", "from_dungeon"], ids: [
       ["obj_down_5", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_dgate_5", "DUNGEON_GATE", { floor: 5 }],
       ["obj_stairs_5", "STAIRS_NEXT", { reqFlag: "L5_BOSS_CLEARED", lockedText: "Gerbang batu kuno di utara masih menyala mengancam. Lebih baik kutuntaskan urusan di sana bersama yang lain sebelum naik ke Lantai 6." }],
-      chest("obj_chest_f5_1", { coins: 140, items: items(["potion", 1], ["bandage", 1]) }), chest("obj_chest_f5_2", { materials: items(["mat_z1_u", 2]) }),
+      chest("obj_chest_f5_1", { coins: 140, items: items(["potion", 1], ["bandage", 1], ["revive_item", 1]) }), chest("obj_chest_f5_2", { materials: items(["mat_z1_u", 2]) }),
       mat("obj_mat_f5_1"), mat("obj_mat_f5_2"), mat("obj_mat_f5_3", "mat_z1_e"),
       trapChest("obj_trap_f5_1", [[w("wolf", 5), w("wolf", 5)], [w("wolf", 5, "ELITE"), w("wolf", 5)]], "obj_chest_f5_1"), trapHp("obj_trap_f5_2", 35, 10),
       ...nine(5, { chest: { coins: 70, items: items(["antidote", 1]) }, glints: [{ coins: 35 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }, { materials: items(["mat_z1_u", 1]) }], insc: ["z1_rock_l", "z1_rock_s", "z1_barrel"], mons: 5, npcs: ["npc_player_f5_1", "npc_player_f5_2", "npc_player_f5_3", "npc_player_f5_4"] }),

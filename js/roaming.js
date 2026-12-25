@@ -287,8 +287,8 @@
           toma: { id: 'toma', name: 'Toma', alive: true, recruited: true, hp: 130, maxHp: 130, fp: 8, maxFp: 8 }
         },
         inventory: {
-          pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 1 },
-          bag: { potion: 6, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 1 },
+          pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 1, revive_item: 1 },
+          bag: { potion: 6, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 1, revive_item: 0 },
           materials: { mat_z1_u: 2, mat_z1_e: 0, mat_z1_l: 0 },
           gearBag: [],
           unappraised: []
@@ -299,12 +299,13 @@
       getDerivedStats: function (charId) {
         const ch = (this.state.roster && this.state.roster[charId]) || this.state.roster.sora;
         const ins = (ch && ch.stats && ch.stats.ins) ? ch.stats.ins : 6;
+        const pouch = (global.AeternaData && global.AeternaData.BAG_LIMITS && global.AeternaData.BAG_LIMITS.pouch) || {};
         return {
           maxHp: (ch && ch.maxHp) || 120,
           maxFp: (ch && ch.maxFp) || 8,
           atk: 26, def: 15, spd: 105, crit: 10, eva: 8, res: 5,
           lanternRadius: 135 + ins * 9,
-          pouchPotMax: 6, pouchMedMax: 4
+          pouchPotMax: pouch.potion || 0, pouchMedMax: pouch.med || 0, pouchReviveMax: pouch.revive || 0
         };
       },
       save: function () {},

@@ -237,6 +237,10 @@
     // Lembar NPC yang ada di repo (bisa dipakai lawan duel lewat DUELISTS[id].sprite).
     npc_blacksmith: true, npc_elder: true, npc_guard: true, npc_innkeeper: true, npc_merchant: true, npc_player: true, npc_villager: true
   };
+  // Lembar tempur karakter (4x4, sel 128). Yang dipakai baru frame "bangkit" (baris 4 kolom 4).
+  const KNOWN_BATTLE_SHEETS = { sora: true, toma: true, nata: true, shiori: true, kensei: true };
+  const RISE_FRAME = { row: 3, col: 3 };
+  const RISE_SEC = 0.9;
   // Ukuran tampil (dunia 720x1280): sel 96 x1,5 = 144, sel 128 x1,5 = 192; elite x1,15.
   const MONSTER_PX = 144;
   const MONSTER_BOSS_PX = 192;
@@ -250,7 +254,9 @@
     high_potion: { id: "high_potion", name: "High Potion", cat: "POT", desc: "Pulih 50% HP",            target: "ALLY" },
     antidote:    { id: "antidote",    name: "Antidote",    cat: "MED", desc: "Hapus Poison & Blind",    target: "ALLY" },
     bandage:     { id: "bandage",     name: "Bandage",     cat: "MED", desc: "Hapus Bleed & +10% HP",   target: "ALLY" },
-    smoke_bomb:  { id: "smoke_bomb",  name: "Smoke Bomb",  cat: "UTIL",desc: "Kabur 100% (non-Boss)",   target: "NONE" }
+    smoke_bomb:  { id: "smoke_bomb",  name: "Smoke Bomb",  cat: "UTIL",desc: "Kabur 100% (non-Boss)",   target: "NONE" },
+    // Nama dan revivePct resmi dibaca dari AeternaData.CONSUMABLES (getItemData).
+    revive_item: { id: "revive_item", name: "Barang Kebangkitan", cat: "REVIVE", desc: "Rekan tumbang pulih 30% HP", target: "FALLEN", revivePct: 30 }
   };
 
   // =========================================================================
@@ -355,7 +361,7 @@
           }
         },
         inventory: {
-          pouch: { potion: 6, high_potion: 2, antidote: 2, bandage: 2, smoke_bomb: 2 },
+          pouch: { potion: 6, high_potion: 2, antidote: 2, bandage: 2, smoke_bomb: 2, revive_item: 1 },
           storage: {}, materials: {}, gearBag: [], unappraised: []
         },
         flags: { UNIQUE_AWAKENED: true, DUAL_WIELDER: false }
@@ -367,6 +373,7 @@
           const c = dummyState.roster[charId] || dummyState.roster.sora;
           const s = c.stats || { might: 5, agi: 5, end: 5, ins: 5, res: 5 };
           const lv = c.lv || 1;
+          const pouch = dataTable("BAG_LIMITS", {}).pouch || {};
           return {
             maxHp: c.maxHp || (100 + lv * 14 + s.end * 8),
             maxFp: c.maxFp || 8,
@@ -376,8 +383,9 @@
             crit: Math.min(60, 8 + Math.round(s.agi * 0.8 + s.ins * 0.6)),
             eva: Math.min(45, 5 + Math.round(s.agi * 0.6)),
             res: Math.min(80, 10 + Math.round(s.res * 2.2)),
-            pouchPotMax: 6,
-            pouchMedMax: 4
+            pouchPotMax: pouch.potion || 0,
+            pouchMedMax: pouch.med || 0,
+            pouchReviveMax: pouch.revive || 0
           };
         },
         hasFlag: function (k) { return !!dummyState.flags[k]; },
@@ -417,6 +425,10 @@
     const def = dataTable("SKILLS", FALLBACK_SKILLS)[skillId] || null;
     if (!def) reportMissing("Skill", skillId);
     return def;
+  }
+
+  function getItemData(itemId) {
+    return dataTable("CONSUMABLES", ITEM_DEFS)[itemId] || ITEM_DEFS[itemId] || {};
   }
 
   function getArchetypeDef(archId) {
@@ -1655,20 +1667,61 @@
 
   // N34: companion gugur dilaporkan ke Sistem; Sistem yang memutuskan permanen atau KO biasa
   // (Mode Aeterna + flag PERMADEATH_ANNOUNCED) dan yang menulis status. Tempur tidak menulis alive di roster.
+  // Pesan gugur baru tampil di akhir laga (announceFallen): sampai saat itu rekan masih bisa dibangkitkan.
   function reportCompanionFallen(unit) {
     if (isDevTest() || !unit || unit.side !== "ALLY" || unit.id === "sora") return;
     const sis = global.Sistem;
     if (!sis || !sis.state || typeof sis.markCompanionFallen !== "function") return;
     try {
       const res = sis.markCompanionFallen(unit.id);
-      if (res && res.permanent) {
-        unit.permaFallen = true;
-        spawnFloat(unit, "GUGUR SELAMANYA", "#ff4d4d", 14);
-        setLog(unit.name + " gugur dan tidak akan kembali.");
-      }
+      if (res && res.permanent) unit.permaFallen = true;
     } catch (err) {
       if (global.console) console.error("[Tempur] markCompanionFallen gagal:", err);
     }
+  }
+
+  // Akhir laga: companion yang masih gugur permanen. Mengembalikan teks untuk #battle-log ("" bila tidak ada).
+  function announceFallen() {
+    const lines = B.allies.filter(function (a) { return a.permaFallen && !a.alive; })
+      .map(function (a) { return a.name + " gugur dan tidak akan kembali."; });
+    if (global.UI && typeof global.UI.toast === "function") {
+      lines.forEach(function (t) { global.UI.toast(t, "danger"); });
+    }
+    return lines.join(" ");
+  }
+
+  // Anggota yang tumbang di laga ini. Yang sudah KO sebelum laga tidak pernah masuk B.allies.
+  function getFallenAllies() {
+    return B.allies.filter(function (a) { return !a.alive; });
+  }
+
+  // Bangkitkan anggota yang tumbang: HP pct % maksimal (tanpa WOUNDED / bonus Potion), FP tetap, efek dan
+  // persiapan hilang, jeda skill dan catatan sekali per laga tetap, satu token baru satu giliran penuh lagi.
+  function reviveFallenAlly(u, pct) {
+    u.alive = true;
+    u.permaFallen = false;
+    u.hp = clamp(Math.round(u.maxHp * pct / 100), 1, u.maxHp);
+    u.ailments = [];
+    u.buffs = [];
+    u.shield = 0;
+    u.shieldTurns = 0;
+    u.guarding = false;
+    u.tauntTurns = 0;
+    u.formationGuard = { turns: 0, pct: 0 };
+    u.counter = null;
+    u.tempParryMod = null;
+    u.critNextTurn = false;
+    u.guaranteedCritTurn = -1;
+    u.autoFullParry = 0;
+    u.revive = null;
+    u.deathSave = null;
+    u.poseAct = null;
+    u.riseUntil = B.time + RISE_SEC;
+    B.ctbTokens = B.ctbTokens.filter(function (t) { return t.unit !== u; });
+    B.ctbTokens.push({ uid: u.uid + "_s0", unit: u, av: 10000 / Math.max(10, getEffectiveStat(u, "SPD")), slotIndex: 0 });
+    playSFX("heal");
+    spawnFloat(u, "BANGKIT!", "#69db7c", 16);
+    renderTimeline();
   }
 
   // Batas HP duel: HP tidak turun di bawah limitPct % maxHp. 0 = tanpa duel.
@@ -1811,7 +1864,8 @@
         rollEnemyDrop(target);
         spawnFloat(target, "KALAH!", "#ffd166", 16);
       } else {
-        spawnFloat(target, "GUGUR!", "#ff4d4d", 16);
+        spawnFloat(target, "TUMBANG!", "#ff4d4d", 16);
+        getBattleSheet(target); // muat lebih awal untuk pose bangkit
         reportCompanionFallen(target);
       }
       renderTimeline();
@@ -2422,7 +2476,15 @@
     B.ctbTokens.sort(function (a, b) { return a.av - b.av; });
   }
 
+  // Pemilik hitungan jeda Potion dan obat: Sora; selama Sora tumbang, anggota hidup pertama menurut activeParty
+  // (urutan B.allies).
+  function getItemCdOwner() {
+    return B.allies.find(function (a) { return a.alive && a.id === "sora"; }) ||
+      B.allies.find(function (a) { return a.alive; }) || null;
+  }
+
   function tickStatusOnTurnStart(unit) {
+    const countsItemCd = unit === getItemCdOwner(); // ditentukan sebelum DoT bisa menumbangkannya
     // DoT Ailments
     for (let i = unit.ailments.length - 1; i >= 0; i--) {
       const al = unit.ailments[i];
@@ -2472,7 +2534,7 @@
         }
         if (unit.cooldowns[k] > 0) unit.cooldowns[k]--;
       }
-      if (unit.id === "sora") {
+      if (countsItemCd) {
         if (B.potCd > 0) B.potCd--;
         if (B.medCd > 0) B.medCd--;
       }
@@ -3874,6 +3936,14 @@
       setLog("Smoke Bomb tidak mempan di pertarungan ini!");
       return;
     }
+    // Barang Kebangkitan: hanya anggota yang tumbang di laga ini. Semua penolakan sebelum stok dikurangi.
+    if (item.target === "FALLEN") {
+      if (!actor.alive || getFallenAllies().indexOf(target) < 0) { setLog("Tidak ada rekan yang tumbang."); return; }
+      if (target.permaFallen && !(typeof sis.undoCompanionFallen === "function" && sis.undoCompanionFallen(target.id).ok)) {
+        setLog(target.name + " tidak bisa ditolong lagi.");
+        return;
+      }
+    }
     if (!consumeBattleItem(sis, itemId)) {
       setLog("Stok " + item.name + " habis.");
       return;
@@ -3907,6 +3977,15 @@
       t.ailments = t.ailments.filter(function (a) { return a.type !== "BLEED"; });
       healUnit(t, t.maxHp * 0.10);
       setLog(actor.name + " membalut luka " + t.name + ".");
+    } else if (item.target === "FALLEN") {
+      const wasPerma = t.permaFallen;
+      reviveFallenAlly(t, getItemData(itemId).revivePct);
+      setLog(actor.name + " menolong " + t.name + " bangkit kembali.");
+      if (wasPerma) {
+        // Save dari undoCompanionFallen ditulis ulang dengan HP dan isi pouch yang sebenarnya.
+        updateHostHUD();
+        sis.save();
+      }
     }
 
     updateHostHUD();
@@ -4143,17 +4222,22 @@
         const id = keys[i];
         const qty = pouch[id] || 0;
         const item = ITEM_DEFS[id];
+        const noTarget = item.target === "FALLEN" && !getFallenAllies().length;
         const onCd = (item.cat === "POT" && B.potCd > 0) || (item.cat === "MED" && B.medCd > 0);
         const cdStr = item.cat === "POT" && B.potCd > 0 ? " CD:" + B.potCd : (item.cat === "MED" && B.medCd > 0 ? " CD:" + B.medCd : "");
-        B.elActions.appendChild(makeBtn(item.name + " x" + qty + cdStr, "", function () {
-          if (item.target === "ALLY" && B.allies.filter(function (a) { return a.alive; }).length > 1) {
+        B.elActions.appendChild(makeBtn((getItemData(id).name || item.name) + " x" + qty + cdStr, "", function () {
+          if (item.target === "FALLEN") {
+            B.pendingAction = { type: "ITEM", itemId: id };
+            B.submenu = "TARGET_FALLEN";
+            renderActions();
+          } else if (item.target === "ALLY" && B.allies.filter(function (a) { return a.alive; }).length > 1) {
             B.pendingAction = { type: "ITEM", itemId: id };
             B.submenu = "TARGET_ALLY";
             renderActions();
           } else {
             doUseItem(u, id, u);
           }
-        }, qty <= 0 || onCd));
+        }, qty <= 0 || onCd || noTarget));
       }
       B.elActions.appendChild(makeBtn("Kembali", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
       return;
@@ -4201,6 +4285,19 @@
           else if (act.type === "SKILL") startSkillExecution(u, act.skillDef, e);
         }));
       }
+      B.elActions.appendChild(makeBtn("Batal", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      return;
+    }
+
+    if (B.submenu === "TARGET_FALLEN") {
+      getFallenAllies().forEach(function (a) {
+        B.elActions.appendChild(makeBtn(a.name + " (Tumbang)", "primary", function () {
+          const act = B.pendingAction;
+          B.pendingAction = null;
+          B.submenu = "ROOT";
+          doUseItem(u, act.itemId, a);
+        }));
+      });
       B.elActions.appendChild(makeBtn("Batal", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
       return;
     }
@@ -4625,6 +4722,20 @@
     return null;
   }
 
+  // Lembar tempur karakter bila berkasnya ada dan sudah termuat, atau null.
+  function getBattleSheet(u) {
+    if (u.side !== "ALLY" || !KNOWN_BATTLE_SHEETS[u.id]) return null;
+    const k = "char_" + u.id + "_battle";
+    const entry = getSprite(k, "assets/sprites/" + k + ".webp");
+    return entry.loaded ? entry : null;
+  }
+
+  // Pose bangkit: sebentar sesudah dibangkitkan, sampai ada aksi lain. null = pose biasa.
+  function getRiseSheet(u) {
+    if (!(u.riseUntil > B.time) || (u.poseAct && u.poseAct.until > B.time)) return null;
+    return getBattleSheet(u);
+  }
+
   // Apakah satu baris lembar kosong (semua piksel transparan). Dicek sekali per lembar per baris
   // lewat kanvas kecil; gagal membaca piksel = dianggap berisi. Baris di luar tinggi lembar = kosong.
   function sheetRowEmpty(entry, row) {
@@ -4749,11 +4860,12 @@
       ctx.fill();
     }
 
-    const sheet = getUnitSheet(u);
+    const rise = getRiseSheet(u);
+    const sheet = rise || getUnitSheet(u);
     if (sheet) {
       const cell = sheet.img.naturalWidth / 4;
       const rows = Math.max(1, Math.round(sheet.img.naturalHeight / cell));
-      const fr = unitFrame(u, sheet);
+      const fr = rise ? RISE_FRAME : unitFrame(u, sheet);
       const row = Math.min(fr.row, rows - 1);
       ctx.save();
       if (fr.flip) {
@@ -5255,7 +5367,8 @@
       ? "MENANG! EXP +" + B.expTotal + " · Koin +" + B.coinsTotal
       : outcome === "FLEE" ? "Berhasil melarikan diri."
       : B.soraFellIronman ? "KALAH! Sora gugur — perjalanan Mode Aeterna berakhir." : "KALAH! Seluruh party tumbang.";
-    setLog(msg);
+    const fallenMsg = announceFallen();
+    setLog(msg + (fallenMsg ? " " + fallenMsg : ""));
     showBanner(outcome === "WIN" ? "VICTORY" : outcome, outcome === "WIN" ? "#69db7c" : "#ff6b6b");
 
     // Susun hasil tempur sesuai kontrak (K2)
@@ -5548,6 +5661,7 @@
     getState: function () {
       return {
         active: B.active,
+        sessionId: B.sessionId, // berganti tiap laga (Sistem.undoCompanionFallen)
         phase: B.phase,
         turnCount: B.turnCount,
         supportGauge: B.supportGauge,
@@ -5645,10 +5759,11 @@
         const a = B.allies.find(function (x) { return x.id === allyId; });
         startSkillExecution(a, getSkillDef(skillId), B.enemies[enemyIndex || 0]);
       },
-      useItem: function (allyId, itemId) {
+      useItem: function (allyId, itemId, targetId) {
         const a = B.allies.find(function (x) { return x.id === allyId; });
-        doUseItem(a, itemId, a);
+        doUseItem(a, itemId, targetId ? B.allies.find(function (x) { return x.id === targetId; }) : a);
       },
+      getRiseSheet: getRiseSheet,
       assist: function (id) { doRaidAssist(id); },
       flee: function () { doFlee(B.activeUnit || B.allies[0]); },
       renderActions: renderActions,

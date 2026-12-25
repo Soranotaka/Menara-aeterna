@@ -66,7 +66,7 @@ const FLOORS = {
     gates: ["obj_down_3", "obj_stairs_3", "obj_vgate_3", "obj_mdgate_1"], spawns: ["default", "from_above", "from_below", "from_dungeon", "from_village"], short: { from: ["default", "from_below"], to: "obj_stairs_3", text: "Pintu ini terkunci dari sisi seberang. Ada tuas pembuka di dekat tangga naik." },
     home: { doors: ["obj_door_f3_2", "obj_door_f3_3"], gate: "obj_vgate_3", max: 70, text: "Jalan ini masih terpalang dari sisi seberang." },
     block: "obj_block_f3", guards: "L M L M", free: "L L M M H H", species: ["wolf", "raider", "slime", "sentinel"], quest: "sq_z1_f3_sentinel",
-    chests: { obj_chest_f3_1: { coins: 90, items: items(["potion", 1], ["bandage", 1]) }, obj_chest_f3_2: { materials: items(["mat_z1_e", 1]) }, obj_chest_f3_3: { coins: 50, items: items(["antidote", 1]) } }, best: "obj_chest_f3_2", trapChest: ["obj_trap_f3_1", "obj_chest_f3_2"],
+    chests: { obj_chest_f3_1: { coins: 90, items: items(["potion", 1], ["bandage", 1]) }, obj_chest_f3_2: { materials: items(["mat_z1_e", 1]) }, obj_chest_f3_3: { coins: 50, items: items(["antidote", 1], ["revive_item", 1]) } }, best: "obj_chest_f3_2", trapChest: ["obj_trap_f3_1", "obj_chest_f3_2"],
     glints: 6, glintLoot: [{ coins: 25 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }], mats: { obj_mat_f3_1: "mat_z1_u", obj_mat_f3_2: "mat_z1_u", obj_mat_f3_3: "mat_z1_u" },
     hp: ["obj_trap_f3_2", 25, 10], ruin: "obj_ruin_f3_1",
     npcs: [
@@ -104,7 +104,7 @@ const FLOORS = {
     maxW: 72, trips: [["from_below", "obj_dgate_5"]], starts: ["default"], must: ["obj_down_5", "obj_stairs_5", "obj_dgate_5", "obj_camp_5"], extra: [["from_dungeon", "obj_stairs_5"], ["from_below", "obj_stairs_5"]],
     gates: ["obj_down_5", "obj_stairs_5", "obj_dgate_5"], spawns: ["default", "from_above", "from_below", "from_dungeon"],
     guards: "L M", free: "L M H", species: ["wolf", "raider", "slime", "sentinel"],
-    chests: { obj_chest_f5_1: { coins: 140, items: items(["potion", 1], ["bandage", 1]) }, obj_chest_f5_2: { materials: items(["mat_z1_u", 2]) }, obj_chest_f5_3: { coins: 70, items: items(["antidote", 1]) } }, best: "obj_chest_f5_1", trapChest: ["obj_trap_f5_1", "obj_chest_f5_1"],
+    chests: { obj_chest_f5_1: { coins: 140, items: items(["potion", 1], ["bandage", 1], ["revive_item", 1]) }, obj_chest_f5_2: { materials: items(["mat_z1_u", 2]) }, obj_chest_f5_3: { coins: 70, items: items(["antidote", 1]) } }, best: "obj_chest_f5_1", trapChest: ["obj_trap_f5_1", "obj_chest_f5_1"],
     glints: 7, glintLoot: [{ coins: 35 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }, { materials: items(["mat_z1_u", 1]) }], mats: { obj_mat_f5_1: "mat_z1_u", obj_mat_f5_2: "mat_z1_u", obj_mat_f5_3: "mat_z1_e" },
     hp: ["obj_trap_f5_2", 35, 10], old: ["kensei", "shiori"], camp: "obj_camp_5",
     npcs: [

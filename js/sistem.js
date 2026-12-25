@@ -390,8 +390,8 @@
       },
       roster: buildFreshRoster(),
       inventory: {
-        pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 0 },
-        bag: { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 },
+        pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 0, revive_item: 1 },
+        bag: { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0, revive_item: 0 },
         materials: { mat_z1_u: 0, mat_z1_e: 0, mat_z1_l: 0 },
         gearBag: [],
         unappraised: []
@@ -679,7 +679,7 @@
     const isLegacy = fromVersion < parseSaveVersion(LEGACY_MIGRATION_BELOW);
     const rw = raw.world;
     const rinv = raw.inventory || {};
-    const consumableDefaults = { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 };
+    const consumableDefaults = { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0, revive_item: 0 };
 
     const highestFloor = toInt(rw.highestFloor, 1, 1, 100);
     const floor = toInt(rw.floor, 1, 1, 100);
@@ -1150,15 +1150,23 @@
     return p;
   }
 
+  // Batas awal pouch per kantong { potion, med, revive }: hanya dari BAG_LIMITS.pouch.
+  function getPouchBase() {
+    const P = (getData().BAG_LIMITS || {}).pouch || {};
+    const n = (v) => Math.max(0, Math.floor(Number(v) || 0));
+    return { potion: n(P.potion), med: n(P.med), revive: n(P.revive) };
+  }
+
   function getDerivedStats(charId) {
     const st = ensureState();
     const D = getData();
     const c = st.roster[charId];
+    const pouchBase = getPouchBase();
     if (!c) {
       return {
         maxHp: 100, maxFp: 8, atk: 20, def: 10, spd: 100,
         crit: 5, eva: 5, res: 10, lanternRadius: 100,
-        pouchPotMax: 6, pouchMedMax: 4
+        pouchPotMax: pouchBase.potion, pouchMedMax: pouchBase.med, pouchReviveMax: pouchBase.revive
       };
     }
 
@@ -1189,8 +1197,9 @@
     let atkPct = 0;
     let defPct = 0;
     let lanternPct = 0;
-    let pouchPotMax = 6;
-    let pouchMedMax = 4;
+    let pouchPotMax = pouchBase.potion;
+    let pouchMedMax = pouchBase.med;
+    const pouchReviveMax = pouchBase.revive; // tidak bertambah oleh Sabuk Logistik
     let potCd = 3;
     let medCd = 2;
     let potEffMult = 1.0;
@@ -1278,8 +1287,8 @@
       }
 
       const lvPouch = getSkillLv(c, "sora_pouch_exp");
-      pouchPotMax = 6 + lvPouch * 2;
-      pouchMedMax = 4 + lvPouch * 1;
+      pouchPotMax = pouchBase.potion + lvPouch * 2;
+      pouchMedMax = pouchBase.med + lvPouch * 1;
 
       const lvQuick = getSkillLv(c, "sora_quick_med");
       if (lvQuick >= 1) potCd = 2;
@@ -1345,6 +1354,7 @@
       lanternRadius,
       pouchPotMax,
       pouchMedMax,
+      pouchReviveMax,
 
       // Metrik taktis tambahan untuk tempur.js & roaming.js
       insight: effIns,
@@ -1669,7 +1679,7 @@
 
   function getPouchStatus() {
     const st = ensureState();
-    if (!st) return { potUsed: 0, potMax: 0, medUsed: 0, medMax: 0 };
+    if (!st) return { potUsed: 0, potMax: 0, medUsed: 0, medMax: 0, reviveUsed: 0, reviveMax: 0 };
     const d = getDerivedStats("sora");
     const p = st.inventory.pouch;
     const potUsed = (p.potion || 0) + (p.high_potion || 0);
@@ -1678,14 +1688,16 @@
       potUsed,
       potMax: d.pouchPotMax,
       medUsed,
-      medMax: d.pouchMedMax
+      medMax: d.pouchMedMax,
+      reviveUsed: p.revive_item || 0,
+      reviveMax: d.pouchReviveMax
     };
   }
 
   function pouchSpaceFor(status, item) {
-    return item.pouchGroup === "potion"
-      ? Math.max(0, status.potMax - status.potUsed)
-      : Math.max(0, status.medMax - status.medUsed);
+    if (item.pouchGroup === "potion") return Math.max(0, status.potMax - status.potUsed);
+    if (item.pouchGroup === "revive") return Math.max(0, status.reviveMax - status.reviveUsed);
+    return Math.max(0, status.medMax - status.medUsed);
   }
 
   // Sementara, hilang di PE-9: Roaming lama memanggil autoRefillPouch() tanpa konteks dari Desa Singgah
@@ -1758,7 +1770,7 @@
     };
   }
 
-  // Tas -> pouch sampai batas pouch (pouchPotMax / pouchMedMax). Tidak gratis: tas kosong = pouch tetap
+  // Tas -> pouch sampai batas pouch (pouchPotMax / pouchMedMax / pouchReviveMax). Tidak gratis: tas kosong = pouch tetap
   // kurang. Hanya di zona aman. Dipanggil otomatis saat masuk zona aman (setLocation TOWN/VILLAGE),
   // sesudah membeli konsumabel, saat istirahat di penginapan, dan saat menyentuh Safe Spot.
   function autoRefillPouch() {
@@ -1774,7 +1786,7 @@
     const s = st.inventory.bag;
     const status = getPouchStatus();
 
-    const refilled = { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0 };
+    const refilled = { potion: 0, high_potion: 0, antidote: 0, bandage: 0, smoke_bomb: 0, revive_item: 0 };
     let totalMoved = 0;
 
     // 1. Isi grup Potion (prioritaskan High Potion lalu Potion)
@@ -1812,13 +1824,24 @@
       }
     }
 
+    // 3. Isi grup Kebangkitan
+    let reviveSpace = Math.max(0, status.reviveMax - status.reviveUsed);
+    const reviveTake = Math.min(Math.max(0, Math.floor(Number(s.revive_item) || 0)), reviveSpace);
+    if (reviveTake > 0) {
+      s.revive_item -= reviveTake;
+      p.revive_item = (p.revive_item || 0) + reviveTake;
+      refilled.revive_item += reviveTake;
+      reviveSpace -= reviveTake;
+      totalMoved += reviveTake;
+    }
+
     if (totalMoved > 0) {
       playSfx("ui_click");
       notifyUI("Pouch diisi ulang (+" + totalMoved + " item dari Tas).", "success");
     }
     save();
     refreshHUD();
-    const short = potSpace > 0 || medSpace > 0;
+    const short = potSpace > 0 || medSpace > 0 || reviveSpace > 0;
     return {
       ok: true,
       refilled,
@@ -3632,8 +3655,24 @@
     return getData().helpers.clampZone(st.world && st.world.zone) < 2;
   }
 
+  // Laga yang sedang berjalan (Tempur.getState().sessionId), atau null: tidak ada laga atau hasilnya sudah keluar.
+  function runningBattleId() {
+    try {
+      const T = global.Tempur;
+      const b = T && typeof T.getState === "function" ? T.getState() : null;
+      return b && b.active && b.phase !== "ENDED" && b.sessionId !== undefined ? b.sessionId : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Companion yang gugur permanen di laga terakhir: { battleId, order (activeParty sebelum yang pertama gugur),
+  // ids }. Hanya di memori; dipakai undoCompanionFallen.
+  let battleFallen = null;
+
   // Satu-satunya penulis status gugur companion. Dipanggil Tempur saat HP companion mencapai 0.
   // Sora tidak lewat sini: kematian Sora di Mode Aeterna ditangani applyBattleResult (DEFEAT).
+  // Selama laga berjalan gugurnya masih bisa dibatalkan, jadi pesannya ditampilkan Tempur di akhir laga.
   function markCompanionFallen(charId) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -3646,6 +3685,14 @@
     }
     if (c.alive === false) return { ok: true, permanent: true, already: true };
 
+    const battleId = runningBattleId();
+    if (battleId !== null) {
+      if (!battleFallen || battleFallen.battleId !== battleId) {
+        battleFallen = { battleId, order: (st.world.activeParty || []).slice(), ids: [] };
+      }
+      battleFallen.ids.push(charId);
+    }
+
     c.alive = false;
     c.hp = 0;
     st.world.activeParty = (st.world.activeParty || []).filter((id) => id !== charId);
@@ -3654,8 +3701,29 @@
     }
     save();
     refreshHUD();
-    notifyUI(c.name + " gugur. Ia tidak akan kembali.", "danger");
+    if (battleId === null) notifyUI(c.name + " gugur. Ia tidak akan kembali.", "danger");
     return { ok: true, permanent: true, charId };
+  }
+
+  // Batalkan gugur permanen yang terjadi di laga yang SEDANG berjalan (Barang Kebangkitan). Hanya dipanggil Tempur.
+  // Companion hidup lagi di urutan party semula; HP dan FP dari Tempur (syncBattleVitals), minimal 1. Save ditulis.
+  function undoCompanionFallen(charId) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const c = st.roster[charId];
+    const battleId = runningBattleId();
+    if (!c || c.alive !== false || battleId === null || !battleFallen || battleFallen.battleId !== battleId ||
+        !battleFallen.ids.includes(charId)) {
+      return { ok: false, message: "Hanya untuk companion yang gugur di laga yang sedang berjalan." };
+    }
+    battleFallen.ids = battleFallen.ids.filter((id) => id !== charId);
+    c.alive = true;
+    c.hp = Math.max(1, Math.round(Number(c.hp) || 0));
+    const now = st.world.activeParty || [];
+    st.world.activeParty = battleFallen.order.filter((id) => id === charId || now.includes(id));
+    save();
+    refreshHUD();
+    return { ok: true, charId };
   }
 
   // Stress dibekukan (P0 v3.6): Stress selalu 0 di Zona 1. Tidak mengubah apa pun.
@@ -4764,6 +4832,7 @@
     getDefeatPoint,
     isCompanionPermadeathActive,
     markCompanionFallen,
+    undoCompanionFallen,
     adjustStress,
     applyBattleResult,
     takeBattleSnapshot,
