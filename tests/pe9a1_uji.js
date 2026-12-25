@@ -257,7 +257,7 @@ function installTools() {
     S.markDungeonCleared("md_z1_1"); out.oldSp = st().roster.sora.sp;
     st().world.revealedObjects = ["floor_3:t9"]; S.save(); S.load(); out.keep = J(st().world.revealedObjects);
     const code = S.exportCode(); out.imp = S.importCode(code).ok && J(st().world.revealedObjects);
-    const md = D.MINI_DUNGEONS; out.md = [md.md_z1_1, md.md_z1_2].map((m) => [m.name, m.access, m.questId, m.bonusSp, m.insightReq, m.miniBossName]);
+    const md = D.MINI_DUNGEONS; out.md = [md.md_z1_1, md.md_z1_2].map((m) => [m.name, m.access, m.questId, m.bonusSp, m.insightReq, "miniBossName" in m, D.MONSTER_SPECIES[m.bossSpeciesId].name]);
     // Terlihat
     P.fresh(); P.ins(50);
     out.vis0 = ["md_z1_1", "md_z1_2", "md_z2_1", "zzz"].map((id) => S.isMiniDungeonVisible(id));
@@ -288,7 +288,7 @@ function installTools() {
   check("meta.version 3.12, revealedObjects [] di permainan baru", d1.ver === "3.12" && d1.fresh === "[]", d1);
   check("Save 3.10 dimuat: revealedObjects [], data utuh; mini dungeon yang sudah selesai tidak memberi SP lagi", J(d1.old) === J(["3.12", "[]", 4321, 7]) && d1.oldSp === 7, d1);
   check("revealedObjects tahan simpan, muat, ekspor, impor", d1.keep === "[\"floor_3:t9\"]" && d1.imp === "[\"floor_3:t9\"]", d1);
-  check("Data md_z1_1 (QUEST) dan md_z1_2 (HIDDEN, syarat 14)", J(d1.md) === J([["Sarang Penjarah Reruntuhan", "QUEST", "sq_z1_f3_lair", 1, null, "Kepala Penjarah"], ["Ruang Bawah Tanah Suaka", "HIDDEN", null, 2, 14, "Penjaga Batu Lonceng"]]), d1.md);
+  check("Data md_z1_1 (QUEST) dan md_z1_2 (HIDDEN, syarat 14); nama mini bos dari spesies, tanpa miniBossName (PE-9b)", J(d1.md) === J([["Sarang Penjarah Reruntuhan", "QUEST", "sq_z1_f3_lair", 1, null, false, "Kepala Penjarah"], ["Ruang Bawah Tanah Suaka", "HIDDEN", null, 2, 14, false, "Penjaga Batu Lonceng"]]), d1.md);
   check("isMiniDungeonVisible: Insight tinggi saja tidak cukup; quest aktif/selesai atau sudah ditaklukkan = terlihat", J(d1.vis0) === "[false,false,false,false]" && d1.visQ && d1.visQc && d1.visC, d1);
   check("canReveal: batas Insight tepat, tanpa insightReq selalu false, QUEST false; Zona 2 kosong = HIDDEN", J(d1.can13) === "[false,false,true,false,false,false]" && J(d1.can14) === "[true,true,false]", d1);
   check("revealHidden ditolak bila canReveal false, tanpa mengubah state", J(d1.reject) === "[false,false,false]" && d1.pure, d1);

@@ -87,7 +87,7 @@ async function openGame(b, scale, seed) {
 // ---------------------------------------------------------------------------- 1. Gerak
 async function partMove(g) {
   console.log("1. Santai, mengejar, pulang");
-  check("BUILD v3.13-76", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-76";'));
+  check("BUILD v3.13-77", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-77";'));
   const r = await g.ev(async () => {
     const M = __m, out = {}; M.fresh();
     // Santai: pemain di sudut (jauh); kawanan di tengah kotak benda terlarang.
@@ -301,9 +301,9 @@ async function partPeople(g) {
     out.insc = await read("i1");
     AeternaMaps.test_mon.danger = true;
     // Bar gauge.
-    const bar = () => document.querySelector(".bar.danger").offsetParent !== null; out.bar = {};
+    const bar = () => document.querySelector(".bar.danger").offsetParent !== null; out.bar = {}; const final9 = AeternaMaps.floor_9; delete AeternaMaps.floor_9; // mesin lama = peta generator (peta final PE-9b dilepas dulu)
     for (const [k, cfg] of Object.entries({ off: { mapId: "dungeon_l5" }, town: { mapId: "town_z1" }, on: { mapId: "test_obj" }, legacy: { mapType: "FLOOR", floor: 9 }, test: { mapId: "test_mon" } })) { await M.go(cfg); out.bar[k] = bar(); }
-    return out;
+    AeternaMaps.floor_9 = final9; return out;
   });
   check("bark: muncul dalam 3 sel, satu baris di kanvas, tidak menahan gerak, hilang sekitar 3 detik", r.far === null && r.four === null && r.near === "Satu" && r.drawn && r.free && r.time > 2300 && r.time < 3600 && r.once === null, r);
   check("bark: muncul lagi hanya sesudah menjauh lebih dari 6 sel", r.six === null && r.back === "Dua", r);

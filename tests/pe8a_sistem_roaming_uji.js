@@ -65,17 +65,19 @@ function check(name, cond, info) {
     out.md1 = pick(S.getDefeatPoint("md_z1_1"));
     out.md2 = pick(S.getDefeatPoint("md_z1_2"));
     out.l5 = pick(S.getDefeatPoint("dungeon_l5"));
-    out.lab = pick(S.getDefeatPoint("labyrinth_l10"));
     out.test = pick(S.getDefeatPoint("test_obj"));
     out.testF1 = pick(S.getDefeatPoint("test_f1"));
     // Labirin: before_stairs bila ada di floor_9, selain itu from_above, selain itu default.
     const M = window.AeternaMaps;
-    const had = Object.prototype.hasOwnProperty.call(M, "floor_9");
+    // PE-9b: floor_9 punya peta final (dengan before_stairs); peta tiruan dipasang sementara untuk ketiga aturan.
+    const final9 = M.floor_9; out.labFinal = pick(S.getDefeatPoint("labyrinth_l10"));
+    M.floor_9 = { spawns: { default: { col: 1, row: 1 } } };
+    out.lab = pick(S.getDefeatPoint("labyrinth_l10"));
     M.floor_9 = { spawns: { default: { col: 1, row: 1 }, from_above: { col: 2, row: 2 }, before_stairs: { col: 3, row: 3 } } };
     out.labBefore = pick(S.getDefeatPoint("labyrinth_l10"));
     M.floor_9 = { spawns: { default: { col: 1, row: 1 }, from_above: { col: 2, row: 2 } } };
     out.labAbove = pick(S.getDefeatPoint("labyrinth_l10"));
-    if (!had) delete M.floor_9;
+    M.floor_9 = final9;
     // Tanpa argumen: dari world.position (posisi tercatat), lalu locationType + floor.
     const w = S.state.world;
     const savedPos = w.position;
@@ -96,9 +98,9 @@ function check(name, cond, info) {
   check("MINI_DUNGEON md_z1_1 (L3) -> village_3, md_z1_2 (L7) -> village_7", dp.md1 === "VILLAGE|3|1|village_3|default" && dp.md2 === "VILLAGE|7|1|village_7|default", [dp.md1, dp.md2]);
   check("DUNGEON_L5 -> floor_5 spawn from_dungeon", dp.l5 === "FLOOR|5|1|floor_5|from_dungeon", dp.l5);
   check("LABYRINTH L10 -> floor_9 default (tanpa before_stairs/from_above)", dp.lab === "FLOOR|9|1|floor_9|default", dp.lab);
-  check("LABYRINTH -> before_stairs bila ada, selain itu from_above", dp.labBefore === "FLOOR|9|1|floor_9|before_stairs" && dp.labAbove === "FLOOR|9|1|floor_9|from_above", [dp.labBefore, dp.labAbove]);
+  check("LABYRINTH -> before_stairs bila ada, selain itu from_above", dp.labBefore === "FLOOR|9|1|floor_9|before_stairs" && dp.labAbove === "FLOOR|9|1|floor_9|from_above" && dp.labFinal === "FLOOR|9|1|floor_9|before_stairs", [dp.labBefore, dp.labAbove, dp.labFinal]);
   check("test_* tetap di peta uji itu, spawn default", dp.test === "LABYRINTH|10|1|test_obj|default" && /\|test_f1\|default$/.test(dp.testF1), [dp.test, dp.testF1]);
-  check("Tanpa argumen: dari world.position (mini dungeon, labirin, Dungeon L5)", dp.posMd === "VILLAGE|7|1|village_7|default" && dp.posLab === "FLOOR|9|1|floor_9|default" && dp.posL5 === "FLOOR|5|1|floor_5|from_dungeon", [dp.posMd, dp.posLab, dp.posL5]);
+  check("Tanpa argumen: dari world.position (mini dungeon, labirin, Dungeon L5)", dp.posMd === "VILLAGE|7|1|village_7|default" && dp.posLab === "FLOOR|9|1|floor_9|before_stairs" && dp.posL5 === "FLOOR|5|1|floor_5|from_dungeon", [dp.posMd, dp.posLab, dp.posL5]);
   check("getDefeatPoint tidak mengubah state", dp.unchanged);
 
   // ---------------------------------------------------------------- 2. Pemulihan kalah biasa (D52)
@@ -334,7 +336,8 @@ function check(name, cond, info) {
   const mb = await page.evaluate(() => { const e = __pe8.encs[0]; return { f: [e.isBoss, e.isRaid, e.isDungeon, e.canFlee, e.supportGauge], arenaId: e.arenaId, en: e.enemies[0], assists: e.assists }; });
   check("Mini bos mini dungeon: false/false/true/false/false, speciesId bossSpeciesId, tier MINI_BOSS, level 5",
     JSON.stringify(mb.f) === "[false,false,true,false,false]" && mb.en.speciesId === "mon_z1_raider_chief" && mb.en.tier === "MINI_BOSS" && mb.en.level === 5 && mb.arenaId === "z1_dungeon" && mb.assists === undefined, mb);
-  // Mesin lama (MINIBOSS) kini diuji di md_z1_2, yang belum punya peta final.
+  // Mesin lama (MINIBOSS) diuji di md_z1_2; peta finalnya (PE-9b) dilepas dulu.
+  await page.evaluate(() => { window.__md2 = AeternaMaps.md_z1_2; delete AeternaMaps.md_z1_2; });
   await goMap({ mapType: "MINI_DUNGEON", floor: 7, mapId: "md_z1_2" });
   await page.evaluate(() => { __pe8.encs.length = 0; __pe8.outcome = "FLEE"; Roaming._test.useObject("mini_boss"); });
   await page.waitForFunction(() => __pe8.encs.length === 1);
@@ -342,6 +345,7 @@ function check(name, cond, info) {
   const mbOld = await page.evaluate(() => { const e = __pe8.encs[0]; return { f: [e.isBoss, e.isRaid, e.isDungeon, e.canFlee, e.supportGauge], arenaId: e.arenaId, en: e.enemies[0], want: AeternaData.MINI_DUNGEONS.md_z1_2.bossSpeciesId, assists: e.assists }; });
   check("Mini bos mini dungeon mesin lama (md_z1_2): false/false/true/false/false, speciesId bossSpeciesId, tier MINI_BOSS, level L+2",
     JSON.stringify(mbOld.f) === "[false,false,true,false,false]" && mbOld.en.speciesId === mbOld.want && mbOld.en.tier === "MINI_BOSS" && mbOld.en.level === 9 && mbOld.arenaId === "z1_dungeon" && mbOld.assists === undefined, mbOld);
+  await page.evaluate(() => { AeternaMaps.md_z1_2 = window.__md2; });
 
   await goMap({ mapType: "DUNGEON_L5", floor: 5 });
   const gL5 = await gauge();
@@ -352,7 +356,7 @@ function check(name, cond, info) {
 
   await goMap({ mapType: "LABYRINTH", floor: 10 });
   const gLab = await gauge();
-  const bLab = await page.evaluate(() => Roaming._test.bossEncounter("boss_encounter"));
+  const bLab = await page.evaluate(() => Roaming._test.bossEncounter("obj_boss_l10"));
   check("Danger Gauge Labirin: false/false/true/true/true, assists [assist_squad], arena z1_dungeon",
     flags(gLab) === "00111" && JSON.stringify(gLab.assists) === "[\"assist_squad\"]" && gLab.arenaId === "z1_dungeon", gLab);
   check("Bos Labirin boss_l10: true/true/true/false/true, arena z1_boss, assists [assist_squad]",
@@ -461,7 +465,7 @@ function check(name, cond, info) {
   // Labirin kalah melawan bos -> floor_9.
   await page.evaluate(() => Sistem.setActiveParty(["sora", "toma"], "DUNGEON"));
   await goMap({ mapType: "LABYRINTH", floor: 10 });
-  await page.evaluate(() => { Sistem.setCheckpoint("labyrinth_l10", "default"); Roaming._test.useObject("boss_encounter"); });
+  await page.evaluate(() => { Sistem.setCheckpoint("labyrinth_l10", "default"); Roaming._test.useObject("obj_boss_l10"); });
   await page.waitForFunction(() => Roaming.getState().mapId === "floor_9", null, { timeout: 8000 });
   await waitFree();
   const dlab = await page.evaluate(() => ({ party: Sistem.state.world.activeParty.slice(), cp: Sistem.state.world.checkpoint, loc: Sistem.state.world.locationType }));

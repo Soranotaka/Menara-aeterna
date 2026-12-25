@@ -65,7 +65,10 @@ function pageCode() {
     "F9": { lv: 10, might: 14, agi: 13, grade: "UNCOMMON" },
     "A-L5a": { lv: 8, might: 11, agi: 10, grade: "UNCOMMON", compLv: 7 },
     "A-L5b": { lv: 8, might: 21, agi: 0, grade: "UNCOMMON", compLv: 7 },
-    "D-L9": { lv: 9, might: 12, agi: 12, grade: "UNCOMMON" }
+    "D-L9": { lv: 9, might: 12, agi: 12, grade: "UNCOMMON" },
+    // PE-9b: level terukur saat tiba di obj_block_f9 (tests/pe9c_ukur.js): pemutar 7, kasual 9 (D-L9), menengah 10 (F9), penuntas 13.
+    "B-L7": { lv: 7, might: 9, agi: 9, grade: "UNCOMMON" },
+    "B-L13": { lv: 13, might: 18, agi: 18, grade: "UNCOMMON" }
   };
   const rep = (id, n) => Array(n).fill(id);
   // Urutan belajar; diambil sebanyak SP (= level). Lv 8 dan 11 sama dengan set PE-10a.
@@ -420,7 +423,8 @@ const GROUPS = {
   lantai: [["lantai1", "F1"], ["lantai3", "F3"], ["lantai5", "M-L5a"], ["lantai7", "F7"], ["lantai9", "F9"]].map((x) => group(x[0], x[1], 1)),
   // Uji ulang butir D: sisa PE-10a dengan profil PE-10a (Lv 8), dan halangan lantai 9.
   sisa: [].concat(bySize("chief5", ["A-L5a", "A-L5b"], [1]), bySize("chief9", ["A-L5a"], [1]), bySize("chief9_b5", ["A-L5a"], [1]), bySize("sentinel5", ["A-L5b", "M-L5b"], [3])),
-  blok: ["block_f9_b4", "block_f9_b4_mob", "block_f9_b5", "block_f9_b5_mob"].map((k) => group(k, "F9", 1))
+  blok: ["block_f9_b4", "block_f9_b4_mob", "block_f9_b5", "block_f9_b5_mob"].map((k) => group(k, "F9", 1)),
+  blok9: ["block_f9_b5", "block_f9_b5_mob"].flatMap((k) => ["B-L7", "D-L9", "F9", "B-L13"].map((p) => group(k, p, 1)))
 };
 
 // Sasaran kartu PE-10a: [aksi min, aksi maks]; regu 2 minimal 75% batas bawah; Kepala Penjarah Lv5 solo hanya dilaporkan
