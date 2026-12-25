@@ -352,7 +352,8 @@ function dungeonBase(M, Z, max, type, floor) {
   const cells = M.objects.filter((o) => !(typeOf(o) === "TRAP" && o.chestId)).map((o) => key(o.col, o.row)).concat(M.props.map((p) => key(p.col, p.row)));
   check("Objek dan hiasan tidak bertumpuk, semuanya di lantai", new Set(cells).size === cells.length && cells.every((k) => { const [c, r] = k.split("|").map(Number); return M.tiles[r][c] === "k"; }));
   const d = Z.field(Z.spawn("default"), OPEN), far = M.objects.filter((o) => !["TRAP", "DOOR", "BLOCKER", "BOSS"].includes(typeOf(o)) && !Z.beside(d, o)).map((o) => o.id);
-  check("Semua isi tercapai setelah bos dan pintu terbuka", !far.length, far);
+  const lost = []; for (let r = 0; r < M.h; r++) for (let c = 0; c < M.w; c++) if (Z.land(c, r) && d[r][c] < 0 && !M.objects.concat(M.props).some((o) => o.col === c && o.row === r)) lost.push([c, r]);
+  check("Semua isi dan sel lantai tercapai setelah bos dan pintu terbuka", !far.length && !lost.length, [far, lost]);
   const starts = Object.values(M.spawns).concat(M.objects.filter((o) => ["PORTAL_EXIT", "SAFE_SPOT", "STAIRS_NEXT"].includes(typeOf(o)))), close = M.objects.filter((o) => typeOf(o) === "MONSTER" && starts.some((s) => dist(o, s) < 6)).map((o) => o.id);
   check("Kawanan minimal 6 sel dari titik muncul dan portal", !close.length, close);
 }
@@ -549,7 +550,7 @@ async function partPage(ids) {
     check("Tiga jebakan Labirin terpicu saat diinjak: dua gelombang, dua gelombang, HP -60", r[0][0] === 2 && r[1][0] === 2 && r[2][0] === 0 && r[2][1] === 60, r);
     r = await ev(async () => {
       const P = __p, out = { flags: [] }, press = P.tes;
-      for (const [t, l] of [["Tes: lewati cerita L6", ["F6_RESCUE_STARTED"]], ["Tes: lewati cerita L7", ["F7_MBOSS_CLEARED"]], ["Tes: lewati cerita L8", ["F8_INN_RESTED"]], ["Tes: lewati cerita L9", ["F9_CRISIS_CLEARED", "F9_READY_L10"]], ["Tes: buka pintu Labirin", ["L10_PUZZLE_CLEARED", "L10_GATEKEEPER_CLEARED"]]]) { P.fresh([]); const a = Object.keys(Sistem.state.story.flags).filter((k) => Sistem.hasFlag(k)); press(t); const b = Object.keys(Sistem.state.story.flags).filter((k) => Sistem.hasFlag(k)); out.flags.push(JSON.stringify(b.filter((k) => !a.includes(k)).sort()) === JSON.stringify(l.slice().sort())); }
+      for (const [t, l] of [["Tes: lewati cerita L6", ["F6_RESCUE_STARTED"]], ["Tes: lewati cerita L7", ["F7_MBOSS_CLEARED"]], ["Tes: lewati cerita L8", ["F8_INN_RESTED"]], ["Tes: lewati cerita L9", ["F9_CRISIS_CLEARED", "F9_READY_L10"]], ["Tes: buka pintu Labirin", ["L10_PUZZLE_CLEARED", "L10_GATEKEEPER_CLEARED"]]]) { P.fresh([]); const a = Object.keys(Sistem.state.flags).filter((k) => Sistem.hasFlag(k)); press(t); const b = Object.keys(Sistem.state.flags).filter((k) => Sistem.hasFlag(k)); out.flags.push(JSON.stringify(b.filter((k) => !a.includes(k)).sort()) === JSON.stringify(l.slice().sort())); }
       const log = [], st = Tempur.start; Tempur.start = function (e) { log.push([e.enemies[0].bossId, e.enemies.length]); return st.apply(this, arguments); };
       try { P.fresh([]); press("Tes Bos L10"); await P.until(() => log.length, 15000); await P.settle(); P.fresh([]); await P.go("floor_6"); press("Tes Bos Fase (level rendah)"); await P.until(() => log.length > 1, 8000); await P.sleep(300); Tempur.stop(); UI.switchScreen("ROAMING"); } finally { Tempur.start = st; } out.log = log; return out;
     });
