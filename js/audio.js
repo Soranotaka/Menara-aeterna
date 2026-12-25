@@ -446,6 +446,30 @@
     return 0;
   }
 
+  // Jingle boleh belum ada. Permintaan 404 dari halaman selalu menulis galat di konsol, dari worker tidak, jadi
+  // keberadaannya ditanyakan lewat worker sekali pakai. null = tidak bisa ditanyakan (langsung diambil saja).
+  function probeFile(url) {
+    return new Promise((resolve) => {
+      let worker = null, blobUrl = null;
+      const done = (answer) => {
+        if (worker) worker.terminate();
+        if (blobUrl) global.URL.revokeObjectURL(blobUrl);
+        worker = blobUrl = null;
+        resolve(answer);
+      };
+      try {
+        const code = "onmessage=(e)=>fetch(e.data).then((r)=>postMessage({ok:r.ok,status:r.status,statusText:r.statusText}),()=>postMessage(null))";
+        blobUrl = global.URL.createObjectURL(new global.Blob([code], { type: "text/javascript" }));
+        worker = new global.Worker(blobUrl);
+        worker.onmessage = (e) => done(e.data);
+        worker.onerror = () => done(null);
+        worker.postMessage(new global.URL(url, global.document.baseURI).href);
+      } catch (_) {
+        done(null);
+      }
+    });
+  }
+
   function loadSFX(sfxId) {
     if (state.sfxBufferCache.has(sfxId) || state.missingSfx.has(sfxId) || state.sfxLoading.has(sfxId)) return;
     const ctx = ensureContext();
@@ -454,7 +478,10 @@
 
     let gone = !JINGLE_TONES[sfxId];
     const url = "assets/sfx/" + encodeURIComponent(sfxId) + ".ogg";
-    global.fetch(url)
+    const request = JINGLE_TONES[sfxId]
+      ? probeFile(url).then((answer) => (answer && !answer.ok ? answer : global.fetch(url)))
+      : global.fetch(url);
+    request
       .then((res) => {
         if (!res.ok) {
           // Jingle hanya dicatat hilang bila server menjawab 404. 404 buatan sw.js (tanpa jaringan) dicoba lagi nanti.

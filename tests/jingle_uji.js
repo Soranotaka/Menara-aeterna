@@ -255,8 +255,7 @@ function helpers() {
 async function open(browser, srv, errors) {
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" })).newPage();
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
-  // Baris jaringan 404 ditulis peramban sendiri untuk setiap berkas yang tidak ada; bukan galat skrip.
-  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto("http://127.0.0.1:" + srv.address().port + "/index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
   await page.click("#btn-new-standard");
@@ -357,7 +356,7 @@ async function partB(browser) {
   check("notice ber-questId: quest_done; notice biasa: tidak; ditutup = yang menunggu batal", r.plain === "" && r.quest === "J:quest_done" && r.cancel === 1, r);
   r = await ev(async () => { const A = __j.real; for (const id of ["victory", "quest_done", "defeat"]) { A.playJingle(id); await __j.sleep(150); } A.playBGM("town"); await __j.sleep(1300); return A.getCurrentTrack(); });
   check("AudioFX asli tanpa berkas jingle: BGM kembali sesudah nada cadangan", r === "town", r);
-  check("Berkas tidak ada: tanpa galat skrip di konsol", !errors.length, errors);
+  check("Berkas tidak ada: tanpa galat konsol, termasuk baris 404", !errors.length, errors);
   await page.context().close(); srv.close();
 }
 

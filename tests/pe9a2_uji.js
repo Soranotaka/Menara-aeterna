@@ -112,7 +112,8 @@ function installTools() {
   const errors = [];
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   const missing = new Set();
-  page.on("response", (r) => { if (r.status() === 404 && !/favicon/.test(r.url())) missing.add(new URL(r.url()).pathname); });
+  // Tiga berkas jingle (D119) boleh belum ada; keberadaannya memang ditanyakan. Berkas lain tetap wajib ada.
+  page.on("response", (r) => { if (r.status() === 404 && !/favicon|\/assets\/sfx\/(victory|defeat|quest_done)\.ogg$/.test(r.url())) missing.add(new URL(r.url()).pathname); });
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   await page.goto(base + "index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.Roaming && window.AeternaData && window.UI);
