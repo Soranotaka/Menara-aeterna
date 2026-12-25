@@ -122,7 +122,7 @@ async function openGame(browser, base, size, errors, scale) {
 // ---------------------------------------------------------------------------- 1. Penyimpanan
 async function partSave(g) {
   console.log("1. Penyimpanan (world.exploredMaps)");
-  check("BUILD v3.13-75", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-75";'));
+  check("BUILD v3.13-76", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-76";'));
   let r = await g.ev(() => {
     __p.fresh();
     const out = { ver: Sistem.state.meta.version, fresh: JSON.stringify(__p.W().exploredMaps), time: __p.W().timeOfDay, empty: Sistem.getExplored("floor_1") };
@@ -370,7 +370,7 @@ async function partGlint(g) {
     return out;
   });
   check("Tombol aksi berlabel \"Ambil\"", r.label === "Ambil" && r.seen, r);
-  check("materialId + qty: masuk, tercatat, tidak muncul lagi sesudah peta dimulai ulang", r.mat[0] === 1 && /^Mendapat .*Material Umum/.test(r.mat[1]) && r.mat[2] === false && r.mat[3] && r.once === false, r);
+  check("materialId + qty: masuk, tercatat, tidak muncul lagi sesudah peta dimulai ulang", r.mat[0] === 1 && /^Mendapat .*Bijih Besi Padang/.test(r.mat[1]) && r.mat[2] === false && r.mat[3] && r.once === false, r);
   check("Loot tidak muat (potion 10): \"Tas penuh\", kilauan tetap, tidak ada yang masuk", r.fullItem[0] && J(r.fullItem[1]) === '["Tas penuh"]' && r.fullItem[2] && r.fullItem[3] && !r.fullItem[4], r.fullItem);
   check("Loot sesudah ada tempat: koin dan potion masuk, kilauan hilang dan tercatat", r.loot[0] === 35 && r.loot[1] === 1 && r.loot[2].length === 1 && r.loot[3] === false && r.loot[4], r.loot);
   check("Loot gear dengan 12 slot terisi: \"Tas penuh\", koinnya pun tidak diambil", r.slots === 12 && r.fullGear[0] && J(r.fullGear[1]) === '["Tas penuh"]' && r.fullGear[2], r.fullGear);
