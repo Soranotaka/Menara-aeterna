@@ -457,7 +457,7 @@
   // --- Kotak quest (FIX-3): "Quest selesai" / "Quest baru" di tengah layar, satu per satu ---
   // Dipanggil Sistem (UI.questNotice). Ditunda selama adegan, tempur, atau layar judul; hanya tertutup lewat
   // tombol "Lanjut". Roaming membaca UI.isQuestBoxBlocking() untuk menahan gerak dan Danger Gauge.
-  const questBox = { queue: [], current: null, el: null, timer: 0, calm: 0, shownAt: 0, skipped: {}, state: null };
+  const questBox = { queue: [], current: null, el: null, timer: 0, calm: 0, shownAt: 0, skipped: {}, state: null, cancelJingle: null };
   const QUEST_POLL_MS = 100;
   const QUEST_TAP_GUARD_MS = 300;
 
@@ -523,6 +523,9 @@
   }
 
   function hideQuestBox() {
+    // Jingle yang belum sempat berbunyi dibatalkan; bila kotaknya hanya tersela, dicoba lagi saat tampil lagi.
+    if (questBox.cancelJingle && questBox.cancelJingle() && questBox.current) questBox.current.jingled = false;
+    questBox.cancelJingle = null;
     if (questBox.el && questBox.el.parentNode) questBox.el.parentNode.removeChild(questBox.el);
     questBox.el = null;
   }
@@ -626,6 +629,10 @@
     app.appendChild(root);
     questBox.el = root;
     questBox.shownAt = performance.now();
+    if (entry.kind === "done" && !entry.jingled && global.AudioFX && typeof global.AudioFX.playJingle === "function") {
+      entry.jingled = true;
+      try { questBox.cancelJingle = global.AudioFX.playJingle("quest_done"); } catch (_) { /* ignore */ }
+    }
   }
 
   // --- Baris tujuan quest MAIN di layar peta (FIX-3) ---

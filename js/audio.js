@@ -26,6 +26,7 @@
     procBgmTimer: null,
     procBgmStep: 0,
     procBgmNodes: [],
+    bgmLevel: 1,          // pengali volume BGM selama jingle (0 = diam, 0.3 = dikecilkan, 1 = biasa)
 
     missingSfx: new Set(),
     sfxBufferCache: new Map(),
@@ -93,12 +94,16 @@
     if (state.ctx && state.masterGain) {
       const now = state.ctx.currentTime;
       state.masterGain.gain.setTargetAtTime(effectiveMaster, now, 0.02);
-      state.bgmGain.gain.setTargetAtTime(state.bgmVolume, now, 0.03);
+      state.bgmGain.gain.setTargetAtTime(bgmLoudness(), now, 0.03);
       state.sfxGain.gain.setTargetAtTime(state.sfxVolume, now, 0.01);
     }
     if (state.bgmElement) {
-      state.bgmElement.volume = state.muted ? 0 : state.bgmVolume;
+      state.bgmElement.volume = state.muted ? 0 : bgmLoudness();
     }
+  }
+
+  function bgmLoudness() {
+    return state.bgmVolume * state.bgmLevel;
   }
 
   function unlockAudio() {
@@ -107,6 +112,7 @@
       ctx.resume().catch(() => {});
     }
     state.unlocked = true;
+    preloadJingles();
 
     if (state.pendingTrack) {
       const trackToStart = state.pendingTrack;
@@ -136,7 +142,12 @@
 
   // Jaringan kembali atau aplikasi dibuka lagi dari latar belakang: lagu yang seharusnya berbunyi dicoba lagi.
   function bindRevive() {
-    if (typeof global.addEventListener === "function") global.addEventListener("online", reviveBGM);
+    if (typeof global.addEventListener === "function") {
+      global.addEventListener("online", () => {
+        reviveBGM();
+        if (state.unlocked) preloadJingles();
+      });
+    }
     const doc = global.document;
     if (doc && typeof doc.addEventListener === "function") {
       doc.addEventListener("visibilitychange", () => { if (!doc.hidden) reviveBGM(); });
@@ -210,14 +221,14 @@
     return osc;
   }
 
-  function synthProceduralSFX(sfxId) {
+  function synthProceduralSFX(sfxId, out) {
     const ctx = ensureContext();
     if (!ctx || state.muted) return;
     if (ctx.state === "suspended") {
       ctx.resume().catch(() => {});
     }
 
-    const dest = state.sfxGain;
+    const dest = out || state.sfxGain;
     const now = ctx.currentTime;
 
     switch (sfxId) {
@@ -404,40 +415,52 @@
 
   function playSFX(sfxId) {
     if (!sfxId || state.muted) return;
+    if (sfxId === LEVELUP) playLevelup();
+    else emitSFX(sfxId, null);
+  }
 
+  // Bunyikan SFX sekarang: berkas bila sudah termuat, selain itu nada sintetis. voice (boleh null) = saluran
+  // yang bisa dihentikan. Mengembalikan lama berkas dalam detik (0 = nada sintetis).
+  function emitSFX(sfxId, voice) {
     const ctx = ensureContext();
-    if (!ctx) return;
+    if (!ctx) return 0;
     if (ctx.state === "suspended") {
       ctx.resume().catch(() => {});
     }
 
-    if (state.sfxBufferCache.has(sfxId)) {
+    const buffer = state.sfxBufferCache.get(sfxId);
+    if (buffer) {
       try {
         const src = ctx.createBufferSource();
-        src.buffer = state.sfxBufferCache.get(sfxId);
-        src.connect(state.sfxGain);
+        src.buffer = buffer;
+        src.connect(voice ? voice.out : state.sfxGain);
         src.start(0);
-        return;
-      } catch (_) {
-        synthProceduralSFX(sfxId);
-        return;
-      }
+        if (voice) voice.src = src;
+        return Number(buffer.duration) || 0;
+      } catch (_) { /* nada sintetis di bawah */ }
+    } else {
+      loadSFX(sfxId);
     }
+    if (voice && JINGLE_TONES[sfxId]) synthJingle(ctx, sfxId, voice.out);
+    else synthProceduralSFX(sfxId, voice && voice.out);
+    return 0;
+  }
 
-    if (state.missingSfx.has(sfxId)) {
-      synthProceduralSFX(sfxId);
-      return;
-    }
-
-    synthProceduralSFX(sfxId);
-
-    if (state.sfxLoading.has(sfxId) || typeof global.fetch !== "function") return;
+  function loadSFX(sfxId) {
+    if (state.sfxBufferCache.has(sfxId) || state.missingSfx.has(sfxId) || state.sfxLoading.has(sfxId)) return;
+    const ctx = ensureContext();
+    if (!ctx || typeof global.fetch !== "function") return;
     state.sfxLoading.add(sfxId);
 
+    let gone = !JINGLE_TONES[sfxId];
     const url = "assets/sfx/" + encodeURIComponent(sfxId) + ".ogg";
     global.fetch(url)
       .then((res) => {
-        if (!res.ok) throw new Error("SFX 404");
+        if (!res.ok) {
+          // Jingle hanya dicatat hilang bila server menjawab 404. 404 buatan sw.js (tanpa jaringan) dicoba lagi nanti.
+          if (res.status === 404 && res.statusText !== "Offline Asset Missing") gone = true;
+          throw new Error("SFX " + res.status);
+        }
         return res.arrayBuffer();
       })
       .then((arrBuf) => ctx.decodeAudioData(arrBuf))
@@ -445,11 +468,206 @@
         state.sfxBufferCache.set(sfxId, decoded);
       })
       .catch(() => {
-        state.missingSfx.add(sfxId);
+        if (gone) state.missingSfx.add(sfxId);
       })
       .finally(() => {
         state.sfxLoading.delete(sfxId);
       });
+  }
+
+  /* --------------------------------------------------------------------------
+   * Jingle (D119): victory, defeat, quest_done. Hanya bagian ini yang mengatur BGM di sekitar jingle.
+   *  - victory / defeat: BGM berhenti memudar. Permintaan BGM dicatat (terakhir menang), dijalankan saat jingle habis.
+   *  - quest_done: BGM tetap jalan pada 30%.
+   *  - Tidak pernah bertumpuk. Urutan: victory/defeat, levelup, quest_done; yang belakangan menunggu di queue.
+   * Lama bunyi memakai jam biasa, bukan kejadian "ended", supaya BGM kembali walau AudioContext terhenti.
+   * -------------------------------------------------------------------------- */
+  const LEVELUP = "levelup";
+  const QUEST_DONE = "quest_done";
+  // Nada cadangan bila berkas belum ada: [frekuensi, mulai, lama] dalam detik, seluruhnya <= 1 detik.
+  const JINGLE_TONES = {
+    victory: [[523.25, 0, 0.22], [659.25, 0.12, 0.22], [783.99, 0.24, 0.24], [1046.5, 0.38, 0.52]],
+    defeat: [[392.0, 0, 0.26], [329.63, 0.17, 0.26], [261.63, 0.34, 0.28], [196.0, 0.52, 0.42]],
+    quest_done: [[659.25, 0, 0.20], [830.61, 0.11, 0.20], [987.77, 0.22, 0.44]]
+  };
+  const JINGLE_TONE_MS = 960;
+  const LEVELUP_TONE_MS = 560;
+  const JINGLE_MAX_MS = 6000;
+  const JINGLE_BGM_OUT_MS = 200;
+  const JINGLE_BGM_IN_MS = 500;
+  const JINGLE_DUCK_MS = 150;
+  const JINGLE_DUCK_LEVEL = 0.3;
+
+  let jingle = null;       // { id, voice, timer } yang sedang berbunyi (juga levelup yang tadinya menunggu)
+  let jingleQueue = [];    // [{ id }] yang menunggu, menurut urutan
+  let levelups = [];       // levelup yang berbunyi sebagai SFX biasa: { voice, timer }
+  let bgmHold = null;      // { track } selama victory / defeat berbunyi
+  let bgmRamp = null;
+  let bgmFadeInDue = false; // BGM sesudah jingle: naik perlahan begitu benar-benar berbunyi
+
+  function openVoice(ctx) {
+    const out = ctx.createGain();
+    out.connect(state.sfxGain);
+    return { ctx: ctx, out: out, src: null };
+  }
+
+  function closeVoice(voice) {
+    const now = voice.ctx.currentTime;
+    try { voice.out.gain.setTargetAtTime(0, now, 0.01); } catch (_) {}
+    try { if (voice.src) voice.src.stop(now + 0.05); } catch (_) {}
+  }
+
+  function synthJingle(ctx, id, dest) {
+    const now = ctx.currentTime;
+    JINGLE_TONES[id].forEach((n) => {
+      playTone(ctx, dest, {
+        startTime: now + n[1], duration: n[2], type: "triangle",
+        freqStart: n[0], freqEnd: n[0], gain: 0.24, attack: 0.01
+      });
+    });
+  }
+
+  function setBgmLevel(level) {
+    state.bgmLevel = level;
+    if (state.bgmElement) state.bgmElement.volume = state.muted ? 0 : bgmLoudness();
+    // Selama BGM memudar keluar, gain-nya milik pemudaran itu (finishFade memulihkannya).
+    if (!fadeJob && state.ctx && state.bgmGain) {
+      state.bgmGain.gain.setTargetAtTime(bgmLoudness(), state.ctx.currentTime, 0.02);
+    }
+  }
+
+  function stopBgmRamp() {
+    if (bgmRamp !== null) global.clearInterval(bgmRamp);
+    bgmRamp = null;
+  }
+
+  // Volume BGM menuju 30% (quest_done berbunyi) atau 100%.
+  function rampBgmLevel(ms) {
+    stopBgmRamp();
+    if (bgmFadeInDue) return; // belum berbunyi; startBgmFadeIn menghitung tujuannya nanti
+    const from = state.bgmLevel;
+    const to = jingle && jingle.id === QUEST_DONE ? JINGLE_DUCK_LEVEL : 1;
+    if (from === to) return;
+    const t0 = Date.now();
+    bgmRamp = global.setInterval(() => {
+      const k = Math.min(1, (Date.now() - t0) / ms);
+      if (k >= 1) stopBgmRamp();
+      setBgmLevel(k >= 1 ? to : from + (to - from) * k);
+    }, 25);
+  }
+
+  function startBgmFadeIn() {
+    if (!bgmFadeInDue) return;
+    bgmFadeInDue = false;
+    rampBgmLevel(JINGLE_BGM_IN_MS);
+  }
+
+  // victory / defeat selesai: jalankan permintaan BGM terakhir. Tanpa permintaan (atau "none") = tetap hening.
+  function releaseBgmHold(fadeIn) {
+    if (!bgmHold) return;
+    const track = bgmHold.track;
+    bgmHold = null;
+    stopBgmRamp();
+    bgmFadeInDue = Boolean(fadeIn && track);
+    setBgmLevel(bgmFadeInDue ? 0 : 1);
+    if (track) playBGM(track);
+  }
+
+  function silenceJingle() {
+    if (!jingle) return;
+    global.clearTimeout(jingle.timer);
+    closeVoice(jingle.voice);
+    jingle = null;
+  }
+
+  function startJingle(id) {
+    const voice = openVoice(state.ctx);
+    const fileMs = emitSFX(id, voice) * 1000;
+    const ms = Math.min(JINGLE_MAX_MS, fileMs || (id === LEVELUP ? LEVELUP_TONE_MS : JINGLE_TONE_MS));
+    jingle = { id: id, voice: voice, timer: global.setTimeout(finishJingle, ms) };
+    if (id === QUEST_DONE) rampBgmLevel(JINGLE_DUCK_MS);
+  }
+
+  function finishJingle() {
+    silenceJingle();
+    if (bgmHold) releaseBgmHold(true);
+    else rampBgmLevel(JINGLE_BGM_IN_MS);
+    pumpJingles();
+  }
+
+  function pumpJingles() {
+    if (!jingle && !levelups.length && jingleQueue.length) startJingle(jingleQueue.shift().id);
+  }
+
+  function queueLevelup() {
+    if ((jingle && jingle.id === LEVELUP) || jingleQueue.some((q) => q.id === LEVELUP)) return;
+    jingleQueue.unshift({ id: LEVELUP });
+  }
+
+  // Tanpa jingle: SFX biasa. Ada jingle yang berbunyi atau menunggu: ikut urutan, cukup sekali.
+  function playLevelup() {
+    if (jingle) { queueLevelup(); return; }
+    if (jingleQueue.length) return; // levelup sudah berbunyi, quest_done menunggunya
+    const ctx = ensureContext();
+    if (!ctx) return;
+    const entry = { voice: openVoice(ctx), timer: 0 };
+    const ms = emitSFX(LEVELUP, entry.voice) * 1000 || LEVELUP_TONE_MS;
+    entry.timer = global.setTimeout(() => {
+      levelups = levelups.filter((e) => e !== entry);
+      pumpJingles();
+    }, ms);
+    levelups.push(entry);
+  }
+
+  // Mengembalikan fungsi pembatal: hanya membatalkan jingle yang masih menunggu (true = memang batal berbunyi).
+  function playJingle(id) {
+    const nothing = () => false;
+    if (!Object.prototype.hasOwnProperty.call(JINGLE_TONES, id)) return nothing;
+    const ctx = state.muted || state.sfxVolume <= 0 ? null : ensureContext();
+
+    if (id === QUEST_DONE) {
+      if (!ctx) return nothing;
+      const entry = { id: id };
+      jingleQueue.push(entry);
+      pumpJingles();
+      return () => {
+        const waiting = jingleQueue.indexOf(entry) !== -1;
+        if (waiting) jingleQueue = jingleQueue.filter((q) => q !== entry);
+        return waiting;
+      };
+    }
+
+    // victory / defeat selalu langsung. Levelup yang terlanjur berbunyi dipotong dan diulang sesudahnya.
+    if ((jingle && jingle.id === LEVELUP) || levelups.length) {
+      silenceJingle();
+      levelups.forEach((e) => { global.clearTimeout(e.timer); closeVoice(e.voice); });
+      levelups = [];
+      queueLevelup();
+    }
+    silenceJingle();
+    bgmHold = null;
+    fadeOutBGM(JINGLE_BGM_OUT_MS);
+    if (!ctx) { // bisu: musik laga tetap berhenti, tetapi BGM berikutnya tidak ditahan
+      stopJingle();
+      return nothing;
+    }
+    bgmHold = { track: null };
+    startJingle(id);
+    return nothing;
+  }
+
+  // Hentikan jingle dan yang menunggu. BGM yang tercatat langsung main dengan volume penuh.
+  function stopJingle() {
+    jingleQueue = [];
+    silenceJingle();
+    stopBgmRamp();
+    bgmFadeInDue = false;
+    if (bgmHold) releaseBgmHold(false);
+    else if (state.bgmLevel !== 1) setBgmLevel(1);
+  }
+
+  function preloadJingles() {
+    Object.keys(JINGLE_TONES).forEach(loadSFX);
   }
 
   const PROCEDURAL_TRACKS = {
@@ -561,6 +779,7 @@
 
     tick();
     state.procBgmTimer = global.setInterval(tick, stepMs);
+    startBgmFadeIn();
   }
 
   // PE-4c: BGM "none" = musik berhenti dengan memudar sekitar 1 detik (bukan file bernama none).
@@ -586,7 +805,7 @@
       try {
         const now = state.ctx.currentTime;
         state.bgmGain.gain.cancelScheduledValues(now);
-        state.bgmGain.gain.setValueAtTime(state.bgmVolume, now);
+        state.bgmGain.gain.setValueAtTime(bgmLoudness(), now);
       } catch (_) {}
     }
   }
@@ -650,7 +869,17 @@
     }
   }
 
+  // Permintaan dari luar (Roaming, Cerita) untuk mematikan musik.
+  function requestStopBGM() {
+    if (bgmHold) bgmHold.track = null;
+    else stopBGM();
+  }
+
   function playBGM(trackId) {
+    if (bgmHold) {
+      bgmHold.track = trackId === BGM_NONE ? null : trackId || null;
+      return;
+    }
     if (!trackId) {
       stopBGM();
       return;
@@ -697,6 +926,7 @@
       clearBgmTimers();
       state.bgmRetryCount = 0;
       stopProceduralBGM();
+      startBgmFadeIn();
     };
     const onFailed = () => {
       if (!isLive()) return;
@@ -720,7 +950,7 @@
 
     audio.loop = true;
     audio.preload = "auto";
-    audio.volume = state.muted ? 0 : state.bgmVolume;
+    audio.volume = state.muted ? 0 : bgmLoudness();
     audio.src = "assets/bgm/" + encodeURIComponent(trackId) + ".mp3";
     audio.addEventListener("error", onFailed);
     audio.addEventListener("playing", onStarted);
@@ -760,14 +990,12 @@
   }
 
   function toggleMute() {
-    state.muted = !state.muted;
-    applyGains();
-    savePrefs();
-    return state.muted;
+    return setMute(!state.muted);
   }
 
   function setMute(flag) {
     state.muted = Boolean(flag);
+    if (state.muted) stopJingle();
     applyGains();
     savePrefs();
     return state.muted;
@@ -779,8 +1007,11 @@
 
   global.AudioFX = Object.freeze({
     playBGM,
-    stopBGM,
+    stopBGM: requestStopBGM,
     playSFX,
+    playJingle,
+    stopJingle,
+    preloadJingles,
     setVolume,
     toggleMute,
     setMute,

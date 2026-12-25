@@ -34,7 +34,7 @@ function pageCode() {
   const S = window.Sistem, T = window.Tempur._test, D = window.AeternaData, st = S.state;
   const errors = [];
   // Simulasi sinkron ribuan laga menumpuk simpul audio yang tidak sempat dilepas: suara dimatikan di halaman uji.
-  window.AudioFX = Object.assign({}, window.AudioFX, { playSFX() {}, playBGM() {} });
+  window.AudioFX = Object.assign({}, window.AudioFX, { playSFX() {}, playBGM() {}, playJingle() {}, stopJingle() {} });
 
   // RNG berbenih untuk mesin (crypto) dan untuk pemain (parry/QTE), terpisah.
   const xorshift = (seed) => { let x = (seed >>> 0) || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x; }; };
