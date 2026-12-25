@@ -167,7 +167,7 @@ function installTools() {
       chest("obj_chest_f3_1", { coins: 90, items: items(["potion", 1], ["bandage", 1]) }), chest("obj_chest_f3_2", { materials: items(["mat_z1_e", 1]) }),
       mat("obj_mat_f3_1"), mat("obj_mat_f3_2"), mat("obj_mat_f3_3"),
       trapChest("obj_trap_f3_1", [[w("raider", 3), w("raider", 3)], [w("wolf", 3), w("raider", 3)]], "obj_chest_f3_2"), trapHp("obj_trap_f3_2", 25, 10),
-      ...nine(3, { chest: { coins: 50, items: items(["antidote", 1]) }, glints: [{ coins: 25 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }], insc: ["z1_tree_b", "z1_barrel", "z1_bush"], mons: 10, npcs: ["npc_guard_f3_1", "npc_villager_f3_1", "npc_player_f3_1", "npc_player_f3_2"] })] },
+      ...nine(3, { chest: { coins: 50, items: items(["antidote", 1], ["revive_item", 1]) }, glints: [{ coins: 25 }, { items: items(["potion", 1]) }, { items: items(["bandage", 1]) }], insc: ["z1_tree_b", "z1_barrel", "z1_bush"], mons: 10, npcs: ["npc_guard_f3_1", "npc_villager_f3_1", "npc_player_f3_1", "npc_player_f3_2"] })] },
     floor_4: { type: "FLOOR", floor: 4, arena: "z1_plains", danger: false, spawns: ["default", "from_below", "from_above", "from_village"], ids: [
       ["obj_down_4", "STAIRS_DOWN", { reqFlag: undefined }], ["obj_vgate_4", "VILLAGE_GATE", {}],
       ["obj_stairs_4", "STAIRS_NEXT", { reqFlag: "F4_GATE_CLEARED", lockedText: "Gerbang reruntuhan menuju tangga Lantai 5 masih diduduki monster." }],
