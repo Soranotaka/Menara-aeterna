@@ -1138,7 +1138,8 @@
       const panel = document.getElementById('dev-panel');
       if (panel) panel.hidden = true;
       launchTestMap('LABYRINTH', 10, 1);
-      const boss = state.objects.find(function (o) { return o.type === 'BOSS' && !o.defeated; });
+      // PE-9b: peta Labirin final juga punya Penjaga Gerbang; yang diuji bos ber-bossId.
+      const boss = state.objects.find(function (o) { return o.type === 'BOSS' && o.bossId && !o.defeated; });
       if (!boss) {
         uiToast('Bos L10 sudah dikalahkan di save ini.', 'warn');
         return;
@@ -2270,9 +2271,11 @@
       const isCleared = cleared.includes(mdId);
       const zoneArchs = getZoneArchetypes(zone);
       const guardianArch = zoneArchs[Math.floor(rng() * zoneArchs.length)];
-      // Mode data resmi: penjaga = miniBossName & archetypeId dari MINI_DUNGEONS.
+      // Mode data resmi: penjaga = bossSpeciesId & archetypeId dari MINI_DUNGEONS; namanya nama spesies itu
+      // (peta tetap memakai customName objek BOSS di petanya).
       const guardId = officialMd ? officialMd.archetypeId : guardianArch.id;
-      const guardName = officialMd ? officialMd.miniBossName : 'Penjaga ' + guardianArch.name;
+      const guardArch = ((global.AeternaData || {}).MONSTER_ARCHETYPES || {})[guardId] || guardianArch;
+      const guardName = (officialMd && (getSpeciesDef(officialMd.bossSpeciesId) || {}).name) || 'Penjaga ' + guardArch.name;
 
       if (!isCleared) {
         data.objects.push({
@@ -3301,10 +3304,12 @@
   }
 
   // ---------- Tampil / tidak (B1, B2, B3) ----------
-  // Syarat flag saja: NPC memakai reqFlag/hideFlag, objek lain showFlag/hideFlag.
+  // Syarat flag saja: NPC memakai reqFlag/hideFlag, objek lain showFlag/hideFlag. PE-9b: showCleared = ID bos
+  // yang harus sudah ada di world.clearedDungeons (portal keluar ruang bos Labirin).
   function objectFlagsOk(o) {
     const need = o.type === 'NPC' ? o.reqFlag : o.showFlag;
     if (need && !sysHasFlag(need)) return false;
+    if (o.showCleared && !isBossCleared(o.showCleared)) return false;
     return !(o.hideFlag && sysHasFlag(o.hideFlag));
   }
 
@@ -9200,6 +9205,15 @@
   const STORY_TEST_FLAGS = ['SEEN_z1_f1_plains_adapt', 'SEEN_z1_f1_plains_rescue', 'SEEN_z1_f2_village_night',
     'F2_PASS_CLEARED', 'F3_PATH_CLEARED', 'F4_GATE_CLEARED', 'L5_GATEKEEPER_CLEARED', 'L5_BOSS_CLEARED'];
 
+  // PE-9b: flag Arc 2 (Lantai 6-10) per tombol; naskahnya belum ada.
+  const STORY_SKIP_BUTTONS = [
+    ['Tes: lewati cerita L6', ['F6_RESCUE_STARTED']],
+    ['Tes: lewati cerita L7', ['F7_MBOSS_CLEARED']],
+    ['Tes: lewati cerita L8', ['F8_INN_RESTED']],
+    ['Tes: lewati cerita L9', ['F9_CRISIS_CLEARED', 'F9_READY_L10']],
+    ['Tes: buka pintu Labirin', ['L10_PUZZLE_CLEARED', 'L10_GATEKEEPER_CLEARED']]
+  ];
+
   // Tombol TES yang mengubah save lewat Sistem; peta yang sedang dibuka langsung menyesuaikan.
   function storyDevAction(run) {
     return function () {
@@ -9244,6 +9258,12 @@
       STORY_TEST_FLAGS.forEach(function (k) { S.setFlag(k, true); });
       return STORY_TEST_FLAGS.length + ' flag cerita menyala.';
     }));
+    STORY_SKIP_BUTTONS.forEach(function (b) {
+      global.UI.registerDevAction(b[0], storyDevAction(function (S) {
+        b[1].forEach(function (k) { S.setFlag(k, true); });
+        return b[0] + ' (' + b[1].join(', ') + ' menyala).';
+      }));
+    });
     global.UI.registerDevAction('Buka gerbang md_z1_1 (khusus tes)', storyDevAction(function (S) {
       const res = S.devUnlockMiniDungeon('md_z1_1');
       return res.ok ? 'Tes: gerbang ' + res.name + ' (Lantai ' + res.floor + ') terbuka.' : res.message;
