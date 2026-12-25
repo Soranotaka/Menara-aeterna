@@ -51,10 +51,10 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
   const a5 = prof["P-L5a"].razor, a10 = prof["P-L10a"].razor;
   check("P-L5a: Lv 8, MIGHT 16 / AGI 15, HP 309, ATK 135, DEF 69, SPD 129 (148 Solo Tempo)",
     a5.lv === 8 && a5.might === 16 && a5.agi === 15 && a5.hp === 309 && a5.atk === 135 && a5.def === 69 && a5.spd === 129 && a5.tempo === 148, a5);
-  check("P-L5a: Uncommon di semua slot, nama resmi Zona 1", a5.equip.every((n) => Object.values(globalThis.AeternaData.GEAR_NAMES.z1).some((r) => r.UNCOMMON === n)), a5.equip);
+  check("P-L5a: Uncommon di semua slot, nama resmi Zona 1", a5.equip.every((n) => Object.values(globalThis.AeternaData.GEAR_NAMES.z1).some((r) => r.UNCOMMON === n.replace(/ \[.*\]$/, ""))), a5.equip);
   check("P-L10a: Lv 11, MIGHT 20 / AGI 20, HP 364, ATK 168, DEF 80, SPD 142 (163 Solo Tempo)",
     a10.lv === 11 && a10.might === 20 && a10.agi === 20 && a10.hp === 364 && a10.atk === 168 && a10.def === 80 && a10.spd === 142 && a10.tempo === 163, a10);
-  check("P-L10a: Rare hasil tempa di semua slot, nama resmi Zona 1", a10.equip.every((n) => Object.values(globalThis.AeternaData.GEAR_NAMES.z1).some((r) => r.RARE === n)), a10.equip);
+  check("P-L10a: Rare hasil tempa di semua slot, nama resmi Zona 1", a10.equip.every((n) => Object.values(globalThis.AeternaData.GEAR_NAMES.z1).some((r) => r.RARE === n.replace(/ \[.*\]$/, ""))), a10.equip);
   check("P-L5b SPD 123 Solo Tempo, P-L10b SPD 125 Solo Tempo", prof["P-L5b"].razor.tempo === 123 && prof["P-L10b"].razor.tempo === 125, [prof["P-L5b"].razor, prof["P-L10b"].razor]);
   check("Set skill Lv 8: Pembelah 3, Tusukan 2, Counter Mastery 1, Razor Timing 3; SP 8 habis",
     JSON.stringify(a5.skills) === JSON.stringify({ sora_thrust: 2, sora_heavy: 3, sora_counter_mastery: 1, sora_razor_timing: 3 }) && a5.sp === 0 && a5.statPoints === 0, a5.skills);
