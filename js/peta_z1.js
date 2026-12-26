@@ -6570,11 +6570,11 @@
       { prop: 'z1_fence', col: 9, row: 21 }, { prop: 'z1_fence', col: 13, row: 21 },
       { prop: 'z1_fence', col: 14, row: 21 }, { prop: 'z1_fence', col: 15, row: 21 },
       { prop: 'z1_fence', col: 16, row: 21 }, { prop: 'z1_fence', col: 17, row: 21 },
-      { prop: 'lamp_post', col: 17, row: 7 }, { prop: 'lamp_post', col: 13, row: 12 },
+      { prop: 'lamp_post', col: 14, row: 5 }, { prop: 'lamp_post', col: 13, row: 12 },
       { prop: 'lamp_post', col: 9, row: 16 }, { prop: 'lamp_post', col: 14, row: 16 },
       { prop: 'z1_crate', col: 16, row: 12 }, { prop: 'z1_barrel', col: 20, row: 12 },
       { prop: 'z1_rock_s', col: 3, row: 20 }, { prop: 'z1_rock_s', col: 20, row: 19 },
-      { prop: 'z1_rock_l', col: 18, row: 20, foot: { w: 2, h: 1 } }, { prop: 'z1_bush', col: 3, row: 5 }
+      { prop: 'z1_rock_l', col: 18, row: 20, foot: { w: 2, h: 1 } }, { prop: 'z1_bush', col: 7, row: 3 }
     ],
     npcs: [
       { id: 'npc_elder_f4', col: 11, row: 7, charId: 'npc_elder', dir: 'DOWN', name: 'Sesepuh Desa' },
