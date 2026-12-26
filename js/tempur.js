@@ -771,6 +771,7 @@
     heldTurn: false,
     heldTurnUnit: null,
     devPouch: null,
+    soraTurns: 0,     // giliran Sora yang sudah dimulai di laga ini (tutorial)
     tutorHold: false, // tutorial sedang tampil: waktu laga berhenti
     retrySnapshot: null, // Sistem.takeBattleSnapshot sebelum laga (encounter.retry SELF)
     retryChoice: null,   // { mode, payload, shown }: menunggu Ulangi / Mundur
@@ -911,6 +912,7 @@
     B.heldTurn = false;
     B.heldTurnUnit = null;
     B.devPouch = null;
+    B.soraTurns = 0;
     B.tutorHold = false;
     B.retrySnapshot = null;
     B.retryChoice = null;
@@ -2737,6 +2739,7 @@
       B.submenu = "ROOT";
       setLog("Giliran " + u.name + " (HP " + u.hp + "/" + u.maxHp + " · FP " + u.fp + "/" + u.maxFp + ")");
       renderActions();
+      if (u.id === "sora") soraTurnLesson();
     } else {
       B.phase = "ANIMATING";
       renderActions();
@@ -3246,6 +3249,40 @@
 
   function attackEnd(beats) {
     return beats[beats.length - 1].strikeAt + BEAT_RULES.hitHoldMs + BEAT_RULES.returnMs;
+  }
+
+  // ---- Pelajaran Skill dan Break (P0 5.9g B): paling banyak satu tiap giliran Sora dimulai, nomor kecil dulu ----
+  // Laga dihitung per permainan yang sedang dimuat, tanpa duel; Ulangi pertarungan = laga yang sama. Sesudah aplikasi
+  // dibuka lagi, laga pertama sudah lewat bila pelajaran Skill sudah tidak tertunda.
+  const tutorFights = { state: null, count: 0, later: false, again: false };
+
+  function countTutorFight(sis) {
+    const F = tutorFights;
+    const again = F.again;
+    F.again = false;
+    if (B.duel) return;
+    if (F.state !== sis.state) F.count = 0;
+    F.state = sis.state;
+    if (again) return;
+    F.count++;
+    F.later = F.count > 1 || !tutorialDue("skill");
+  }
+
+  function hasBreakPips(e) {
+    return e.alive && e.maxBreak > 0 && !isBreakImmune(e);
+  }
+
+  function soraTurnLesson() {
+    B.soraTurns++;
+    const later = tutorFights.later;
+    if ((later || B.soraTurns >= 2) && tutorialDue("skill")) {
+      showLesson("skill", function () { return []; });
+    } else if (later && tutorialDue("break")) {
+      showLesson("break", function () {
+        const foe = B.enemies.find(function (e) { return e.uid === B.selectedEnemyUid && hasBreakPips(e); }) || B.enemies.find(hasBreakPips);
+        return foe ? [unitSpot(foe, 20)] : [];
+      });
+    }
   }
 
   // ---- Latihan menangkis (P0 5.9g C) ----
@@ -5949,6 +5986,7 @@
     if (!choice || !choice.shown) return;
     const enc = B.encounter, cb = B.onFinish, snap = B.retrySnapshot;
     B.retryChoice = null;
+    tutorFights.again = true;
     if (choice.mode === "CALLER") {
       Tempur.stop();
       if (typeof cb === "function") cb({ outcome: "RETRY" }, null);
@@ -6057,6 +6095,8 @@
       B.duel = (enc.duel && typeof enc.duel === "object")
         ? { limitPct: clamp(numOr(Number(enc.duel.limitPct), 0), 0, 100) }
         : null;
+
+      countTutorFight(sis);
 
       // Bangun Party Aktif (1-4 karakter). Companion KO (HP 0) tidak ikut bertempur dan tetap HP 0.
       let partyIds = (sis.state.world.activeParty && sis.state.world.activeParty.length)
