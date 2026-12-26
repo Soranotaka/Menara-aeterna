@@ -529,6 +529,29 @@
     }
   }
 
+  // Suara suasana (D130): tingkat menurut peta dan suasana yang digambar (state.mood). Semua angka dari
+  // AeternaData.AMBIENCE. INDOOR dan DUNGEON tidak ada di levels = hening.
+  function ambienceLevels() {
+    const A = (global.AeternaData && global.AeternaData.AMBIENCE) || {};
+    const base = (!isDungeonScale(state.mapType) && A.levels && A.levels[state.mood]) || {};
+    const mult = (A.windyMaps || []).indexOf(getMapKey()) !== -1 ? A.windyMult || {} : {};
+    const out = {};
+    Object.keys(base).forEach(function (id) {
+      out[id] = Math.min(1, base[id] * (mult[id] === undefined ? 1 : mult[id]));
+    });
+    return out;
+  }
+
+  // Hanya saat peta (atau menu di atasnya) tampil. Tempur, adegan, judul, dan layar Mundur dihentikan ui.js.
+  function syncAmbience() {
+    if (!state.active || !isRunLive() || isDefeatNoticeUp()) return;
+    const screen = global.UI && typeof global.UI.getScreen === 'function' ? global.UI.getScreen() : 'ROAMING';
+    if (screen !== 'ROAMING' && screen !== 'MENU') return;
+    if (global.AudioFX && typeof global.AudioFX.setAmbience === 'function') {
+      try { global.AudioFX.setAmbience(ambienceLevels()); } catch (_) {}
+    }
+  }
+
   // Permainan masih berjalan? Sistem asli dengan state null = run Ironman/Aeterna berakhir.
   function isRunLive() {
     const S = global.Sistem;
@@ -554,6 +577,7 @@
     state.hold = false;
     if (!state.active) return;
     syncTimeOfDay();
+    syncAmbience();
     refreshObjects();
     resumeIfVisible();
     if (!state.paused) checkHiddenNearby();
@@ -681,6 +705,7 @@
     const cur = { id: getMapKey(), mapType: state.mapType };
     leaveMapCleanup(prevMap, cur);
     state.lastMap = cur;
+    syncAmbience();
     if (global.UI && typeof global.UI.clearLootLabels === 'function') global.UI.clearLootLabels();
     refreshObjects();
     updateDangerUI();
@@ -10536,6 +10561,7 @@
       if (state.hold) return;
       if (!state.paused && state.rafId) return;
       syncTimeOfDay();
+      syncAmbience();
       refreshObjects();
       checkHiddenNearby();
       state.paused = false;

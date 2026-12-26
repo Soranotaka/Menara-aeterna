@@ -470,6 +470,13 @@
     }
   }
 
+  // Suara suasana hanya di peta: tempur, adegan, judul, dan layar Mundur menghentikannya. Roaming menyalakannya lagi.
+  function stopAmbience() {
+    if (global.AudioFX && typeof global.AudioFX.stopAmbience === "function") {
+      try { global.AudioFX.stopAmbience(); } catch (_) { /* ignore */ }
+    }
+  }
+
   function bindTitle() {
     // Logo tidak ada: tulisan biasa.
     const logo = document.querySelector("#title-logo img");
@@ -482,10 +489,15 @@
     if (mq && typeof mq.addEventListener === "function") mq.addEventListener("change", syncTitleVideo);
   }
 
-  // Kredit singkat menurut assets/CREDITS.md (pembuat saja; semuanya CC0).
+  // Kredit singkat menurut assets/CREDITS.md: pembuat saja untuk CC0; yang wajib atribusi (CC-BY) ditulis lengkap.
   const AUDIO_CREDITS = [
     ["Musik", "cynicmusic, Destin715, TAD, Paul Wortmann, Wolfgang_, HydroGene, Cethiel"],
-    ["Efek suara", "Kenney, StarNinjas, qubodup, rubberduck, wobbleboxx, Someoneman, flarn2006"]
+    ["Efek suara", "Kenney, StarNinjas, qubodup, rubberduck, wobbleboxx, Someoneman, flarn2006"],
+    ["Musik judul", "Fantasy Choir 1, 3dvalley.com"],
+    ["Jingle menang", "\"Won!\", spuispuin, CC-BY 4.0 (creativecommons.org/licenses/by/4.0), dipotong. " +
+      "Sumber: opengameart.org/content/won-orchestral-winning-jingle"],
+    ["Jingle lain", "gearfox98, Spring Spring"],
+    ["Suara suasana", "SketchMan3, isaiah658, Wolfgang_"]
   ];
 
   function renderAboutPanel() {
@@ -495,11 +507,12 @@
     panel.appendChild(make("p", "muted", $("title-ver") ? $("title-ver").textContent : ""));
     AUDIO_CREDITS.forEach(function (c) {
       const p = make("p");
+      p.style.overflowWrap = "anywhere"; // alamat panjang
       p.appendChild(make("b", "", c[0] + ": "));
       p.appendChild(document.createTextNode(c[1] + "."));
       panel.appendChild(p);
     });
-    panel.appendChild(make("p", "muted", "Semua audio berlisensi CC0."));
+    panel.appendChild(make("p", "muted", "Jingle menang berlisensi CC-BY 4.0. Audio lainnya CC0."));
     quickMenuButton(panel, "Tutup", function () { closeModal(); }, "ghost");
   }
 
@@ -1622,6 +1635,7 @@
       if (typeof onDone === "function") onDone();
     };
     if (!text) { done(); return; }
+    stopAmbience();
     const zone = (D.ZONES || {})[point.zone] || {};
     const root = make("div", motionOff() ? "still" : "");
     root.id = "defeat-notice";
@@ -1768,6 +1782,7 @@
     closeModal({ keepPaused: true });
     if (currentScreen === "TITLE" && key !== "TITLE") leaveTitle();
     currentScreen = key;
+    if (key === "TITLE" || key === "BATTLE" || key === "STORY") stopAmbience();
     placeToasts();
 
     document.querySelectorAll("#screens .screen").forEach((sec) => {
