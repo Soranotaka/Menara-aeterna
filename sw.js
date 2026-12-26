@@ -22,10 +22,10 @@
  * Save di localStorage tidak disentuh service worker.
  * ============================================================================ */
 
-const BUILD = "v3.13-92";
+const BUILD = "v3.13-93";
 const SHELL_PREFIX = "aeterna-shell-";
 const SHELL_CACHE = SHELL_PREFIX + BUILD;
-const ASSET_VERSION = 10;
+const ASSET_VERSION = 11;
 const ASSET_CACHE = "aeterna-assets-v" + ASSET_VERSION;
 // Cache skema lama (sampai v3.6-17): satu cache campur kode + aset. Asetnya dipindah, lalu dihapus.
 const LEGACY_PREFIX = "aeterna-pwa-";
@@ -47,6 +47,26 @@ const SHELL_FILES = [
   "./js/cerita_arc2.js",
   "./js/ui.js"
 ];
+
+// Font (P0 5.9h): pembukaan pertama memuatnya sebelum service worker aktif, jadi pemasangan ikut menyimpannya ke
+// ASSET_CACHE agar ada saat offline. Gagal tidak membatalkan pemasangan; dicoba lagi saat font diminta halaman.
+const FONT_FILES = ["./assets/fonts/marcellus.woff2", "./assets/fonts/nunito_sans.woff2"];
+const FONT_TIMEOUT_MS = 15000;
+
+async function cacheFonts() {
+  const cache = await caches.open(ASSET_CACHE);
+  await Promise.all(FONT_FILES.map(async (f) => {
+    const href = new URL(f, self.location).href;
+    if (await cache.match(href)) return;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), FONT_TIMEOUT_MS);
+    try {
+      const res = await fetch(href, { signal: stop.signal });
+      if (res.status === 200) await cache.put(href, res);
+    } catch (_) { /* font bawaan HP dipakai */ }
+    clearTimeout(timer);
+  }));
+}
 
 const SCOPE_URL = new URL("./", self.location).href;
 const ASSET_PATH = new URL("./assets/", self.location).pathname;
@@ -85,6 +105,7 @@ self.addEventListener("install", (event) => {
       await caches.delete(SHELL_CACHE);
       throw err;
     }
+    await cacheFonts().catch(() => {});
     await self.skipWaiting();
   })());
 });

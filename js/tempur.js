@@ -18,6 +18,16 @@
 (function (global) {
   "use strict";
 
+  // Nama font tulisan isi: --sans di style.css (P0 5.9h), dibaca sekali. Tanpa style.css: font halaman.
+  let sansName = "";
+  function sansFont(style) {
+    if (!sansName) {
+      sansName = global.getComputedStyle(document.documentElement).getPropertyValue("--sans").trim() ||
+        global.getComputedStyle(document.body).fontFamily;
+    }
+    return style + " " + sansName;
+  }
+
   // =========================================================================
   // 1. KONSTANTA, PALET ZONA & DATA FALLBACK RINGAN (P0, P2, P3)
   // =========================================================================
@@ -4977,7 +4987,7 @@
     // Bilah dukungan (hanya bila aktif) dan Tempo Solo, di bawah log (ruang layar)
     if (!B.supportGaugeOn && !B.isSolo) return;
     const y = topInset();
-    ctx.font = "bold 12px sans-serif";
+    ctx.font = sansFont("bold 12px");
     if (B.supportGaugeOn) {
       ctx.fillStyle = "rgba(8,26,48,0.8)";
       ctx.fillRect(8, y, 132, 20);
@@ -5354,7 +5364,7 @@
     }
     if (u.side !== "ENEMY") return;
     if (immune) {
-      hudText(ctx, "kebal", foot.x, barY + 18, "#ced4da", "bold 12px sans-serif");
+      hudText(ctx, "kebal", foot.x, barY + 18, "#ced4da", sansFont("bold 12px"));
     } else {
       const pipSize = 6;
       const startX = foot.x - ((u.maxBreak * (pipSize + 2)) / 2);
@@ -5364,8 +5374,8 @@
       }
     }
     const top = Math.max(head.y - 8, topInset() + 12);
-    if (u.telegraph) hudText(ctx, "⚠ " + u.telegraph.name, clamp(head.x, 70, (B.canvas.clientWidth || 360) - 70), top, "#ff8a8a", "bold 13px sans-serif");
-    if (u.broken) hudText(ctx, "Hancur", head.x, top + (u.telegraph ? 16 : 0), "#ffd166", "bold 13px sans-serif");
+    if (u.telegraph) hudText(ctx, "⚠ " + u.telegraph.name, clamp(head.x, 70, (B.canvas.clientWidth || 360) - 70), top, "#ff8a8a", sansFont("bold 13px"));
+    if (u.broken) hudText(ctx, "Hancur", head.x, top + (u.telegraph ? 16 : 0), "#ffd166", sansFont("bold 13px"));
   }
 
   // Nama musuh selalu utuh: dilipat paling lebar NAME_W, lalu ditaruh di tempat pertama yang tidak menabrak
@@ -5383,7 +5393,7 @@
   }
 
   function drawEnemyNames(ctx, w, h) {
-    const font = "bold 13px sans-serif";
+    const font = sansFont("bold 13px");
     ctx.font = font;
     B.enemies.filter(function (u) { return u.alive; }).sort(function (a, b) { return a.y - b.y; }).forEach(function (u) {
       ctx.font = font;
@@ -5720,7 +5730,7 @@
       const fp = worldToScreen(f.x, f.y);
       ctx.save();
       ctx.globalAlpha = clamp(f.life / f.maxLife, 0, 1);
-      ctx.font = "bold " + f.size + "px sans-serif";
+      ctx.font = sansFont("bold " + f.size + "px");
       ctx.textAlign = "center";
       ctx.strokeStyle = "#0b090d";
       ctx.lineWidth = 3;
@@ -5742,7 +5752,7 @@
       const by = topInset() + 26;
       ctx.fillRect(0, by, w, 34);
       ctx.fillStyle = B.banner.color;
-      ctx.font = "bold 14px sans-serif";
+      ctx.font = sansFont("bold 14px");
       ctx.textAlign = "center";
       ctx.fillText(B.banner.text, w / 2, by + 22, w - 16);
       ctx.restore();

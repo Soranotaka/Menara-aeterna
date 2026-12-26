@@ -489,6 +489,32 @@
     if (mq && typeof mq.addEventListener === "function") mq.addEventListener("change", syncTitleVideo);
   }
 
+  // Font (P0 5.9h) diminta saat aplikasi dibuka. Masuk permainan (tulisan kanvas pertama) menunggu keduanya siap,
+  // paling lama FONT_WAIT_MS sejak dibuka; gagal atau lewat batas: font bawaan HP.
+  const FONT_WAIT_MS = 2000;
+  const fontGate = { open: false, next: null };
+
+  function loadFonts() {
+    const release = function () {
+      if (fontGate.open) return;
+      fontGate.open = true;
+      const next = fontGate.next;
+      fontGate.next = null;
+      if (next) next();
+    };
+    if (!document.fonts || typeof document.fonts.load !== "function") { release(); return; }
+    const css = global.getComputedStyle(document.documentElement);
+    Promise.all(["--serif", "--sans"].map(function (v) {
+      return document.fonts.load("400 18px " + css.getPropertyValue(v)).catch(function () { /* font bawaan */ });
+    })).then(release);
+    setTimeout(release, FONT_WAIT_MS);
+  }
+
+  function whenFontsReady(fn) {
+    if (fontGate.open) fn();
+    else fontGate.next = fn; // ketukan berulang selama menunggu dihitung sekali
+  }
+
   // Kredit singkat menurut assets/CREDITS.md: pembuat saja untuk CC0; yang wajib atribusi (CC-BY) ditulis lengkap.
   const AUDIO_CREDITS = [
     ["Musik", "cynicmusic, Destin715, TAD, Paul Wortmann, Wolfgang_, HydroGene, Cethiel"],
@@ -499,6 +525,8 @@
     ["Jingle lain", "gearfox98, Spring Spring"],
     ["Suara suasana", "SketchMan3, isaiah658, Wolfgang_"]
   ];
+
+  const FONT_CREDITS = "Marcellus (Astigmatic) dan Nunito Sans (The Nunito Sans Project Authors), SIL Open Font License 1.1.";
 
   function renderAboutPanel() {
     const panel = $("panel-about");
@@ -513,6 +541,10 @@
       panel.appendChild(p);
     });
     panel.appendChild(make("p", "muted", "Jingle menang berlisensi CC-BY 4.0. Audio lainnya CC0."));
+    const fonts = make("p");
+    fonts.appendChild(make("b", "", "Font: "));
+    fonts.appendChild(document.createTextNode(FONT_CREDITS));
+    panel.appendChild(fonts);
     quickMenuButton(panel, "Tutup", function () { closeModal(); }, "ghost");
   }
 
@@ -3989,20 +4021,23 @@
     // Kedua mode: save lama hanya ditimpa sesudah konfirmasi.
     const askNewGame = function (mode, question) {
       playClick();
-      if (!hasSavedGame()) { startFresh(mode); return; }
-      confirmSheet(question, function (yes) { if (yes) startFresh(mode); });
+      const start = function () { whenFontsReady(function () { startFresh(mode); }); };
+      if (!hasSavedGame()) { start(); return; }
+      confirmSheet(question, function (yes) { if (yes) start(); });
     };
 
     if ($("btn-continue")) {
       $("btn-continue").addEventListener("click", function () {
         playClick();
-        if (global.Sistem.load()) {
-          toast("Save dimuat.", "success");
-          resumeFromSave();
-        } else {
-          const err = typeof Sis.getLastLoadError === "function" && Sis.getLastLoadError();
-          toast(err || "Gagal memuat save.", "danger");
-        }
+        whenFontsReady(function () {
+          if (global.Sistem.load()) {
+            toast("Save dimuat.", "success");
+            resumeFromSave();
+          } else {
+            const err = typeof Sis.getLastLoadError === "function" && Sis.getLastLoadError();
+            toast(err || "Gagal memuat save.", "danger");
+          }
+        });
       });
     }
     if ($("btn-new-standard")) {
@@ -4242,6 +4277,7 @@
   }
 
   function init() {
+    loadFonts();
     ensureSistemFallback();
     bindGlobalEvents();
     refreshDevMode();
