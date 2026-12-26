@@ -404,7 +404,7 @@
   // berputar. Ditolak atau gagal = dilepas, gambar diam tetap ada.
   function syncTitleVideo() {
     const e = titleArt.entry;
-    const want = currentScreen === "TITLE" && titleArt.ready && Boolean(e && e.video) && !titleArt.videoFailed && !motionOff();
+    const want = currentScreen === "TITLE" && !gate.shut && titleArt.ready && Boolean(e && e.video) && !titleArt.videoFailed && !motionOff();
     if (!want) { dropTitleVideo(); return; }
     if (titleArt.video) return;
     const v = document.createElement("video");
@@ -458,6 +458,7 @@
   function enterTitle() {
     titleArt.videoFailed = false;
     refreshTitle();
+    if (gate.shut) return; // musik dan video menunggu unduhan selesai (openGate)
     if (global.AudioFX && typeof global.AudioFX.playBGM === "function") {
       try { global.AudioFX.playBGM("title"); } catch (_) { /* ignore */ }
     }
@@ -513,6 +514,262 @@
   function whenFontsReady(fn) {
     if (fontGate.open) fn();
     else fontGate.next = fn; // ketukan berulang selama menunggu dihitung sekali
+  }
+
+  // Masuk permainan menunggu font, lalu semua SFX dan jingle (P0 5.10 A butir 7), paling lama SFX_WAIT_MS.
+  const SFX_WAIT_MS = 5000;
+  let startNext = null;
+
+  function whenReadyToPlay(fn) {
+    whenFontsReady(function () {
+      const A = global.AudioFX;
+      if (gate.skip || !A || typeof A.preloadSFX !== "function") { fn(); return; }
+      const waiting = Boolean(startNext);
+      startNext = fn; // ketukan berulang selama menunggu dihitung sekali
+      if (waiting) return;
+      const go = function () {
+        const next = startNext;
+        startNext = null;
+        if (next) next();
+      };
+      setTimeout(go, SFX_WAIT_MS);
+      Promise.all([A.preloadSFX(), A.preloadJingles()]).then(go, go);
+    });
+  }
+
+  // --- Unduhan awal (P0 5.10 A) ---
+  // Semua berkas di assets/daftar.json diunduh sebelum bermain. Service worker yang memeriksa dan mengunduh; di sini antrean
+  // dan tampilannya. gate.shut = tombol layar judul belum boleh muncul. Tanpa service worker layar ini tidak pernah ada.
+  // Uji otomatis (navigator.webdriver) melewatinya, kecuali alamatnya memuat ?unduhan=uji.
+  const DL_PARALLEL = 6;
+  const DL_TRIES = 3;             // percobaan per berkas sebelum berhenti dengan pesan
+  const DL_RETRY_MS = 1000;
+  const DL_SILENT_MS = 45000;     // service worker tidak menjawab selama ini: dianggap mati
+  const DL_ACK_MS = 8000;         // batas jawaban pertama; lewat = service worker build lama
+  const DL_NOTE_MS = 500;         // pemeriksaan pertama lebih lama dari ini: beri tahu pemain
+  const DL_RUN_KEY = "aeterna_unduhan_jalan"; // halaman dimuat ulang di tengah unduhan: lanjut tanpa ketukan
+  const DL_MESSAGES = {
+    jaringan: "Tidak ada jaringan. Sambungkan internet, lalu coba lagi.",
+    server: "Server belum menjawab dengan benar. Coba lagi sebentar lagi."
+  };
+  const gate = { skip: navigator.webdriver === true && !/[?&]unduhan=uji(&|$)/.test(global.location.search), shut: false, reg: null, touched: false };
+
+  function shutGate() {
+    if (gate.skip || !("serviceWorker" in navigator)) return;
+    gate.shut = true;
+    $("screen-title").classList.add("gated");
+    ["pointerdown", "keydown"].forEach(function (ev) {
+      document.addEventListener(ev, function () { gate.touched = true; }, { capture: true, once: true });
+    });
+    $("btn-download").addEventListener("click", function () { if (gate.onTap) gate.onTap(); });
+  }
+
+  function openGate() {
+    if (!gate.shut) return;
+    gate.shut = false;
+    setDownloadRunning(false);
+    $("screen-title").classList.remove("gated");
+    $("download").hidden = true;
+    if (currentScreen === "TITLE") enterTitle();
+    const A = global.AudioFX;
+    if (gate.touched && A && typeof A.preloadSFX === "function") {
+      A.preloadSFX();
+      A.preloadJingles();
+    }
+  }
+
+  function setDownloadRunning(on) {
+    try {
+      if (on) sessionStorage.setItem(DL_RUN_KEY, "1");
+      else sessionStorage.removeItem(DL_RUN_KEY);
+    } catch (_) { /* ignore */ }
+  }
+
+  // Kirim satu pekerjaan ke service worker. Ditolak bila tidak ada kabar selama DL_SILENT_MS (kabar pertama: DL_ACK_MS).
+  function askWorker(msg, onPart) {
+    return new Promise(function (resolve, reject) {
+      const worker = gate.reg && gate.reg.active;
+      if (!worker) { reject(new Error("tanpa service worker")); return; }
+      const ch = new MessageChannel();
+      let timer = 0;
+      const arm = function (ms) {
+        clearTimeout(timer);
+        timer = setTimeout(function () { ch.port1.close(); reject(new Error("service worker diam")); }, ms);
+      };
+      ch.port1.onmessage = function (ev) {
+        if (!ev.data.end) { arm(DL_SILENT_MS); if (onPart) onPart(ev.data); return; }
+        clearTimeout(timer);
+        ch.port1.close();
+        resolve(ev.data);
+      };
+      arm(DL_ACK_MS);
+      worker.postMessage(msg, [ch.port2]);
+    });
+  }
+
+  // Menunggu service worker aktif. false = pemasangannya gagal dan tidak ada yang aktif.
+  function workerActive(reg) {
+    const next = reg.installing || reg.waiting;
+    if (reg.active || !next) return Promise.resolve(Boolean(reg.active));
+    return new Promise(function (resolve) {
+      const look = function () {
+        if (next.state === "activated") resolve(true);
+        else if (next.state === "redundant") resolve(Boolean(reg.active));
+      };
+      next.addEventListener("statechange", look);
+      look();
+    });
+  }
+
+  function runDownloadGate(reg) {
+    if (!gate.shut) return;
+    if (!reg) { openGate(); return; }
+    gate.reg = reg;
+    // Pembukaan berikutnya: diperiksa tanpa tampilan. Pemasangan pertama pasti mengunduh, jadi pemain diberi tahu.
+    const waitNote = function () { drawDownload({ title: "Menyiapkan unduhan", text: "Mohon tunggu sebentar." }); };
+    const note = setTimeout(waitNote, reg.active ? DL_ACK_MS : DL_NOTE_MS);
+    workerActive(reg).then(function (ok) {
+      return ok ? askWorker({ type: "ASSET_CHECK" }) : null;
+    }).then(function (found) {
+      clearTimeout(note);
+      if (found && found.error) {
+        downloadStopped(found.error, "", function () { waitNote(); runDownloadGate(reg); });
+      } else if (found && found.files.length) {
+        offerDownload(found);
+      } else {
+        openGate();
+      }
+    }).catch(function () {
+      clearTimeout(note);
+      // Service worker build lama belum mengenal unduhan awal: tunggu penggantinya aktif. Selain itu game jalan seperti biasa.
+      const next = reg.installing || reg.waiting;
+      if (!next) { openGate(); return; }
+      next.addEventListener("statechange", function () {
+        if (next.state === "activated") runDownloadGate(reg);
+        else if (next.state === "redundant") openGate();
+      });
+    });
+  }
+
+  // Mulai 10 MB angka bulat ke bawah; di bawahnya satu angka di belakang koma, paling kecil 0,1.
+  function mbText(bytes, total) {
+    const mb = bytes / 1e6;
+    if (total >= 1e7) return String(Math.floor(mb));
+    return Math.max(bytes ? 0.1 : 0, Math.floor(mb * 10) / 10).toFixed(1).replace(".", ",");
+  }
+
+  function drawDownload(d) {
+    $("download").hidden = false;
+    $("download-title").textContent = d.title;
+    $("download-text").textContent = d.text;
+    $("download-note").textContent = d.note || "";
+    $("download-note").hidden = !d.note;
+    const bar = $("download-bar");
+    bar.hidden = d.part === undefined;
+    if (d.part !== undefined) {
+      const pct = Math.floor(d.part * 100);
+      bar.firstElementChild.style.width = pct + "%";
+      bar.setAttribute("aria-valuenow", String(pct));
+    }
+    const btn = $("btn-download");
+    btn.hidden = !d.button;
+    btn.textContent = d.button || "";
+    gate.onTap = d.onTap || null;
+  }
+
+  function downloadStopped(error, progress, retry, needBytes) {
+    setDownloadRunning(false);
+    drawDownload({
+      title: "Unduhan berhenti",
+      text: error === "penuh" ? "Penyimpanan HP penuh. Kosongkan " + (needBytes ? "sekitar " + mbText(needBytes, needBytes) + " MB" : "sebagian ruang") + ", lalu coba lagi." : DL_MESSAGES[error],
+      note: progress,
+      button: "Coba lagi",
+      onTap: retry
+    });
+  }
+
+  function offerDownload(found) {
+    const need = found.files.reduce(function (n, f) { return n + f.bytes; }, 0);
+    // Unduhan pertama dihitung dari seluruh isi (yang sudah ada ikut), pembaruan hanya dari yang berubah.
+    const job = { files: found.files.slice(), first: found.first, total: found.first ? found.total : need, got: found.first ? found.have : 0, missing: [], stale: false, changed: found.files.map(function (f) { return f.path; }) };
+    let running = false;
+    try { running = sessionStorage.getItem(DL_RUN_KEY) === "1"; } catch (_) { /* ignore */ }
+    if (running) { startDownload(job); return; }
+    const size = mbText(job.total, job.total);
+    const rest = mbText(need, need);
+    drawDownload({
+      title: job.first ? "Unduhan awal" : "Pembaruan",
+      text: (rest === size ? "Ukuran unduhan " : "Sisa " + rest + " dari ") + size + " MB",
+      button: "Mulai unduh",
+      onTap: function () { startDownload(job); }
+    });
+  }
+
+  function startDownload(job) {
+    setDownloadRunning(true);
+    // Penyimpanan tetap: peramban tidak menghapus unduhan saat ruang menipis. Ditolak pun unduhan tetap jalan.
+    if (navigator.storage && typeof navigator.storage.persist === "function") navigator.storage.persist().catch(function () { /* ignore */ });
+
+    const partial = new Map(); // path -> byte yang sudah masuk untuk berkas yang sedang berjalan
+    const left = job.files.slice();
+    let error = null;
+    let shown = job.got;
+    const sizeText = function (n) { return mbText(n, job.total) + " dari " + mbText(job.total, job.total) + " MB"; };
+    const draw = function () {
+      if (error) return;
+      let now = job.got;
+      partial.forEach(function (n) { now += n; });
+      shown = Math.min(job.total, Math.max(shown, now)); // berkas yang diulang tidak memundurkan garisnya
+      drawDownload({ title: "Menyiapkan dunia", text: sizeText(shown), note: job.first ? "Hanya sekali" : "", part: job.total ? shown / job.total : 1 });
+    };
+    const get = function (f, tries) {
+      return askWorker({ type: "ASSET_GET", file: f }, function (part) {
+        if (!part.got) return;
+        partial.set(f.path, Math.min(f.bytes, part.got));
+        draw();
+      }).catch(function () { return { error: "jaringan" }; }).then(function (res) {
+        if (!res.error) return res;
+        partial.delete(f.path);
+        if (error || res.error === "penuh" || tries >= DL_TRIES || navigator.onLine === false) return res;
+        return new Promise(function (ok) { setTimeout(ok, DL_RETRY_MS * tries); }).then(function () { return error ? res : get(f, tries + 1); });
+      });
+    };
+    const worker = function () {
+      const f = error ? null : left.shift();
+      if (!f) return Promise.resolve();
+      return get(f, 1).then(function (res) {
+        partial.delete(f.path);
+        if (res.error) {
+          error = error || res.error;
+          return null;
+        }
+        if (res.missing) job.missing.push(f.path);
+        if (res.stale) job.stale = true;
+        job.got += f.bytes;
+        job.files = job.files.filter(function (x) { return x !== f; });
+        draw();
+        return worker();
+      });
+    };
+    draw();
+    Promise.all(Array.from({ length: DL_PARALLEL }, worker)).then(function () {
+      if (error) {
+        const need = job.files.reduce(function (n, f) { return n + f.bytes; }, 0);
+        downloadStopped(error, sizeText(job.got), function () { startDownload(job); }, need);
+        return null;
+      }
+      return askWorker({ type: "ASSET_DONE", missing: job.missing }).catch(function () { /* dicocokkan lagi saat dibuka berikutnya */ }).then(function () {
+        // Gambar judul atau font yang terlanjur dimuat dalam versi lama: muat ulang sekali.
+        if (!job.first && !job.stale && usesOldFile(job.changed)) { setDownloadRunning(false); global.location.reload(); return; }
+        openGate();
+      });
+    });
+  }
+
+  function usesOldFile(paths) {
+    if (typeof performance.getEntriesByType !== "function") return false;
+    const loaded = performance.getEntriesByType("resource").map(function (e) { return e.name.split("?")[0]; });
+    return paths.some(function (p) { return loaded.indexOf(new URL(p, document.baseURI).href) !== -1; });
   }
 
   // Kredit singkat menurut assets/CREDITS.md: pembuat saja untuk CC0; yang wajib atribusi (CC-BY) ditulis lengkap.
@@ -4021,7 +4278,7 @@
     // Kedua mode: save lama hanya ditimpa sesudah konfirmasi.
     const askNewGame = function (mode, question) {
       playClick();
-      const start = function () { whenFontsReady(function () { startFresh(mode); }); };
+      const start = function () { whenReadyToPlay(function () { startFresh(mode); }); };
       if (!hasSavedGame()) { start(); return; }
       confirmSheet(question, function (yes) { if (yes) start(); });
     };
@@ -4029,7 +4286,7 @@
     if ($("btn-continue")) {
       $("btn-continue").addEventListener("click", function () {
         playClick();
-        whenFontsReady(function () {
+        whenReadyToPlay(function () {
           if (global.Sistem.load()) {
             toast("Save dimuat.", "success");
             resumeFromSave();
@@ -4285,6 +4542,7 @@
     bindTutorial();
     // Boot: state masih null; layar judul hanya membaca save (K1).
     updateHUD();
+    shutGate();
     enterTitle();
     registerServiceWorker();
   }
@@ -4351,11 +4609,18 @@
     if (hadController && ensureSingleBuild()) return;
 
     sw.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
+      runDownloadGate(reg);
       // App yang dibuka lagi dari latar belakang (tanpa dimuat ulang) tetap memeriksa build baru.
       document.addEventListener("visibilitychange", function () {
         if (document.visibilityState === "visible") reg.update().catch(function () { /* offline */ });
       });
-    }).catch(function () { /* tanpa offline bila gagal */ });
+    }).catch(function () {
+      // Tanpa jaringan peramban bisa menolak pendaftaran ulang walau service worker lama masih aktif.
+      return sw.getRegistration().then(function (reg) {
+        if (reg && reg.active) runDownloadGate(reg);
+        else openGate(); // tanpa offline bila gagal
+      }).catch(openGate);
+    });
 
     let switched = false;
     sw.addEventListener("controllerchange", function () {
