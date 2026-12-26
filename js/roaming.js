@@ -1941,10 +1941,11 @@
         label: 'Bicara: Masaru'
       });
     }
+    // Kensei baru hilang di akhir rapat besar: bila aplikasi ditutup di tengahnya, rapat bisa diulang.
     if (floor === 9) {
       data.objects.push({
         id: 'kensei', type: 'NPC', charId: 'kensei', name: 'Kensei',
-        c: 8, r: 12, dir: 'RIGHT', hideFlag: 'F9_BRIEFING_STARTED',
+        c: 8, r: 12, dir: 'RIGHT', hideFlag: 'F9_READY_L10',
         talk: ['Celah Timur ada di sisi kanan dataran Lantai 9. Tolong bantu Toma dan Makoto membawa tiga perintis itu pulang.'],
         label: 'Bicara: Kensei'
       });

@@ -23,14 +23,6 @@ function check(name, cond, info) {
   console.log((cond ? "  LULUS " : "  GAGAL ") + name + (cond || info === undefined ? "" : "  -> " + J(info)));
 }
 
-// Masalah yang sudah dilaporkan dan menunggu keputusan pemilik: dicetak, tidak dihitung gagal. Berubah menjadi LULUS bila sudah beres.
-const known = [];
-function checkKnown(name, cond, info) {
-  if (cond) { check(name, true); return; }
-  known.push(name);
-  console.log("  DIKETAHUI " + name + "  -> " + J(info));
-}
-
 global.window = global;
 if (!window.AeternaData) require(path.join(ROOT, "js/data_master.js"));
 if (!window.AeternaStory || !window.AeternaStory.arc1) require(path.join(ROOT, "js/cerita_arc1.js"));
@@ -166,11 +158,11 @@ function partD1() {
   TRIGGERS.forEach((t) => { if (t.reqFlag) flagUsed.push(t.reqFlag.replace("!", "")); });
   cmds.forEach(([, c]) => { if (c.type === "choice") c.options.forEach((o) => { if (o.reqFlag) flagUsed.push(o.reqFlag); }); });
   ["floor_6", "floor_7", "floor_8", "floor_9", "labyrinth_l10"].forEach((m) => [].concat(MAPS[m].objects, MAPS[m].npcs || []).forEach((o) => ["reqFlag", "hideFlag", "showFlag", "openFlag"].forEach((f) => { if (o[f] && o[f] !== "ZONE2_OPEN" && !/^md_|^MD_/.test(o[f])) flagUsed.push(o[f].replace("!", "")); })));
-  ["F8_DUEL_WON", "F9_BRIEFING_STARTED"].forEach((f) => flagUsed.push(f));
+  ["F8_DUEL_WON", "F9_READY_L10"].forEach((f) => flagUsed.push(f));
   const noSet = [...new Set(flagUsed)].filter((f) => /^SEEN_/.test(f) ? !ARC[f.slice(5)] && !window.AeternaStory.arc1[f.slice(5)] : !setBy.has(f));
   check("Semua ID peta, NPC, objek, dan quest ada; setiap flag syarat ada yang menyalakan", !lostId.length && !noSet.length, [lostId, noSet]);
   const npcSrc = (id, flag) => new RegExp("id: '" + id + "'[^}]*hideFlag: '" + flag + "'").test(roaming);
-  check("NPC masaru (F8_DUEL_WON) dan kensei (F9_BRIEFING_STARTED) ada di generator desa", npcSrc("masaru", "F8_DUEL_WON") && npcSrc("kensei", "F9_BRIEFING_STARTED"));
+  check("NPC masaru (F8_DUEL_WON) dan kensei (F9_READY_L10) ada di generator desa", npcSrc("masaru", "F8_DUEL_WON") && npcSrc("kensei", "F9_READY_L10"));
 
   const LEGAL = ["bgm", "sfx", "bg", "narasi", "dialog", "choice", "setFlag", "setParty", "rest", "skipDays", "setTime", "setPopulation", "notice", "quest", "battle", "puzzle", "goto", "jump"];
   check("Hanya perintah sah; tanpa stress, reward, recruit", cmds.every(([, c]) => LEGAL.includes(c.type)) && !/"stress"|"reward"/.test(J(ARC)), [...new Set(cmds.map(([, c]) => c.type))]);
@@ -530,8 +522,9 @@ async function partD4(browser, base, save) {
   await g.close();
 
   // Titik rawan: ditutup sesudah perintah yang langsung tersimpan (rest, flag), sebelum adegannya selesai.
+  const lateErrors = [];
   const from = async (step, id, scene) => {
-    const e = [], h = await openAt(browser, base, e, saves[step]);
+    const h = await openAt(browser, base, lateErrors, saves[step]);
     await h.ev(async ([a, b]) => { await __p.walk(a, { stopAt: b }); }, [id, scene]);
     return h;
   };
@@ -550,13 +543,29 @@ async function partD4(browser, base, save) {
   check("Ditutup di tengah adegan Makoto gugur: rangkaian L10D dan Interlude terputar lagi sendiri", s.flags.includes("SEEN_z1_f10_interlude_chronicle") && s.day === 12 && s.done.includes("mq_z1_labyrinth_l10"), [s.map, s.day]);
   await h.close();
 
-  h = await from("lapor lalu rapat besar", "kensei", "z1_f9_briefing_boss");
-  await h.reload();
-  s = await h.snap();
-  const kensei = await h.ev(() => { const o = __p.find("kensei"); return !!o && o.visible !== false; });
-  // hideFlag kensei = F9_BRIEFING_STARTED (AR-2b) menyala di awal rapat, F9_READY_L10 baru di akhir L10A.
-  checkKnown("Ditutup di tengah rapat besar L9B: Kensei masih bisa ditemui atau tangga Labirin sudah terbuka (tidak macet)", kensei || s.flags.includes("F9_READY_L10"), { map: s.map, kenseiTampil: kensei, F9_BRIEFING_STARTED: s.flags.includes("F9_BRIEFING_STARTED"), F9_READY_L10: s.flags.includes("F9_READY_L10") });
-  await h.close();
+  // Rapat besar L9B-L10A: satu rangkaian panjang sejak F9_BRIEFING_STARTED. Ditutup di mana pun sebelum F9_READY_L10,
+  // Kensei harus masih ada dan rapat bisa diulang sampai tangga Labirin terbuka.
+  for (const scene of ["z1_f9_briefing_start", "z1_f9_briefing_boss", "z1_f9_briefing_oath_end", "z1_f9_night_before", "z1_f9_makoto_secret", "z1_f9_dawn_march"]) {
+    h = await from("lapor lalu rapat besar", "kensei", scene);
+    await h.reload();
+    const cutAt = await h.snap(), kensei = await h.ev(() => { const o = __p.find("kensei"); return !!o && o.visible !== false; });
+    const mid = cutAt.map === "village_9" && kensei && cutAt.flags.includes("F9_BRIEFING_STARTED") && !cutAt.flags.includes("F9_READY_L10");
+    await h.go("lapor lalu rapat besar");
+    s = await h.snap();
+    const done = (q) => s.done.filter((x) => x === q).length;
+    check("Ditutup di tengah rapat besar (" + scene + "): Kensei masih ada, rapat diulang sampai selesai, quest Labirin mulai", mid && s.map === "floor_9" && s.flags.includes("F9_READY_L10") &&
+      done("mq_z1_f9_briefing") === 1 && s.active.includes("mq_z1_labyrinth_l10"), { map: cutAt.map, kensei, sesudah: s.map, flags: s.flags.filter((f) => /^F9_/.test(f)), active: s.active });
+    if (scene === "z1_f9_briefing_boss") {
+      await h.go("tangga ke Labirin");
+      check("Sesudah rapat diulang: tangga membawa ke Labirin Lantai 10", (await h.snap()).map === "labyrinth_l10");
+    } else if (scene === "z1_f9_dawn_march") {
+      console.log("    catatan: ditutup sesudah tidur, hari = " + s.day + " (lurus = 8)");
+      await h.ev(async () => { await __p.walk("obj_vgate_9"); });
+      check("Sesudah rapat selesai Kensei tidak lagi di desa", await h.ev(() => { const o = __p.find("kensei"); return Roaming.getState().mapId === "village_9" && (!o || o.visible === false); }));
+    }
+    await h.close();
+  }
+  check("Rapat besar terputus: tidak ada error konsol", !lateErrors.length, lateErrors.slice(0, 5));
 }
 
 (async () => {
@@ -575,6 +584,6 @@ async function partD4(browser, base, save) {
     srv.close();
   }
   const bad = results.filter((r) => !r.ok);
-  console.log("\n" + (results.length - bad.length) + "/" + results.length + " lulus" + (known.length ? ", " + known.length + " masalah diketahui" : ""));
+  console.log("\n" + (results.length - bad.length) + "/" + results.length + " lulus");
   process.exit(bad.length ? 1 : 0);
 })();
