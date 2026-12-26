@@ -1,5 +1,5 @@
 { "files": [
-  {"path":"assets/CREDITS.md","bytes":5277,"hash":"0589095c13fa16e3"},
+  {"path":"assets/CREDITS.md","bytes":5629,"hash":"3af7979e28bd25a3"},
   {"path":"assets/arenas/z1_boss_far.webp","bytes":59250,"hash":"67627022aee7b065"},
   {"path":"assets/arenas/z1_boss_fg.webp","bytes":41034,"hash":"d443ae4daaf53f8a"},
   {"path":"assets/arenas/z1_boss_mid.webp","bytes":48548,"hash":"bf41fd8e71cc3bc2"},
@@ -263,6 +263,8 @@
   {"path":"assets/sfx/amb_crickets.ogg","bytes":95713,"hash":"acf09c3cea518f14"},
   {"path":"assets/sfx/amb_wind.ogg","bytes":34260,"hash":"632c871263da83eb"},
   {"path":"assets/sfx/bell_toll.ogg","bytes":11837,"hash":"4ee4aa4463ee3336"},
+  {"path":"assets/sfx/boss_break.ogg","bytes":14364,"hash":"1d50b8d65c3d29c0"},
+  {"path":"assets/sfx/boss_warning.ogg","bytes":22729,"hash":"a2ab29a740a86ba4"},
   {"path":"assets/sfx/break.ogg","bytes":13870,"hash":"2d6a432dbb6bdd8a"},
   {"path":"assets/sfx/coin.ogg","bytes":9578,"hash":"04f5db4e0592e230"},
   {"path":"assets/sfx/crit.ogg","bytes":8231,"hash":"e9f9191d2fe69a9f"},
