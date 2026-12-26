@@ -110,6 +110,14 @@
     "windowMs": 25,
     "fp": 1
   },
+  // Kalimat layar Mundur (P0 6.1), menurut Sistem.getDefeatPoint().messageKey. {kota} = ZONES[z].townName.
+  "DEFEAT_TEXTS": {
+    "VILLAGE": "Aku siuman di kamar penginapan desa. Napasku mulai teratur lagi.",
+    "TOWN": "Aku sudah kembali di Kota {kota}. Sebaiknya aku periksa perlengkapanku.",
+    "DUNGEON_GATE": "Aku membuka mata di depan gerbang Dungeon. Aku belum boleh menyerah.",
+    "LABYRINTH_STAIRS": "Aku siuman tepat di depan tangga Labirin. Angin dataran terasa dingin.",
+    "RECOVERY": "HP dan FP pulih 50%"
+  },
   // Bingkai potret kecil (P0 5.9f), diukur pada assets/portraits/<id>_normal.webp (512 x 512 piksel):
   // top = puncak rambut, x dan y = tengah kepala. Dipakai semua potret kecil lewat UI.faceEl.
   "PORTRAIT_FRAMES": {

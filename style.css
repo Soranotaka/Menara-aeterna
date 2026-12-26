@@ -186,6 +186,8 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 #screen-battle:has(.lose) :is(#battle-timeline,#battle-log),#screen-battle.won :is(#battle-panel,#battle-timeline,#battle-log),
 #app:has(.lose,.won) #btn-hud-menu{display:none}
 
+#app:has(#modal-root:not([hidden])) #battle-panel.lose :is(.btn,.lose-note){visibility:hidden}
+
 /* Panel menang (P0 5.9f): tanpa kotak, pita miring 7 derajat. cqw = lebar layar permainan */
 #battle-result{position:absolute;inset:0;z-index:8;container-type:size;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;
   background:linear-gradient(rgba(4,10,20,.42),rgba(4,10,20,.72));animation:fadeIn .2s}
@@ -219,6 +221,14 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 .win-left{margin:6px 0 0;color:var(--warn);font-size:14px}
 .win-tap{margin:auto 0 calc(var(--sb) + 22px);text-align:center;color:var(--muted);font-size:15px}
 .still,.still *{animation:none!important}
+/* Layar Mundur (P0 8.10): hitam seketika, kalimat menyusul, lalu peta terbuka perlahan */
+#defeat-notice{position:absolute;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  padding:28px 32px;background:#000;text-align:center;cursor:pointer;transition:opacity .8s}
+#defeat-notice p{margin:0;font-family:var(--serif);font-size:20px;line-height:1.5;animation:fadeIn .5s}
+#defeat-notice small{font-size:14px;color:var(--muted);animation:fadeIn .5s .3s backwards}
+#defeat-notice.open{opacity:0}
+#defeat-notice.still{transition:none}
+
 @keyframes fadeIn{from{opacity:0}}
 @keyframes bandIn{from{transform:translateX(-100%) rotate(-7deg)}}
 @keyframes grow{from{width:0}}

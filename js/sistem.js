@@ -4878,23 +4878,24 @@
     const D = getData();
     const cur = getCurrentMapRef(st, mapRef);
     if (cur.mapId && /^test_/.test(cur.mapId)) {
-      return { mapType: cur.mapType, floor: cur.floor, zone: cur.zone, mapId: cur.mapId, spawn: "default" };
+      return { mapType: cur.mapType, floor: cur.floor, zone: cur.zone, mapId: cur.mapId, spawn: "default", messageKey: "" };
     }
     if (cur.mapType === "DUNGEON_L5") {
-      return { mapType: "FLOOR", floor: cur.floor, zone: D.helpers.floorToZone(cur.floor), mapId: "floor_" + cur.floor, spawn: "from_dungeon" };
+      return { mapType: "FLOOR", floor: cur.floor, zone: D.helpers.floorToZone(cur.floor), mapId: "floor_" + cur.floor, spawn: "from_dungeon", messageKey: "DUNGEON_GATE" };
     }
     if (cur.mapType === "LABYRINTH") {
       const f = Math.max(1, cur.floor - 1);
       const mapId = "floor_" + f;
-      return { mapType: "FLOOR", floor: f, zone: D.helpers.floorToZone(f), mapId, spawn: pickMapSpawn(mapId, ["before_stairs", "from_above"]) };
+      return { mapType: "FLOOR", floor: f, zone: D.helpers.floorToZone(f), mapId, spawn: pickMapSpawn(mapId, ["before_stairs", "from_above"]), messageKey: "LABYRINTH_STAIRS" };
     }
     if (cur.mapType === "TOWN" || cur.mapType === "VILLAGE") {
       const safe = (cur.mapId && getSafeMapInfo(cur.mapId)) ||
         getSafeMapInfo(cur.mapType === "TOWN" ? "town_z" + D.helpers.floorToZone(cur.floor) : "village_" + cur.floor);
-      if (safe) return { mapType: safe.mapType, floor: safe.floor, zone: safe.zone, mapId: safe.parentMapId || safe.mapId, spawn: "default" };
+      if (safe) return { mapType: safe.mapType, floor: safe.floor, zone: safe.zone, mapId: safe.parentMapId || safe.mapId, spawn: "default", messageKey: safe.mapType };
     }
     // FLOOR dan MINI_DUNGEON (lantai mini dungeon dari MINI_DUNGEONS).
-    return floorSafeDestination(cur.floor);
+    const dest = floorSafeDestination(cur.floor);
+    return Object.assign(dest, { messageKey: dest.mapType });
   }
 
   /* --------------------------------------------------------------------------

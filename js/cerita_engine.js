@@ -1386,10 +1386,23 @@
   //  e. keluar Dungeon L5 / Labirin: Sistem.resetParty + Sistem.clearCheckpoint;
   //  f. done/onComplete({ relocated:true, defeated:true }) tepat sekali.
   // Antrean ditahan selama pindah: ENTER_MAP dari Roaming.start baru diputar sesudah done (f).
+  // P0 8.10: a sampai e dikerjakan di balik layar hitam UI.showDefeatNotice; f dan antrean menunggu layar itu selesai.
   function relocateAfterDefeat() {
     const sis = liveSistem();
     _holdPump += 1;
     let closed = null;
+    let moved = false, shown = false, ended = false;
+    const end = function () {
+      if (!moved || !shown || ended) return;
+      ended = true;
+      try {
+        if (closed) deliver(closed.s, closed.info); // f
+      } finally {
+        _holdPump -= 1;
+      }
+      pump();
+    };
+    const onShown = function () { shown = true; end(); };
     try {
       const from = currentMapRef();
       closed = finishTop(OUTCOME.DEFEAT, { relocated: true }, { defer: true }); // a + b
@@ -1401,6 +1414,8 @@
         point = null;
       }
       if (point && point.mapType) {
+        if (global.UI && typeof global.UI.showDefeatNotice === "function") global.UI.showDefeatNotice(point, onShown);
+        else shown = true;
         moveToDefeatPoint(point); // d
         const leftDungeon = (from.mapType === "DUNGEON_L5" || from.mapType === "LABYRINTH") &&
           (!from.mapId || point.mapId !== from.mapId);
@@ -1408,18 +1423,21 @@
           if (typeof sis.resetParty === "function") sis.resetParty();
           if (typeof sis.clearCheckpoint === "function") sis.clearCheckpoint();
         }
+        if (typeof sis.save === "function") sis.save();
       } else {
+        shown = true;
         moveToScreen("TOWN");
       }
-      // TODO(PE-4c): teks "tersadar di tempat aman" dan penampilnya (toast/notice) belum diputuskan
-      // pemilik; sengaja tanpa toast di sini.
     } catch (err) {
       console.error("[Cerita] Gagal memindahkan pemain setelah kalah:", err);
-    } finally {
-      if (closed) deliver(closed.s, closed.info); // f
-      _holdPump -= 1;
+      if (!isDefeatNoticeUp()) shown = true;
     }
-    pump();
+    moved = true;
+    end();
+  }
+
+  function isDefeatNoticeUp() {
+    return Boolean(global.UI && typeof global.UI.isDefeatNoticeUp === "function" && global.UI.isDefeatNoticeUp());
   }
 
   function execBattle(s, cmd) {

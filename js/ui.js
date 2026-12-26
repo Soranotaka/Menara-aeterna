@@ -543,6 +543,7 @@
   }
 
   function questBoxAllowed() {
+    if (isDefeatNoticeUp()) return false;
     if (!Sis.state || currentScreen === "STORY" || currentScreen === "BATTLE" || currentScreen === "TITLE") return false;
     return !(global.Cerita && typeof global.Cerita.isPlaying === "function" && global.Cerita.isPlaying());
   }
@@ -983,6 +984,50 @@
     resultBox.el = root;
     placeToasts();
     if (!big) resultBox.timer = setTimeout(finish, RESULT_MS);
+  }
+
+  // --- Layar Mundur (P0 3.1, 8.10) ---
+  // Layar hitam dengan kalimat menurut point.messageKey, lalu peta terbuka perlahan. Total ±3 detik, ketuk =
+  // lewati. onDone tepat sekali; messageKey kosong = langsung onDone.
+  const DEFEAT_NOTICE_MS = 3000;
+  const DEFEAT_FADE_MS = 800;
+  const defeatNotice = { el: null };
+
+  function isDefeatNoticeUp() { return Boolean(defeatNotice.el); }
+
+  function showDefeatNotice(point, onDone) {
+    const D = global.AeternaData || {};
+    const texts = D.DEFEAT_TEXTS || {};
+    const text = point && point.messageKey ? texts[point.messageKey] : "";
+    let called = false;
+    const done = function () {
+      if (called) return;
+      called = true;
+      if (typeof onDone === "function") onDone();
+    };
+    if (!text) { done(); return; }
+    const zone = (D.ZONES || {})[point.zone] || {};
+    const root = make("div", motionOff() ? "still" : "");
+    root.id = "defeat-notice";
+    root.setAttribute("role", "status");
+    root.appendChild(make("p", "", text.replace("{kota}", zone.townName || "")));
+    root.appendChild(make("small", "", texts.RECOVERY));
+    const shownAt = performance.now();
+    const timers = [
+      setTimeout(function () { root.classList.add("open"); }, DEFEAT_NOTICE_MS - DEFEAT_FADE_MS),
+      setTimeout(finish, DEFEAT_NOTICE_MS)
+    ];
+    function finish() {
+      timers.forEach(clearTimeout);
+      root.remove();
+      if (defeatNotice.el === root) defeatNotice.el = null;
+      done();
+    }
+    root.addEventListener("click", function () {
+      if (performance.now() - shownAt >= QUEST_TAP_GUARD_MS) finish();
+    });
+    ($("app") || document.body).appendChild(root);
+    defeatNotice.el = root;
   }
 
   // --- Pilih Party (P0 v3.6 Bab 9.1) ---
@@ -3643,6 +3688,8 @@
     pickParty: pickParty,
     confirm: confirmSheet,
     battleResult: battleResult,
+    showDefeatNotice: showDefeatNotice,
+    isDefeatNoticeUp: isDefeatNoticeUp,
     closeBattleResult: closeBattleResult,
     motionOff: motionOff,
     faceEl: faceEl, // potret kecil berbingkai wajah: { id, name }

@@ -661,6 +661,21 @@
 
   // Akhir Roaming.start (kedua mesin): bersihkan peta lama, hitung ulang objek, lalu ENTER_MAP.
   // Kendali ditahan sampai done + Cerita.checkQuestTriggers selesai (B5). Peta uji tanpa ENTER_MAP.
+  // Pintu kedatangan (P0 8.10): selama ditahan, peta boleh dimulai dan digambar, tetapi kendali dan adegan
+  // ENTER_MAP menunggu. Mengembalikan fungsi pelepas (aman dipanggil lebih dari sekali).
+  const arrival = { gate: 0, next: null };
+
+  function holdArrival() {
+    const gate = ++arrival.gate;
+    return function () {
+      if (arrival.gate !== gate) return;
+      arrival.gate = 0;
+      const next = arrival.next;
+      arrival.next = null;
+      if (next) next();
+    };
+  }
+
   function finishMapStart(prevMap) {
     if (!state.active) return;
     const cur = { id: getMapKey(), mapType: state.mapType };
@@ -669,12 +684,32 @@
     refreshObjects();
     updateDangerUI();
     updatePlaceUI();
+    const session = state.sessionId;
+    holdControl();
+    if (isDefeatNoticeUp()) renderBehindNotice();
+    if (arrival.gate) arrival.next = function () { if (state.active && session === state.sessionId) announceArrival(cur, session); };
+    else announceArrival(cur, session);
+  }
+
+  function isDefeatNoticeUp() {
+    return Boolean(global.UI && typeof global.UI.isDefeatNoticeUp === 'function' && global.UI.isDefeatNoticeUp());
+  }
+
+  // Peta baru tetap digambar di balik layar Mundur yang membuka perlahan; kendali masih ditahan (state.hold).
+  function renderBehindNotice() {
+    state.flashAlpha = 0; // kilat awal laga tidak ikut terbawa
+    state.paused = false;
+    state.lastTime = 0;
+    resizeCanvas();
+    if (!state.rafId) state.rafId = global.requestAnimationFrame(loop);
+  }
+
+  function announceArrival(cur, session) {
+    holdControl();
     if (isTestMapId(cur.id)) {
       returnControl();
       return;
     }
-    const session = state.sessionId;
-    holdControl();
     const enterEvent = { type: 'ENTER_MAP', floor: state.floor, mapType: state.mapType };
     if (state.engine === 'TIERED' && tiered.map) enterEvent.mapId = tiered.map.id;
     else if (state.customMapId) enterEvent.mapId = state.customMapId;
@@ -3128,9 +3163,6 @@
     else playBGM(isSafeMapType(state.mapType) ? 'town' : 'explore');
   }
 
-  // Teks sementara (teks final dari Juru Kisah menyusul).
-  const DEFEAT_WAKE_TEXT = 'Kau tersadar di tempat yang aman.';
-
   // Konfigurasi Roaming.start dari Sistem.getDefeatPoint. Lantai memakai floorStartCfg: peta lama tanpa
   // sumber bertingkat tidak boleh menerima mapId (customMapId = benih peta lama).
   function defeatStartCfg(p) {
@@ -3144,6 +3176,8 @@
   // Akibat kalah biasa (D52; Sistem.applyBattleResult sudah memulihkan party 50%). Dipanggil setelah
   // BATTLE_END (bila ada) tanpa relocated. Pindah ke Sistem.getDefeatPoint(): kota/desa lewat
   // Sistem.enterSafeMap (di Roaming.start), keluar Dungeon L5 / Labirin = resetParty + clearCheckpoint.
+  // Urutannya P0 8.10: layar hitam (UI.showDefeatNotice), lalu di baliknya pindah dan save, dan baru sesudah
+  // layar itu selesai kendali serta adegan ENTER_MAP jalan.
   // Trap Zone, penghadang, dan mini bos tidak ditandai; quest tetap aktif. Dungeon L5 -> floor_<F> from_dungeon.
   function applyDefeatConsequence() {
     state.hold = false;
@@ -3161,13 +3195,16 @@
     }
     if (point && point.mapType) {
       logControl('DEFEAT_POINT', { from: fromKey, to: point.mapId, spawn: point.spawn });
+      const release = holdArrival();
+      if (global.UI && typeof global.UI.showDefeatNotice === 'function') global.UI.showDefeatNotice(point, release);
+      else release();
       if (point.mapId !== fromKey && isPartyDungeonMap(fromType)) {
         callSistem('resetParty');
         callSistem('clearCheckpoint');
       }
       if (global.UI && typeof global.UI.switchScreen === 'function') global.UI.switchScreen('ROAMING');
       Roaming.start(defeatStartCfg(point));
-      uiToast(DEFEAT_WAKE_TEXT, 'warn');
+      callSistem('save');
       return;
     }
     // Tanpa Sistem asli (uji mandiri): sesi peta berakhir, ke Kota Aman (perilaku lama).
@@ -5881,7 +5918,8 @@
     // PE-6a jalur ganda: peta AeternaMaps memakai mesin bertingkat, peta lain penggambar lama.
     const isTiered = state.engine === 'TIERED' && tiered.map;
     tiered.lastDt = dt;
-    if (uiBlocking()) dropInputs();
+    if (uiBlocking() || isDefeatNoticeUp()) dropInputs();
+    else if (state.hold) { holdControl(); return; } // layar Mundur selesai, giliran adegan atau releaseControl
     else if (isTiered) updateTiered(dt);
     else update(dt);
 
@@ -10630,8 +10668,7 @@
         for (let i = 0; i < tm.blend.length; i++) if (tm.blend[i]) edge++;
         return { edge: edge, ready: tm.blendCount, pages: tm.blendPages.length };
       },
-      nightTint: Object.assign({}, NIGHT_TINT),
-      defeatText: DEFEAT_WAKE_TEXT
+      nightTint: Object.assign({}, NIGHT_TINT)
     },
 
     /**
