@@ -22,7 +22,7 @@
  * Save di localStorage tidak disentuh service worker.
  * ============================================================================ */
 
-const BUILD = "v3.13-80";
+const BUILD = "v3.13-81";
 const SHELL_PREFIX = "aeterna-shell-";
 const SHELL_CACHE = SHELL_PREFIX + BUILD;
 const ASSET_VERSION = 10;

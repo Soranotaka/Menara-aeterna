@@ -25,24 +25,25 @@
       "name": "Pendarahan",
       "dotPct": 0.08,
       "maxTurns": 3,
+      "bossDotPct": 0.03,
       "blockRegen": true,
-      "desc": "DoT 8% Max HP/giliran (maks 3t), jeda regenerasi."
+      "desc": "DoT 8% Max HP/giliran (3% pada mini bos dan bos, maks 3t), jeda regenerasi."
     },
     "POISON": {
       "id": "POISON",
       "name": "Racun",
       "dotPct": 0.07,
+      "bossDotPct": 0.03,
       "defPct": -0.1,
       "maxTurns": 3,
-      "desc": "DoT 7% Max HP/giliran + DEF -10% (maks 3t)."
+      "desc": "DoT 7% Max HP/giliran (3% pada mini bos dan bos) + DEF -10% (maks 3t)."
     },
     "BLIND": {
       "id": "BLIND",
       "name": "Buta",
-      "accPct": -0.25,
-      "targetEvaPct": 0.15,
+      "missPct": 25,
       "maxTurns": 2,
-      "desc": "Akurasi -25% / EVA target +15% (2t)."
+      "desc": "Serangan 25% lebih sering meleset (2 giliran)."
     },
     "WOUNDED": {
       "id": "WOUNDED",
@@ -103,6 +104,13 @@
   "SOLO_TEMPO": {
     "spdPct": 15
   },
+  // Bertahan (P0 10.17): berlaku sampai giliran berikutnya. windowMs = tambahan jendela tangkis.
+  "GUARD_CONFIG": {
+    "dmgTakenMult": 0.60,
+    "windowMs": 25,
+    "fp": 1
+  },
+  // Kuda-kuda Sora (P0 10.15): dmgMult ke semua damage Sora, dmgTakenMult ke semua damage serangan musuh ke Sora.
   "STANCES": {
     "BALANCED": {
       "id": "BALANCED",
@@ -111,7 +119,7 @@
         "1": {
           "dmgMult": 1.0,
           "dmgTakenMult": 1.0,
-          "desc": "Kuda-kuda seimbang standar."
+          "desc": "Serang dan bertahan seimbang. Cocok jika sebagian besar serangan bisa kamu tangkis."
         },
         "2": {
           "basicFpBonus": 1,
@@ -133,23 +141,23 @@
       "name": "Vanguard Stance",
       "tiers": {
         "1": {
-          "dmgMult": 0.9,
-          "dmgTakenMult": 0.85,
+          "dmgMult": 0.85,
+          "dmgTakenMult": 0.75,
           "riposteBonusPct": 0.0,
-          "desc": "Reduksi damage masuk -15%, damage keluar -10%."
+          "desc": "Damage masuk -25%, damage keluar -15%. Untuk yang masih sering gagal menangkis."
         },
         "2": {
-          "dmgMult": 0.92,
-          "dmgTakenMult": 0.8,
+          "dmgMult": 0.87,
+          "dmgTakenMult": 0.72,
           "riposteBonusPct": 0.15,
-          "desc": "Damage masuk -20%, Riposte +15%."
+          "desc": "Damage masuk -28%, damage keluar -13%, Riposte +15%."
         },
         "3": {
-          "dmgMult": 0.95,
-          "dmgTakenMult": 0.75,
+          "dmgMult": 0.9,
+          "dmgTakenMult": 0.68,
           "riposteBonusPct": 0.2,
           "reflectPct": 15,
-          "desc": "Damage masuk -25%, Riposte +20%, pantulkan 15% damage tangkisan."
+          "desc": "Damage masuk -32%, damage keluar -10%, Riposte +20%, pantulkan 15% damage tangkisan."
         }
       }
     },
@@ -158,22 +166,22 @@
       "name": "Assault Stance",
       "tiers": {
         "1": {
-          "dmgMult": 1.2,
-          "dmgTakenMult": 1.15,
-          "desc": "Damage keluar +20%, damage masuk +15%."
+          "dmgMult": 1.3,
+          "dmgTakenMult": 1.35,
+          "desc": "Damage keluar +30%, damage masuk +35%. Untuk yang jago menangkis."
         },
         "2": {
-          "dmgMult": 1.3,
-          "dmgTakenMult": 1.15,
+          "dmgMult": 1.35,
+          "dmgTakenMult": 1.35,
           "ignoreDefPct": 10,
-          "desc": "Damage keluar +30%, abaikan 10% DEF."
+          "desc": "Damage keluar +35%, damage masuk +35%, abaikan 10% DEF."
         },
         "3": {
           "dmgMult": 1.4,
-          "dmgTakenMult": 1.15,
+          "dmgTakenMult": 1.35,
           "avShiftSelfOnCritPct": -10,
           "ignoreFlank": true,
-          "desc": "Damage keluar +40%, Crit memajukan giliran 10%, abaikan Flank."
+          "desc": "Damage keluar +40%, damage masuk +35%, Crit memajukan giliran 10%, abaikan Flank."
         }
       }
     },
@@ -6244,9 +6252,10 @@
       },
       {
         "id": "ue_wpn_bleed",
-        "label": "BLEED +20%",
+        "label": "Serangan: 20% BLEED (2 giliran)",
         "mod": {
-          "bleedChancePct": 20
+          "bleedChancePct": 20,
+          "bleedTurns": 2
         }
       },
       {
@@ -6288,14 +6297,14 @@
       },
       {
         "id": "ue_arm_regen",
-        "label": "Regen +5% HP tiap 2t",
+        "label": "Pulih 5% HP tiap 2 giliran",
         "mod": {
           "regenPct2t": 5
         }
       },
       {
         "id": "ue_arm_immune1",
-        "label": "Tahan BLEED/POISON ke-1",
+        "label": "Tahan BLEED/POISON pertama tiap laga",
         "mod": {
           "immuneFirstDot": true
         }
@@ -6527,7 +6536,8 @@
       "pricePerZone": 30,
       "baseCd": 2,
       "cures": [
-        "POISON"
+        "POISON",
+        "BLIND"
       ],
       "desc": "Cairan penawar jernih yang langsung menghapus efek racun dan kebutaan dari satu rekan."
     },

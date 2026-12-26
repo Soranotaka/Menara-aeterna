@@ -82,7 +82,7 @@ function helpers() {
 
   console.log("0. Data");
   const d = await ev(() => { const m = AeternaMaps.test_obj, f = (id) => m.objects.find((o) => o.id === id); return { reach: Roaming.checkReachability("test_obj"), trap: f(TRAP), chest: f(CHEST), gate: f(GATE), rock: f(ROCK), official: ["floor_1", "floor_2", "floor_3", "floor_4", "floor_5"].map((k) => AeternaMaps[k].objects.filter((o) => o.chestId || o.mark === false || o.cover).length).join("") }; });
-  check("BUILD v3.13-80", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-80";'));
+  check("BUILD v3.13-81", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-81";'));
   check("test_obj: semua sel, tangga, dan objek tercapai", d.reach.ok, d.reach);
   check("test_obj: peti ber-loot + TRAP dua gelombang, gerbang md_z1_2, batu kosong berteks sama; di lantai hanya peti jebakan dan batu kosong kartu PE-9c yang memakainya",
     d.chest.loot && d.trap.chestId === CHEST && d.trap.waves.length === 2 && d.trap.insightReq === undefined && d.gate.mdId === "md_z1_2" && d.rock.prop === "z1_rock_l" && d.rock.mark === false && d.rock.lockedText === PLAIN && d.official === "00221", d);
