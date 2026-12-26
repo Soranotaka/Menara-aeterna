@@ -54,6 +54,21 @@
   // (ENEMY_TIER_DEFAULTS) sengaja TIDAK disalin ke sini: tanpa data = tanpa Break Gauge, 1 slot, tanpa zirah.
   const FALLBACK_BREAK_RULES = { maxPerAction: 2, weakBonus: 1, maxBrokenPerBattle: 2, brokenPushPct: 15, brokenDamagePct: 40, maxEnemyStreak: 3, maxSingleTargetStreak: 2 };
 
+  // Cadangan uji mandiri saja (tanpa AeternaData): angka resmi di GUARD_CONFIG, STANCES, dan AILMENTS.
+  const FALLBACK_GUARD_CONFIG = { dmgTakenMult: 0.60, windowMs: 25, fp: 1 };
+  const FALLBACK_STANCES = {
+    BALANCED: { tiers: { "1": { dmgMult: 1, dmgTakenMult: 1 } } },
+    VANGUARD: { tiers: { "1": { dmgMult: 0.85, dmgTakenMult: 0.75 } } },
+    ASSAULT: { tiers: { "1": { dmgMult: 1.3, dmgTakenMult: 1.35 } } },
+    TEMPEST: { tiers: { "1": { dmgTakenOnFailParryMult: 1.15, critChainGain: 2, chainDmgBonus: [0, 0.15, 0.25, 0.35] } } }
+  };
+  const FALLBACK_AILMENTS = {
+    BLEED: { dotPct: 0.08, bossDotPct: 0.03, maxTurns: 3, blockRegen: true },
+    POISON: { dotPct: 0.07, bossDotPct: 0.03, defPct: -0.1, maxTurns: 3 },
+    BLIND: { missPct: 25, maxTurns: 2 },
+    WOUNDED: { atkPct: -0.15, healRecvPct: -0.25, maxTurns: 2 }
+  };
+
   const FALLBACK_ARCHETYPES = {
     arch_beast:      { id: "arch_beast",      name: "Serigala Liar",     weak: ["SLASH"],                 resist: ["BLUNT"],           aiTags: ["AGGRO_HIGH", "BLEED"] },
     arch_skirmisher: { id: "arch_skirmisher", name: "Penjarah Goblin",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLIND"] },
@@ -249,12 +264,12 @@
   const DEFAULT_STRIKE_POINT = { xPct: 20, yPct: 55 };
   const FALLBACK_SOLO_TEMPO = { spdPct: 15 };
 
-  // name di sini hanya cadangan uji mandiri; nama tampil dibaca dari AeternaData.CONSUMABLES (getItemData).
+  // name, healPct, cures, baseCd di sini hanya cadangan uji mandiri; nama tampil dan angka dibaca dari AeternaData.CONSUMABLES (getItemData).
   const ITEM_DEFS = {
-    potion:      { id: "potion",      name: "Potion",      cat: "POT", desc: "Pulih 30% HP",            target: "ALLY" },
-    high_potion: { id: "high_potion", name: "High Potion", cat: "POT", desc: "Pulih 50% HP",            target: "ALLY" },
-    antidote:    { id: "antidote",    name: "Antidote",    cat: "MED", desc: "Hapus Poison & Blind",    target: "ALLY" },
-    bandage:     { id: "bandage",     name: "Bandage",     cat: "MED", desc: "Hapus Bleed & +10% HP",   target: "ALLY" },
+    potion:      { id: "potion",      name: "Potion",      cat: "POT", desc: "Pulih 30% HP",            target: "ALLY", healPct: 30, baseCd: 3 },
+    high_potion: { id: "high_potion", name: "High Potion", cat: "POT", desc: "Pulih 50% HP",            target: "ALLY", healPct: 50, baseCd: 3 },
+    antidote:    { id: "antidote",    name: "Antidote",    cat: "MED", desc: "Hapus Poison & Blind",    target: "ALLY", cures: ["POISON", "BLIND"], baseCd: 2 },
+    bandage:     { id: "bandage",     name: "Bandage",     cat: "MED", desc: "Hapus Bleed & +10% HP",   target: "ALLY", cures: ["BLEED", "WOUNDED"], healPct: 10, baseCd: 2 },
     smoke_bomb:  { id: "smoke_bomb",  name: "Smoke Bomb",  cat: "UTIL",desc: "Kabur 100% (non-Boss)",   target: "NONE" },
     // revivePct resmi juga dibaca dari AeternaData.CONSUMABLES.
     revive_item: { id: "revive_item", name: "Barang Kebangkitan", cat: "REVIVE", desc: "Rekan tumbang pulih 30% HP", target: "FALLEN", revivePct: 30 }
@@ -536,6 +551,14 @@
 
   function getBreakRules() {
     return dataTable("BREAK_RULES", FALLBACK_BREAK_RULES) || {};
+  }
+
+  function getGuardConfig() {
+    return dataTable("GUARD_CONFIG", FALLBACK_GUARD_CONFIG) || {};
+  }
+
+  function getAilmentDef(type) {
+    return dataTable("AILMENTS", FALLBACK_AILMENTS)[type] || {};
   }
 
   function getDynamicScale(partySize) {
@@ -1077,8 +1100,14 @@
         dotReducePct: passiveDotReducePct,
         healEffPct: passiveHealEffPct,
         // Efek unik gear ue_wpn_break1 (Sistem.getDerivedStats uniqueMods): damage ke musuh Broken.
-        dmgVsBrokenPct: Math.max(0, Number(d.uniqueMods && d.uniqueMods.dmgVsBrokenPct) || 0)
+        dmgVsBrokenPct: Math.max(0, Number(d.uniqueMods && d.uniqueMods.dmgVsBrokenPct) || 0),
+        // ue_wpn_bleed (senjata + perisai dijumlahkan Sistem) dan ue_arm_regen.
+        bleedChancePct: Math.max(0, Number(d.uniqueMods && d.uniqueMods.bleedChancePct) || 0),
+        regenPct2t: Math.max(0, Number(d.uniqueMods && d.uniqueMods.regenPct2t) || 0)
       },
+      // ue_arm_immune1: menahan satu BLEED / POISON per laga. Ulangi membangun unit lagi, jadi kembali utuh.
+      dotImmune: !!(d.uniqueMods && d.uniqueMods.immuneFirstDot),
+      turnsTaken: 0, // giliran milik unit ini sejak laga mulai (ue_arm_regen: tiap giliran kedua)
       // Biaya stimulan (stimCost) per laga: kuota dari FIELD_MOD fieldStimQuota pasif milik unit ini.
       stimLeft: Math.max(0, Math.round(stimQuota)),
       oncePerBattleUsed: {},
@@ -1315,13 +1344,12 @@
         else if (stat === "DEF") pctSum += sumAlwaysOn(a, "PASSIVE_HOOK", "PARTY_AURA", "defPct");
         else if (stat === "EVA") flatSum += sumAlwaysOn(a, "PASSIVE_HOOK", "PARTY_AURA", "evaPct");
       }
-      // Stance Sora
-      if (u.id === "sora") {
-        if (u.stance === "ASSAULT" && stat === "ATK") pctSum += (u.stanceTier === 3 ? 40 : u.stanceTier === 2 ? 30 : 20);
-        if (u.stance === "VANGUARD" && stat === "DEF") pctSum += (u.stanceTier === 3 ? 25 : u.stanceTier === 2 ? 20 : 15);
-        if (u.stance === "TEMPEST" && stat === "ATK" && u.chain > 0) {
-          pctSum += (u.chain === 1 ? 15 : u.chain === 2 ? 25 : 35);
-        }
+      // Tempest: ATK per Chain (STANCES.TEMPEST chainDmgBonus). Kuda-kuda lain memakai dmgMult /
+      // dmgTakenMult di computeDamage, bukan stat.
+      if (stat === "ATK" && u.chain > 0) {
+        const td = getStanceTierDef(u);
+        const bonus = td && td.chainDmgBonus;
+        if (Array.isArray(bonus) && bonus.length) pctSum += numOr(bonus[Math.min(u.chain, bonus.length - 1)], 0) * 100;
       }
       // PASSIVE_HOOK ON_LOW_HP_<n> (Unbroken Grit): HP < n% (angka dari nama trigger), atk/def per Lv dari SKILLS.
       if (stat === "ATK" || stat === "DEF") {
@@ -1336,9 +1364,9 @@
 
     // Ailments
     for (let i = 0; i < u.ailments.length; i++) {
-      const al = u.ailments[i];
-      if (al.type === "POISON" && stat === "DEF") pctSum -= 10;
-      if (al.type === "WOUNDED" && stat === "ATK") pctSum -= 15;
+      const ad = getAilmentDef(u.ailments[i].type);
+      if (stat === "DEF") pctSum += numOr(ad.defPct, 0) * 100;
+      else if (stat === "ATK") pctSum += numOr(ad.atkPct, 0) * 100;
     }
 
     // Boss L70 adaptStacks
@@ -1398,16 +1426,23 @@
     return parts.join(" ");
   }
 
-  function applyAilment(target, type, chance, turns) {
+  // opts.quiet: gagal karena RES tidak ditampilkan (undian efek gear pada tiap serangan).
+  function applyAilment(target, type, chance, turns, opts) {
     if (!target || !target.alive) return false;
     const res = getEffectiveStat(target, "RES");
     const effChance = clamp(chance * (1 - res / 100), 5, 100);
     if (trueRandom() * 100 > effChance) {
-      spawnFloat(target, "RESIST", "#9aa5b8", 13);
+      if (!(opts && opts.quiet)) spawnFloat(target, "RESIST", "#9aa5b8", 13);
+      return false;
+    }
+    // ue_arm_immune1: BLEED / POISON pertama yang lolos RES ditahan, sekali per laga.
+    if (target.dotImmune && (type === "BLEED" || type === "POISON")) {
+      target.dotImmune = false;
+      spawnFloat(target, type + " DITAHAN!", "#a8e6cf", 14);
       return false;
     }
     const existing = target.ailments.find(function (a) { return a.type === type; });
-    const capTurns = (type === "BLEED" || type === "POISON") ? Math.min(3, turns) : turns;
+    const capTurns = Math.min(numOr(getAilmentDef(type).maxTurns, Infinity), turns);
     if (existing) {
       existing.turns = Math.max(existing.turns, capTurns);
     } else {
@@ -1450,13 +1485,14 @@
     const dmgType = opts.dmgType || attacker.dmgType || "SLASH";
     const flags = opts.flags || [];
     const stTier = getStanceTierDef(attacker); // Assault II: ignoreDefPct dari STANCES
+    const defTier = getStanceTierDef(defender);
     const ignoreDefPct = clamp((opts.ignoreDefPct || 0) + (attacker.passives ? attacker.passives.ignoreDef : 0) +
       numOr(stTier && stTier.ignoreDefPct, 0), 0, 85);
 
-    // Cek akurasi / EVA (Blind mengurangi akurasi -25%)
+    // Cek akurasi / EVA (BLIND menambah peluang meleset: AILMENTS.BLIND.missPct poin)
     if (flags.indexOf("IGNORE_EVA") < 0 && !opts.noMiss && !defender.broken) {
       let eva = getEffectiveStat(defender, "EVA");
-      if (hasAilment(attacker, "BLIND")) eva += 25;
+      if (hasAilment(attacker, "BLIND")) eva += numOr(getAilmentDef("BLIND").missPct, 0);
       if (trueRandom() * 100 < clamp(eva, 0, 70)) {
         return { missed: true, dmg: 0, isCrit: false, isWeak: false, isResist: false };
       }
@@ -1521,7 +1557,7 @@
 
     // Flank kawanan (jika musuh hidup >= 3 & tidak ANTI_FLANK)
     if (attacker.side === "ENEMY" && B.enemies.filter(function (e) { return e.alive; }).length >= 3) {
-      if (!(defender.id === "sora" && defender.stance === "ASSAULT" && defender.stanceTier === 3)) {
+      if (!(defTier && defTier.ignoreFlank)) {
         raw *= 1.12;
       }
     }
@@ -1542,15 +1578,14 @@
     let isCrit = forcedCrit || (trueRandom() * 100 < critChance);
     if (isCrit) raw *= 1.50;
 
-    // Mitigasi pertahanan Ally (Vanguard, Guard, Formation Guard, Tempest penalti)
+    // Kuda-kuda Sora: dmgMult ke serangan dasar, skill, dan serangan balik (bukan Raid Assist).
+    if (!opts.isAssist) raw *= numOr(stTier && stTier.dmgMult, 1);
+
+    // Damage masuk ke Ally (Bertahan, kuda-kuda, Formation Guard, Tempest penalti)
     if (defender.side === "ALLY") {
-      if (defender.guarding) raw *= 0.60;
-      if (defender.id === "sora" && defender.stance === "VANGUARD") {
-        raw *= (defender.stanceTier === 3 ? 0.75 : defender.stanceTier === 2 ? 0.80 : 0.88);
-      }
-      if (defender.id === "sora" && defender.stance === "TEMPEST" && opts.parryResult === "FAIL") {
-        raw *= 1.15;
-      }
+      if (defender.guarding) raw *= numOr(getGuardConfig().dmgTakenMult, 1);
+      raw *= numOr(defTier && defTier.dmgTakenMult, 1);
+      if (opts.parryResult === "FAIL") raw *= numOr(defTier && defTier.dmgTakenOnFailParryMult, 1);
       if (opts.isAoe) {
         const fg = B.allies.find(function (a) { return a.alive && a.formationGuard.turns > 0; });
         if (fg) raw *= (1 - fg.formationGuard.pct / 100);
@@ -1751,7 +1786,7 @@
     if (target.side === "ENEMY" && target.gateLockAction === B.actionSeq) return 0;
     let remain = dmg;
     // Zirah (armorPct): selama musuh tidak Broken, damage diterima x (1 - armorPct / 100), sesudah semua
-    // pengali lain. Berlaku juga setelah bangkit dan setelah kebal Break. opts.ignoreArmor: hanya kait uji.
+    // pengali lain. Berlaku juga setelah bangkit dan setelah kebal Break. opts.ignoreArmor: efek status dan kait uji.
     if (target.side === "ENEMY" && !target.broken && target.armorPct > 0 && remain > 0 && !opts.ignoreArmor) {
       remain = Math.max(1, Math.round(remain * (1 - target.armorPct / 100)));
     }
@@ -1920,7 +1955,8 @@
   function healUnit(target, amount) {
     if (!target || !target.alive) return 0;
     let val = Math.max(1, Math.round(amount));
-    if (hasAilment(target, "WOUNDED")) val = Math.max(1, Math.round(val * 0.75));
+    const recv = target.ailments.reduce(function (acc, a) { return acc + numOr(getAilmentDef(a.type).healRecvPct, 0); }, 0);
+    if (recv !== 0) val = Math.max(1, Math.round(val * (1 + recv)));
     const before = target.hp;
     target.hp = Math.min(target.maxHp, target.hp + val);
     const healed = target.hp - before;
@@ -2092,9 +2128,11 @@
                 bonusPct: bonusPct,
                 flags: ef.flags || [],
                 qteMult: qteMult,
-                isAoe: ef.target === "AOE"
+                isAoe: ef.target === "AOE",
+                isAssist: !!ctx.isAssist
               });
               if (!res.missed) {
+                if (ctx.hitTargets && ctx.hitTargets.indexOf(tgt) < 0) ctx.hitTargets.push(tgt);
                 // Catatan hit skill terakhir (uji & laporan), maks 50 entri.
                 B.dmgLog.push({ target: tgt.uid, dmg: res.dmg, bonusPct: bonusPct, isCrit: res.isCrit });
                 if (B.dmgLog.length > 50) B.dmgLog.shift();
@@ -2109,7 +2147,7 @@
                   // Passive hooks ON_CRIT
                   applyStanceCrit(actor);
                   if (actor.id === "sora" && actor.stance === "TEMPEST") {
-                    actor.chain = clamp(actor.chain + 2, 0, 3);
+                    actor.chain = clamp(actor.chain + numOr((getStanceTierDef(actor) || {}).critChainGain, 1), 0, 3);
                   }
                   // PASSIVE_HOOK ON_CRIT (Aliran Dua Bilah): AV diri avShiftSelfPct per Lv dari SKILLS.
                   const avCrit = sumAlwaysOn(actor, "PASSIVE_HOOK", "ON_CRIT", "avShiftSelfPct");
@@ -2490,24 +2528,42 @@
       B.allies.find(function (a) { return a.alive; }) || null;
   }
 
+  // DoT efek status (P0 10.16), pecahan HP maks per giliran: bossDotPct untuk mini bos, Extra Boss, dan Bos
+  // Labirin; mob, elite, lawan duel, dan regu memakai dotPct penuh.
+  function ailmentDotPct(unit, def) {
+    const boss = unit.side === "ENEMY" && !unit.duelistId && !!BOSS_TIERS[unit.tier];
+    return Math.max(0, boss ? numOr(def.bossDotPct, numOr(def.dotPct, 0)) : numOr(def.dotPct, 0));
+  }
+
+  const DOT_COLORS = { BLEED: "#ff6b6b", POISON: "#b197fc" };
+
   function tickStatusOnTurnStart(unit) {
     const countsItemCd = unit === getItemCdOwner(); // ditentukan sebelum DoT bisa menumbangkannya
+    let regenBlocked = false; // BLEED (blockRegen) aktif di awal giliran ini
     // DoT Ailments
     for (let i = unit.ailments.length - 1; i >= 0; i--) {
       const al = unit.ailments[i];
       // Saraf Baja (STAT_MOD dotDmgReducePct, SKILLS): DoT ke unit party dikurangi.
       const dotMult = 1 - clamp(numOr(unit.passives && unit.passives.dotReducePct, 0), 0, 100) / 100;
-      if (al.type === "BLEED") {
-        const dot = Math.max(1, Math.round(unit.maxHp * 0.08 * dotMult));
-        dealDamageToUnit(unit, dot, { noSfx: true });
-        spawnFloat(unit, "BLEED -" + dot, "#ff6b6b", 13);
-      } else if (al.type === "POISON") {
-        const dot = Math.max(1, Math.round(unit.maxHp * 0.07 * dotMult));
-        dealDamageToUnit(unit, dot, { noSfx: true });
-        spawnFloat(unit, "POISON -" + dot, "#b197fc", 13);
+      const def = getAilmentDef(al.type);
+      if (def.blockRegen) regenBlocked = true;
+      const dotPct = ailmentDotPct(unit, def);
+      if (dotPct > 0) {
+        const dot = Math.max(1, Math.round(unit.maxHp * dotPct * dotMult));
+        dealDamageToUnit(unit, dot, { noSfx: true, ignoreArmor: true }); // persen HP maks apa adanya, tanpa zirah
+        spawnFloat(unit, al.type + " -" + dot, DOT_COLORS[al.type] || "#ff6b6b", 13);
       }
       al.turns--;
       if (al.turns <= 0) unit.ailments.splice(i, 1);
+    }
+
+    // ue_arm_regen: pulih di awal setiap giliran kedua pemakai, sesudah DoT. Hitungan giliran tetap jalan selama BLEED.
+    if (unit.side === "ALLY") {
+      unit.turnsTaken++;
+      const regen = unit.passives.regenPct2t;
+      if (regen > 0 && unit.turnsTaken % 2 === 0 && !regenBlocked && unit.alive && unit.hp < unit.maxHp && B.phase !== "ENDED") {
+        healUnit(unit, unit.maxHp * regen / 100);
+      }
     }
 
     // Turunkan durasi buff / shield / guard / cooldown
@@ -2794,7 +2850,7 @@
     let b = (u.passives && u.passives.windowMs) || 0;
     b += u.gearParryWindow || 0;
     if (u.tempParryMod) b += u.tempParryMod.windowMs || 0;
-    if (u.guarding) b += 25;
+    if (u.guarding) b += numOr(getGuardConfig().windowMs, 0);
     return b;
   }
 
@@ -2890,12 +2946,15 @@
     return out;
   }
 
-  // Tingkat stance Sora dari STANCES[stance].tiers[stanceTier] (null bila tidak ada).
+  // Tingkat stance Sora dari STANCES[stance].tiers[stanceTier]; tingkat yang tidak ada di data memakai tingkat
+  // tertinggi di bawahnya (TEMPEST hanya punya I dan II). null bila stance tidak ada.
   function getStanceTierDef(u) {
     if (!u || u.id !== "sora" || !u.stance) return null;
-    const st = dataTable("STANCES", {})[u.stance];
+    const st = dataTable("STANCES", FALLBACK_STANCES)[u.stance];
     const tiers = st && st.tiers;
-    return tiers ? (tiers[String(u.stanceTier || 1)] || null) : null;
+    if (!tiers) return null;
+    for (let n = u.stanceTier || 1; n >= 1; n--) if (tiers[String(n)]) return tiers[String(n)];
+    return null;
   }
 
   // Balanced II/III: FP tambahan serangan dasar yang kena (STANCES.BALANCED.tiers[n].basicFpBonus).
@@ -3338,7 +3397,7 @@
         dealDamageToUnit(t, res.dmg, res);
         // Tekanan raid: ketukan AOE yang gagal (RAID_PRESSURE_DIVE / APEX_PRESSURE), lewat jalur damage tunggal.
         if (P.mode === "AOE" && atk.pressure && atk.pressure.pct > 0 && t.alive && B.phase !== "ENDED") {
-          const pDmg = Math.max(1, Math.round(t.maxHp * atk.pressure.pct / 100));
+          const pDmg = Math.max(1, Math.round(t.maxHp * atk.pressure.pct / 100 * numOr((getStanceTierDef(t) || {}).dmgTakenMult, 1)));
           const pDealt = dealDamageToUnit(t, pDmg, { source: atk.pressure.rule });
           spawnFloat(t, "TEKANAN -" + pDealt, "#e599f7", 12);
           (P.pressure || (P.pressure = [])).push({ id: t.id, rule: atk.pressure.rule, dmg: pDealt });
@@ -3817,8 +3876,10 @@
       for (let i = 0; i < pb.length; i++) if (pb[i] && pb[i].tag !== "BREAK") effs.push(pb[i]);
     }
 
+    const hitTargets = [];
     beginBreakAction("SKILL");
-    try { executeModularEffects(actor, effs, target, { qteMult: qteMult, skillLv: skillLv }); } finally { endBreakAction(); }
+    try { executeModularEffects(actor, effs, target, { qteMult: qteMult, skillLv: skillLv, hitTargets: hitTargets }); } finally { endBreakAction(); }
+    rollWeaponBleed(actor, hitTargets);
     // reqChain + consumeChain: Chain dipakai habis setelah efek (bonus Chain tetap berlaku untuk serangan ini)
     if (skillDef.consumeChain && skillDef.reqChain) {
       actor.chain = clamp(actor.chain - skillDef.reqChain, 0, 3);
@@ -3839,6 +3900,18 @@
   function getBasicAttackFp() {
     const cfg = dataTable("PARRY_CONFIG", null);
     return Math.max(0, Math.round(numOr(cfg && cfg.fpOnBasicAttack, 0)));
+  }
+
+  // ue_wpn_bleed: satu undian per aksi per target yang kena serangan dasar atau skill berdamage. Serangan balik
+  // dan Raid Assist tidak lewat sini. Lama BLEED = mod.bleedTurns di UNIQUE_EFFECTS.
+  function rollWeaponBleed(actor, targets) {
+    const chance = actor.side === "ALLY" ? numOr(actor.passives && actor.passives.bleedChancePct, 0) : 0;
+    if (!(chance > 0) || B.phase === "ENDED") return;
+    const ue = (dataTable("UNIQUE_EFFECTS", {}).weapon || []).find(function (e) { return e.mod && e.mod.bleedChancePct; });
+    const turns = numOr(ue && ue.mod.bleedTurns, 2);
+    for (let i = 0; i < targets.length; i++) {
+      if (targets[i].side === "ENEMY") applyAilment(targets[i], "BLEED", chance, turns, { quiet: true });
+    }
   }
 
   function doBasicAttack(actor, target) {
@@ -3874,10 +3947,11 @@
       actor.fp = clamp(actor.fp + fpGain, 0, actor.maxFp);
       const dealt = dealDamageToUnit(target, res.dmg, res);
       if (B.phase === "ENDED") return; // duel berakhir pada serangan ini
+      rollWeaponBleed(actor, [target]);
       // Serangan dasar tidak mengurangi Break.
       if (res.isCrit) applyStanceCrit(actor);
       if (actor.id === "sora" && actor.stance === "TEMPEST") {
-        actor.chain = clamp(actor.chain + (res.isCrit ? 2 : 1), 0, 3);
+        actor.chain = clamp(actor.chain + (res.isCrit ? numOr((getStanceTierDef(actor) || {}).critChainGain, 1) : 1), 0, 3);
       }
       addSupportGauge(6);
       setLog(actor.name + " menyerang " + target.name + " sebesar " + dealt + " dmg (+" + fpGain + " FP).");
@@ -3890,10 +3964,11 @@
     B.phase = "ANIMATING";
     renderActions();
     actor.guarding = true;
-    actor.fp = clamp(actor.fp + 3, 0, actor.maxFp);
+    const fpGain = Math.max(0, Math.round(numOr(getGuardConfig().fp, 0)));
+    actor.fp = clamp(actor.fp + fpGain, 0, actor.maxFp);
     playSFX("ui_click");
-    spawnFloat(actor, "GUARD +3 FP", "#74c0fc", 15);
-    setLog(actor.name + " bersiap bertahan! Damage masuk berkurang & +3 FP.");
+    spawnFloat(actor, "GUARD +" + fpGain + " FP", "#74c0fc", 15);
+    setLog(actor.name + " bersiap bertahan! Damage masuk berkurang & +" + fpGain + " FP.");
     updateHostHUD();
     scheduleNextTurn(440);
   }
@@ -3921,7 +3996,8 @@
     const item = ITEM_DEFS[itemId];
     if (!item) return;
 
-    const itemName = getItemData(itemId).name || item.name;
+    const data = getItemData(itemId);
+    const itemName = data.name || item.name;
 
     // Cek CD Potion / Med (dimodifikasi oleh Tangan Cekatan Sora)
     // Tangan Cekatan (FIELD_MOD potCdDeltaLv1 / medCdDeltaLv2 / potEffPctLv2, SKILLS) milik Sora.
@@ -3933,8 +4009,7 @@
       medCdDelta += lvGateValue(e, "medCdDelta", lv);
       potEffPct += lvGateValue(e, "potEffPct", lv);
     });
-    const potBaseCd = Math.max(0, 3 + potCdDelta); // 3 / 2 = jeda dasar Potion / Med (bukan nilai skill)
-    const medBaseCd = Math.max(0, 2 + medCdDelta);
+    const baseCd = numOr(data.baseCd, 0); // jeda dasar dari CONSUMABLES
     const potBonus = 1 + potEffPct / 100;
 
     if (item.cat === "POT" && B.potCd > 0) { setLog("Ramuan masih cooldown (" + B.potCd + " giliran)."); return; }
@@ -3968,24 +4043,18 @@
     }
 
     const t = target || actor;
-    if (itemId === "potion") {
-      B.potCd = potBaseCd;
-      healUnit(t, t.maxHp * 0.30 * potBonus);
+    if (item.cat === "POT") {
+      B.potCd = Math.max(0, baseCd + potCdDelta);
+      healUnit(t, t.maxHp * numOr(data.healPct, 0) / 100 * potBonus);
       setLog(actor.name + " memakai " + itemName + " pada " + t.name + ".");
-    } else if (itemId === "high_potion") {
-      B.potCd = potBaseCd;
-      healUnit(t, t.maxHp * 0.50 * potBonus);
-      setLog(actor.name + " memakai " + itemName + " pada " + t.name + ".");
-    } else if (itemId === "antidote") {
-      B.medCd = medBaseCd;
-      t.ailments = t.ailments.filter(function (a) { return a.type !== "POISON" && a.type !== "BLIND"; });
-      spawnFloat(t, "PENAWAR", "#a8e6cf", 14);
-      setLog(actor.name + " menetralkan racun/buta pada " + t.name + ".");
-    } else if (itemId === "bandage") {
-      B.medCd = medBaseCd;
-      t.ailments = t.ailments.filter(function (a) { return a.type !== "BLEED" && a.type !== "WOUNDED"; });
-      healUnit(t, t.maxHp * 0.10);
-      setLog(actor.name + " membalut luka " + t.name + ".");
+    } else if (item.cat === "MED") {
+      B.medCd = Math.max(0, baseCd + medCdDelta);
+      const cures = Array.isArray(data.cures) ? data.cures : [];
+      t.ailments = t.ailments.filter(function (a) { return cures.indexOf(a.type) < 0; });
+      const healPct = numOr(data.healPct, 0);
+      if (healPct > 0) healUnit(t, t.maxHp * healPct / 100);
+      if (itemId === "antidote") spawnFloat(t, "PENAWAR", "#a8e6cf", 14);
+      setLog(actor.name + (itemId === "antidote" ? " menetralkan racun/buta pada " : " membalut luka ") + t.name + ".");
     } else if (item.target === "FALLEN") {
       const wasPerma = t.permaFallen;
       reviveFallenAlly(t, getItemData(itemId).revivePct);
@@ -4140,7 +4209,7 @@
         renderActions();
       }));
 
-      B.elActions.appendChild(makeBtn("Guard (+3 FP)", "", function () {
+      B.elActions.appendChild(makeBtn("Guard (+" + Math.max(0, Math.round(numOr(getGuardConfig().fp, 0))) + " FP)", "", function () {
         doGuard(u);
       }));
 
@@ -5787,6 +5856,10 @@
       getRiseSheet: getRiseSheet,
       assist: function (id) { doRaidAssist(id); },
       flee: function () { doFlee(B.activeUnit || B.allies[0]); },
+      guard: function (allyId) { doGuard(B.allies.find(function (x) { return x.id === allyId; }) || B.activeUnit); },
+      applyAilment: applyAilment,
+      startTurn: tickStatusOnTurnStart, // awal giliran satu unit: DoT, pemulihan berkala, durasi
+      getParryWindowBonus: getParryWindowBonus,
       renderActions: renderActions,
       // Damage langsung tanpa zirah; opts.armor = true untuk ikut menghitung zirah.
       damage: function (u, dmg, opts) { return dealDamageToUnit(u, dmg, { ignoreArmor: !(opts && opts.armor) }); },
