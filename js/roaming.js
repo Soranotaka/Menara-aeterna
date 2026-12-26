@@ -365,6 +365,9 @@
     let m = /^town_z(\d+)$/.exec(s);
     let floor = null;
     let mapType = null;
+    if (s === 'village_9_hall') {
+      return Object.assign(getSafeMapInfo('village_9'), { mapId: s, parentMapId: 'village_9', name: 'Aula Desa Lantai 9' });
+    }
     if (m) { mapType = 'TOWN'; floor = (Number(m[1]) - 1) * 10 + 1; }
     else if ((m = /^village_(\d+)$/.exec(s))) { mapType = 'VILLAGE'; floor = Number(m[1]); }
     if (!mapType || !(floor >= 1 && floor <= 100) || floor % 10 === 0 || floor % 10 === 5) return null;
@@ -601,10 +604,21 @@
     }
   }
 
+  // Objek menurut ID: entri yang sedang tampil, atau entri pertama bila tidak ada yang tampil.
+  function objectById(id) {
+    const same = state.objects.filter(function (o) { return o.id === id; });
+    return same.find(function (o) { return o._visible !== false; }) || same[0] || null;
+  }
+
+  // Daftar tanpa entri tersembunyi yang ID-nya sudah diwakili entri lain (lihat objectById).
+  function shownEntries(list) {
+    return list.filter(function (o) { return o._visible !== false || objectById(o.id) === o; });
+  }
+
   // Ringkasan satu objek untuk getMapInfo (uji). solid = null di mesin lama.
   function objectInfo(o, solid) {
     return {
-      id: o.id, type: o.type, c: o.c, r: o.r, opened: Boolean(o.opened),
+      id: o.id, type: o.type, c: o.c, r: o.r, foot: { w: o.fw || 1, h: o.fh || 1 }, opened: Boolean(o.opened),
       visible: o._visible !== false, solid: solid, story: Boolean(o._story),
       state: {
         isOpen: o.isOpen, switchOn: o.switchOn, defeated: o.defeated, triggered: o.triggered,
@@ -1537,7 +1551,7 @@
     sessionId: 0,     // PE-6b: naik di tiap Roaming.start (callback lama dari peta lain diabaikan)
     lastMap: null,    // PE-6b: { id, mapType } peta terakhir yang dimulai (pembersihan saat keluar)
     timeOfDay: 'DAY', // waktu dunia yang terakhir dibaca (syncTimeOfDay)
-    mood: 'DAY',      // suasana yang digambar: DAY | DUSK | NIGHT | DUNGEON
+    mood: 'DAY',      // suasana yang digambar: DAY | DUSK | NIGHT | DUNGEON | INDOOR
     testReturn: null, // PE-6b: { floor, zone } sebelum peta uji dibuka (tombol Ke kota)
 
     particles: [],
@@ -3344,8 +3358,14 @@
     return !(o.hideFlag && sysHasFlag(o.hideFlag));
   }
 
+  // Entri ber-ID sama (orang yang berganti teks atau letak per suasana): paling banyak satu yang tampil. Bila syarat
+  // dua entri menyala bersamaan (mis. flag dari tombol TES), yang ditulis belakangan yang dipakai.
+  function isEntryShown(o) {
+    return objectFlagsOk(o) && !(o._later && o._later.some(objectFlagsOk));
+  }
+
   function computeObjectVisible(o) {
-    if (!objectFlagsOk(o)) return false;
+    if (!isEntryShown(o)) return false;
     if (isMdGate(o) && !o.discovered) return isMdCover(o);
     if (isChestTrap(o)) return false;
     if (o.type === 'MATERIAL' && o.gathered) return false;
@@ -3377,8 +3397,8 @@
   // Hanya membaca (Cerita.hasReadyTrigger, flag, isObjectUsed). Jebakan, peti, material, gerbang mini dungeon,
   // dan objek tersembunyi tidak ada di daftar jenis ini, jadi tidak pernah ditandai.
   const STORY_MARK_TYPES = ['NPC', 'FACILITY', 'BLOCKER', 'BOSS', 'INSCRIPTION', 'DOOR', 'SWITCH', 'WARP',
-    'STAIRS', 'STAIRS_NEXT', 'DUNGEON_GATE', 'VILLAGE_GATE', 'VILLAGE_EXIT', 'TOWN_GATE'];
-  const villageCache = {};
+    'STAIRS', 'STAIRS_NEXT', 'DUNGEON_GATE', 'VILLAGE_GATE', 'VILLAGE_EXIT', 'TOWN_GATE', 'ROOM_DOOR'];
+  const safeObjectCache = {};
 
   function storyReady(o, floor, mapType) {
     if (STORY_MARK_TYPES.indexOf(o.type) === -1 || o.defeated || o.opened) return false;
@@ -3391,17 +3411,35 @@
     return C.hasReadyTrigger(ev);
   }
 
-  // Ada pemicu siap di desa lantai ini? Isi desa dibaca dari pembangun peta desa (tanpa memulai peta).
-  function villageHasStory(floor) {
-    const info = getSafeMapInfo('village_' + floor);
+  // Objek dan orang di peta aman info (tanpa memulai peta): data AeternaMaps, atau pembangun peta lama (Zona 2-10).
+  function safeMapObjects(info) {
+    if (!safeObjectCache[info.mapId]) {
+      const src = getTieredSource(info.mapId);
+      safeObjectCache[info.mapId] = src
+        ? (src.npcs || []).map(function (n) { return Object.assign({}, n, { type: 'NPC' }); })
+          .concat((src.objects || []).map(function (o) { return Object.assign({}, o, { type: o.type || o.kind }); }))
+        : generateMap(info.zone, info.floor, info.mapType, info.mapId, info).objects;
+    }
+    return safeObjectCache[info.mapId];
+  }
+
+  // Ada pemicu siap di peta aman ini? Pintu ke ruangan ikut dihitung (ruangan = bagian dari desanya).
+  function safeMapHasStory(mapId) {
+    const info = getSafeMapInfo(mapId);
     if (!info) return false;
-    if (!villageCache[floor]) villageCache[floor] = generateMap(info.zone, floor, 'VILLAGE', info.mapId, info).objects;
     const S = getSistem();
-    return villageCache[floor].some(function (o) {
+    return safeMapObjects(info).some(function (o) {
       if (!objectFlagsOk(o)) return false;
       if (S.state && typeof S.isObjectUsed === 'function' && S.isObjectUsed(info.mapId, o.id)) return false;
-      return storyReady(o, floor, 'VILLAGE');
+      return storyReady(o, info.floor, info.mapType) || (!info.parentMapId && roomHasStory(o));
     });
+  }
+
+  // Pintu ke ruangan dalam (bukan pintu keluarnya) yang isinya sedang menunggu pemain.
+  function roomHasStory(o) {
+    const id = o.type === 'ROOM_DOOR' && o.target && o.target.mapId;
+    const room = id ? getSafeMapInfo(id) : null;
+    return Boolean(room && room.parentMapId && safeMapHasStory(id));
   }
 
   // Hitung ulang objek & NPC dari save: isObjectUsed, flag (showFlag/hideFlag/reqFlag NPC), pintu,
@@ -3430,10 +3468,14 @@
       o._visible = computeObjectVisible(o);
       o._story = live && o._visible && storyReady(o, state.floor, state.mapType);
       if (live && o._visible && o.type === 'VILLAGE_GATE' && !isTestMapId(mapId)) {
-        o._story = o._story || villageHasStory(state.floor);
+        o._story = o._story || safeMapHasStory('village_' + state.floor);
       }
+      if (live && o._visible && !isTestMapId(mapId)) o._story = o._story || roomHasStory(o);
     }
-    if (isTiered) rebuildTieredBlock(tiered.map);
+    if (isTiered) {
+      sendWalkersHome(tiered.map);
+      rebuildTieredBlock(tiered.map);
+    }
     if (state.nearbyObj) {
       if (!isObjectInteractable(state.nearbyObj, getSoraInsight())) state.nearbyObj = null;
       updateActionButton(); // labelnya bisa berubah (batu menjadi gerbang)
@@ -3647,6 +3689,37 @@
     return HANDOFF;
   }
 
+  // Pintu ruangan dalam: gelap, pindah peta, terang lagi (seluruhnya sekitar 0,3 detik). Kendali tetap ditahan
+  // sampai peta baru mulai. viaRoom = masih di desa yang sama: pouch tidak diisi lagi.
+  const ROOM_FADE_MS = 150;
+
+  function enterRoom(obj) {
+    const t = obj.target && typeof obj.target === 'object' ? obj.target : null;
+    if (!t || !getTieredSource(t.mapId)) {
+      uiToast('Pintunya terkunci.', 'info');
+      return undefined;
+    }
+    const session = state.sessionId;
+    const cover = document.createElement('div');
+    cover.className = 'roam-room-fade';
+    Object.assign(cover.style, {
+      position: 'absolute', inset: '0', zIndex: '60', background: '#000', opacity: '0',
+      transition: 'opacity ' + ROOM_FADE_MS + 'ms linear'
+    });
+    (document.getElementById('screen-roaming') || document.body).appendChild(cover);
+    void cover.offsetWidth; // mulai peralihan dari 0
+    cover.style.opacity = '1';
+    setTimeout(function () {
+      if (session === state.sessionId && state.active) {
+        state.hold = false;
+        Roaming.start({ mapId: t.mapId, spawn: t.spawn || 'default', viaRoom: true, onExitTown: state.config.onExitTown });
+      }
+      cover.style.opacity = '0';
+      setTimeout(function () { cover.remove(); }, ROOM_FADE_MS);
+    }, ROOM_FADE_MS);
+    return HANDOFF;
+  }
+
   // ---------- Isi peti & titik material ----------
   function materialText(id) {
     const H = global.AeternaData && global.AeternaData.helpers;
@@ -3781,6 +3854,9 @@
       Roaming.start(floorStartCfg(targetFloor, obj.type === 'TOWN_GATE' ? 'from_town' : 'from_village'));
       return HANDOFF;
     },
+
+    // Pintu ruangan dalam (P0 Bab 8.2g): layar gelap sebentar, lalu peta target. Bisa dipakai berulang.
+    ROOM_DOOR: function (obj) { return enterRoom(obj); },
 
     // Peta uji (test_*): seperti STAIRS_NEXT, pindah lantai dimatikan.
     VILLAGE_GATE: function () {
@@ -6060,6 +6136,10 @@
     z1_rock_s: { fallbackH: 36, color: '#6b6b66' },
     torch: { light: true, lightY: 112, fallbackH: 110, color: '#6b4226' },
     lamp_post: { light: true, lightY: 120, fallbackH: 128, color: '#334155' },
+    z1_campfire: { light: true, lightY: 52, fallbackH: 64, color: '#6b4226' },
+    z1_fireplace: { light: true, lightY: 48, fallbackH: 160, color: '#6b6b66' },
+    // wall = menempel di muka dinding di selnya: tidak menghalangi, tanpa bayangan di tanah.
+    z1_wall_lamp: { light: true, lightY: 62, wall: true, fallbackH: 64, color: '#334155' },
     chest_closed: { fallbackH: 48, color: '#7a5230' },
     chest_open: { fallbackH: 48, color: '#7a5230' }
   };
@@ -6177,6 +6257,29 @@
     return col;
   }
 
+  // Layanan (P0 Bab 8.2f): FACILITY { serviceId }. Panelnya sama dengan peta lama. Tempa hanya di kota (D82).
+  const SERVICES = {
+    market: { panel: 'market', tab: 'PASAR', prop: 'z1_fac_market', label: 'Masuk Pasar' },
+    forge: { panel: 'market', tab: 'TEMPA', prop: 'z1_fac_forge', label: 'Masuk Bengkel Tempa', townOnly: true },
+    quest_board: { panel: 'quest', tab: null, prop: 'z1_fac_quest', label: 'Buka Papan Quest' },
+    inn: { facility: 'inn', prop: 'z1_fac_inn', label: 'Menginap di Penginapan' }
+  };
+
+  // Lengkapi objek FACILITY dari serviceId. false = layanan tidak tersedia di peta ini: tidak dipasang, tidak digambar.
+  function prepareService(tm, obj) {
+    const sv = SERVICES[obj.serviceId];
+    if (!sv || (sv.townOnly && tm.mapType !== 'TOWN')) {
+      warnMap(tm, obj.id + ': layanan ' + obj.serviceId + ' tidak tersedia di peta ini.');
+      return false;
+    }
+    if (sv.facility) obj.facility = sv.facility;
+    else { obj.panel = sv.panel; obj.tab = sv.tab; }
+    obj.prop = obj.prop || sv.prop;
+    obj.label = obj.label || sv.label;
+    obj.foot = obj.foot || { w: 3, h: 2 };
+    return true;
+  }
+
   // ---------- Peta: sumber data & penguraian ----------
   function getAeternaMaps() {
     return global.AeternaMaps && typeof global.AeternaMaps === 'object' ? global.AeternaMaps : null;
@@ -6203,6 +6306,13 @@
     const ids = [cfg.mapId, cfg.customMapId, impliedMapId(cfg)];
     for (let i = 0; i < ids.length; i++) {
       if (getTieredSource(ids[i])) return ids[i];
+    }
+    // Kota/desa tanpa ID (save lama, tombol TES): kota zona atau desa lantai itu bila petanya sudah ada.
+    if (isSafeMapType(cfg.mapType)) {
+      const w = getSistem().state && getSistem().state.world;
+      const floor = clamp(cfg.floor || (w && w.floor) || 1, 1, 100);
+      const safe = resolveSafeMap(cfg, floor, clamp(cfg.zone || Math.ceil(floor / 10), 1, 10));
+      if (safe && getTieredSource(safe.mapId)) return safe.mapId;
     }
     return null;
   }
@@ -6240,7 +6350,7 @@
     const legends = M.LEGEND || {};
     const zone = clamp(Math.floor(Number(src.zone)) || 1, 1, 10);
     const legend = legends[src.legend || ('z' + zone)] || legends.z1 || {};
-    const light = ['DAY', 'DUSK', 'DUNGEON'].indexOf(String(src.light || '').toUpperCase()) !== -1
+    const light = ['DAY', 'DUSK', 'DUNGEON', 'INDOOR'].indexOf(String(src.light || '').toUpperCase()) !== -1
       ? String(src.light).toUpperCase() : 'DAY';
     const mapType = MAP_TYPES_KNOWN.indexOf(src.mapType) !== -1 ? src.mapType : 'FLOOR';
     const maxSide = isTestMapId(src.id) ? MAX_TEST_MAP_SIDE : mapType === 'FLOOR' ? MAX_FLOOR_SIDE : MAX_MAP_SIDE;
@@ -6261,6 +6371,7 @@
       tile: new Array(n), faceName: new Array(n),
       walk: new Uint8Array(n), isVoid: new Uint8Array(n), voidRow: new Uint8Array(h), height: new Int8Array(n), block: new Uint8Array(n),
       staticBlock: null,
+      wide: [], // objek bertapak lebih dari satu sel
       noGo: new Uint8Array(n), blockRev: 0, actors: [], // sel terlarang untuk monster & orang yang berjalan
       stairBottom: new Uint8Array(n), stairTop: new Uint8Array(n),
       edge: new Uint8Array(n), face: new Uint8Array(n), faceKind: new Uint8Array(n), ao: new Uint8Array(n),
@@ -6360,9 +6471,14 @@
       const item = {
         kind: 'PROP', name: String(p.prop), c: c, r: r, fw: fw, fh: fh, footRow: footRow, tier: tier,
         x: (c + fw / 2) * TT, footY: (footRow + 1) * TT - tier * TL,
-        solid: p.solid !== false, top: def.top || null, split: def.split || 0,
+        solid: p.solid !== false && !def.wall, top: def.top || null, split: def.split || 0,
         light: Boolean(def.light), lightY: def.lightY || 96, topAlpha: 1, def: def
       };
+      if (def.wall) {
+        // Muka dinding berakhir di permukaan sel selatannya.
+        const is = tIdx(tm, c, footRow + 1);
+        item.footY = (footRow + 1) * TT - (is < 0 || tm.isVoid[is] ? 0 : tm.height[is]) * TL - 6;
+      }
       if (item.solid) {
         for (let rr = r; rr <= footRow; rr++) {
           for (let cc = c; cc < c + fw; cc++) {
@@ -6389,7 +6505,14 @@
       obj.r = r;
       obj.tier = tm.isVoid[i] ? 0 : tm.height[i];
       obj.footY = (r + 1) * TT - obj.tier * TL;
-      obj.x = c * TT + TT / 2;
+      // Tapak lebar (foot, untuk benda dan bangunan): (col,row) = titik pijak, tengah bawah gambarnya.
+      obj.fw = clamp(Math.floor(Number(obj.foot && obj.foot.w)) || 1, 1, 8);
+      obj.fh = clamp(Math.floor(Number(obj.foot && obj.foot.h)) || 1, 1, 8);
+      obj.fc = c - Math.floor(obj.fw / 2);
+      obj.x = (obj.fc + obj.fw / 2) * TT;
+      if (obj.fw * obj.fh > 1) tm.wide.push(obj);
+      const pd = obj.type !== 'NPC' && PROP_DEFS[obj.prop];
+      if (pd && pd.light) tm.lights.push({ x: obj.x, footY: obj.footY, lightY: pd.lightY || 96 });
       tm.objects.push(obj);
       tm.entsByRow[r].push(obj);
     }
@@ -6399,7 +6522,7 @@
       addEntity({
         id: String(npc.id), type: 'NPC', charId: npc.charId || 'npc_villager',
         dir: DIR_VEC[dir] ? dir : 'DOWN', name: npc.name || 'Warga',
-        fallbackText: npc.fallbackText || npc.text || '...', talk: npc.talk,
+        fallbackText: npc.fallbackText || npc.text || '...', talk: npc.talk || SAFE_NPC_TALK[npc.id],
         reqFlag: npc.reqFlag || null, hideFlag: npc.hideFlag || null,
         bark: (Array.isArray(npc.bark) ? npc.bark : []).filter(function (t) { return typeof t === 'string' && t; }),
         roam: clamp(Math.floor(Number(npc.roam)) || 0, 0, 3),
@@ -6415,6 +6538,8 @@
       delete obj.row;
       // "tier" di data objek = tingkat musuh (MINI_BOSS/ELITE); di mesin bertingkat obj.tier = tingkat tanah.
       if (typeof o.tier === 'string') obj.enemyTier = o.tier.toUpperCase();
+      if (obj.type === 'FACILITY' && obj.serviceId && !prepareService(tm, obj)) return;
+      if (obj.type === 'WARP' && !obj.warpFloor) obj.warpFloor = tm.floor;
       if (obj.type === 'CHEST') {
         obj.opened = false;
         obj.locked = Boolean(o.locked);
@@ -6446,12 +6571,19 @@
       else warnMap(tm, t.id + ': chestId butuh mode WAVE dan CHEST ber-id itu di peta yang sama.');
     });
 
-    // Uji keterjangkauan memakai sel solid tanpa penghalang yang bisa hilang (pintu, penghadang, bos).
+    // Orang yang sama di beberapa suasana (ID sama): tiap entri tahu entri sesudahnya (isEntryShown).
+    const byId = {};
+    tm.objects.forEach(function (o) {
+      (byId[o.id] || []).forEach(function (p) { (p._later = p._later || []).push(o); });
+      (byId[o.id] = byId[o.id] || []).push(o);
+    });
+
+    // Uji keterjangkauan memakai sel solid tanpa penghalang yang bisa hilang (pintu, penghadang, bos). Kota dan desa:
+    // per suasana, hanya yang tampil menurut flag sekarang.
     tm.block.set(tm.staticBlock);
     tm.objects.forEach(function (o) {
-      if (!o.solid || TIERED_GATE_TYPES.indexOf(o.type) !== -1) return;
-      const i = tIdx(tm, o.c, o.r);
-      if (i >= 0) tm.block[i] = 1;
+      if (!o.solid || TIERED_GATE_TYPES.indexOf(o.type) !== -1 || !countsForReach(tm, o)) return;
+      forFootCells(tm, o, function (i) { tm.block[i] = 1; });
     });
 
     // Titik muncul { c, r, dir }. default wajib; tidak sah = sel pertama yang bisa dilewati.
@@ -6486,8 +6618,48 @@
     DOOR: 'Periksa Pintu', SWITCH: 'Tarik Tuas', SAFE_SPOT: 'Istirahat (Safe Spot)', BLOCKER: 'Periksa',
     BOSS: 'Hadapi', STAIRS_NEXT: 'Naik Tangga', PORTAL_EXIT: 'Keluar', DUNGEON_GATE: 'Gerbang Dungeon',
     INSCRIPTION: 'Baca Prasasti', STAIRS_DOWN: 'Turun Tangga', VILLAGE_GATE: 'Masuk Desa', VILLAGE_EXIT: 'Keluar Desa',
-    TOWN_GATE: 'Keluar Kota', MATERIAL: 'Ambil', CAMP: 'Pos Istirahat', MONSTER: 'Hadapi'
+    TOWN_GATE: 'Keluar Kota', MATERIAL: 'Ambil', CAMP: 'Pos Istirahat', MONSTER: 'Hadapi',
+    WARP: 'Sentuh Kristal Warp', ROOM_DOOR: 'Masuk'
   };
+
+  // ---------- Tapak objek ----------
+  function forFootCells(tm, o, fn) {
+    for (let r = o.r - (o.fh || 1) + 1; r <= o.r; r++) {
+      for (let c = o.fw > 1 ? o.fc : o.c, k = 0; k < (o.fw || 1); k++) {
+        const i = tIdx(tm, c + k, r);
+        if (i >= 0) fn(i, c + k, r);
+      }
+    }
+  }
+
+  function coversCell(o, c, r) {
+    const left = o.fw > 1 ? o.fc : o.c;
+    return c >= left && c < left + (o.fw || 1) && r <= o.r && r > o.r - (o.fh || 1);
+  }
+
+  // Sel yang menempel pada tapak objek dan setingkat dengannya: dari sini objek bisa dipakai.
+  function forTouchCells(tm, o, fn) {
+    const tier = tm.height[tIdx(tm, o.c, o.r)];
+    forFootCells(tm, o, function (i, c, r) {
+      STEPS4.forEach(function (d) {
+        const j = tIdx(tm, c + d[0], r + d[1]);
+        if (j >= 0 && !coversCell(o, c + d[0], r + d[1]) && tm.height[j] === tier) fn(j);
+      });
+    });
+  }
+
+  // Arah dari sel (c, r) ke objek yang menempel, atau null. first = arah yang diutamakan.
+  function dirToObject(o, c, r, first) {
+    return [first, 'UP', 'DOWN', 'LEFT', 'RIGHT'].find(function (d) {
+      return d && coversCell(o, c + DIR_VEC[d][0], r + DIR_VEC[d][1]);
+    }) || null;
+  }
+
+  function countsForReach(tm, o) {
+    return !isSafeMapType(tm.mapType) || isEntryShown(o);
+  }
+
+  const KEEP_CLEAR_TYPES = ['FACILITY', 'WARP', 'ROOM_DOOR', 'TOWN_GATE', 'VILLAGE_EXIT'];
 
   // Sel solid = prop + NPC/objek yang tampil dan solid saat ini (B1: objek tak tampil tidak solid).
   function rebuildTieredBlock(tm) {
@@ -6499,8 +6671,13 @@
       const o = tm.objects[k];
       const i = tIdx(tm, o.c, o.r);
       if (i < 0 || o.type === 'MONSTER') continue; // monster tidak menghalangi: disentuh = tempur
-      if ((o._visible !== false || isMdGate(o)) && !(o.type === 'DOOR' && o.isOpen)) tm.noGo[i] = 1;
-      if (isObjectSolidNow(o)) tm.block[i] = 1;
+      const solid = isObjectSolidNow(o);
+      if ((o._visible !== false || isMdGate(o)) && !(o.type === 'DOOR' && o.isOpen)) forFootCells(tm, o, function (j) { tm.noGo[j] = 1; });
+      if (solid) forFootCells(tm, o, function (j) { tm.block[j] = 1; });
+      // Kota dan desa: orang yang berjalan tidak berhenti di depan pintu, layanan, warp, atau gerbang.
+      if (o._visible !== false && isSafeMapType(tm.mapType) && KEEP_CLEAR_TYPES.indexOf(o.type) !== -1) {
+        forTouchCells(tm, o, function (j) { tm.noGo[j] = 1; });
+      }
     }
     tm.blockRev++;
     // Minimap menggambar sel solid: gambar ulang hanya bila ada yang berubah.
@@ -6551,14 +6728,11 @@
     });
     const objectsBad = tm.objects.filter(function (o) {
       if (isChestTrap(o)) return false; // tidak diinjak: selnya bebas, boleh sama dengan petinya
-      const i = tIdx(tm, o.c, o.r);
-      if (!o.solid) return !seen[i];
-      const nb = [[0, -1], [0, 1], [-1, 0], [1, 0]];
-      for (let k = 0; k < 4; k++) {
-        const j = tIdx(tm, o.c + nb[k][0], o.r + nb[k][1]);
-        if (j >= 0 && seen[j] && tm.height[j] === tm.height[i]) return false;
-      }
-      return true;
+      if (!countsForReach(tm, o)) return false;
+      if (!o.solid) return !seen[tIdx(tm, o.c, o.r)];
+      let touched = false;
+      forTouchCells(tm, o, function (j) { if (seen[j]) touched = true; });
+      return !touched;
     }).map(function (o) { return o.id; });
     const ok = passable > 0 && reached === passable && stairsBad.length === 0 && objectsBad.length === 0;
     return {
@@ -7143,7 +7317,8 @@
     const list = tm.entsByRow[r];
     for (let i = 0; i < list.length; i++) if (list[i].c === c && list[i].r === r && list[i]._visible !== false) return list[i];
     // Yang sedang melangkah ke utara masih digambar di baris asalnya.
-    return tm.actors.find(function (o) { return o.c === c && o.r === r && o._visible !== false; }) || null;
+    return tm.actors.find(function (o) { return o.c === c && o.r === r && o._visible !== false; }) ||
+      tm.wide.find(function (o) { return o._visible !== false && coversCell(o, c, r); }) || null;
   }
 
   // Jebakan TRAP baru yang masih aktif di sel ini (tampil maupun tersembunyi).
@@ -7274,11 +7449,7 @@
       }
     });
     if (obj) {
-      const oi = tIdx(tm, obj.c, obj.r);
-      [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (d) {
-        const j = tIdx(tm, obj.c + d[0], obj.r + d[1]);
-        if (j >= 0 && tm.height[j] === tm.height[oi]) goal[j] = 1;
-      });
+      forTouchCells(tm, obj, function (j) { goal[j] = 1; });
     } else {
       const gi = tIdx(tm, goalC, goalR);
       if (gi < 0) return null;
@@ -7330,6 +7501,17 @@
     return null;
   }
 
+  // Kota dan desa: orang yang berjalan baru saja menempati jalur ketuk. Cari jalan memutar ke tujuan yang sama.
+  function detourTapWalk(tm, next) {
+    if (!isSafeMapType(tm.mapType)) return false;
+    const target = tiered.autoTarget;
+    const goal = tiered.path.length ? tiered.path[tiered.path.length - 1] : next;
+    const path = target ? tieredPathTo(target.c, target.r, target) : tieredPathTo(goal.c, goal.r, null);
+    if (!path || (!path.length && !target)) return false;
+    tiered.path = path;
+    return true;
+  }
+
   function updateTiered(dt) {
     const tm = tiered.map;
     const p = tiered.player;
@@ -7364,13 +7546,13 @@
         const next = tiered.path.shift();
         const blocked = !monstersHarmless() && monsterAt(tm, next.c, next.r); // monster menghadang jalur ketuk: berhenti
         const dir = next.r < p.r ? 'UP' : next.r > p.r ? 'DOWN' : next.c < p.c ? 'LEFT' : 'RIGHT';
-        if (blocked || !tieredTryStep(dir)) stopTapWalk();
+        if (blocked || (!tieredTryStep(dir) && !detourTapWalk(tm, next))) stopTapWalk();
       } else if (tiered.autoTarget) {
         const target = tiered.autoTarget;
         tiered.autoTarget = null;
-        const dc = target.c - p.c, dr = target.r - p.r;
-        if (Math.abs(dc) + Math.abs(dr) === 1) {
-          p.dir = dr < 0 ? 'UP' : dr > 0 ? 'DOWN' : dc < 0 ? 'LEFT' : 'RIGHT';
+        const dir = dirToObject(target, p.c, p.r, p.dir);
+        if (dir) {
+          p.dir = dir;
           state.nearbyObj = target;
           updateActionButton();
           executeContextAction();
@@ -7534,6 +7716,25 @@
     o.step = null;
     moveEntityRow(tm, o, o.r);
     return false;
+  }
+
+  // Kota dan desa: saat ada orang yang baru tampil atau hilang, yang berjalan kembali ke tempatnya, supaya orang baru
+  // tidak muncul di sel yang sedang dipakai.
+  function sendWalkersHome(tm) {
+    if (!isSafeMapType(tm.mapType)) return;
+    const shown = tm.objects.map(function (o) { return o._visible === false ? '0' : '1'; }).join('');
+    const changed = tm.shownKey !== undefined && tm.shownKey !== shown;
+    tm.shownKey = shown;
+    if (!changed) return;
+    tm.actors.forEach(function (o) {
+      if (o.type !== 'NPC' || !o.roam || isPlayerOn(o.homeC, o.homeR)) return;
+      o.step = null;
+      o.c = o.homeC;
+      o.r = o.homeR;
+      o.x = (o.c + 0.5) * TT;
+      o.footY = (o.r + 1) * TT - o.tier * TL;
+      moveEntityRow(tm, o, o.r);
+    });
   }
 
   function canActorEnter(tm, o, nc, nr) {
@@ -8018,7 +8219,7 @@
 
   function drawTieredProp(ctx, item) {
     const img = kindImage('prop', item.name);
-    drawShadow(ctx, item.x, item.footY, Math.max(18, item.fw * TT * 0.38));
+    if (!item.def || !item.def.wall) drawShadow(ctx, item.x, item.footY, Math.max(18, item.fw * TT * 0.38));
     const shear = item.name === 'z1_bush' ? bushShear(item.x, item.footY) : 0;
     if (img && shear) {
       ctx.save();
@@ -8092,9 +8293,10 @@
       }
       return;
     }
+    if (o.noDraw) return; // menumpang di gambar lain (tangga, bara tempa, pintu aula)
     // Prasasti ber-prop: digambar seperti prop peta. Tanpa prop atau gambarnya belum/gagal dimuat: kotak di bawah.
     if (o.type === 'INSCRIPTION' && o.prop && kindImage('prop', o.prop)) {
-      drawTieredProp(ctx, { name: o.prop, x: o.x, footY: o.footY, fw: 1 });
+      drawTieredProp(ctx, { name: o.prop, x: o.x, footY: o.footY, fw: o.fw, def: PROP_DEFS[o.prop] });
       return;
     }
     const fn = TIERED_ENTITY_DRAW[o.type];
@@ -8394,6 +8596,17 @@
       drawShadow(ctx, o.x, o.footY, 34);
       drawPropOr(ctx, o, 'z1_town_gate', 104, '#8d8270', '#facc15');
     },
+    FACILITY: function (ctx, o) {
+      drawShadow(ctx, o.x, o.footY, o.fw * TT * 0.38);
+      drawPropOr(ctx, o, o.prop, 120, '#6f5443', '#facc15');
+    },
+    WARP: function (ctx, o) {
+      drawPropOr(ctx, o, 'z1_warp', 24, '#5a6b86', '#67e8f9');
+    },
+    ROOM_DOOR: function (ctx, o) {
+      if (!o.prop) return; // pintunya bagian dari gambar bangunan
+      drawPropOr(ctx, o, o.prop, 92, '#6b4a2e', '#3b2716');
+    },
     MD_GATE: function (ctx, o) {
       if (isMdCover(o)) {
         kindImage('prop', 'z1_md_gate'); // sudah termuat saat batunya bergeser
@@ -8461,7 +8674,7 @@
     for (let i = 0; i < tm.objects.length; i++) {
       const o = tm.objects[i];
       if (o._visible === false) continue;
-      let lift = o.type === 'BOSS' ? 180 : 122;
+      let lift = o.type === 'BOSS' ? 180 : o.type === 'FACILITY' ? 210 : 122;
       if (o.type === 'VILLAGE_GATE') {
         const label = 'Desa Singgah';
         const ly = o.footY - 134;
@@ -8478,7 +8691,7 @@
         lift = 172;
       } else if (hasScrollMark(o)) {
         // Tetap tampil sesudah dibaca; di atas label aksi saat pemain di sebelahnya. "!" selalu di atas gulungan.
-        const up = state.nearbyObj === o ? 142 : 88;
+        const up = state.nearbyObj === o ? 142 : o.noDraw ? 44 : 88;
         drawScrollMark(ctx, o.x, o.footY - up + (natureFull() ? bob : 0), 1);
         lift = up + 42;
       } else if (state.nearbyObj === o && o.type !== 'BOSS') {
@@ -8506,13 +8719,14 @@
     st.cellsTotal = tm.w * tm.h; st.propsTotal = tm.props.length; st.entitiesTotal = tm.objects.length + 1;
     st.frames++;
     const dark = tm.light === 'DUNGEON';
-    const bd = tm.backdrop || {};
+    const indoor = tm.light === 'INDOOR';
+    const bd = indoor ? {} : tm.backdrop || {};
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = dark ? '#030304' : '#0b0f14';
+    ctx.fillStyle = dark ? '#030304' : indoor ? '#0f0b09' : '#0b0f14';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(k, 0, 0, k, 0, 0);
 
@@ -8710,6 +8924,9 @@
     ctx.setTransform(k, 0, 0, k, 0, 0);
     if (dark) {
       renderTieredDarkness(ctx, v, camX, camY, foot, full);
+    } else if (indoor) {
+      ctx.fillStyle = INDOOR_TINT[state.timeOfDay];
+      ctx.fillRect(0, 0, v.vw, v.vh);
     } else if (state.mood === 'DUSK') {
       drawDusk(ctx, v.vw, v.vh);
     } else if (full && !night) {
@@ -8740,7 +8957,7 @@
     ctx.fillText(tm.name, v.vw - 16, 90);
 
     // (7) Tilt-shift: pita 15% atas & bawah dikaburkan bertahap (perkecil-perbesar, tanpa filter blur).
-    if (full) applyTiltShift(ctx, canvas);
+    if (full && !indoor) applyTiltShift(ctx, canvas);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     if (t0) {
@@ -8986,9 +9203,15 @@
       const c = Math.floor(lx / TT);
       const r = Math.floor((ly + t * TL) / TT);
       const i = tIdx(tm, c, r);
-      if (i >= 0 && !tm.isVoid[i] && tm.height[i] === t) return { c: c, r: r };
+      if (i >= 0 && !tm.isVoid[i] && tm.height[i] === t) return { c: c, r: r, x: lx, y: ly };
     }
     return null;
+  }
+
+  function personInFrontAt(tm, hit) {
+    return tm.objects.find(function (o) {
+      return o.type === 'NPC' && o._visible !== false && Math.abs(hit.x - o.x) <= 24 && hit.y <= o.footY && hit.y >= o.footY - 88;
+    }) || null;
   }
 
   function tieredTap(e) {
@@ -8998,12 +9221,16 @@
     if (!hit) return;
     const ins = getSoraInsight();
     // Yang sedang melangkah juga bisa diketuk di sel asalnya.
-    const obj = tieredObjectAt(hit.c, hit.r) || tm.actors.find(function (o) {
+    let obj = tieredObjectAt(hit.c, hit.r) || tm.actors.find(function (o) {
       return o.step && o._visible !== false && o.step.fc === hit.c && o.step.fr === hit.r;
     }) || null;
+    // Orang di depan bangunan: kepala dan badannya menutupi sel bangunan. Yang diketuk = yang tampak.
+    if (obj && obj.fw * obj.fh > 1) obj = personInFrontAt(tm, hit) || obj;
     const tappable = obj && isObjectInteractable(obj, ins) ? obj : null;
-    if (tappable && !p.moving && Math.abs(tappable.c - p.c) + Math.abs(tappable.r - p.r) === 1 &&
-        tm.height[tIdx(tm, tappable.c, tappable.r)] === tm.height[tIdx(tm, p.c, p.r)]) {
+    const face = tappable && !p.moving && tm.height[tIdx(tm, tappable.c, tappable.r)] === tm.height[tIdx(tm, p.c, p.r)]
+      ? dirToObject(tappable, p.c, p.r, p.dir) : null;
+    if (face) {
+      if (isSafeMapType(tm.mapType)) p.dir = face; // tombol aksi sesudahnya tetap menunjuk yang diketuk
       state.nearbyObj = tappable;
       executeContextAction();
       return;
@@ -9070,7 +9297,7 @@
 
     const safeInfo = isSafeMapType(tm.mapType) ? getSafeMapInfo(tm.id) : null;
     if (safeInfo) {
-      if (callSistem('enterSafeMap', tm.id) === null && typeof sistem.autoRefillPouch === 'function') sistem.autoRefillPouch();
+      if (callSistem('enterSafeMap', tm.id, { keepPouch: Boolean(cfg.viaRoom) }) === null && typeof sistem.autoRefillPouch === 'function') sistem.autoRefillPouch();
     } else {
       callSistem('setLocation', { floor: tm.floor, zone: tm.zone, locationType: tm.mapType });
     }
@@ -9093,10 +9320,11 @@
     else if (sv && typeof sv === 'object') {
       const c = Math.floor(Number(sv.col)), r = Math.floor(Number(sv.row));
       const d = String(sv.dir || 'UP').toUpperCase();
-      // Zona Lantai: posisi save dari bentuk peta lama bisa jatuh di balik penghadang yang masih ada; sel yang
-      // belum bisa dicapai dari titik masuk memakai spawns.default.
+      // Zona Lantai, kota, dan desa: posisi save dari bentuk peta lama bisa jatuh di balik penghadang atau di tempat
+      // terkurung; sel yang belum bisa dicapai dari titik masuk memakai spawns.default.
       const def = tm.spawns.default;
-      if (tPassable(tm, tIdx(tm, c, r)) && (tm.mapType !== 'FLOOR' || tieredFlood(tm, def.c, def.r)[tIdx(tm, c, r)])) {
+      const checked = tm.mapType === 'FLOOR' || isSafeMapType(tm.mapType);
+      if (tPassable(tm, tIdx(tm, c, r)) && (!checked || tieredFlood(tm, def.c, def.r)[tIdx(tm, c, r)])) {
         sp = { c: c, r: r, dir: DIR_VEC[d] ? d : 'UP' };
       }
     }
@@ -9316,7 +9544,7 @@
   // 13c. WAKTU (P0 v3.12 D78, Bab 8.5b) DAN GERAK ALAM (Bab 8.2d, D88)
   // --------------------------------------------------------------------------
   // Waktu hanya DIBACA dari world.timeOfDay: saat peta dimulai dan setiap kali kendali kembali ke pemain.
-  // state.mood = suasana yang digambar: DAY | DUSK | NIGHT | DUNGEON.
+  // state.mood = suasana yang digambar: DAY | DUSK | NIGHT | DUNGEON | INDOOR.
   // ==========================================================================
   // >>> SETELAN PEKAT MALAM (satu-satunya tempat): lapisan biru rata di atas peta. alpha 0 = seperti siang, 1 = biru penuh.
   const NIGHT_TINT = { r: 14, g: 28, b: 92, alpha: 0.42 };
@@ -9330,8 +9558,11 @@
   const LIGHT_MOOD = {
     DAY: { DAY: 'DAY', DUSK: 'DUSK', NIGHT: 'NIGHT' },
     DUSK: { DAY: 'DUSK', DUSK: 'DUSK', NIGHT: 'NIGHT' },
-    DUNGEON: { DAY: 'DUNGEON', DUSK: 'DUNGEON', NIGHT: 'DUNGEON' }
+    DUNGEON: { DAY: 'DUNGEON', DUSK: 'DUNGEON', NIGHT: 'DUNGEON' },
+    INDOOR: { DAY: 'INDOOR', DUSK: 'INDOOR', NIGHT: 'INDOOR' }
   };
+  // Ruangan dalam: cahaya hangat rata (FULL dan LITE); senja dan malam hanya sedikit lebih pekat.
+  const INDOOR_TINT = { DAY: 'rgba(255,176,96,0.10)', DUSK: 'rgba(214,118,52,0.16)', NIGHT: 'rgba(150,78,44,0.24)' };
 
   // Peta generator (mesin lama) tidak punya field light: dungeon = DUNGEON, selain itu DAY.
   function currentMapLight() {
@@ -9549,7 +9780,7 @@
     const isTiered = state.engine === 'TIERED' && tiered.map;
     nature.t = 0;
     nature.tuftRows = []; nature.birds = []; nature.leaves = []; nature.flies = []; nature.clouds = [];
-    nature.on = state.mood !== 'DUNGEON' && !isDungeonScale(state.mapType);
+    nature.on = state.mood !== 'DUNGEON' && state.mood !== 'INDOOR' && !isDungeonScale(state.mapType);
     if (!nature.on) return;
     nature.cellW = isTiered ? TT : TILE_W;
     nature.cellH = isTiered ? TT : TILE_H;
@@ -10161,7 +10392,7 @@
         return {
           engine: 'TIERED', mapId: tm.id, mapType: tm.mapType, floor: tm.floor, zone: tm.zone,
           customMapId: tm.id, w: tm.w, h: tm.h, light: tm.light,
-          objects: tm.objects.map(function (o) { return objectInfo(o, tm.block[tIdx(tm, o.c, o.r)] === 1); }),
+          objects: shownEntries(tm.objects).map(function (o) { return objectInfo(o, tm.block[tIdx(tm, o.c, o.r)] === 1); }),
           props: tm.props.map(function (it) { return { prop: it.name, c: it.c, r: it.r, w: it.fw, h: it.fh, tier: it.tier, solid: it.solid }; }),
           stairs: tm.stairs.map(function (st) { return { c: st.c, r: st.r }; }),
           spawns: tSpawns, walkable: tWalk, heights: tHeights
@@ -10226,14 +10457,14 @@
     _test: {
       triggerEncounter: function () { triggerRandomEncounter(); },
       useObject: function (id, ctx) {
-        const obj = state.objects.find(function (o) { return o.id === id; });
+        const obj = objectById(id);
         if (!obj) return false;
         useObject(obj, ctx);
         return true;
       },
       buildEncounter: function () { return encounterSummary(buildRandomEncounterPayload()); },
       bossEncounter: function (id, extra) {
-        const obj = state.objects.find(function (o) { return o.id === id; });
+        const obj = objectById(id);
         const enc = obj ? buildBossEncounter(extra ? Object.assign({}, obj, extra) : obj) : null;
         return enc ? encounterSummary(enc) : null;
       },
@@ -10247,7 +10478,7 @@
       // Monster dan orang yang berjalan (hanya membaca). steps = langkah ke pemain, -1 = tidak tercapai.
       actors: function () {
         const tm = tiered.map;
-        return tm ? tm.actors.map(function (o) {
+        return tm ? shownEntries(tm.actors).map(function (o) {
           return {
             id: o.id, type: o.type, c: o.c, r: o.r, homeC: o.homeC, homeR: o.homeR, x: o.x, footY: o.footY, moving: Boolean(o.step),
             mode: o.mode || null, calm: o.calm || 0, visible: o._visible !== false, speciesId: o.speciesId || null, tier: o.enemyTier || null,

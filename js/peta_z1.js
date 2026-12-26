@@ -4,7 +4,8 @@
  * Proyek  : Menara Aeterna PWA
  * Isi     : HANYA data. Tanpa logika, tanpa menyentuh DOM. Dibaca oleh roaming.js
  *           (mesin peta bertingkat). PE-9a-2: peta final floor_1..floor_5, md_z1_1, dungeon_l5
- *           (di bawah peta uji). PE-9b: floor_6..floor_9, md_z1_2, labyrinth_l10. Kota dan desa menyusul.
+ *           (di bawah peta uji). PE-9b: floor_6..floor_9, md_z1_2, labyrinth_l10. Kota dan
+ *           desa: town_z1, village_2..4, village_6..9, dan ruangan dalam village_9_hall (paling bawah).
  *
  * Format peta AeternaMaps[mapId]:
  *   id, mapType, zone, floor, name, w, h, danger,
@@ -23,10 +24,15 @@
  *             sama dengan petinya. MD_GATE berakses HIDDEN { cover? } = batu besar sampai diperiksa.
  *             PE-9b: showCleared = ID bos di world.clearedDungeons (objek tampil setelah bos itu kalah);
  *             PORTAL_EXIT { target: { mapId, spawn } }
- *             INSCRIPTION { prop, lockedText, mark: false = tanpa gulungan }
+ *             INSCRIPTION { prop, lockedText, mark: false = tanpa gulungan; noDraw: true = titik di atas gambar lain }
+ *             Kota dan desa: (col,row) objek = titik pijak (tengah bawah); foot { w, h } = tapak lebar. Objek bertapak
+ *             bisa dipakai dari sel mana pun yang menempel tapaknya dan setingkat.
+ *             FACILITY { serviceId: market | forge | quest_board | inn } = layanan 3x2 (forge hanya di kota);
+ *             WARP { warpFloor }; ROOM_DOOR { target: { mapId, spawn }, reqFlag?, lockedText?, label } = pintu ruangan.
+ *             NPC per suasana: reqFlag/hideFlag; beberapa entri boleh ber-ID sama, yang tampil paling banyak satu.
  *   spawns  : { default: { col, row, dir }, nama: {...} }
- *   arenaId, bgm, backdrop { sky?, far?, fg?: [nama] }, light "DAY" | "DUSK" | "DUNGEON" = suasana bawaan;
- *             tampilan akhirnya mengikuti world.timeOfDay (DUNGEON tidak berubah), lihat LIGHT_MOOD di roaming.js
+ *   arenaId, bgm, backdrop { sky?, far?, fg?: [nama] }, light "DAY" | "DUSK" | "DUNGEON" | "INDOOR" = suasana bawaan;
+ *             tampilan akhirnya mengikuti world.timeOfDay (DUNGEON dan INDOOR tidak berubah), lihat LIGHT_MOOD di roaming.js
  * Ukuran logis: ubin 64 px, satu tingkat 64 px. Peta uji besar test_big dibuat generator di roaming.js.
  * ============================================================================
  */

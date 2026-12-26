@@ -464,7 +464,7 @@
     let m;
     if ((m = /^town_z(\d+)$/.exec(s))) return Number(m[1]) >= 1 && Number(m[1]) <= 10;
     if ((m = /^(?:floor_|dungeon_l|labyrinth_l)(\d+)$/.exec(s))) return Number(m[1]) >= 1 && Number(m[1]) <= 100;
-    if (/^village_\d+$/.test(s)) return Boolean(getSafeMapInfo(s));
+    if (/^village_/.test(s)) return Boolean(getSafeMapInfo(s));
     if (/^md_z\d+_\d+$/.test(s)) return true;
     return /^test_[a-z0-9_]+$/.test(s);
   }
@@ -3251,7 +3251,7 @@
     if (!info) return [];
     const highest = Number(st.world.highestFloor) || 1;
     return Object.values(getData().QUEST_CATALOG).filter((q) =>
-      q.type === "BOARD" && q.board === info.mapId && (Number(q.minFloor) || 1) <= highest &&
+      q.type === "BOARD" && q.board === (info.parentMapId || info.mapId) && (Number(q.minFloor) || 1) <= highest &&
       !st.quests.completed.includes(q.id) && !st.quests.active.some((a) => a.id === q.id));
   }
 
@@ -4381,7 +4381,8 @@
       if (l.locationType === "TOWN") setPlayerPosition(null);
     }
     // Masuk zona aman (TOWN/VILLAGE): pouch otomatis diisi ulang dari tas (PE-3a A2, PE-5a).
-    const refill = (typeof l.locationType === "string" && SAFE_LOCATION_TYPES.includes(l.locationType))
+    // keepPouch: pindah di dalam desa yang sama (ruangan dalam), pouch tidak diisi lagi.
+    const refill = (typeof l.locationType === "string" && SAFE_LOCATION_TYPES.includes(l.locationType) && !l.keepPouch)
       ? autoRefillPouch() : null;
     save();
     refreshHUD();
@@ -4400,13 +4401,19 @@
    * village_<F> (desa lantai F; lantai mod 10 bukan 0, 1, atau 5). Contoh Zona 1: town_z1 "Firstbell",
    * village_2..4 dan village_6..9. Warp hanya di kota/desa lantai 1, 6, 11, 16, ... (isWarpFloor).
    * -------------------------------------------------------------------------- */
+  // Ruangan dalam (P0 Bab 8.2g): bagian dari desa induknya; hanya mapId dan namanya yang berbeda.
+  const SAFE_ROOMS = { village_9_hall: { parentMapId: "village_9", name: "Aula Desa Lantai 9" } };
+
   // Info peta aman dari ID resmi ("town_z1", "village_6") atau nomor lantai. Tidak sah = null. Hanya membaca.
+  // Ruangan dalam juga membawa parentMapId (desa induknya).
   function getSafeMapInfo(ref) {
     const D = getData();
     let mapType = null;
     let floor = null;
     const s = String(ref === undefined || ref === null ? "" : ref).trim();
     let m;
+    const room = Object.prototype.hasOwnProperty.call(SAFE_ROOMS, s) ? SAFE_ROOMS[s] : null;
+    if (room) return Object.assign(getSafeMapInfo(room.parentMapId), { mapId: s, hasWarp: false }, room);
     if (/^\d+$/.test(s)) {
       floor = Number(s);
       mapType = floor % 10 === 1 ? "TOWN" : "VILLAGE";
@@ -4438,12 +4445,14 @@
   }
 
   // Masuk peta kota/desa (Roaming.start): locationType = jenis peta, setLocation, lalu pouch diisi dari tas.
-  function enterSafeMap(mapId) {
+  // Ruangan dalam, dan opts.keepPouch (keluar dari ruangan ke desanya): pouch tidak diisi lagi.
+  function enterSafeMap(mapId, opts) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const info = getSafeMapInfo(mapId);
     if (!info) return { ok: false, message: "Peta kota/desa tidak dikenal: " + mapId };
-    const loc = setLocation({ floor: info.floor, zone: info.zone, locationType: info.mapType });
+    const keepPouch = Boolean(info.parentMapId || (opts && opts.keepPouch));
+    const loc = setLocation({ floor: info.floor, zone: info.zone, locationType: info.mapType, keepPouch });
     return Object.assign({}, info, {
       ok: true,
       locationType: st.world.locationType,
@@ -4617,7 +4626,7 @@
   //   FLOOR lantai x2-x4, x6-x9 -> village_<F>; x1 dan x5 -> town_z<zona>.
   //   MINI_DUNGEON -> tujuan Zona Lantai lantainya. DUNGEON_L5 -> floor_<F> titik from_dungeon.
   //   LABYRINTH -> floor_<F-1> titik before_stairs / from_above / default. test_* -> peta uji itu, default.
-  //   TOWN / VILLAGE -> peta itu sendiri, titik default.
+  //   TOWN / VILLAGE -> peta itu sendiri, titik default. Ruangan dalam -> desa induknya, titik default.
   function getDefeatPoint(mapRef) {
     const st = ensureState();
     if (!st) return null;
@@ -4637,7 +4646,7 @@
     if (cur.mapType === "TOWN" || cur.mapType === "VILLAGE") {
       const safe = (cur.mapId && getSafeMapInfo(cur.mapId)) ||
         getSafeMapInfo(cur.mapType === "TOWN" ? "town_z" + D.helpers.floorToZone(cur.floor) : "village_" + cur.floor);
-      if (safe) return { mapType: safe.mapType, floor: safe.floor, zone: safe.zone, mapId: safe.mapId, spawn: "default" };
+      if (safe) return { mapType: safe.mapType, floor: safe.floor, zone: safe.zone, mapId: safe.parentMapId || safe.mapId, spawn: "default" };
     }
     // FLOOR dan MINI_DUNGEON (lantai mini dungeon dari MINI_DUNGEONS).
     return floorSafeDestination(cur.floor);
