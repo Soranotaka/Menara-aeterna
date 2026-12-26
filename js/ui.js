@@ -31,7 +31,8 @@
     inn: "inn",
     // RU-3: dibuka dari layar judul
     newgame: "newgame",
-    about: "about"
+    about: "about",
+    guide: "guide" // Panduan: isi tutorial untuk dibaca ulang
   };
 
   // PE-5b: "TOWN" bukan lagi layar sendiri. switchScreen("TOWN") = alias yang membuka peta kota zona
@@ -681,13 +682,13 @@
   }
 
   function questBoxAllowed() {
-    if (isDefeatNoticeUp()) return false;
+    if (isDefeatNoticeUp() || tut.el) return false;
     if (!Sis.state || currentScreen === "STORY" || currentScreen === "BATTLE" || currentScreen === "TITLE") return false;
     return !(global.Cerita && typeof global.Cerita.isPlaying === "function" && global.Cerita.isPlaying());
   }
 
   function isQuestBoxBlocking() {
-    if (questBox.el) return true;
+    if (questBox.el || tut.el) return true;
     return questBox.queue.length > 0 && questBox.state === Sis.state && questBoxAllowed();
   }
 
@@ -727,6 +728,7 @@
     btn.addEventListener("click", function () {
       if (performance.now() - questBox.shownAt < QUEST_TAP_GUARD_MS) return;
       playClick();
+      if (questBox.current.kind === "level" && isTutorialDue("stats")) tut.stats = Sis.state;
       questBox.current = null;
       hideQuestBox();
       // Kotak berikutnya langsung tampil (tanpa jeda yang membiarkan pemain bergerak).
@@ -1238,6 +1240,368 @@
     loot.el.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
   }
 
+  // --- Tutorial (P0 3.1, 5.9g): layar digelapkan, hanya yang diajarkan tetap terang ---
+  // Isi pelajaran dari AeternaData.TUTORIALS. Pemanggil cukup memanggil showTutorial; sudah dilihat atau belum hanya
+  // diputuskan dan dicatat di sini. opts tambahan (Tempur): avoid = kotak yang tidak boleh tertimpa teks (piksel layar);
+  // practice(ctl) = pelajaran yang berlanjut menjadi latihan sesudah ketukan. ctl: rects(list), fail(jenis), done().
+  const TUT_TAP_GUARD_MS = 400;
+  const TUT_BOLD_SKIP = 5; // sesudah sekian gagal tombol Lewati lebih terang
+  const TUT_MAX_TALL = 0.45; // daftar panjang: cukup bagian atasnya, supaya teks punya tempat
+  const TUT_DIM = "rgba(4,10,20,.74)";
+  // Tulisan di layar dihitung per benda ini; yang tertimpa teks tutorial disembunyikan selama tutorial tampil.
+  const TUT_BLOCKS = ".hud-me,#roam-place,#quest-line,#battle-log,#battle-timeline,.toast,.pm,.btn,.list li,.chips";
+  // stats = permainan yang kotak Level up-nya sudah ditutup dan pelajarannya menunggu kendali kembali.
+  const tut = { el: null, stats: null, forNewGame: true };
+
+  function tutorialDef(id) {
+    return ((global.AeternaData && global.AeternaData.TUTORIALS) || []).find((d) => d.id === id) || null;
+  }
+
+  function tutorialSeen() {
+    const list = readPwaSettings().tutorialSeen;
+    return Array.isArray(list) ? list : [];
+  }
+
+  function isTutorialDue(id) {
+    return readPwaSettings().tutorial === true && Boolean(tutorialDef(id)) && tutorialSeen().indexOf(id) === -1;
+  }
+
+  function isTutorialUp() { return Boolean(tut.el); }
+
+  // Tidak di atas adegan, layar menang, layar hitam, atau kotak quest.
+  function tutorialAllowed() {
+    return currentScreen !== "TITLE" && currentScreen !== "STORY" && !isDefeatNoticeUp() && !questBox.el && !resultBox.el &&
+      !(global.Cerita && typeof global.Cerita.isPlaying === "function" && global.Cerita.isPlaying());
+  }
+
+  // Paragraf pelajaran menurut pengaturan perangkat; kata kunci berwarna.
+  function tutorialText(def) {
+    const s = readPwaSettings();
+    const lines = (s.moveControl === "TAP" && def.linesTap) || (s.parryAid === false && def.linesNoAid) || def.lines;
+    const p = make("p");
+    const keys = (def.keys || []).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const re = new RegExp("\\b(" + keys.join("|") + ")\\b");
+    lines.join(" ").split(keys.length ? re : /$^/).forEach((part, i) => {
+      if (part) p.appendChild(i % 2 ? make("b", "", part) : document.createTextNode(part));
+    });
+    return p;
+  }
+
+  function showTutorial(id, opts, onDone) {
+    const done = typeof onDone === "function" ? onDone : function () {};
+    if (tut.el || !isTutorialDue(id) || !tutorialAllowed()) { done({ shown: false }); return; }
+    const def = tutorialDef(id);
+    const o = opts || {};
+    const root = make("div", motionOff() ? "still" : "");
+    root.id = "tutorial";
+    root.dataset.id = id;
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.setAttribute("aria-label", def.title);
+    root.appendChild(make("canvas"));
+    root.appendChild(make("div", "tut-frames"));
+    const text = make("div", "tut-text");
+    text.appendChild(make("h2", "", def.title));
+    text.appendChild(make("i", "tut-rule"));
+    text.appendChild(tutorialText(def));
+    const hint = make("small", "", def.tap || "Ketuk untuk lanjut");
+    hint.setAttribute("aria-live", "polite");
+    text.appendChild(hint);
+    root.appendChild(text);
+    const early = () => performance.now() - tut.shownAt < TUT_TAP_GUARD_MS;
+    tut.skip = null;
+    if (o.practice) {
+      tut.skip = make("button", "btn tut-skip", def.skip);
+      tut.skip.type = "button";
+      tut.skip.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (early()) return;
+        playClick();
+        closeTutorial({ shown: true, skipped: true });
+      });
+      root.appendChild(tut.skip);
+    }
+    tut.tap = function () {
+      if (early() || tut.running) return;
+      playClick();
+      if (o.practice) startTutorialPractice(o.practice);
+      else closeTutorial({ shown: true, skipped: false });
+    };
+    root.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      tut.tap();
+    });
+    Object.assign(tut, { el: root, def: def, done: done, rects: o.rects || [], avoid: o.avoid || [], running: false, fails: 0, sig: "", shownAt: Infinity });
+    // Panel yang baru dibuka langsung di tempatnya, supaya sorotannya tepat.
+    if ($("sheet")) $("sheet").style.animation = "none";
+    ($("app") || document.body).appendChild(root);
+    layoutTutorial();
+    // Isi layar yang digambar ulang pada bingkai ini (panel regu, minimap) sudah di tempatnya. Jeda ketukan dihitung
+    // sejak pelajaran benar-benar tergambar.
+    requestAnimationFrame(function () {
+      if (tut.el !== root) return;
+      tut.shownAt = performance.now();
+      layoutTutorial();
+    });
+  }
+
+  // Latihan: lapisan gelap melepas sentuhan ke layar di bawahnya; hanya tombol Lewati yang menahan.
+  function startTutorialPractice(run) {
+    const root = tut.el;
+    const hint = root.querySelector(".tut-text small");
+    tut.running = true;
+    root.classList.add("run");
+    hint.textContent = "";
+    run({
+      rects: function (list) {
+        const sig = JSON.stringify(list.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)));
+        if (tut.el !== root || sig === tut.sig) return;
+        tut.sig = sig;
+        tut.rects = list;
+        drawTutorialDim();
+      },
+      fail: function (kind) {
+        if (tut.el !== root) return;
+        tut.fails += 1;
+        hint.textContent = tut.def.fails[kind];
+        hint.dataset.fail = kind;
+        if (tut.fails >= TUT_BOLD_SKIP) tut.skip.classList.add("hot");
+      },
+      done: function () { if (tut.el === root) closeTutorial({ shown: true, skipped: false }); }
+    });
+  }
+
+  // Ditutup atau dilewati = tercatat. cancelTutorial (layar berganti, laga berhenti) tidak mencatat.
+  function closeTutorial(result) {
+    const done = tut.done, id = tut.def.id;
+    tut.el.remove();
+    tut.el = null;
+    showUnderTutorial();
+    if (result.shown) writePwaSetting("tutorialSeen", tutorialSeen().filter((x) => x !== id).concat(id));
+    done(result);
+  }
+
+  function cancelTutorial() {
+    if (tut.el) closeTutorial({ shown: false });
+  }
+
+  // Panel yang baru dibuka (atau tab Tempa yang baru dipilih).
+  function showPanelTutorial() {
+    if (currentPanel === "warp") showTutorial("warp");
+    else if (currentPanel === "quest" && isQuestBoardMode()) showTutorial("quest_board");
+    else if (currentPanel === "market") showTutorial(uiState.marketTab === "TEMPA" ? "forge" : "market");
+  }
+
+  // Pelajaran peta milik UI (Naik Level & Stat, sesudah kotak Level up dan kotak quest ditutup). Dipanggil Roaming saat
+  // kendali kembali dan tidak ada pelajaran bernomor lebih kecil. true = tampil.
+  function showMapTutorial() {
+    if (!tut.stats) return false;
+    const mine = tut.stats === Sis.state;
+    tut.stats = null;
+    if (mine) showTutorial("stats");
+    return isTutorialUp();
+  }
+
+  function showUnderTutorial() {
+    document.querySelectorAll(".tut-under").forEach((el) => el.classList.remove("tut-under"));
+  }
+
+  function isOnScreen(el) {
+    const box = el.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && getComputedStyle(el).visibility !== "hidden";
+  }
+
+  // Letak elemen relatif lapisan tutorial; isi lembar yang digulir dipotong di tepi lembarnya.
+  function tutorialRect(el, host) {
+    const b = el.getBoundingClientRect();
+    const r = { x: b.left, y: b.top, x2: b.right, y2: b.bottom };
+    if (el.closest("#sheet-body")) {
+      const s = $("sheet-body").getBoundingClientRect();
+      r.y = Math.max(r.y, s.top);
+      r.y2 = Math.min(r.y2, s.bottom);
+    }
+    return { x: r.x - host.left, y: r.y - host.top, w: r.x2 - r.x, h: r.y2 - r.y };
+  }
+
+  function overlapArea(a, b) {
+    return Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  }
+
+  // Tokoh di kanvas: lingkaran di sekitar kotaknya.
+  function tutorialCircles() {
+    const host = tut.el.getBoundingClientRect();
+    return tut.rects.map((r) => ({ x: r.x + r.w / 2 - host.left, y: r.y + r.h / 2 - host.top, r: Math.max(r.w, r.h) * 0.6 }));
+  }
+
+  function layoutTutorial() {
+    const root = tut.el, host = root.getBoundingClientRect();
+    showUnderTutorial();
+    const targets = (tut.def.targets || []).map((q) => document.querySelector(q)).filter((el) => el && isOnScreen(el));
+    const wrap = root.querySelector(".tut-frames");
+    wrap.textContent = "";
+    tut.boxes = targets.map(function (el) {
+      if (el.closest("#sheet-body")) el.scrollIntoView({ block: "nearest" });
+      const r = tutorialRect(el, host), pad = 4;
+      const x = Math.max(2, r.x - pad), y = Math.max(2, r.y - pad);
+      const box = { x: x, y: y, w: Math.min(host.width - 2, r.x + r.w + pad) - x, h: Math.min(host.height - 2, r.y + Math.min(r.h, host.height * TUT_MAX_TALL) + pad) - y };
+      const round = getComputedStyle(el).borderTopLeftRadius;
+      box.round = round.indexOf("%") !== -1;
+      const f = make("i");
+      f.style.cssText = "left:" + box.x + "px;top:" + box.y + "px;width:" + box.w + "px;height:" + box.h + "px;border-radius:" + round;
+      wrap.appendChild(f);
+      return box;
+    });
+    placeTutorialText(host, targets);
+    drawTutorialDim();
+  }
+
+  // Teks di tempat terdekat dengan textAt yang tidak menimpa sorotan, nama musuh, atau tombol Lewati, dan sebisanya
+  // tidak menimpa tulisan lain. Tidak muat: ukuran rapat.
+  function placeTutorialText(host, targets) {
+    const text = tut.el.querySelector(".tut-text");
+    const pad = getComputedStyle(tut.el);
+    const top = 8 + (parseFloat(pad.paddingTop) || 0), bottom = host.height - 8 - (parseFloat(pad.paddingBottom) || 0);
+    const hard = tut.boxes.concat(tutorialCircles().map((c) => ({ x: c.x - c.r, y: c.y - c.r, w: c.r * 2, h: c.r * 2 })),
+      tut.avoid.map((r) => ({ x: r.x - host.left, y: r.y - host.top, w: r.w, h: r.h })));
+    if (tut.skip) hard.push(tutorialRect(tut.skip, host));
+    const others = tutorialTexts(host, targets);
+    // side: judul di kiri tombol Lewati, untuk regu besar di layar pendek.
+    let best = null;
+    for (const mode of ["", "tight", tut.skip ? "tight side" : ""]) {
+      text.className = "tut-text " + mode;
+      const h = text.offsetHeight, at = text.getBoundingClientRect();
+      const parts = Array.from(text.children).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left - host.left, y: r.top - at.top - 4, w: r.width, h: r.height + 8 };
+      });
+      const want = tut.def.textAt === "TOP" ? top : tut.def.textAt === "BOTTOM" ? bottom - h : (top + bottom - h) / 2;
+      best = null;
+      for (let y = top; y <= Math.max(top, bottom - h); y += 4) {
+        const boxes = parts.map((r) => ({ x: r.x, y: y + r.y, w: r.w, h: r.h }));
+        const over = (r) => boxes.reduce((n, b) => n + overlapArea(b, r), 0);
+        const hit = hard.reduce((n, r) => n + over(r), 0);
+        const cost = hit * 1000 + others.reduce((n, r) => n + over(r.box), 0) + Math.abs(y - want) * 0.5;
+        if (!best || cost < best.cost) best = { y: y, cost: cost, hit: hit, over: over };
+      }
+      if (!best.hit) break;
+    }
+    text.style.top = best.y + "px";
+    others.forEach((r) => { if (best.over(r.box) > 0) r.el.classList.add("tut-under"); });
+  }
+
+  function tutorialTexts(host, targets) {
+    const found = new Set();
+    const app = $("app") || document.body;
+    const walk = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const el = walk.currentNode.parentElement;
+      if (walk.currentNode.nodeValue.trim() && !tut.el.contains(el)) found.add(el.closest(TUT_BLOCKS) || el);
+    }
+    ["minimap", "battle-timeline"].forEach((id) => { if ($(id)) found.add($(id)); });
+    return Array.from(found).filter((el) => isOnScreen(el) && !targets.some((t) => el.contains(t)))
+      .map((el) => ({ el: el, box: tutorialRect(el, host) }));
+  }
+
+  // Lapisan gelap berlubang. Efek visual Ringan atau reduced motion: tepi lingkaran berupa garis biasa.
+  function drawTutorialDim() {
+    const root = tut.el, cv = root.querySelector("canvas"), w = root.clientWidth, h = root.clientHeight;
+    const dpr = Math.min(global.devicePixelRatio || 1, 2), plain = root.classList.contains("still");
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const c = cv.getContext("2d");
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = TUT_DIM;
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = "destination-out";
+    c.fillStyle = "#000";
+    tut.boxes.forEach((b) => {
+      c.beginPath();
+      if (b.round) c.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2, 0, 0, Math.PI * 2);
+      else c.rect(b.x, b.y, b.w, b.h);
+      c.fill();
+    });
+    const circles = tutorialCircles();
+    circles.forEach((o) => {
+      if (!plain) {
+        const g = c.createRadialGradient(o.x, o.y, o.r * 0.72, o.x, o.y, o.r);
+        g.addColorStop(0, "#000");
+        g.addColorStop(1, "transparent");
+        c.fillStyle = g;
+      }
+      c.beginPath();
+      c.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+      c.fill();
+    });
+    c.globalCompositeOperation = "source-over";
+    if (!plain) return;
+    c.strokeStyle = "#7FD4F5";
+    c.lineWidth = 2;
+    circles.forEach((o) => { c.beginPath(); c.arc(o.x, o.y, o.r, 0, Math.PI * 2); c.stroke(); });
+  }
+
+  // Pilihan di Permainan Baru: bawaan Nyala, sesudahnya pilihan terakhir. Baru disimpan saat permainan dimulai.
+  function renderNewGamePanel() {
+    pickNewTutorial(readPwaSettings().tutorial !== false);
+  }
+
+  function pickNewTutorial(on) {
+    tut.forNewGame = on;
+    document.querySelectorAll("#new-tutorial [data-tutorial]").forEach((b) => b.classList.toggle("on", (b.dataset.tutorial === "ON") === on));
+  }
+
+  function applyNewTutorial() {
+    writePwaSetting("tutorial", tut.forNewGame);
+    if (tut.forNewGame) writePwaSetting("tutorialSeen", []);
+  }
+
+  // Panduan: semua judul, juga yang belum dilihat; diketuk = teksnya terbuka di bawah judul.
+  function renderGuidePanel() {
+    const panel = $("panel-guide");
+    panel.textContent = "";
+    const list = make("div", "guide");
+    ((global.AeternaData && global.AeternaData.TUTORIALS) || []).forEach((def) => {
+      const text = tutorialText(def);
+      text.hidden = true;
+      const b = quickMenuButton(list, def.title, function () {
+        text.hidden = !text.hidden;
+        b.setAttribute("aria-expanded", String(!text.hidden));
+      }, "ghost");
+      b.dataset.guide = def.id;
+      b.setAttribute("aria-expanded", "false");
+      list.appendChild(text);
+    });
+    panel.appendChild(list);
+    quickMenuButton(panel, "Kembali ke Pengaturan", function () { openPanel("settings"); });
+  }
+
+  function bindTutorial() {
+    if ($("new-tutorial")) {
+      $("new-tutorial").addEventListener("click", function (ev) {
+        const b = ev.target.closest("[data-tutorial]");
+        if (!b) return;
+        playClick();
+        pickNewTutorial(b.dataset.tutorial === "ON");
+      });
+    }
+    if ($("opt-tutorial")) {
+      $("opt-tutorial").addEventListener("change", function (ev) {
+        writePwaSetting("tutorial", ev.target.checked);
+        toast("Tutorial: " + (ev.target.checked ? "Nyala" : "Mati"), "info");
+      });
+    }
+    global.addEventListener("resize", function () { if (tut.el) layoutTutorial(); });
+    // Papan ketik: sebelum latihan dimulai tidak ada tombol yang diteruskan ke layar di bawahnya.
+    global.addEventListener("keydown", function (ev) {
+      if (!tut.el || tut.running) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (!ev.repeat && (ev.code === "Space" || ev.code === "Enter")) tut.tap();
+    }, true);
+  }
+
   // --- Layar Mundur (P0 3.1, 8.10) ---
   // Layar hitam dengan kalimat menurut point.messageKey, lalu peta terbuka perlahan. Total ±3 detik, ketuk =
   // lewati. onDone tepat sekali; messageKey kosong = langsung onDone.
@@ -1399,6 +1763,7 @@
       prevScreen = "TOWN";
     }
     if (key === "TITLE") clearQuestBox();
+    cancelTutorial();
 
     closeModal({ keepPaused: true });
     if (currentScreen === "TITLE" && key !== "TITLE") leaveTitle();
@@ -1494,7 +1859,10 @@
     panel.hidden = false;
     $("modal-root").hidden = false;
     currentPanel = name;
-    if ($("sheet")) $("sheet").dataset.panel = name;
+    if ($("sheet")) {
+      $("sheet").dataset.panel = name;
+      $("sheet").style.animation = ""; // dimatikan showTutorial
+    }
     if ($("sheet-body")) $("sheet-body").scrollTop = 0;
     if ($("sheet-title")) $("sheet-title").textContent = panel.dataset.title || name;
     pauseRoamingForPanel();
@@ -1556,7 +1924,10 @@
     else if (name === "gear") renderGearPanel();
     else if (name === "settings") renderSettingsPanel();
     else if (name === "about") renderAboutPanel();
+    else if (name === "newgame") renderNewGamePanel();
+    else if (name === "guide") renderGuidePanel();
     refreshBattleLock();
+    showPanelTutorial();
   }
 
   // --- 1. Panel Explore ---
@@ -3338,6 +3709,7 @@
     const chk = $("opt-autotiming");
     if (chk) chk.checked = Boolean(st && st.meta && st.meta.autoTiming);
     if ($("opt-parryaid")) $("opt-parryaid").checked = readPwaSettings().parryAid !== false;
+    if ($("opt-tutorial")) $("opt-tutorial").checked = readPwaSettings().tutorial === true;
     if ($("btn-settings-title")) $("btn-settings-title").hidden = !st || currentScreen === "TITLE";
     renderVisualFxOption();
     renderMoveOption();
@@ -3589,6 +3961,7 @@
 
     // Layar Judul
     const startFresh = function (mode) {
+      applyNewTutorial();
       global.Sistem.newGame(mode);
       updateHUD();
       if (global.Cerita && global.AeternaStory && global.AeternaStory.arc1 && global.AeternaStory.arc1.z1_f1_intro) {
@@ -3685,6 +4058,7 @@
         playClick();
         uiState.marketTab = b.dataset.tab;
         renderMarketPanel();
+        showPanelTutorial();
       });
     }
 
@@ -3857,6 +4231,7 @@
     bindGlobalEvents();
     refreshDevMode();
     bindTitle();
+    bindTutorial();
     // Boot: state masih null; layar judul hanya membaca save (K1).
     updateHUD();
     enterTitle();
@@ -3976,7 +4351,12 @@
     placeLootLabels: placeLootLabels,
     questTarget: questTarget,
     skipQuestBox: skipQuestBox,
-    isQuestBoxBlocking: isQuestBoxBlocking
+    isQuestBoxBlocking: isQuestBoxBlocking,
+    isTutorialDue: isTutorialDue,
+    showTutorial: showTutorial,
+    showMapTutorial: showMapTutorial,
+    isTutorialUp: isTutorialUp,
+    cancelTutorial: cancelTutorial
   };
 
   global.UI = UI;

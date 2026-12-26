@@ -771,6 +771,8 @@
     heldTurn: false,
     heldTurnUnit: null,
     devPouch: null,
+    soraTurns: 0,     // giliran Sora yang sudah dimulai di laga ini (tutorial)
+    tutorHold: false, // tutorial sedang tampil: waktu laga berhenti
     retrySnapshot: null, // Sistem.takeBattleSnapshot sebelum laga (encounter.retry SELF)
     retryChoice: null,   // { mode, payload, shown }: menunggu Ulangi / Mundur
     losing: false,       // layar kalah (P0 5.9f): arena kelabu, sorot ke Sora
@@ -910,6 +912,8 @@
     B.heldTurn = false;
     B.heldTurnUnit = null;
     B.devPouch = null;
+    B.soraTurns = 0;
+    B.tutorHold = false;
     B.retrySnapshot = null;
     B.retryChoice = null;
     B.losing = false;
@@ -2735,6 +2739,7 @@
       B.submenu = "ROOT";
       setLog("Giliran " + u.name + " (HP " + u.hp + "/" + u.maxHp + " · FP " + u.fp + "/" + u.maxFp + ")");
       renderActions();
+      if (u.id === "sora") soraTurnLesson();
     } else {
       B.phase = "ANIMATING";
       renderActions();
@@ -3157,6 +3162,12 @@
 
   // Mulai satu serangan musuh berketukan. move = jurus MONSTER_MOVES atau jurus generik.
   function launchEnemyAttack(enemy, primaryTarget, move) {
+    const lesson = practiceMove(enemy, move);
+    if (lesson) {
+      move = lesson;
+      enemy.lastMoveId = lesson.id || enemy.lastMoveId;
+      primaryTarget = B.allies.find(function (a) { return a.alive && a.id === "sora"; }) || primaryTarget;
+    }
     B.actionSeq++; // satu serangan musuh (semua ketukan, pantulan, serangan balik) = satu aksi
     const cfg = getParryConfig();
     const mode = moveMode(move);
@@ -3191,7 +3202,7 @@
       b.winStart = b.strikeAt;
       b.winEnd = b.strikeAt;
     }
-    const last = beats[beats.length - 1];
+    const pristine = lesson ? JSON.stringify(beats) : ""; // sebelum ketukan dimulai: dipakai mengulang latihan
 
     B.phase = "ENEMY_PARRY";
     B.parry = {
@@ -3206,7 +3217,7 @@
       cfg: cfg,
       unparryable: unparryable,
       elapsed: 0,
-      finishAt: last.strikeAt + BEAT_RULES.hitHoldMs + BEAT_RULES.returnMs,
+      finishAt: attackEnd(beats),
       aborted: false,
       ended: false,
       failedTargets: [],
@@ -3233,6 +3244,169 @@
     renderActions();
     // Ketukan pertama ditetapkan sekarang; ancang-ancangnya mulai setelah fase maju (t = approachMs).
     startBeat(beats[0]);
+    if (lesson) startPractice(B.parry, pristine);
+  }
+
+  function attackEnd(beats) {
+    return beats[beats.length - 1].strikeAt + BEAT_RULES.hitHoldMs + BEAT_RULES.returnMs;
+  }
+
+  // ---- Pelajaran Skill dan Break (P0 5.9g B): paling banyak satu tiap giliran Sora dimulai, nomor kecil dulu ----
+  // Laga dihitung per permainan yang sedang dimuat, tanpa duel; Ulangi pertarungan = laga yang sama. Sesudah aplikasi
+  // dibuka lagi, laga pertama sudah lewat bila pelajaran Skill sudah tidak tertunda.
+  const tutorFights = { state: null, count: 0, later: false, again: false };
+
+  function countTutorFight(sis) {
+    const F = tutorFights;
+    const again = F.again;
+    F.again = false;
+    if (B.duel) return;
+    if (F.state !== sis.state) F.count = 0;
+    F.state = sis.state;
+    if (again) return;
+    F.count++;
+    F.later = F.count > 1 || !tutorialDue("skill");
+  }
+
+  function hasBreakPips(e) {
+    return e.alive && e.maxBreak > 0 && !isBreakImmune(e);
+  }
+
+  function soraTurnLesson() {
+    B.soraTurns++;
+    const later = tutorFights.later;
+    if ((later || B.soraTurns >= 2) && tutorialDue("skill")) {
+      showLesson("skill", function () { return []; });
+    } else if (later && tutorialDue("break")) {
+      showLesson("break", function () {
+        const foe = B.enemies.find(function (e) { return e.uid === B.selectedEnemyUid && hasBreakPips(e); }) || B.enemies.find(hasBreakPips);
+        return foe ? [unitSpot(foe, 20)] : [];
+      });
+    }
+  }
+
+  // ---- Latihan menangkis (P0 5.9g C) ----
+  // Serangan musuh pertama selama pelajaran "parry" belum dilihat. Ritme, jendela, dan isyaratnya asli; percobaan yang
+  // gagal tidak mengubah apa pun dan serangan yang sama diulang di dalam giliran yang sama.
+  const PRACTICE_REPEAT_MS = 800;
+  const PRACTICE_LATE_MS = 400; // ketukan sesudah jendela tutup sampai sekian lama = "terlambat"
+
+  function tutorialDue(id) {
+    const UI = global.UI;
+    return !B.duel && Boolean(UI && typeof UI.isTutorialDue === "function" && UI.isTutorialDue(id)) && UI.getScreen() === "BATTLE";
+  }
+
+  // Jurus latihan: jurus pertama penyerang yang SINGLE, satu ketukan, tanpa tipuan; tidak ada = jurus pertamanya.
+  // null = bukan saatnya, atau jurusnya tidak bisa ditangkis (pelajaran menunggu serangan berikutnya).
+  function practiceMove(enemy, move) {
+    if (!tutorialDue("parry") || !getParryConfig()) return null;
+    const own = (enemy.moveIds || []).map(getMoveDef).filter(Boolean);
+    const pick = own.find(function (m) {
+      const beats = getMoveBeats(m);
+      return moveMode(m) === "SINGLE" && beats.length === 1 && typeof beats[0].holdMax !== "number";
+    }) || own[0] || move;
+    return getMoveBeats(pick).length ? pick : null;
+  }
+
+  // Tampilkan satu pelajaran; waktu laga berhenti sampai ditutup (atau sampai latihannya dimulai).
+  // spots() = tokoh yang disorot, dihitung sesudah bingkai digambar.
+  function showLesson(id, spots, practice, after) {
+    const session = B.sessionId;
+    renderFrame(); // panel regu, kamera, dan letak nama musuh sesuai keadaan sekarang
+    B.tutorHold = true;
+    const names = B.hudRects.filter(function (r) { return r.side === "ENEMY"; });
+    global.UI.showTutorial(id, {
+      rects: spots(),
+      avoid: names.map(function (r) { return toPage(r.x, r.y, r.w, r.h); }),
+      practice: practice
+    }, function (res) {
+      if (B.sessionId !== session) return;
+      releaseLesson();
+      if (after) after(res);
+    });
+  }
+
+  function releaseLesson() {
+    B.tutorHold = false;
+    B.lastSimTs = 0;
+  }
+
+  function dropLesson() {
+    if ((B.tutorHold || (B.parry && B.parry.practice)) && global.UI && typeof global.UI.cancelTutorial === "function") global.UI.cancelTutorial();
+  }
+
+  function toPage(x, y, w, h) {
+    const c = B.canvas.getBoundingClientRect();
+    return { x: c.left + x, y: c.top + y, w: w, h: h };
+  }
+
+  // Kotak satu tokoh di layar, dari segitiga bantuan di atas kepala sampai kaki. below = tambahan di bawah kaki.
+  function unitSpot(u, below) {
+    const head = worldToScreen(u.x, u.y - unitHeight(u) - (u.side === "ALLY" ? 30 : 0));
+    const h = worldToScreen(u.x, u.y).y + (below || 0) - head.y;
+    return toPage(head.x - h * 0.4, head.y, h * 0.8, h);
+  }
+
+  function practiceSpots(P) {
+    return (P.mode === "SINGLE" && P.primary ? [P.primary] : B.allies.filter(function (a) { return a.alive; }))
+      .concat(P.attacker).map(function (u) { return unitSpot(u); });
+  }
+
+  function startPractice(P, pristine) {
+    P.practice = { pristine: pristine, ctl: null, failedAt: -1, said: false, early: false };
+    showLesson("parry", function () { return practiceSpots(P); }, function (ctl) {
+      P.practice.ctl = ctl;
+      releaseLesson();
+    }, function (res) {
+      P.practice = null;
+      if (res.skipped) resetAttack(P, pristine); // dilewati: serangannya berjalan biasa dari awal
+    });
+  }
+
+  // Serangan yang sama dari awal, tanpa menghitung aksi atau sasaran beruntun lagi.
+  function resetAttack(P, pristine) {
+    P.beats = JSON.parse(pristine);
+    P.elapsed = 0;
+    P.finishAt = attackEnd(P.beats);
+    P.aborted = false;
+    P.returnFrom = null;
+    P.posX = P.posY = 0;
+    startBeat(P.beats[0]);
+  }
+
+  function practiceSay(P, kind) {
+    const X = P.practice;
+    if (X.said) return;
+    X.said = true;
+    X.ctl.fail(kind);
+  }
+
+  // Satu ketukan latihan selesai. true = belum berhasil seluruhnya: tidak ada damage, status, atau hadiah.
+  function practiceBeat(P, beat) {
+    if (!beat.success) {
+      P.practice.failedAt = P.elapsed;
+      if (P.beats.some(function (b) { return !b.resolved; })) P.aborted = true;
+      return true;
+    }
+    if (P.beats.some(function (b) { return !b.success; })) {
+      playSFX("parry_perfect");
+      return true;
+    }
+    // Berhasil: ketukan sebelumnya baru dihitung sekarang, lalu serangan dilanjutkan sebagai tangkisan biasa.
+    P.practice.ctl.done();
+    P.beats.forEach(function (b) { if (b !== beat) rewardBeat(P, b); });
+    return false;
+  }
+
+  function stepPractice(P) {
+    const X = P.practice;
+    if (X.failedAt < 0) return;
+    const since = P.elapsed - X.failedAt;
+    if (since >= PRACTICE_LATE_MS) practiceSay(P, X.early ? "EARLY" : "NONE");
+    if (since < PRACTICE_REPEAT_MS) return;
+    resetAttack(P, X.pristine);
+    X.failedAt = -1;
+    X.said = X.early = false;
   }
 
   function partyCenter() {
@@ -3313,7 +3487,7 @@
   function parryNow() {
     const P = B.parry;
     if (!P) return 0;
-    if (B.manualClock || B.hitStopMs > 0 || B.paused || !B.lastSimTs) return P.elapsed;
+    if (B.manualClock || B.hitStopMs > 0 || B.paused || B.tutorHold || !B.lastSimTs) return P.elapsed;
     const now = (global.performance && performance.now) ? performance.now() : Date.now();
     return P.elapsed + clamp(now - B.lastSimTs, 0, 50);
   }
@@ -3321,21 +3495,30 @@
   function handleParryInput() {
     if (B.phase === "ENEMY_PARRY" && B.parry) {
       const P = B.parry;
-      if (P.unparryable || P.ended) return;
+      if (P.unparryable || P.ended || B.tutorHold) return;
+      const X = P.practice;
+      if (X && X.failedAt >= 0) { practiceSay(P, "LATE"); return; }
       const t = parryNow();
       // Satu masukan per ketukan: ketukan yang sedang berjalan (sudah mulai, jendela belum tutup).
       for (let i = 0; i < P.beats.length; i++) {
         const b = P.beats[i];
         if (b.resolved || b.input) continue;
-        if (t < b.start) return;           // jeda sebelum ketukan berikut: diabaikan
-        if (t > b.winEnd) continue;        // jendela ketukan ini sudah lewat
+        if (t < b.start) {                 // jeda sebelum ketukan berikut: diabaikan
+          if (X) X.early = true;
+          return;
+        }
+        if (t > b.winEnd) {                // jendela ketukan ini sudah lewat
+          if (X) { practiceSay(P, "LATE"); return; }
+          continue;
+        }
         if (!b.started) startBeat(b);
         if (b.auto) return;                // ketukan otomatis (Garis Takdir): masukan diabaikan
         const ok = t >= b.winStart && t <= b.winEnd;
         b.input = { t: Math.round(t), ok: ok };
         if (!ok) {
           const lead = b.targets[0];
-          if (lead) spawnFloat(lead, "TERLALU CEPAT", "#adb5bd", 12);
+          if (X) practiceSay(P, "EARLY");
+          else if (lead) spawnFloat(lead, "TERLALU CEPAT", "#adb5bd", 12);
         } else if (P.elapsed >= b.strikeAt) {
           resolveBeat(b, true);
           afterBeatResolved();
@@ -3364,6 +3547,27 @@
     }
   }
 
+  // Ketukan sukses: FP, pantulan, Support Gauge.
+  function rewardBeat(P, beat) {
+    const atk = P.attacker;
+    const targets = beat.targets.filter(function (u) { return u.alive; });
+    const fpGain = Math.max(0, Math.round(numOr(P.cfg && P.cfg.fpPerBeat, 0)));
+    playSFX("parry_perfect");
+    triggerHitStop(45);
+    triggerShake(4, 110);
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
+      // FP per ketukan sukses = PARRY_CONFIG.fpPerBeat + PARRY_MOD.fpOnParry (pasif + sementara).
+      const gain = fpGain + Math.max(0, Math.round(getParryModValue(t, "fpOnParry")));
+      t.fp = clamp(t.fp + gain, 0, t.maxFp);
+      setPoseAct(t, 2, 0.32); // frame 3: menangkis
+      spawnFloat(t, (beat.auto ? "GARIS TAKDIR! +" : "TANGKIS! +") + gain + " FP", "#ffe066", 15);
+      spawnHitParticles(t.x + 30, t.y - unitHeight(t) * 0.5, "#ffe066", 12);
+      applyParryBeatHooks(t, atk, P, beat);
+    }
+    addSupportGauge(10); // tanpa efek bila Support Gauge tidak aktif
+  }
+
   function resolveBeat(beat, success) {
     const P = B.parry;
     if (!P || beat.resolved) return;
@@ -3371,23 +3575,10 @@
     beat.success = !!success && !P.unparryable;
     const atk = P.attacker;
     const targets = beat.targets.filter(function (u) { return u.alive; });
-    const fpGain = Math.max(0, Math.round(numOr(P.cfg && P.cfg.fpPerBeat, 0)));
+    if (P.practice && practiceBeat(P, beat)) return;
 
     if (beat.success) {
-      playSFX("parry_perfect");
-      triggerHitStop(45);
-      triggerShake(4, 110);
-      for (let i = 0; i < targets.length; i++) {
-        const t = targets[i];
-        // FP per ketukan sukses = PARRY_CONFIG.fpPerBeat + PARRY_MOD.fpOnParry (pasif + sementara).
-        const gain = fpGain + Math.max(0, Math.round(getParryModValue(t, "fpOnParry")));
-        t.fp = clamp(t.fp + gain, 0, t.maxFp);
-        setPoseAct(t, 2, 0.32); // frame 3: menangkis
-        spawnFloat(t, (beat.auto ? "GARIS TAKDIR! +" : "TANGKIS! +") + gain + " FP", "#ffe066", 15);
-        spawnHitParticles(t.x + 30, t.y - unitHeight(t) * 0.5, "#ffe066", 12);
-        applyParryBeatHooks(t, atk, P, beat);
-      }
-      addSupportGauge(10); // tanpa efek bila Support Gauge tidak aktif
+      rewardBeat(P, beat);
     } else {
       for (let i = 0; i < targets.length; i++) {
         const t = targets[i];
@@ -3546,6 +3737,7 @@
       if (!B.parry || B.parry !== P) return; // tempur berakhir di tengah (Mode Aeterna)
     }
     updateAttackerPose(P);
+    if (P.practice) { stepPractice(P); return; }
     const allDone = P.beats.every(function (b) { return b.resolved; });
     if ((allDone || P.aborted) && t >= P.finishAt) finishEnemyParrySequence();
   }
@@ -5286,6 +5478,7 @@
   }
 
   function updateSimulation(dtMs) {
+    if (B.tutorHold) return;
     if (B.hitStopMs > 0) {
       B.hitStopMs = Math.max(0, B.hitStopMs - dtMs);
       return;
@@ -5515,7 +5708,8 @@
     drawParryAid(ctx);
     drawQteRings(ctx);
 
-    for (let i = 0; i < B.floats.length; i++) {
+    // Penjelasan tutorial tampil: tulisan yang melayang di kanvas tidak ikut di bawah teksnya.
+    for (let i = 0; i < B.floats.length && !B.tutorHold; i++) {
       const f = B.floats[i];
       const fp = worldToScreen(f.x, f.y);
       ctx.save();
@@ -5530,9 +5724,11 @@
       ctx.restore();
     }
 
-    drawGaugeHud(ctx, w);
+    const practice = B.parry && B.parry.practice;
+    if (practice && practice.ctl) practice.ctl.rects(practiceSpots(B.parry)); // sorotan mengikuti penyerang
+    if (!B.tutorHold && !practice) drawGaugeHud(ctx, w);
 
-    if (B.banner) {
+    if (B.banner && !B.tutorHold && !practice) {
       const alpha = clamp(B.banner.life / 0.35, 0, 1);
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -5639,6 +5835,7 @@
   function finishBattle(outcome) {
     if (!B.active || B.phase === "ENDED") return;
     if (B.soraFellIronman) outcome = "DEFEAT";
+    dropLesson();
     clearAllTimers();
     B.phase = "ENDED";
     B.paused = false;
@@ -5789,6 +5986,7 @@
     if (!choice || !choice.shown) return;
     const enc = B.encounter, cb = B.onFinish, snap = B.retrySnapshot;
     B.retryChoice = null;
+    tutorFights.again = true;
     if (choice.mode === "CALLER") {
       Tempur.stop();
       if (typeof cb === "function") cb({ outcome: "RETRY" }, null);
@@ -5897,6 +6095,8 @@
       B.duel = (enc.duel && typeof enc.duel === "object")
         ? { limitPct: clamp(numOr(Number(enc.duel.limitPct), 0), 0, 100) }
         : null;
+
+      countTutorFight(sis);
 
       // Bangun Party Aktif (1-4 karakter). Companion KO (HP 0) tidak ikut bertempur dan tetap HP 0.
       let partyIds = (sis.state.world.activeParty && sis.state.world.activeParty.length)
@@ -6017,6 +6217,7 @@
 
     stop: function () {
       B.sessionId++;
+      dropLesson();
       clearAllTimers();
       if (B.rafId) {
         cancelAnimationFrame(B.rafId);

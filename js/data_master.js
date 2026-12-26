@@ -118,6 +118,75 @@
     "LABYRINTH_STAIRS": "Aku siuman tepat di depan tangga Labirin. Angin dataran terasa dingin.",
     "RECOVERY": "HP dan FP pulih 50%"
   },
+  // Tutorial (P0 5.9g), berurutan: nomor kecil lebih dulu. lines = satu teks per kalimat; linesTap = Cara gerak
+  // "Ketuk tujuan"; linesNoAid = Bantuan tangkis mati. keys = kata kunci berwarna. targets = elemen yang disorot (tokoh di
+  // kanvas dikirim pemanggil). tap, skip, fails: hanya latihan menangkis.
+  "TUTORIALS": [
+    {
+      "id": "move", "title": "Gerak & Interaksi", "textAt": "TOP",
+      "lines": ["Geser dan tahan joystick untuk berjalan.", "Ketuk tombol Periksa untuk bicara atau memeriksa yang di depanmu."],
+      "linesTap": ["Di mode Ketuk tujuan, kamu cukup mengetuk tanah untuk berjalan.", "Ketuk orang atau benda untuk memakainya."],
+      "keys": ["joystick", "tombol Periksa", "mengetuk tanah", "orang atau benda"],
+      "targets": ["#joy-rest", "#btn-roam-act"]
+    },
+    {
+      "id": "parry", "title": "Menangkis Serangan", "textAt": "TOP",
+      "lines": ["Ketuk TANGKIS tepat saat serangan kena, saat segitiga di atas kepala menyala.", "Berhasil, tanpa luka."],
+      "linesNoAid": ["Baca gerak musuh, lalu ketuk TANGKIS tepat saat serangan kena.", "Kilau menandai detik itu."],
+      "keys": ["TANGKIS", "segitiga", "Kilau"],
+      "targets": ["#battle-parry"],
+      "tap": "Ketuk untuk mulai", "skip": "Lewati",
+      "fails": { "EARLY": "Terlalu cepat", "LATE": "Terlambat", "NONE": "Belum diketuk" }
+    },
+    {
+      "id": "skill", "title": "Skill & Bilah FP", "textAt": "MIDDLE",
+      "lines": ["Memakai skill mengurangi bilah FP.", "Kamu bisa mengisi ulang FP lewat menangkis dan serangan biasa."],
+      "keys": ["bilah FP", "menangkis", "serangan biasa"],
+      "targets": ["#battle-actions .a-skill", "#battle-party [data-char=sora] .bar.fp"]
+    },
+    {
+      "id": "break", "title": "Break Pertahanan", "textAt": "TOP",
+      "lines": ["Hanya skill ber-Break yang memecah pertahanan.", "Lebih cepat pecah jika jenis serangannya kelemahan musuh."],
+      "keys": ["skill ber-Break", "kelemahan musuh"],
+      "targets": ["#battle-actions .a-skill"]
+    },
+    {
+      "id": "stats", "title": "Naik Level & Stat", "textAt": "MIDDLE",
+      "lines": ["Setelah naik level, ada poin stat dan SP untuk skill.", "Kamu bisa membaginya lewat Menu, bagian Karakter."],
+      "keys": ["poin stat", "SP", "Menu", "Karakter"],
+      "targets": ["#btn-hud-menu"]
+    },
+    {
+      "id": "bag", "title": "Tas & Pouch", "textAt": "MIDDLE",
+      "lines": ["Barang temuan masuk tas.", "Saat tempur hanya isi pouch bisa dipakai; pouch terisi di kota dan desa."],
+      "keys": ["tas", "pouch"],
+      "targets": ["#btn-hud-menu"]
+    },
+    {
+      "id": "quest_board", "title": "Papan Quest", "textAt": "BOTTOM",
+      "lines": ["Kamu bisa mengambil quest di papan quest.", "Setelah selesai, klaim hadiahnya di papan yang sama."],
+      "keys": ["papan quest", "klaim hadiahnya"],
+      "targets": ["#quest-list li:not(.muted)"]
+    },
+    {
+      "id": "market", "title": "Pasar & Gear", "textAt": "MIDDLE",
+      "lines": ["Di tab Pasar, kamu bisa beli dan jual barang, serta menilai gear yang belum dinilai."],
+      "keys": ["beli", "jual", "menilai gear"],
+      "targets": ["#market-tabs [data-tab=PASAR]", "#market-tabs [data-tab=JUAL]", "#market-tabs [data-tab=APPRAISER]"]
+    },
+    {
+      "id": "forge", "title": "Menempa Gear", "textAt": "BOTTOM",
+      "lines": ["Kamu bisa menempa dan memperkuat gear memakai bahan dan koin.", "Tempa gear hanya ada di kota."],
+      "keys": ["bahan dan koin", "kota"],
+      "targets": ["#market-body .list li:not(.muted)"]
+    },
+    {
+      "id": "warp", "title": "Pindah Cepat (Warp)", "textAt": "TOP",
+      "lines": ["Pilih tujuan untuk pindah cepat ke kota atau desa ber-warp yang sudah pernah kamu buka."],
+      "keys": ["Pilih tujuan", "sudah pernah kamu buka"],
+      "targets": ["#panel-warp .list"]
+    }
+  ],
   // Gambar layar judul (P0 5.9d), berurutan, di assets/bg/. Dipakai entri TERAKHIR yang flag save-nya menyala
   // (tanpa reqFlag = selalu). Entri pertama = tanpa save, atau bila berkas entri lain tidak ada.
   "TITLE_SCREENS": [
