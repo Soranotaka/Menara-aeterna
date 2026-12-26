@@ -4113,7 +4113,7 @@
   function finalizeSkillExecution(actor, skillDef, target, skillLv, qteMult, triggerPerfectBonus, gradeLabel) {
     B.actionSeq++;
     B.phase = "ANIMATING";
-    if (target && target.side === "ENEMY") animateLunge(actor, target);
+    startSkillMotion(actor, skillDef, target && target.side === "ENEMY" ? target : null);
     setPoseAct(actor, 1, 0.45); // frame 2: menyerang (skill tidak memberi FP dasar)
     playSFX("slash");
 
@@ -4790,8 +4790,77 @@
     B.cam.ty = 0;
   }
 
+  // ---- Gerak skill (PE-8c, D51): SKILLS[id].anim; kosong = animateLunge seperti serangan dasar. Hanya tampilan.
+  // Lama tiap gerak (ms), tidak lebih lama dari jeda ke giliran berikut sesudah skill.
+  const SKILL_MOTION_MS = { LUNGE: 420, LEAP: 540, DOUBLE: 560, SPIN: 400, CHARGE: 520 };
+
+  // foe = musuh yang dituju; null = di tempat. CHARGE tanpa serangan (buff, pulih) tidak maju.
+  function startSkillMotion(actor, def, foe) {
+    const kind = def.anim;
+    if (!SKILL_MOTION_MS[kind]) {
+      if (foe) animateLunge(actor, foe);
+      return;
+    }
+    const attacks = (def.effects || []).some(function (e) { return e && e.tag === "DMG"; });
+    const to = foe && (attacks || kind !== "CHARGE") ? foe : null;
+    stopSkillMotion(actor);
+    actor.motion = {
+      kind: kind,
+      t: 0,
+      ms: SKILL_MOTION_MS[kind],
+      dx: to ? to.homeX - actor.homeX : 0,
+      dy: to ? to.homeY - actor.homeY : 0
+    };
+    if (to) setCameraFocus(to.homeX, to.homeY);
+  }
+
+  function stopSkillMotion(u) {
+    if (!u.motion) return;
+    u.motion = null;
+    u.animOffsetX = 0;
+    u.animOffsetY = 0;
+    u.lift = 0;
+    u.crouch = 0;
+    u.spin = false;
+  }
+
+  // f = bagian jarak rumah-ke-target; lift = tinggi lompatan; crouch = kelipatan BEAT_RULES.crouchPx.
+  function updateSkillMotion(u, dtMs) {
+    const m = u.motion;
+    m.t += dtMs;
+    const p = m.t / m.ms;
+    if (p >= 1) { stopSkillMotion(u); return; }
+    const easeOut = function (k) { return 1 - (1 - k) * (1 - k); };
+    let f = 0, lift = 0, crouch = 0, spin = false;
+    if (m.kind === "LUNGE") {
+      f = 0.82 * (p < 0.18 ? easeOut(p / 0.18) : p < 0.5 ? 1 : 1 - easeOut((p - 0.5) / 0.5));
+    } else if (m.kind === "LEAP") {
+      f = 0.58 * (p < 0.55 ? p / 0.55 : p < 0.7 ? 1 : 1 - easeOut((p - 0.7) / 0.3));
+      if (p < 0.55) lift = 110 * Math.sin(Math.PI * p / 0.55);
+      else if (p < 0.7) crouch = 1.5;
+    } else if (m.kind === "DOUBLE") {
+      f = 0.58 * Math.pow(Math.sin(2 * Math.PI * p), 2);
+    } else if (m.kind === "SPIN") {
+      f = 0.25 * Math.sin(Math.PI * p);
+      spin = Math.floor(p * 4) % 2 === 1;
+    } else if (m.kind === "CHARGE") {
+      if (p < 0.6) crouch = 2.5 * easeOut(p / 0.6);
+      else {
+        const k = Math.sin(Math.PI * (p - 0.6) / 0.4);
+        f = 0.58 * k;
+        lift = 18 * k;
+      }
+    }
+    u.animOffsetX = m.dx * f;
+    u.animOffsetY = m.dy * f;
+    u.lift = lift;
+    u.crouch = crouch;
+    u.spin = spin;
+  }
+
   function animateLunge(attacker, target) {
     if (!attacker || !target) return;
+    stopSkillMotion(attacker);
     const dx = (target.homeX - attacker.homeX) * 0.58;
     const dy = (target.homeY - attacker.homeY) * 0.58;
     attacker.animOffsetX = dx;
@@ -5231,7 +5300,7 @@
     const D = u.displaySize || (u.side === "ALLY" ? CHAR_DISPLAY_PX : MONSTER_PX);
     const shakeX = u.hurtShake > 0 ? (Math.sin(B.time * 60) * 5 * u.hurtShake) : 0;
     const crouch = (u.crouch || 0) * BEAT_RULES.crouchPx;
-    return { x: u.x + shakeX - D / 2, y: u.y - D + crouch, w: D, h: D };
+    return { x: u.x + shakeX - D / 2, y: u.y - D + crouch - (u.lift || 0), w: D, h: D };
   }
 
   function drawUnitBody(ctx, u) {
@@ -5296,7 +5365,7 @@
       const fr = rise ? RISE_FRAME : lying ? DOWN_FRAME : unitFrame(u, sheet);
       const row = Math.min(fr.row, rows - 1);
       ctx.save();
-      if (fr.flip) {
+      if (!fr.flip !== !u.spin) {
         // Dibalik mendatar terhadap sumbu tengah sel (lawan duel menghadap kiri).
         ctx.translate(r.x + r.w / 2, 0);
         ctx.scale(-1, 1);
@@ -5310,7 +5379,10 @@
       }
       ctx.restore();
     } else {
-      drawProceduralUnit(ctx, u, r.x + D / 2, footY + (u.crouch || 0) * BEAT_RULES.crouchPx);
+      ctx.save();
+      if (u.spin) { ctx.translate(footX * 2, 0); ctx.scale(-1, 1); }
+      drawProceduralUnit(ctx, u, r.x + D / 2, footY + (u.crouch || 0) * BEAT_RULES.crouchPx - (u.lift || 0));
+      ctx.restore();
       if (u.flash > 0.05) {
         ctx.fillStyle = "rgba(255,255,255," + (u.flash * 0.45) + ")";
         ctx.beginPath();
@@ -5534,7 +5606,9 @@
     const all = B.allies.concat(B.enemies);
     for (let i = 0; i < all.length; i++) {
       const u = all[i];
-      if (!u.scripted) {
+      if (u.motion) {
+        updateSkillMotion(u, dtMs);
+      } else if (!u.scripted) {
         u.animOffsetX *= Math.pow(0.001, dt);
         u.animOffsetY *= Math.pow(0.001, dt);
       }
