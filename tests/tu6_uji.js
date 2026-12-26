@@ -557,7 +557,7 @@ async function partD4(browser, base, save) {
     h = await from("lapor lalu rapat besar", "kensei", scene);
     await h.reload();
     const cutAt = await h.snap(), kensei = await h.ev(() => { const o = __p.find("kensei"); return !!o && o.visible !== false; });
-    const mid = cutAt.map === "village_9" && kensei && cutAt.flags.includes("F9_BRIEFING_STARTED") && !cutAt.flags.includes("F9_READY_L10");
+    const mid = cutAt.map === "village_9_hall" && kensei && cutAt.flags.includes("F9_BRIEFING_STARTED") && !cutAt.flags.includes("F9_READY_L10");
     await h.go("lapor lalu rapat besar");
     s = await h.snap();
     const done = (q) => s.done.filter((x) => x === q).length;
@@ -569,7 +569,10 @@ async function partD4(browser, base, save) {
     } else if (scene === "z1_f9_dawn_march") {
       console.log("    catatan: ditutup sesudah tidur, hari = " + s.day + " (lurus = 8)");
       await h.ev(async () => { await __p.walk("obj_vgate_9"); });
-      check("Sesudah rapat selesai Kensei tidak lagi di desa", await h.ev(() => { const o = __p.find("kensei"); return Roaming.getState().mapId === "village_9" && (!o || o.visible === false); }));
+      const gone = (map) => h.ev((m) => { const o = __p.find("kensei"); return Roaming.getState().mapId === m && (!o || o.visible === false); }, map);
+      const yard = await gone("village_9");
+      await h.ev(async () => { await __p.walk("obj_room_hall"); });
+      check("Sesudah rapat selesai Kensei tidak lagi di desa (halaman dan aula)", yard && await gone("village_9_hall"));
     }
     await h.close();
   }

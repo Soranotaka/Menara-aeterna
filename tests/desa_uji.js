@@ -1,5 +1,5 @@
 /* Uji otomatis kartu desa singgah (D82): Pasar dan Papan Quest di 7 desa, Tempa hanya di kota.
- * A diuji di Node (Sistem asli); B-F di browser.
+ * A diuji di Node (Sistem asli); B-G di browser.
  * Jalankan dari akar repo:  node tests/desa_uji.js   (Playwright + Chromium)
  */
 "use strict";
@@ -308,6 +308,73 @@ function startServer() {
     after.list.includes(CAT.sq_z1_f6_raider.title) && !after.forge, after);
 
   check("tanpa galat konsol", !errors.length, errors);
+  console.log("G. Semua NPC desa bisa didatangi dan diajak bicara, di setiap suasana");
+  // Tiap desa dan ruangan aula Lantai 9. Suasana = flag cerita yang dipakai entri NPC peta itu, dinyalakan berurutan.
+  const npcMap = async (mapId) => {
+    const pg = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    pg.on("pageerror", (e) => errors.push(mapId + ": " + e.message));
+    pg.on("console", (m) => { if (m.type() === "error") errors.push(mapId + ": " + m.text()); });
+    await pg.goto(url);
+    await pg.waitForFunction(() => window.Sistem && window.UI && window.Roaming && window.AeternaData);
+    const r = await pg.evaluate(async (mapId) => {
+      const wait = async (f, ms) => { for (const t = Date.now(); Date.now() - t < ms;) { if (f()) return true; await new Promise((ok) => setTimeout(ok, 16)); } return Boolean(f()); };
+      const clear = () => { const t = document.getElementById("talk-layer"); if (t) t.remove(); document.getElementById("modal-root").hidden = true; };
+      const talked = [];
+      // Adegan cerita tidak diputar; yang dicatat hanya siapa yang diajak bicara.
+      Cerita.trigger = (e, done) => { if (e.type === "TALK_NPC") talked.push(e.npcId); if (done) done({ played: false }); };
+      const go = async (spawn) => { clear(); UI.switchScreen("ROAMING"); Roaming.start({ mapId, spawn: spawn || "default" }); await new Promise((ok) => setTimeout(ok, 40)); clear(); Roaming.resume(); };
+      const ORDER = ["SEEN_z1_f9_village_crisis", "F9_CRISIS_CLEARED", "F9_READY_L10"];
+      const flags = [...new Set(AeternaMaps[mapId].npcs.flatMap((n) => [n.reqFlag, n.hideFlag]).filter(Boolean))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+      const out = [], met = new Set();
+      for (let k = 0; k <= flags.length; k++) {
+        Sistem.newGame();
+        Sistem.state.world.highestFloor = 9;
+        flags.slice(0, k).forEach((f) => Sistem.setFlag(f, true));
+        await go();
+        const m = Roaming.getMapInfo(), men = m.objects.filter((o) => o.type === "NPC" && o.visible), bad = [];
+        const stair = (c, r) => m.stairs.some((x) => x.c === c && x.r === r), busy = new Set(men.map((o) => o.c + "," + o.r));
+        // Dari titik muncul: sel bisa diinjak, setingkat atau lewat tangga, dan tidak menembus orang lain.
+        const seen = new Set([m.spawns.default.c + "," + m.spawns.default.r]), queue = [[m.spawns.default.c, m.spawns.default.r]];
+        while (queue.length) {
+          const [c, r] = queue.shift();
+          [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([x, y]) => {
+            const C = c + x, R = r + y, key = C + "," + R;
+            if (seen.has(key) || busy.has(key) || (m.walkable[R] || "")[C] !== ".") return;
+            if (m.heights[R][C] !== m.heights[r][c] && !(y === -1 && stair(c, r)) && !(y === 1 && stair(C, R))) return;
+            seen.add(key);
+            queue.push([C, R]);
+          });
+        }
+        for (const o of men) {
+          const cells = [[0, 1, "UP"], [-1, 0, "RIGHT"], [1, 0, "LEFT"], [0, -1, "DOWN"]].map(([x, y, dir]) => ({ col: o.c + x, row: o.r + y, dir }))
+            .filter((s) => seen.has(s.col + "," + s.row) && m.heights[s.row][s.col] === m.heights[o.r][o.c]);
+          if (!cells.length) { bad.push([o.id, o.c, o.r, "tidak tercapai"]); continue; }
+          await go(cells[0]);
+          const btn = document.getElementById("btn-roam-act");
+          await wait(() => !btn.disabled && btn.textContent.startsWith("Bicara: "), 1500);
+          const label = btn.textContent;
+          talked.length = 0;
+          btn.click();
+          await wait(() => talked.length, 1500);
+          if (!label.startsWith("Bicara: ") || talked[0] !== o.id) bad.push([o.id, o.c, o.r, label, talked.slice()]);
+          met.add(o.id);
+        }
+        out.push({ n: men.length, bad });
+      }
+      const never = [...new Set(AeternaMaps[mapId].npcs.map((n) => n.id))].filter((id) => !met.has(id));
+      return { out, never };
+    }, mapId);
+    await pg.close();
+    return r;
+  };
+  const NPC_MAPS = VILLAGES.map((f) => "village_" + f).concat("village_9_hall"), met = {};
+  // Tiga halaman sekaligus supaya cepat; peta terpadat dulu.
+  const todo = NPC_MAPS.slice().reverse();
+  await Promise.all([0, 1, 2].map(async () => { while (todo.length) { const id = todo.shift(); met[id] = await npcMap(id); } }));
+  NPC_MAPS.forEach((id) => check(id + ": semua NPC tercapai dari titik muncul dan menjawab (" + met[id].out.map((x) => x.n).join("/") + " orang per suasana)",
+    met[id].out.every((x) => x.n > 0 && !x.bad.length) && !met[id].never.length, met[id]));
+  check("NPC desa: tanpa galat konsol", !errors.length, errors.slice(0, 5));
+
   await browser.close();
   srv.close();
   const fail = results.filter((r) => !r.ok).length;
