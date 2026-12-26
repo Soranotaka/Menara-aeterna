@@ -6,6 +6,7 @@
  * Jalankan dari akar repo:  node tests/tu5_uji.js   (Playwright + Chromium)
  * D4 (FIX-2): adegan menginap dari bangunan penginapan, Ke kota dari Dungeon L5 (FIX-3: lewat panel TES).
  *   TU5_BAGIAN=D1,D2,D3,D4   hanya bagian tertentu
+ * Alat browser dan rangkaian langkahnya juga dipakai tests/tu6_uji.js (require).
  */
 "use strict";
 const http = require("http");
@@ -184,10 +185,12 @@ function partD1() {
 // ---------------------------------------------------------------------------- Alat di halaman (window.__p)
 function installTools() {
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  const P = window.__p = { scenes: [], events: [], battles: [], toasts: [], notes: [], plan: {}, choose: "first", party: ["toma", "nata", "shiori"] };
+  const P = window.__p = { scenes: [], events: [], battles: [], toasts: [], notes: [], boxes: [], notices: [], confirms: [], plan: {}, choose: "first", party: ["toma", "nata", "shiori"] };
   // Catat tiap adegan yang benar-benar diambil mesin cerita.
-  const arc = window.AeternaStory.arc1;
-  window.AeternaStory.arc1 = new Proxy(arc, { get(t, k) { if (typeof k === "string" && t[k] && P.scenes[P.scenes.length - 1] !== k) P.scenes.push(k); return t[k]; } });
+  ["arc1", "arc2"].forEach((a) => {
+    if (!window.AeternaStory[a]) return;
+    window.AeternaStory[a] = new Proxy(window.AeternaStory[a], { get(t, k) { if (typeof k === "string" && t[k] && P.scenes[P.scenes.length - 1] !== k) P.scenes.push(k); return t[k]; } });
+  });
   const trigger = Cerita.trigger;
   Cerita.trigger = function (e, done) { P.events.push(Object.assign({}, e)); P.scenes.push("|"); return trigger.apply(this, arguments); };
   const toast = UI.toast;
@@ -212,9 +215,10 @@ function installTools() {
       return;
     }
     if (!T.B || !T.B.active || T.B.phase === "ENDED") return;
-    // Rencana kalah: { scene, count } untuk laga adegan, { enemy, count } untuk laga objek.
+    // Rencana kalah: { scene, count } untuk laga adegan, { enemy, count } atau { object, count } untuk laga objek.
     const L = P.plan.lose;
-    const lose = L && L.count > 0 && (!L.scene || L.scene === b.scene) && (!L.enemy || b.enemies.includes(L.enemy));
+    const lose = L && L.count > 0 && (!L.scene || L.scene === b.scene) && (!L.enemy || b.enemies.includes(L.enemy)) &&
+      (!L.object || (P.events[P.events.length - 1] || {}).objectId === L.object);
     T.manual(true);
     if (lose) {
       L.count--; if (!b.outcome) b.outcome = "DEFEAT";
@@ -223,7 +227,8 @@ function installTools() {
       await sleep(400);
     } else {
       b.outcome = "WIN";
-      for (let i = 0; i < 12 && T.B.active && T.B.phase !== "ENDED"; i++) { T.B.actionSeq++; T.killEnemies(); }
+      // Gerbang fase bos menjeda tempur selama adegannya: berhenti memukul sampai layar tempur kembali.
+      for (let i = 0; i < 12 && T.B.active && T.B.phase !== "ENDED" && !(T.B.paused && P.screen() !== "BATTLE"); i++) { T.B.actionSeq++; T.killEnemies(); }
       await sleep(250);
     }
   }
@@ -237,22 +242,32 @@ function installTools() {
       if (o.stopAt && P.scenes.includes(o.stopAt)) return "stop";
       // FIX-3: kotak quest dan balon obrolan diketuk seperti pemain.
       const okQuest = document.getElementById("btn-quest-ok");
-      if (okQuest) { calm = 0; okQuest.click(); continue; }
-      if (Roaming.getTalkBalloon()) { calm = 0; document.getElementById("talk-layer").click(); continue; }
+      if (okQuest) {
+        calm = 0;
+        const box = document.getElementById("quest-box");
+        if (box && P.boxEl !== box) { P.boxEl = box; P.boxes.push({ kind: box.dataset.kind, quest: box.dataset.quest }); }
+        okQuest.click(); continue;
+      }
+      if (Roaming.getTalkBalloon()) { calm = 0; P.said = document.getElementById("talk-layer").textContent; document.getElementById("talk-layer").click(); continue; }
       const scr = P.screen(), m = modal();
       if (m) {
         calm = 0;
         if (m.id === "panel-partypick") {
           for (const id of P.party) { const chip = Array.from(m.querySelectorAll(".chip")).find((c) => c.textContent.startsWith(Sistem.state.roster[id].name + " ·") && !c.classList.contains("on")); if (chip) chip.click(); }
           const go = m.querySelector(".btn.primary.big"); if (go) go.click();
+        } else if (m.id === "panel-confirm") {
+          // Pertanyaan sebelum menginjak jebakan yang terlihat: dijawab Lanjutkan.
+          P.confirms.push(m.querySelector("p").textContent); m.querySelector(".btn.primary").click();
         } else { P.notes.push("panel " + (m.id || "?") + ": " + m.textContent.trim().slice(0, 80)); if (window.UI.closeModal) UI.closeModal(); }
         continue;
       }
       if (scr === "STORY") {
         calm = 0;
         const notice = document.getElementById("story-notice");
-        if (notice) { notice.click(); continue; }
+        if (notice) { if (P.noticeEl !== notice) { P.noticeEl = notice; P.notices.push(notice.textContent); } notice.click(); continue; }
         const btns = Array.from(document.querySelectorAll("#story-choices button")).filter((x) => !x.disabled);
+        const pick = btns.length && P.pick ? P.pick(btns) : null; // jawaban khusus (teka-teki)
+        if (pick) { pick.click(); continue; }
         if (btns.length) { btns[P.choose === "last" ? btns.length - 1 : 0].click(); continue; }
         if (o.onLine) await o.onLine();
         document.getElementById("story-box").click();
@@ -387,7 +402,8 @@ function startServer() {
   });
 }
 
-async function openGame(browser, base, errors) {
+async function openGame(browser, base, errors, steps) {
+  const list = steps || STEPS;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: "block" });
   const page = await ctx.newPage();
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Failed to load resource|ERR_|AudioContext|Service Worker registration blocked/.test(m.text())) errors.push(m.text()); });
@@ -410,8 +426,8 @@ async function openGame(browser, base, errors) {
     },
     async run(from, to) {
       for (let i = from; i <= to; i++) {
-        try { await page.evaluate(STEPS[i][1]); }
-        catch (e) { throw new Error("langkah '" + STEPS[i][0] + "': " + e.message); }
+        try { await page.evaluate(list[i][1]); }
+        catch (e) { throw new Error("langkah '" + list[i][0] + "': " + e.message); }
       }
     },
     close: () => ctx.close()
@@ -466,7 +482,7 @@ async function partD2(browser, base) {
   const d = log.battles.filter((b) => b.enemies.includes("eboss_l5"))[0];
   check("Dungeon L5 dimasuki dengan companion pilihan", at["masuk Dungeon L5"].map === "dungeon_l5" && d && d.party.length === 4, [at["masuk Dungeon L5"].party, d && d.party]);
   const left = end.active.filter((q) => /^mq_z1_/.test(q));
-  check("Tidak ada main quest Arc 1 tertinggal aktif selain mq_z1_ascend_f6", J(left) === '["mq_z1_ascend_f6"]', left);
+  check("Tidak ada main quest Arc 1 tertinggal aktif; hanya quest pertama Arc 2 yang berjalan", J(left) === '["mq_z1_f6_reach_village"]' && end.done.includes("mq_z1_ascend_f6"), left);
   check("Tiga kali istirahat naskah: hari bertambah", end.day >= 4, end.day);
   check("Tidak ada error atau warning konsol selama alur penuh", !errors.length, errors.slice(0, 8));
   console.log("    catatan panel: " + J(log.notes));
@@ -657,7 +673,9 @@ async function partD4(browser, base) {
   await g.close();
 }
 
-(async () => {
+module.exports = { installTools, openGame, startServer, STEPS };
+
+if (require.main === module) (async () => {
   if (PARTS.includes("D1")) partD1();
   const srv = await startServer();
   const base = "http://127.0.0.1:" + srv.address().port + "/";
