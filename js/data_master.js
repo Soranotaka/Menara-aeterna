@@ -118,6 +118,50 @@
     "LABYRINTH_STAIRS": "Aku siuman tepat di depan tangga Labirin. Angin dataran terasa dingin.",
     "RECOVERY": "HP dan FP pulih 50%"
   },
+  // Kartu tempat (P0 5.10 B): gambar assets/bg/<nama>.webp per peta. bgDusk / bgNight hanya untuk senja / malam.
+  // Peta yang tidak ditulis memakai latar biru tua polos.
+  "PLACE_CARDS": {
+    "town_z1": { "bg": "firstbell_plaza" },
+    "floor_1": { "bg": "z1_plains_road" },
+    "floor_2": { "bg": "z1_f2_hill_pass" },
+    "floor_3": { "bg": "z1_f3_forest_path" },
+    "floor_4": { "bg": "z1_f4_cliff_ruins" },
+    "floor_5": { "bg": "z1_f5_valley_path" },
+    "floor_6": { "bg": "z1_f6_highland" },
+    "floor_7": { "bg": "z1_f7_stone_road" },
+    "floor_8": { "bg": "z1_f8_windy_ridge" },
+    "floor_9": { "bg": "z1_f9_border_plains" },
+    "village_2": { "bg": "z1_f2_village_day", "bgNight": "z1_f2_village_night" },
+    "village_3": { "bg": "z1_f3_village_day", "bgDusk": "z1_f3_village_dusk" },
+    "village_4": { "bg": "z1_f4_village_day", "bgDusk": "z1_f4_village_dusk" },
+    "village_6": { "bg": "z1_f6_village_warp" },
+    "village_7": { "bg": "z1_f7_village_camp" },
+    "village_8": { "bg": "z1_f8_village_square" },
+    "village_9": { "bg": "z1_f9_village_hall" },
+    "md_z1_1": { "bg": "zone1_ruins" },
+    "md_z1_2": { "bg": "z1_l5_corridor" },
+    "dungeon_l5": { "bg": "z1_l5_entrance" },
+    "labyrinth_l10": { "bg": "z1_l10_gate_hall" }
+  },
+  // Semua angka waktu kartu tempat dan transisi laga (P0 5.10 B dan C), dalam milidetik. ...At = dihitung dari awal.
+  "BATTLE_INTRO": {
+    // maxMs = batas menyiapkan: lewat dari ini kartu tetap terbuka. zoomMs = lama gambar membesar.
+    "CARD": { "inMs": 280, "outMs": 380, "minMs": 1200, "maxMs": 8000, "zoomMs": 9000 },
+    // Delapan lembar: tiap lembar mulai stepMs sesudah yang sebelumnya.
+    "SHEETS": { "count": 8, "stepMs": 24, "closeMs": 240, "openMs": 270 },
+    "PANEL": { "textAt": 280, "textInMs": 200, "textOutAt": 1420, "textOutMs": 140, "openAt": 1560, "endAt": 2000 },
+    "ALERT": { "redAt": 560, "shakeMs": 340, "flashMs": 220, "textInMs": 240, "textOutAt": 1820, "textOutMs": 140, "openAt": 1960, "endAt": 2400 },
+    // fillMs = segi enam muncul sampai penuh; breakAt = pecah; revealAt = wujud dan nama; leaveAt = mulai masuk arena.
+    "BOSS": { "fillMs": 1500, "popMs": 110, "breakAt": 1900, "shardMs": 950, "arenaAt": 2900, "revealAt": 3000, "leaveAt": 4050, "endAt": 4600,
+      "flashMs": 300, "approachMs": 1150 },
+    // Ulangi pertarungan bos: mulai dari siluet.
+    "BOSS_AGAIN": { "inMs": 150, "arenaAt": 200, "revealAt": 450, "leaveAt": 950, "endAt": 1500 },
+    "AGAIN": { "inMs": 150, "endAt": 300 },
+    // Efek visual Ringan atau gerak dikurangi: memudar biasa dengan nama musuh.
+    "LITE": { "inMs": 150, "leaveAt": 650, "endAt": 800 },
+    "SKIP": { "guardMs": 300, "inMs": 120, "endAt": 350 },
+    "BACK_MS": 300
+  },
   // Suara suasana (P0 5.5c, D130): tingkat 0..1 menurut suasana yang digambar. master = pengali semua suara.
   // windyMaps = peta berangin; tingkatnya dikali windyMult (paling besar 1).
   "AMBIENCE": {

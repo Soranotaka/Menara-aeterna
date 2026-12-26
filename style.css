@@ -253,6 +253,39 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 #defeat-notice small{font-size:14px;color:var(--muted);animation:fadeIn .5s .3s backwards}
 #defeat-notice.open{opacity:0}
 #defeat-notice.still{transition:none}
+/* Kartu tempat dan transisi laga (P0 5.10 B dan C). Geraknya dari ui.js (AeternaData.BATTLE_INTRO). */
+.cover{position:absolute;inset:0;z-index:75;overflow:hidden;touch-action:none;cursor:default}
+.cover>*{position:absolute;inset:0}
+.cover h2{margin:0;font-family:var(--serif);font-weight:400;font-size:36px;line-height:1.12;overflow-wrap:break-word;text-wrap:balance}
+#place-card{background:linear-gradient(#0B2238,#04101C)}
+#place-card img{width:100%;height:100%;object-fit:cover;opacity:0;will-change:transform}
+.place-shade{background:linear-gradient(rgba(4,16,28,.2) 34%,rgba(4,16,28,.95) 82%)}
+.cover .place-text{inset:auto 26px calc(var(--sb) + 64px)}
+.place-text p{margin:5px 0 0;color:var(--muted)}
+.place-bar{height:3px;margin-top:18px;background:rgba(140,214,245,.2)}
+.place-bar i{display:block;height:100%;background:#7FD4F5;box-shadow:0 0 10px #7FD4F5;transform:scaleX(0);transform-origin:0;transition:transform .2s ease-out}
+.sheet-strip{inset:0 -12px auto;background:linear-gradient(90deg,#10304C,#1a5480);border-top:1px solid rgba(140,214,245,.7);will-change:transform}
+.sheet-strip.red{background:linear-gradient(90deg,#4a0f1a,#8d2536);border-top-color:rgba(255,176,184,.7)}
+/* padding bawah: garis antar lembar lewat di antara nama dan baris kecilnya, tidak memotong nama */
+.intro-text{display:grid;place-content:center;padding:0 24px 18px;text-align:center}
+.intro-text p{margin:4px 0 0;font-size:18px;color:var(--muted)}
+.intro-text.alert{padding-bottom:46px}
+.intro-text.alert h2{font-size:38px}
+.intro-text.alert p{margin:4px 0;color:#FFD0D5}
+.intro-dark{background:#04101C}
+.boss .intro-dark{background:#0A0306}
+.intro-flash{background:#fff;opacity:0}
+.boss-veil{background:rgba(20,2,6,.62)}
+.boss-lair{visibility:hidden;background:radial-gradient(circle at 50% 42%,#7a1f2c,#1a0a12 62%,#050E1A)}
+.boss-lair.on{visibility:visible}
+.boss-figure{position:absolute;left:50%;top:43%;width:min(86vw,340px);aspect-ratio:1;translate:-50% -50%;will-change:transform}
+.boss-figure canvas{position:absolute;inset:0;width:100%;height:100%}
+.boss-body,.boss-name{visibility:hidden}
+.seen .boss-body,.seen .boss-name{visibility:visible}
+.boss-name{position:absolute;left:24px;right:24px;top:72%;text-align:center}
+.boss-hexes{will-change:transform}
+.boss-hexes canvas{position:absolute;inset:0;width:100%;height:100%}
+#screen-battle.leaving{display:flex;z-index:5;pointer-events:none}
 
 @keyframes fadeIn{from{opacity:0}}
 @keyframes bandIn{from{transform:translateX(-100%) rotate(-7deg)}}

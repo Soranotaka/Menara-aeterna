@@ -722,18 +722,28 @@
     updatePlaceUI();
     const session = state.sessionId;
     holdControl();
-    if (isDefeatNoticeUp()) renderBehindNotice();
+    if (isMapCovered()) renderBehindCover();
     if (arrival.gate) arrival.next = function () { if (state.active && session === state.sessionId) announceArrival(cur, session); };
     else announceArrival(cur, session);
+  }
+
+  // Pesan "Memasuki ...": tidak perlu bila kartu tempat sudah menampilkan namanya.
+  function moveToast(text, kind) {
+    if (!global.UI || typeof global.UI.transitionsOn !== 'function' || !global.UI.transitionsOn()) uiToast(text, kind);
   }
 
   function isDefeatNoticeUp() {
     return Boolean(global.UI && typeof global.UI.isDefeatNoticeUp === 'function' && global.UI.isDefeatNoticeUp());
   }
 
-  // Peta baru tetap digambar di balik layar Mundur yang membuka perlahan; kendali masih ditahan (state.hold).
-  function renderBehindNotice() {
-    state.flashAlpha = 0; // kilat awal laga tidak ikut terbawa
+  // Layar Mundur atau kartu tempat (P0 5.10 B) masih menutup peta.
+  function isMapCovered() {
+    return isDefeatNoticeUp() || Boolean(global.UI && typeof global.UI.isPlaceCardUp === 'function' && global.UI.isPlaceCardUp());
+  }
+
+  // Peta baru tetap digambar di balik layar yang membuka perlahan; kendali masih ditahan (state.hold).
+  function renderBehindCover() {
+    state.flashAlpha = 0;
     state.paused = false;
     state.lastTime = 0;
     resizeCanvas();
@@ -778,10 +788,7 @@
 
   function startBattleWithFallback(encounter, onFinish) {
     if (global.Tempur && typeof global.Tempur.start === 'function') {
-      if (global.UI && typeof global.UI.switchScreen === 'function') {
-        global.UI.switchScreen('BATTLE');
-      }
-      // Hasil sudah diterapkan oleh Tempur lewat Sistem.applyBattleResult (K2); di sini hanya diteruskan.
+      // Tempur yang memindah layar, di balik transisi masuk laga (P0 5.10 C). Hasil sudah diterapkan oleh Tempur lewat Sistem.applyBattleResult (K2); di sini hanya diteruskan.
       global.Tempur.start(encounter, function (result, applied) {
         if (global.UI && typeof global.UI.switchScreen === 'function') {
           // DEFEAT: pemanggil yang memindahkan. RETRY: pemanggil langsung memulai laga lagi.
@@ -1243,8 +1250,7 @@
     }
     const panel = document.getElementById('dev-panel');
     if (panel) panel.hidden = true;
-    if (global.UI && typeof global.UI.switchScreen === 'function') global.UI.switchScreen('ROAMING');
-    Roaming.start({ mapId: mapId, spawn: 'default' });
+    Roaming.start({ mapId: mapId, spawn: 'default', openScreen: true });
     uiToast('Tes: ' + label, 'info');
   }
 
@@ -1301,8 +1307,6 @@
       };
       encounter.onPhaseGate = makeBossPhaseGate(testBossId);
       if (state.active) Roaming.pause();
-      playBGM('boss');
-      global.UI.switchScreen('BATTLE');
       global.Tempur.start(encounter, function (result) {
         uiToast('Tes bos fase selesai: ' + ((result && result.outcome) || '?') + ' (hasil tidak disimpan).', 'info');
         global.UI.switchScreen(backTo === 'BATTLE' || backTo === 'STORY' ? 'TOWN' : backTo);
@@ -1324,6 +1328,7 @@
       floor: floor,
       zone: zone,
       mapType: mapType,
+      noCard: true,
       onExitTown: state.config.onExitTown
     });
     uiToast('Tes Peta: ' + mapType + ' (' + state.cols + 'x' + state.rows + ') Z' + zone + ' L' + floor, 'info');
@@ -1335,12 +1340,21 @@
   const spriteCache = new Map();
   const tilesetCache = new Map();
 
+  // Janji: selesai saat gambar siap digambar atau gagal dimuat (penyiapan peta di balik kartu tempat).
+  function settled(img) {
+    return new Promise(function (resolve) {
+      img.addEventListener('error', resolve);
+      img.addEventListener('load', function () { img.decode().then(resolve, resolve); });
+    });
+  }
+
   function getSpriteEntry(key, src) {
     if (spriteCache.has(key)) return spriteCache.get(key);
     const entry = { status: 'loading', img: null, cellW: 0, cellH: 0 };
     spriteCache.set(key, entry);
 
     const img = new Image();
+    entry.ready = settled(img);
     img.onload = function () {
       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
         entry.status = 'ready';
@@ -1371,6 +1385,7 @@
     tilesetCache.set(key, entry);
 
     const img = new Image();
+    entry.ready = settled(img);
     img.onload = function () {
       if (img.naturalWidth < TILESET_COLS || img.naturalHeight < TILESET_ROWS) {
         entry.status = 'fallback';
@@ -3169,8 +3184,6 @@
   function triggerRandomEncounter() {
     state.danger = 0;
     updateDangerUI();
-    state.flashColor = '#ef4444';
-    state.flashAlpha = 0.65;
     playSFX('hit');
 
     holdControl();
@@ -3780,7 +3793,7 @@
     if (nextFloor % 10 === 0) nextMapType = 'LABYRINTH';
     else if (ascendGoesToDungeonL5(nextFloor)) nextMapType = 'DUNGEON_L5';
 
-    uiToast('Menaiki Lantai ' + nextFloor + ' (Zona ' + nextZone + ')...', 'success');
+    moveToast('Menaiki Lantai ' + nextFloor + ' (Zona ' + nextZone + ')...', 'success');
     if (typeof sistem.save === 'function') sistem.save();
     uiUpdateHUD();
 
@@ -3804,10 +3817,10 @@
     state.hold = false;
     if (f % 10 === 1) {
       const town = getSafeMapInfo('town_z' + state.zone);
-      uiToast('Turun ke ' + town.name + '...', 'info');
+      moveToast('Turun ke ' + town.name + '...', 'info');
       Roaming.start({ mapId: town.mapId, spawn: 'from_floor', onExitTown: state.config.onExitTown });
     } else {
-      uiToast('Turun ke Lantai ' + (f - 1) + '...', 'info');
+      moveToast('Turun ke Lantai ' + (f - 1) + '...', 'info');
       Roaming.start(floorStartCfg(f - 1, 'from_above'));
     }
     return HANDOFF;
@@ -3821,7 +3834,7 @@
       return undefined;
     }
     state.hold = false;
-    uiToast('Memasuki ' + v.name + '...', 'info');
+    moveToast('Memasuki ' + v.name + '...', 'info');
     Roaming.start({ mapId: v.mapId, spawn: 'from_village', onExitTown: state.config.onExitTown });
     return HANDOFF;
   }
@@ -3907,11 +3920,11 @@
     const t = obj.target && typeof obj.target === 'object' ? obj.target : null;
     state.hold = false;
     if (t && t.mapId) {
-      uiToast('Keluar dari ' + (state.engine === 'TIERED' && tiered.map ? tiered.map.name : 'dungeon') + '...', 'info');
+      moveToast('Keluar dari ' + (state.engine === 'TIERED' && tiered.map ? tiered.map.name : 'dungeon') + '...', 'info');
       Roaming.start({ mapId: t.mapId, spawn: t.spawn || 'default', onExitTown: state.config.onExitTown });
       return HANDOFF;
     }
-    uiToast('Kembali ke Lantai ' + state.floor, 'info');
+    moveToast('Kembali ke Lantai ' + state.floor, 'info');
     Roaming.start(floorStartCfg(state.floor, 'from_dungeon'));
     return HANDOFF;
   }
@@ -3935,7 +3948,7 @@
     UI.pickParty({ context: 'DUNGEON', mapType: 'DUNGEON_L5', floor: f }, function (res) {
       if (session !== state.sessionId) return;
       if (res && res.ok) {
-        uiToast('Memasuki Dungeon L' + f + '...', 'info');
+        moveToast('Memasuki Dungeon L' + f + '...', 'info');
         Roaming.start(cfg);
       } else {
         partyRejectedToast(res);
@@ -3983,7 +3996,7 @@
     // Titik bernama yang belum ada di peta lantai jatuh ke spawns.default tanpa galat.
     TOWN_GATE: function (obj) {
       const targetFloor = obj.targetFloor || state.floor;
-      uiToast('Memasuki Lantai ' + targetFloor + '...', 'info');
+      moveToast('Memasuki Lantai ' + targetFloor + '...', 'info');
       state.hold = false;
       Roaming.start(floorStartCfg(targetFloor, obj.type === 'TOWN_GATE' ? 'from_town' : 'from_village'));
       return HANDOFF;
@@ -4088,7 +4101,7 @@
     MD_GATE: function (obj) {
       const D = global.AeternaData;
       const md = (D && D.MINI_DUNGEONS && D.MINI_DUNGEONS[obj.mdId]) || null;
-      uiToast(md ? 'Memasuki ' + md.name + '...' : 'Memasuki MINI DUNGEON...', 'info');
+      moveToast(md ? 'Memasuki ' + md.name + '...' : 'Memasuki MINI DUNGEON...', 'info');
       state.hold = false;
       startWithDungeonParty({
         floor: (md && md.floor) || state.floor,
@@ -4105,7 +4118,7 @@
     // Gerbang Labirin lama (targetMapType LABYRINTH) tetap seperti sebelumnya.
     DUNGEON_GATE: function (obj) {
       if (obj.targetMapType === 'LABYRINTH') {
-        uiToast('Memasuki LABYRINTH...', 'info');
+        moveToast('Memasuki LABYRINTH...', 'info');
         state.hold = false;
         startWithDungeonParty({
           floor: state.floor, zone: state.zone, mapType: 'LABYRINTH', onExitTown: state.config.onExitTown
@@ -4161,7 +4174,6 @@
           enemies: [copyEnemyOverrides(obj, { archetypeId: obj.archId, tier: 'MINI_BOSS', level: obj.level || state.floor + 2, isMiniBoss: true, customName: obj.customName || obj.bossName })]
         };
       }
-      playBGM('boss');
       logControl('BATTLE', { objectId: obj.id, enc: encounterSummary(encounter) });
       startBattleWithFallback(encounter, function (result, applied) {
         handleBattleResult(result, obj, applied);
@@ -4298,8 +4310,6 @@
     const session = state.sessionId;
     settleTieredPlayer();
     holdControl();
-    state.flashColor = '#ef4444';
-    state.flashAlpha = 0.65;
     playSFX('hit');
     const enc = buildMonsterEncounter(obj);
     logControl('BATTLE', { source: 'MONSTER', objectId: obj.id, enc: encounterSummary(enc) });
@@ -4426,7 +4436,6 @@
     const session = state.sessionId;
     holdControl();
     logControl('BATTLE', { objectId: obj.id, enc: encounterSummary(enc) });
-    playBGM('boss');
     startBattleWithFallback(enc, function (result, applied) {
       afterObjectBattle(obj, result, applied, session);
     });
@@ -4479,9 +4488,9 @@
   function runTrapZone(obj) {
     const mode = trapMode(obj);
     playSFX('hit');
-    state.flashColor = '#f97316';
-    state.flashAlpha = 0.45;
     if (mode === 'HP') {
+      state.flashColor = '#f97316';
+      state.flashAlpha = 0.45;
       const S = getSistem();
       const sora = S.state && S.state.roster && S.state.roster.sora;
       const dmg = Number(obj.damage) > 0 ? Math.round(Number(obj.damage))
@@ -4558,6 +4567,7 @@
       arenaId: pickEncounterArena(null, false),
       enemies: waves[idx].map(trapWaveEnemy)
     };
+    if (idx > 0) enc.intro = 'NONE'; // transisi masuk laga hanya di gelombang pertama
     attachAssists(enc);
     if (idx + 1 === waves.length) {
       enc.settle = function (last) { return settleTrap(obj, run, last); };
@@ -5972,10 +5982,10 @@
     // PE-6a jalur ganda: peta AeternaMaps memakai mesin bertingkat, peta lain penggambar lama.
     const isTiered = state.engine === 'TIERED' && tiered.map;
     tiered.lastDt = dt;
-    if (uiBlocking() || isDefeatNoticeUp()) {
+    if (uiBlocking() || isMapCovered()) {
       dropInputs();
       if (!(global.UI && typeof global.UI.isTutorialUp === 'function' && global.UI.isTutorialUp())) tutor.turn = true; // kotak quest: kendali kembali sesudahnya
-    } else if (state.hold) { holdControl(); return; } // layar Mundur selesai, giliran adegan atau releaseControl
+    } else if (state.hold) { holdControl(); return; } // layar penutup selesai, giliran adegan atau releaseControl
     else if (takeTutorialTurn()) dropInputs();
     else if (isTiered) updateTiered(dt);
     else update(dt);
@@ -6434,6 +6444,7 @@
     imageEntries.set(path, e);
     const img = new Image();
     img.decoding = 'async';
+    e.ready = settled(img);
     img.onload = function () {
       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
         e.status = 'loaded';
@@ -6464,6 +6475,11 @@
       m.set(name, e);
     }
     return e.status === 'loaded' ? e.img : null;
+  }
+
+  function kindReady(kind, name) {
+    kindImage(kind, name);
+    return kindEntries[kind].get(name).ready;
   }
 
   function kindFailed(kind, name) {
@@ -9010,7 +9026,8 @@
     const frame = p.moving ? (Math.floor(p.walkPhase) % CHAR_SHEET_COLS) : 0;
     const playerItem = { kind: 'PLAYER', footY: foot.y, x: foot.x };
     topItems.length = 0;
-    tm.blendUntil = t0 + (tm.blendFrames++ < 30 ? 12 : BLEND_BUDGET_MS);
+    tm.blendLeft = false;
+    tm.blendUntil = t0 + (isMapCovered() ? BLEND_COVERED_MS : tm.blendFrames++ < 30 ? 12 : BLEND_BUDGET_MS);
     const w = tm.w;
     for (let r = r0; r <= r1; r++) {
       const base = r * w;
@@ -9606,7 +9623,7 @@
     const panel = document.getElementById('dev-panel');
     if (panel) panel.hidden = true;
     if (global.UI && typeof global.UI.switchScreen === 'function') global.UI.switchScreen('ROAMING');
-    Roaming.start({ mapId: mapId, spawn: 'default' });
+    Roaming.start({ mapId: mapId, spawn: 'default', noCard: true });
     const tm = tiered.map;
     if (tm && tm.id === mapId) {
       uiToast('Tes: ' + tm.name + ' (' + tm.w + 'x' + tm.h + ', ' + tiered.visualFx + ')', 'info');
@@ -10223,6 +10240,7 @@
   const BLEND_PAGE = 512, BLEND_PER_ROW = BLEND_PAGE / TT, BLEND_PER_PAGE = BLEND_PER_ROW * BLEND_PER_ROW;
   const BLEND_MASK = 32;        // resolusi topeng per sel
   const BLEND_SOFT = 0.2;       // lebar peralihan (sekitar 6 piksel ubin)
+  const BLEND_COVERED_MS = 40;  // selama kartu tempat menutup layar: bingkai yang lambat tidak terlihat
   const BLEND_BUDGET_MS = 5;    // waktu penyusunan paling lama per bingkai (12 di awal peta)
 
   // Tanda sel tepi (dipanggil parseTieredMap): 0 = biasa, -1 = perlu disusun, > 0 = nomor petak cache + 1.
@@ -10353,7 +10371,7 @@
   // Gambar sel tepi dari cache. false = belum siap atau bukan sel tepi (pemanggil menggambar ubin biasa).
   function drawBlendCell(ctx, tm, i, c, r, x, y, ov) {
     if (tm.blend[i] < 0) {
-      if (nowMs() > tm.blendUntil || !composeBlendCell(tm, i, c, r)) return false;
+      if (nowMs() > tm.blendUntil || !composeBlendCell(tm, i, c, r)) { tm.blendLeft = true; return false; }
     }
     if (!tm.blend[i]) return false;
     const slot = tm.blend[i] - 1, s = slot % BLEND_PER_PAGE;
@@ -10365,6 +10383,272 @@
   // ==========================================================================
   // 14. API PUBLIK BAKU P0 BAB 3.3 (window.Roaming)
   // ==========================================================================
+  // ---------- Kartu tempat dan penyiapan peta (P0 5.10 B) ----------
+  // Nama tempat dan baris kecilnya untuk peta tujuan (peta lama masih terpasang saat ini dipanggil).
+  function placeCardInfo(cfg) {
+    const w = getSistem().state.world || {};
+    const tieredId = resolveTieredMapId(cfg);
+    const src = tieredId ? getTieredSource(tieredId) : null;
+    const floor = clamp(cfg.floor || w.floor || 1, 1, 100);
+    const zone = clamp(cfg.zone || Math.ceil(floor / 10), 1, 10);
+    const safe = tieredId ? null : resolveSafeMap(cfg, floor, zone);
+    const mapType = src ? src.mapType : safe ? safe.mapType : (cfg.mapType || 'FLOOR');
+    const mapId = tieredId || (safe && safe.mapId) || cfg.mapId || cfg.customMapId || '';
+    let name = src ? src.name : safe ? safe.name : '';
+    if (!name && mapType === 'MINI_DUNGEON') name = (getMiniDungeon(zone, floor, mapId) || {}).name;
+    if (!name) name = mapType === 'DUNGEON_L5' ? 'Dungeon Lantai ' + floor : mapType === 'LABYRINTH' ? 'Labirin Lantai ' + floor : 'Lantai ' + floor;
+    const time = TIME_LABEL[w.timeOfDay] || TIME_LABEL.DAY;
+    return {
+      mapId: mapId,
+      name: String(name).replace(' · ', ' '),
+      line: isDungeonScale(mapType) ? '' : isSafeMapType(mapType) ? time + ' · Tempat aman' : time
+    };
+  }
+
+  // Gambar objek menurut jenisnya (lihat TIERED_ENTITY_DRAW).
+  const OBJECT_PROPS = {
+    DOOR: ['z1_door', 'z1_door_open'], SWITCH: ['z1_switch', 'z1_switch_on'], SAFE_SPOT: ['z1_safe_spot'], CAMP: ['z1_safe_spot'],
+    STAIRS_NEXT: ['z1_stairs_next'], STAIRS_DOWN: ['z1_stairs_down'], VILLAGE_GATE: ['z1_village_gate'], VILLAGE_EXIT: ['z1_village_gate'],
+    TOWN_GATE: ['z1_town_gate'], WARP: ['z1_warp'], MD_GATE: ['z1_md_gate'], MINI_DUNGEON_GATE: ['z1_md_gate'], PORTAL_EXIT: ['z1_portal'],
+    CHEST: ['chest_closed', 'chest_open']
+  };
+
+  // Semua gambar yang dipakai peta bertingkat itu: { tile, prop, bd, sprite } berisi nama tanpa kembar.
+  function tieredImageNames(tm) {
+    const names = { tile: new Set(), prop: new Set(), bd: new Set(), sprite: new Set(['char_sora']) };
+    const addProp = function (name) {
+      if (!name) return;
+      names.prop.add(name);
+      if (PROP_DEFS[name] && PROP_DEFS[name].top) names.prop.add(PROP_DEFS[name].top);
+    };
+    for (let i = 0; i < tm.w * tm.h; i++) {
+      const tile = tm.tile[i];
+      if (tile && tile.charAt(0) !== '?') names.tile.add(tile);
+      if (tm.blend[i]) names.tile.add(SOFT_NAMES[tm.soft[i] - 1]);
+      if (!tm.face[i]) continue;
+      const face = tm.faceName[i] || CLIFF_FACE;
+      names.tile.add(face);
+      if (face !== CLIFF_FACE) continue;
+      const kind = tm.faceKind[i], edge = tm.edge[i];
+      if (kind === FACE_L || kind === FACE_LR) names.tile.add(face + '_l');
+      if (kind === FACE_R || kind === FACE_LR) names.tile.add(face + '_r');
+      if (edge & EDGE_N) names.tile.add('z1_edge_n');
+      if (edge & EDGE_S) names.tile.add('z1_edge_s');
+      if (edge & EDGE_W) names.tile.add('z1_edge_w');
+      if (edge & EDGE_E) names.tile.add('z1_edge_e');
+    }
+    if (tm.stairs.length) names.tile.add('z1_stairs');
+    tm.props.forEach(function (it) { addProp(it.name); });
+    tm.objects.forEach(function (o) {
+      if (o.type === 'NPC') names.sprite.add('char_' + o.charId);
+      if (o.type === 'MONSTER' || o.type === 'BOSS' || o.type === 'BLOCKER') {
+        const sid = o.speciesId || o.monster || (o.bossId ? 'mon_' + o.bossId : null);
+        if (sid) names.sprite.add(sid);
+      }
+      if (o.noDraw) return;
+      if (o.type === 'INSCRIPTION' || o.type === 'FACILITY' || o.type === 'ROOM_DOOR') addProp(o.prop);
+      if (o.type === 'DUNGEON_GATE') addProp(o.gateState === 'SEALED' ? 'z1_dungeon_gate_sealed' : 'z1_dungeon_gate');
+      if (isMdCover(o)) addProp(o.cover || COVER_PROP);
+      (OBJECT_PROPS[o.type] || []).forEach(addProp);
+    });
+    const bd = tm.light === 'DUNGEON' || tm.light === 'INDOOR' ? {} : tm.backdrop || {};
+    [bd.sky, bd.far].concat(bd.fg || []).forEach(function (n) { if (n) names.bd.add(n); });
+    return names;
+  }
+
+  // Laga yang bisa terjadi di peta ini, untuk Tempur.prepare: musuh acak, monster di peta, Trap Zone, dan bos.
+  function possibleEncounters() {
+    const list = [];
+    if (isDangerMap()) {
+      const rule = getFloorEncounterRule();
+      const pool = getEncounterPool(state.zone).filter(function (e) { return !rule || rule.species.indexOf(e.speciesId) !== -1; });
+      list.push({ arenaId: pickEncounterArena(null, false), enemies: pool.map(function (e) { return poolEnemy(e, state.floor); }) });
+    }
+    state.objects.forEach(function (o) {
+      if (o.defeated || o.triggered) return;
+      if (o.type === 'MONSTER' && Array.isArray(o.enemies)) list.push(buildMonsterEncounter(o));
+      else if (o.type === 'BOSS') {
+        const enc = buildBossEncounter(o);
+        if (enc) list.push(enc);
+      } else if (o.type === 'TRAP' && Array.isArray(o.waves)) {
+        o.waves.forEach(function (w) {
+          if (Array.isArray(w)) list.push({ arenaId: pickEncounterArena(null, false), enemies: w.map(trapWaveEnemy) });
+        });
+      }
+    });
+    return list;
+  }
+
+  // Muat semua yang dibutuhkan peta yang baru dipasang: gambarnya, gambar laga yang bisa muncul, musik, dan suara
+  // suasana. report(0..1) = kemajuan sebenarnya. Janji selesai sesudah semuanya siap atau gagal.
+  function prepareMap(report) {
+    const jobs = [];
+    if (state.engine === 'TIERED' && tiered.map) {
+      const names = tieredImageNames(tiered.map);
+      Object.keys(names).forEach(function (kind) {
+        names[kind].forEach(function (n) { jobs.push(kindReady(kind, n)); });
+      });
+    } else {
+      jobs.push(getTilesetEntry(state.zone).ready);
+      ['sora'].concat(state.companions.map(function (c) { return c.id; })).forEach(function (id) {
+        if (id) jobs.push(getSpriteEntry('char_' + id, 'assets/sprites/char_' + id + '.png').ready);
+      });
+    }
+    if (global.Tempur && typeof global.Tempur.prepare === 'function') {
+      try {
+        jobs.push.apply(jobs, global.Tempur.prepare(possibleEncounters(), state.zone, state.floor));
+      } catch (err) {
+        console.error('[Roaming] Penyiapan laga gagal:', err);
+      }
+    }
+    if (global.AudioFX && typeof global.AudioFX.whenMapReady === 'function') jobs.push(global.AudioFX.whenMapReady());
+    let ready = 0;
+    const count = function () { if (report) report(++ready / (jobs.length + 1)); }; // + 1 = peralihan tanah
+    jobs.forEach(function (job) { job.then(count); });
+    return Promise.all(jobs).then(blendSettled).then(count);
+  }
+
+  // Janji: peralihan tanah yang terlihat di layar sudah tersusun (peta digambar terus di balik kartu).
+  function blendSettled() {
+    const tm = state.engine === 'TIERED' ? tiered.map : null;
+    if (!tm || state.paused) return null;
+    tm.blendLeft = true;
+    return new Promise(function (resolve) {
+      (function look() {
+        if (tiered.map !== tm || state.paused || !tm.blendLeft) resolve();
+        else global.requestAnimationFrame(look);
+      })();
+    });
+  }
+
+  // Pasang peta baru (isi Roaming.start sesudah layar tertutup).
+  function beginMap(cfg) {
+    const sistem = getSistem();
+    const prevMap = state.lastMap;
+    state.hold = false;
+
+    // PE-6a: peta berformat AeternaMaps (dan test_big) memakai mesin peta bertingkat.
+    stress.t0 = nowMs();
+    stress.genMs = 0;
+    stress.loadMs = null;
+    const tieredId = resolveTieredMapId(cfg);
+    if (tieredId) {
+      enterTestMapCleanup(prevMap, tieredId);
+      startTieredMap(cfg, tieredId);
+      finishMapStart(prevMap);
+      resetStressCount();
+      return;
+    }
+    state.engine = 'LEGACY';
+    tiered.map = null;
+    drawStressHud(); // sembunyikan
+
+    state.config = cfg;
+    state.floor = clamp(cfg.floor || (sistem.state.world && sistem.state.world.floor) || 1, 1, 100);
+    state.zone = clamp(cfg.zone || Math.ceil(state.floor / 10), 1, 10);
+    state.mapType = cfg.mapType || 'FLOOR';
+    state.customMapId = cfg.customMapId || cfg.mapId || null;
+    state.mdMapId = null;
+    if (state.mapType === 'MINI_DUNGEON') {
+      const md = getMiniDungeon(state.zone, state.floor, state.customMapId);
+      state.mdMapId = md ? md.id : null;
+    }
+
+    // Kota/desa (PE-5a): ID resmi menentukan jenis, lantai, dan zona peta.
+    const safeMap = resolveSafeMap(cfg, state.floor, state.zone);
+    if (safeMap) {
+      state.mapType = safeMap.mapType;
+      state.floor = safeMap.floor;
+      state.zone = safeMap.zone;
+      state.customMapId = safeMap.mapId;
+      // Sistem: locationType = jenis peta, setLocation, lalu pouch diisi dari tas (zona aman).
+      if (callSistem('enterSafeMap', safeMap.mapId) === null && typeof sistem.autoRefillPouch === 'function') {
+        sistem.autoRefillPouch();
+      }
+    } else {
+      callSistem('setLocation', { floor: state.floor, zone: state.zone, locationType: state.mapType });
+    }
+
+    if (!bindDOM()) return;
+    resizeCanvas();
+
+    getTilesetEntry(state.zone);
+
+    const map = generateMap(state.zone, state.floor, state.mapType, state.customMapId, safeMap);
+    state.cols = map.cols;
+    state.rows = map.rows;
+    state.grid = map.grid;
+    state.decoSeed = map.decoSeed;
+    state.explored = map.explored;
+    state.objects = map.objects;
+    state.props = map.props;
+    state.torches = map.torches;
+    applyUsedObjectMarks();
+
+    // spawns.default = titik masuk peta. cfg.spawn (tombol Lanjutkan) = titik tersimpan.
+    map.spawns = Object.assign({ default: { c: map.startTile.c, r: map.startTile.r } }, map.spawns || {});
+    state.spawns = map.spawns;
+    const spawnTile = resolveSpawnTile(map, cfg.spawn);
+    state.player.x = (spawnTile.c + 0.5) * TILE_W;
+    state.player.y = (spawnTile.r + 0.5) * TILE_H;
+    state.player.dir = spawnTile.dir;
+    state.player.isMoving = false;
+    state.player.walkPhase = 0;
+
+    state.pathHistory = [];
+    for (let i = 0; i < 45; i++) {
+      state.pathHistory.push({ x: state.player.x, y: state.player.y + i * 0.6, dir: state.player.dir });
+    }
+    state.companions = [];
+    syncPartyCompanions();
+
+    state.inputDirs = { UP: false, DOWN: false, LEFT: false, RIGHT: false };
+    state.movePath = [];
+    state.tapMarker = null;
+    state.autoInteractTarget = null;
+    state.danger = 0;
+    state.graceSteps = 1.6;
+    state.lastCell = -1;
+    state.wasInVillage = (state.mapType === 'FLOOR');
+    state.nearbyObj = null;
+    state.floatingTexts = [];
+
+    if (state.mapType === 'FLOOR' && typeof sistem.autoRefillPouch === 'function') {
+      sistem.autoRefillPouch();
+    }
+
+    updateDangerUI();
+    updateActionButton();
+
+    const vw = state.dom.canvas.clientWidth || 360;
+    const vh = state.dom.canvas.clientHeight || 420;
+    const mapW = state.cols * TILE_W;
+    const mapH = state.rows * TILE_H;
+    state.camera.x = mapW <= vw ? -(vw - mapW) / 2 : clamp(state.player.x - vw / 2, 0, mapW - vw);
+    state.camera.y = mapH <= vh ? -(vh - mapH) / 2 : clamp(state.player.y - vh / 2, -WALL_EXTRUDE, mapH - vh);
+
+    tiered.visualFx = getVisualFx(); // kilauan
+    beginExplore(getMapKey(), state.mapType, state.cols, state.rows);
+    exploreAround(spawnTile.c, spawnTile.r); // sebelum recordPosition: ikut tersimpan
+    updateFogOfWar();
+    initAmbientParticles();
+    beginNature();
+    injectDevTools();
+    uiUpdateHUD();
+    playBGM(isSafeMapType(state.mapType) ? 'town' : 'explore');
+
+    state.active = true;
+    state.paused = false;
+    state.lastTime = 0;
+    if (state.rafId) global.cancelAnimationFrame(state.rafId);
+    state.rafId = global.requestAnimationFrame(loop);
+
+    // Selesai pindah peta: posisi = titik muncul di peta baru, lalu save ditulis (Bab 2.4).
+    recordPosition();
+
+    finishMapStart(prevMap);
+  }
+
   const Roaming = {
     /**
      * Memulai sesi eksplorasi 2.5D.
@@ -10382,132 +10666,27 @@
       }
 
       // PE-6b: sesi peta baru. Callback dari peta sebelumnya (sesi lama) diabaikan.
-      const prevMap = state.lastMap;
-      state.sessionId++;
-      state.hold = false;
+      const session = ++state.sessionId;
       closeTalkBalloon();
       Roaming.pause();
-
-      // PE-6a: peta berformat AeternaMaps (dan test_big) memakai mesin peta bertingkat.
-      stress.t0 = nowMs();
-      stress.genMs = 0;
-      stress.loadMs = null;
-      const tieredId = resolveTieredMapId(cfg);
-      if (tieredId) {
-        enterTestMapCleanup(prevMap, tieredId);
-        startTieredMap(cfg, tieredId);
-        finishMapStart(prevMap);
-        resetStressCount();
+      const begin = function () {
+        if (cfg.openScreen && global.UI && typeof global.UI.switchScreen === 'function') global.UI.switchScreen('ROAMING');
+        beginMap(cfg);
+      };
+      // Kartu tempat (P0 5.10 B), kecuali pintu ruangan (gelap singkat), peta uji, dan Mundur (layar hitam D106,
+      // penyiapan berjalan di baliknya).
+      if (cfg.viaRoom || cfg.noCard || isDefeatNoticeUp() || !global.UI || typeof global.UI.showPlaceCard !== 'function') {
+        begin();
+        if (isDefeatNoticeUp()) prepareMap(null);
         return;
       }
-      state.engine = 'LEGACY';
-      tiered.map = null;
-      drawStressHud(); // sembunyikan
-
-      state.config = cfg;
-      state.floor = clamp(cfg.floor || (sistem.state.world && sistem.state.world.floor) || 1, 1, 100);
-      state.zone = clamp(cfg.zone || Math.ceil(state.floor / 10), 1, 10);
-      state.mapType = cfg.mapType || 'FLOOR';
-      state.customMapId = cfg.customMapId || cfg.mapId || null;
-      state.mdMapId = null;
-      if (state.mapType === 'MINI_DUNGEON') {
-        const md = getMiniDungeon(state.zone, state.floor, state.customMapId);
-        state.mdMapId = md ? md.id : null;
-      }
-
-      // Kota/desa (PE-5a): ID resmi menentukan jenis, lantai, dan zona peta.
-      const safeMap = resolveSafeMap(cfg, state.floor, state.zone);
-      if (safeMap) {
-        state.mapType = safeMap.mapType;
-        state.floor = safeMap.floor;
-        state.zone = safeMap.zone;
-        state.customMapId = safeMap.mapId;
-        // Sistem: locationType = jenis peta, setLocation, lalu pouch diisi dari tas (zona aman).
-        if (callSistem('enterSafeMap', safeMap.mapId) === null && typeof sistem.autoRefillPouch === 'function') {
-          sistem.autoRefillPouch();
-        }
-      } else {
-        callSistem('setLocation', { floor: state.floor, zone: state.zone, locationType: state.mapType });
-      }
-
-      if (!bindDOM()) return;
-      resizeCanvas();
-
-      getTilesetEntry(state.zone);
-
-      const map = generateMap(state.zone, state.floor, state.mapType, state.customMapId, safeMap);
-      state.cols = map.cols;
-      state.rows = map.rows;
-      state.grid = map.grid;
-      state.decoSeed = map.decoSeed;
-      state.explored = map.explored;
-      state.objects = map.objects;
-      state.props = map.props;
-      state.torches = map.torches;
-      applyUsedObjectMarks();
-
-      // spawns.default = titik masuk peta. cfg.spawn (tombol Lanjutkan) = titik tersimpan.
-      map.spawns = Object.assign({ default: { c: map.startTile.c, r: map.startTile.r } }, map.spawns || {});
-      state.spawns = map.spawns;
-      const spawnTile = resolveSpawnTile(map, cfg.spawn);
-      state.player.x = (spawnTile.c + 0.5) * TILE_W;
-      state.player.y = (spawnTile.r + 0.5) * TILE_H;
-      state.player.dir = spawnTile.dir;
-      state.player.isMoving = false;
-      state.player.walkPhase = 0;
-
-      state.pathHistory = [];
-      for (let i = 0; i < 45; i++) {
-        state.pathHistory.push({ x: state.player.x, y: state.player.y + i * 0.6, dir: state.player.dir });
-      }
-      state.companions = [];
-      syncPartyCompanions();
-
-      state.inputDirs = { UP: false, DOWN: false, LEFT: false, RIGHT: false };
-      state.movePath = [];
-      state.tapMarker = null;
-      state.autoInteractTarget = null;
-      state.danger = 0;
-      state.graceSteps = 1.6;
-      state.lastCell = -1;
-      state.wasInVillage = (state.mapType === 'FLOOR');
-      state.nearbyObj = null;
-      state.floatingTexts = [];
-
-      if (state.mapType === 'FLOOR' && typeof sistem.autoRefillPouch === 'function') {
-        sistem.autoRefillPouch();
-      }
-
-      updateDangerUI();
-      updateActionButton();
-
-      const vw = state.dom.canvas.clientWidth || 360;
-      const vh = state.dom.canvas.clientHeight || 420;
-      const mapW = state.cols * TILE_W;
-      const mapH = state.rows * TILE_H;
-      state.camera.x = mapW <= vw ? -(vw - mapW) / 2 : clamp(state.player.x - vw / 2, 0, mapW - vw);
-      state.camera.y = mapH <= vh ? -(vh - mapH) / 2 : clamp(state.player.y - vh / 2, -WALL_EXTRUDE, mapH - vh);
-
-      tiered.visualFx = getVisualFx(); // kilauan
-      beginExplore(getMapKey(), state.mapType, state.cols, state.rows);
-      exploreAround(spawnTile.c, spawnTile.r); // sebelum recordPosition: ikut tersimpan
-      updateFogOfWar();
-      initAmbientParticles();
-      beginNature();
-      injectDevTools();
-      uiUpdateHUD();
-      playBGM(isSafeMapType(state.mapType) ? 'town' : 'explore');
-
-      state.active = true;
-      state.paused = false;
-      state.lastTime = 0;
-      if (state.rafId) global.cancelAnimationFrame(state.rafId);
-      state.rafId = global.requestAnimationFrame(loop);
-
-      // Selesai pindah peta: posisi = titik muncul di peta baru, lalu save ditulis (Bab 2.4).
-      recordPosition();
-
-      finishMapStart(prevMap);
+      state.hold = true; // peta lama tidak bergerak lagi selama kartu menutup layar
+      const release = holdArrival();
+      global.UI.showPlaceCard(placeCardInfo(cfg), function (report) {
+        if (session !== state.sessionId || !getSistem().state) return null;
+        begin();
+        return report && state.active ? prepareMap(report) : null;
+      }, release);
     },
 
     /**

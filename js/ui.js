@@ -984,7 +984,7 @@
   }
 
   function questBoxAllowed() {
-    if (isDefeatNoticeUp() || tut.el) return false;
+    if (isDefeatNoticeUp() || isTransitionUp() || tut.el) return false;
     if (!Sis.state || currentScreen === "STORY" || currentScreen === "BATTLE" || currentScreen === "TITLE") return false;
     return !(global.Cerita && typeof global.Cerita.isPlaying === "function" && global.Cerita.isPlaying());
   }
@@ -1572,7 +1572,7 @@
 
   // Tidak di atas adegan, layar menang, layar hitam, atau kotak quest.
   function tutorialAllowed() {
-    return currentScreen !== "TITLE" && currentScreen !== "STORY" && !isDefeatNoticeUp() && !questBox.el && !resultBox.el &&
+    return currentScreen !== "TITLE" && currentScreen !== "STORY" && !isDefeatNoticeUp() && !isTransitionUp() && !questBox.el && !resultBox.el &&
       !(global.Cerita && typeof global.Cerita.isPlaying === "function" && global.Cerita.isPlaying());
   }
 
@@ -1949,6 +1949,531 @@
     defeatNotice.el = root;
   }
 
+  // --- Kartu tempat dan transisi laga (P0 5.10 B dan C) ---
+  // Satu-satunya pembuat transisi pindah peta dan masuk laga; dipanggil Roaming, Cerita, dan Tempur. Waktunya dari
+  // AeternaData.BATTLE_INTRO, gambar tempat dari AeternaData.PLACE_CARDS. Selama tampil, semua ketukan dan tombol ditahan.
+  // Uji otomatis (navigator.webdriver) melewatinya, kecuali alamatnya memuat ?transisi=uji.
+  const cover = {
+    skip: navigator.webdriver === true && !/[?&]transisi=uji(&|$)/.test(global.location.search),
+    card: null,     // kartu tempat yang sedang tampil: { root, end }
+    intro: null,    // transisi laga yang sedang tampil: { root, end, tap }
+    swallow: false, // sentuhan yang dimulai di atas transisi tidak diteruskan ke tombol di bawahnya
+    back: null      // memudar dari laga ke peta
+  };
+
+  function transitionsOn() { return !cover.skip; }
+  function isPlaceCardUp() { return Boolean(cover.card); }
+  function isTransitionUp() { return Boolean(cover.card || cover.intro); }
+  function introTimes() { return (global.AeternaData && global.AeternaData.BATTLE_INTRO) || {}; }
+
+  function onceOnly(fn) {
+    let called = false;
+    return function (arg) {
+      if (called) return;
+      called = true;
+      if (typeof fn === "function") fn(arg);
+    };
+  }
+
+  // Panggilan ke pemanggil transisi: galat di sana tidak boleh meninggalkan layar tertutup.
+  function safely(fn, arg) {
+    try { return typeof fn === "function" ? fn(arg) : undefined; } catch (err) {
+      console.error("[UI] Galat di balik transisi:", err);
+      return undefined;
+    }
+  }
+
+  function animate(el, frames, opts) {
+    return el.animate(frames, Object.assign({ fill: "both", easing: "ease-out" }, opts));
+  }
+  function fade(el, from, to, ms, delay) {
+    return animate(el, [{ opacity: from }, { opacity: to }], { duration: ms, delay: delay || 0 });
+  }
+
+  // Lapisan penuh di atas semua layar, dan jadwalnya: at(ms) dihitung dari awal lapisan.
+  function openCover(id, cls) {
+    const root = make("div", "cover" + (cls ? " " + cls : ""));
+    root.id = id;
+    const t0 = performance.now(), timers = [];
+    ($("app") || document.body).appendChild(root);
+    const at = function (ms, fn) { timers.push(setTimeout(fn, Math.max(0, ms - (performance.now() - t0)))); };
+    return {
+      root: root,
+      elapsed: function () { return performance.now() - t0; },
+      at: at,
+      // Sesudah gerak penutup selesai DAN tergambar: di HP lambat gerak bisa tertinggal dari jam, dan yang dikerjakan di
+      // baliknya tidak boleh terlihat. ms = perkiraan selesainya; bingkai yang berhenti (layar mati) menunggu 0,5 detik lagi.
+      covered: function (anim, ms, fn) {
+        const go = onceOnly(fn);
+        anim.finished.then(function () { at(0, go); }, function () {});
+        at(ms + 500, go);
+      },
+      clear: function () { timers.forEach(clearTimeout); timers.length = 0; },
+      remove: function () { timers.forEach(clearTimeout); root.remove(); }
+    };
+  }
+
+  function bindCover() {
+    const up = function (ev) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    };
+    global.addEventListener("pointerdown", function () { cover.swallow = isTransitionUp(); }, true);
+    global.addEventListener("click", function (ev) {
+      const late = cover.swallow && ev.detail > 0; // jari turun saat transisi masih tampil
+      if (!isTransitionUp() && !late) return;
+      cover.swallow = false;
+      up(ev);
+      if (cover.intro) cover.intro.tap();
+    }, true);
+    global.addEventListener("keydown", function (ev) {
+      if (!isTransitionUp()) return;
+      up(ev);
+      if (cover.intro && !ev.repeat && (ev.code === "Space" || ev.code === "Enter")) cover.intro.tap();
+    }, true);
+  }
+
+  // UI.showPlaceCard(info, siapkan, onDone): info = { mapId, name, line }. siapkan(lapor) dipanggil saat kartu sudah menutup
+  // layar: pindah peta di sana; lapor(0..1) mengisi garis kemajuan. Kartu terbuka saat janji dari siapkan selesai (paling
+  // cepat CARD.minMs, paling lama CARD.maxMs). onDone tepat sekali, sesudah kartu terbuka.
+  // Dilewati (uji otomatis): siapkan() tanpa lapor = tidak perlu menyiapkan apa pun, lalu langsung onDone.
+  function showPlaceCard(info, siapkan, onDone) {
+    const done = onceOnly(onDone);
+    if (cover.skip) { safely(siapkan); done({ shown: false }); return; }
+    const over = Boolean(cover.card); // menggantikan kartu yang masih tampil: langsung tertutup
+    if (over) cover.card.end();
+    const T = introTimes().CARD;
+    const still = motionOff();
+    const o = info || {};
+    const C = openCover("place-card");
+    const img = placeCardImage(o.mapId);
+    let picture = null; // janji: gambar tempat tampil atau gagal
+    if (img) {
+      picture = new Promise(function (resolve) {
+        img.addEventListener("load", resolve);
+        img.addEventListener("error", resolve);
+      });
+      img.addEventListener("load", function () {
+        fade(img, 0, 1, T.inMs);
+        if (!still) animate(img, [{ transform: "scale(1)" }, { transform: "scale(1.07)" }], { duration: T.zoomMs, easing: "linear" });
+      });
+      img.addEventListener("error", function () { img.remove(); });
+      C.root.appendChild(img);
+    }
+    C.root.appendChild(make("div", "place-shade"));
+    const box = make("div", "place-text");
+    box.appendChild(make("h2", "", o.name || ""));
+    if (o.line) box.appendChild(make("p", "", o.line));
+    const track = make("div", "place-bar");
+    const bar = make("i");
+    track.appendChild(bar);
+    box.appendChild(track);
+    C.root.appendChild(box);
+
+    let closing = false;
+    const end = onceOnly(function () {
+      C.remove();
+      if (cover.card && cover.card.root === C.root) cover.card = null;
+      done({ shown: true });
+    });
+    const open = function () {
+      if (closing) return;
+      closing = true;
+      C.clear();
+      fade(C.root, 1, 0, T.outMs);
+      C.at(C.elapsed() + T.outMs, end);
+    };
+    cover.card = { root: C.root, end: end };
+    C.covered(fade(C.root, over ? 1 : 0, 1, T.inMs), T.inMs, function () {
+      let most = 0;
+      const job = safely(siapkan, function (k) {
+        most = Math.max(most, Math.min(1, Number(k) || 0));
+        if (!closing) bar.style.transform = "scaleX(" + most + ")";
+      });
+      const ready = function () {
+        bar.style.transform = "scaleX(1)";
+        C.at(T.minMs - T.outMs, open);
+      };
+      Promise.all([job, picture]).then(ready, ready);
+    });
+    C.at(T.maxMs, open);
+  }
+
+  // Gambar menurut peta dan waktu dunia; null = latar biru tua polos. Ruangan dalam memakai kartu tempat induknya.
+  function placeCardImage(mapId) {
+    const cards = (global.AeternaData && global.AeternaData.PLACE_CARDS) || {};
+    let card = cards[mapId];
+    if (!card && typeof Sis.getSafeMapInfo === "function") {
+      const safe = Sis.getSafeMapInfo(mapId);
+      card = safe && cards[safe.parentMapId];
+    }
+    if (!card || !card.bg) return null;
+    const time = Sis.state && Sis.state.world && Sis.state.world.timeOfDay;
+    const img = make("img");
+    img.alt = "";
+    img.src = "assets/bg/" + ((time === "DUSK" && card.bgDusk) || (time === "NIGHT" && card.bgNight) || card.bg) + ".webp";
+    return img;
+  }
+
+  // UI.showBattleIntro(info, onDone). info = { kind: "PANEL" | "ALERT" | "BOSS", name, sub, level, art: [alamat lembar],
+  // again, canSkip, onOpen, onMusic }.
+  //  - onOpen dipanggil sekali saat layar sudah tertutup: pemanggil memindah layar dan menggambar arena.
+  //  - onMusic dipanggil sekali: BGM laga (bos: saat wujudnya terlihat; selain itu di awal).
+  //  - onDone({ shown }) tepat sekali, sesudah arena terbuka.
+  function showBattleIntro(info, onDone) {
+    const o = info || {};
+    const open = onceOnly(function () { safely(o.onOpen); });
+    const music = onceOnly(function () { safely(o.onMusic); });
+    const done = onceOnly(onDone);
+    if (cover.skip) { open(); music(); done({ shown: false }); return; }
+    if (cover.intro) cover.intro.end();
+    if (cover.back) cover.back();
+    stopAmbience();
+
+    const T = introTimes();
+    const still = motionOff();
+    const C = openCover("battle-intro", o.kind === "BOSS" ? "boss" : "");
+    const S = {
+      C: C, T: T, still: still, info: o, open: open, music: music, hush: null, leaving: false,
+      end: onceOnly(function () {
+        C.remove();
+        if (cover.intro === S) cover.intro = null;
+        open();
+        music();
+        done({ shown: true });
+      }),
+      tap: function () {
+        if (!o.canSkip || S.leaving || C.elapsed() < T.SKIP.guardMs) return;
+        if (S.hush) S.hush();
+        leaveIntro(S, T.SKIP.inMs, T.SKIP.endAt - T.SKIP.inMs);
+      }
+    };
+    cover.intro = S;
+    if (o.kind === "BOSS") { bossIntro(S); return; }
+    music();
+    if (o.again) fadeIntro(S, "", T.AGAIN.inMs, T.AGAIN.inMs, T.AGAIN.endAt);
+    else if (still) fadeIntro(S, o.name, T.LITE.inMs, T.LITE.leaveAt, T.LITE.endAt);
+    else sheetIntro(S);
+  }
+
+  // Tutup dengan gelap, buka arena di baliknya, lalu memudar. Dipakai akhir transisi bos dan saat dilewati.
+  function leaveIntro(S, inMs, outMs) {
+    if (S.leaving) return;
+    S.leaving = true;
+    const C = S.C;
+    C.clear();
+    const dark = make("div", "intro-dark");
+    C.root.appendChild(dark);
+    C.covered(fade(dark, 0, 1, inMs), C.elapsed() + inMs, function () {
+      S.open();
+      S.music();
+      C.root.replaceChildren(dark);
+      fade(dark, 1, 0, outMs);
+      C.at(C.elapsed() + outMs, S.end);
+    });
+  }
+
+  // Memudar biasa: Ulangi (tanpa nama) dan efek visual Ringan (dengan nama musuh).
+  function fadeIntro(S, name, inMs, leaveAt, endAt) {
+    const C = S.C;
+    const dark = make("div", "intro-dark");
+    if (name) dark.appendChild(introText(S, S.info.kind === "ALERT"));
+    C.root.appendChild(dark);
+    C.covered(fade(dark, 0, 1, inMs), inMs, function () {
+      S.open();
+      C.at(leaveAt, function () {
+        fade(dark, 1, 0, endAt - leaveAt);
+        C.at(C.elapsed() + endAt - leaveAt, S.end);
+      });
+    });
+  }
+
+  function introText(S, alert) {
+    const o = S.info;
+    const box = make("div", "intro-text" + (alert ? " alert" : ""));
+    if (alert) box.appendChild(make("p", "", "Peringatan"));
+    box.appendChild(make("h2", "", o.name || ""));
+    if (alert ? o.level : o.sub) box.appendChild(make("p", "", alert ? "Lv " + o.level : o.sub));
+    return box;
+  }
+
+  // Panel Sistem (MOB, ELITE, duel) dan panel peringatan (mini bos): lembar mendatar bergantian dari kiri dan kanan.
+  function sheetIntro(S) {
+    const C = S.C, L = S.T.SHEETS, alert = S.info.kind === "ALERT", P = alert ? S.T.ALERT : S.T.PANEL;
+    const sheets = [];
+    let closing = null;
+    for (let i = 0; i < L.count; i++) {
+      const el = make("div", "sheet-strip");
+      el.style.top = (i * 100 / L.count) + "%";
+      el.style.height = "calc(" + (100 / L.count) + "% + 1px)";
+      C.root.appendChild(el);
+      sheets.push(el);
+      closing = animate(el, [{ transform: "translateX(" + (i % 2 ? 100 : -100) + "%)" }, { transform: "none" }], { duration: L.closeMs, delay: i * L.stepMs });
+    }
+    const text = introText(S, alert);
+    C.root.appendChild(text);
+    C.covered(closing, L.closeMs + (L.count - 1) * L.stepMs, S.open);
+    if (!alert) {
+      animate(text, [{ opacity: 0, transform: "scale(1.12)" }, { opacity: 1, transform: "none" }], { duration: P.textInMs, delay: P.textAt });
+    } else {
+      text.style.opacity = "0";
+      C.at(P.redAt, function () {
+        const flash = make("div", "intro-flash");
+        C.root.insertBefore(flash, text);
+        fade(flash, 0.55, 0, P.flashMs);
+        sheets.forEach(function (el, i) {
+          el.classList.add("red");
+          const side = i % 2 ? 1 : -1;
+          animate(el, [0, 9, -8, 6, -4, 0].map(function (x) { return { transform: "translateX(" + x * side + "px)" }; }), { duration: P.shakeMs, easing: "linear" });
+        });
+        text.style.opacity = "";
+        animate(text, [{ transform: "scale(1.28)" }, { transform: "none" }], { duration: P.textInMs, easing: "cubic-bezier(.2,.9,.3,1)" });
+      });
+    }
+    C.at(P.textOutAt, function () { fade(text, 1, 0, P.textOutMs); });
+    C.at(P.openAt, function () {
+      S.open();
+      sheets.forEach(function (el, i) {
+        animate(el, [{ transform: "none" }, { transform: "translateX(" + (i % 2 ? -100 : 100) + "%)" }], { duration: L.openMs, delay: i * L.stepMs, easing: "ease-in" });
+      });
+    });
+    C.at(P.endAt, S.end);
+  }
+
+  // Bos: segi enam WARNING memenuhi layar, pecah, siluet, lalu wujud dan namanya. again = mulai dari siluet.
+  function bossIntro(S) {
+    const C = S.C, o = S.info, still = S.still, B = o.again ? S.T.BOSS_AGAIN : S.T.BOSS;
+    const A = global.AudioFX || {};
+    safely(A.playBGM, "none"); // memudar, tetap hening sampai wujudnya terlihat
+    safely(A.stopJingle);
+
+    const lair = make("div", "boss-lair");
+    const figure = make("div", "boss-figure");
+    const shape = make("canvas", "boss-dark"), body = make("canvas", "boss-body");
+    figure.append(shape, body);
+    const name = make("h2", "boss-name", o.name || "");
+    lair.append(figure, name);
+    C.root.appendChild(lair);
+    drawBossArt(o.art || [], shape, body);
+
+    const showLair = function () {
+      lair.classList.add("on");
+      if (!still) animate(figure, [{ transform: "scale(.72)" }, { transform: "scale(.96)" }], { duration: S.T.BOSS.approachMs });
+    };
+    if (o.again) {
+      showLair();
+      fade(lair, 0, 1, B.inMs);
+    } else {
+      const veil = make("div", "boss-veil");
+      C.root.insertBefore(veil, lair);
+      if (typeof A.playCue === "function") S.hush = safely(A.playCue, "boss_warning");
+      const hexes = warningHexes(C.root, S.T.BOSS, still);
+      fade(veil, 0, 1, still ? 200 : B.fillMs * 0.6);
+      C.at(B.breakAt, function () {
+        if (S.hush) S.hush();
+        safely(A.playSFX, "boss_break");
+        showLair();
+        hexes.shatter();
+      });
+    }
+    C.at(B.arenaAt, S.open);
+    C.at(B.revealAt, function () {
+      S.music();
+      lair.classList.add("seen");
+      if (still) {
+        fade(body, 0, 1, S.T.BOSS.flashMs);
+        fade(name, 0, 1, S.T.BOSS.flashMs);
+        return;
+      }
+      const flash = make("div", "intro-flash");
+      C.root.appendChild(flash);
+      fade(flash, 0.45, 0, S.T.BOSS.flashMs);
+      animate(name, [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 260 });
+      animate(figure, [{ transform: "scale(.99)" }, { transform: "scale(1.05)" }], { duration: B.leaveAt - B.revealAt + 200, easing: "linear" });
+    });
+    C.at(B.leaveAt, function () {
+      const inMs = S.T.BOSS_AGAIN.inMs;
+      leaveIntro(S, inMs, B.endAt - B.leaveAt - inMs);
+    });
+  }
+
+  // Baris 1 bingkai 1 lembar pertama yang bisa dimuat: bayangan hitam di shape, wujud asli di body. Tidak ada = nama saja.
+  function drawBossArt(list, shape, body) {
+    if (!list.length) return;
+    const img = new Image();
+    img.onload = function () {
+      const cell = Math.floor(img.naturalWidth / 4);
+      [body, shape].forEach(function (cv) {
+        cv.width = cv.height = cell;
+        const g = cv.getContext("2d");
+        g.drawImage(img, 0, 0, cell, cell, 0, 0, cell, cell);
+        if (cv !== shape) return;
+        g.globalCompositeOperation = "source-in";
+        g.fillStyle = "#000";
+        g.fillRect(0, 0, cell, cell);
+      });
+    };
+    img.onerror = function () { drawBossArt(list.slice(1), shape, body); };
+    img.src = list[0];
+  }
+
+  const HEX_R = 47;        // jari-jari segi enam (piksel CSS)
+  const HEX_BOX = 112;     // kotak gambarnya, termasuk cahaya tepi
+  const HEX_WORD_ONLY = 0.16; // bagian yang hanya bertulisan WARNING
+
+  // Satu gambar segi enam, dipakai berulang kali.
+  function hexStamp(k, wordOnly) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = HEX_BOX * k;
+    const g = cv.getContext("2d");
+    const font = getComputedStyle(document.documentElement).getPropertyValue("--sans") || "sans-serif";
+    g.scale(k, k);
+    g.translate(HEX_BOX / 2, HEX_BOX / 2);
+    const path = function (r) {
+      g.beginPath();
+      for (let i = 0; i < 6; i++) g.lineTo(Math.sin(Math.PI / 3 * i) * r, -Math.cos(Math.PI / 3 * i) * r);
+      g.closePath();
+    };
+    path(HEX_R + 0.8); // sedikit lebih besar: tidak ada celah antar segi enam
+    g.fillStyle = "#1a0408";
+    g.fill();
+    const glow = g.createRadialGradient(0, 0, 4, 0, 0, HEX_R);
+    glow.addColorStop(0, "#7d1220");
+    glow.addColorStop(1, "#3b0810");
+    path(HEX_R - 3);
+    g.fillStyle = glow;
+    g.fill();
+    g.shadowColor = "#FF3B3B";
+    g.shadowBlur = 5 * k;
+    g.strokeStyle = "#FF5A52";
+    g.lineWidth = 1.8;
+    g.stroke();
+    g.fillStyle = "#FF6A60";
+    g.textAlign = "center";
+    g.font = "700 " + (wordOnly ? 14.5 : 13) + "px " + font;
+    g.fillText("WARNING", 0, wordOnly ? 5 : 20);
+    if (!wordOnly) {
+      g.lineWidth = 2.4;
+      g.lineJoin = "round";
+      g.beginPath();
+      g.moveTo(0, -26);
+      g.lineTo(15, 1);
+      g.lineTo(-15, 1);
+      g.closePath();
+      g.stroke();
+      g.fillRect(-1.3, -16, 2.6, 9);
+      g.fillRect(-1.3, -5, 2.6, 2.6);
+    }
+    return cv;
+  }
+
+  // Segi enam muncul dari tengah, makin cepat, sampai penuh (B.fillMs). shatter() memecah semuanya.
+  // Dua kanvas supaya ringan: yang sudah diam digambar sekali saja di rest, yang bergerak tiap bingkai di live
+  // (resolusi biasa: gerakan cepat tidak perlu setajam layar).
+  // still: langsung penuh, dan hilang dengan memudar.
+  function warningHexes(root, B, still) {
+    const w = root.clientWidth, h = root.clientHeight, k = Math.min(global.devicePixelRatio || 1, 2);
+    const layer = make("div", "boss-hexes");
+    const pen = function (res) {
+      const cv = make("canvas");
+      cv.width = Math.round(w * res);
+      cv.height = Math.round(h * res);
+      layer.appendChild(cv);
+      return { g: cv.getContext("2d"), res: res };
+    };
+    const rest = pen(k), live = pen(1);
+    root.appendChild(layer);
+    const full = hexStamp(k, false), word = hexStamp(k, true);
+    const cx = w / 2, cy = h * 0.46, stepX = Math.sqrt(3) * HEX_R, stepY = HEX_R * 1.5;
+    const rows = Math.ceil((h / 2 + HEX_R) / stepY) + 1, cols = Math.ceil((w / 2 + HEX_R) / stepX) + 1;
+    const list = [];
+    for (let r = -rows; r <= rows; r++) {
+      for (let c = -cols; c <= cols; c++) {
+        const x = cx + c * stepX + (r % 2 ? stepX / 2 : 0), y = cy + r * stepY;
+        if (x < -HEX_R || x > w + HEX_R || y < -HEX_R || y > h + HEX_R) continue;
+        const luck = Math.random();
+        list.push({ x: x, y: y, luck: luck, order: r || c ? Math.hypot(x - cx, y - cy) + luck * 260 : -1 });
+      }
+    }
+    list.sort(function (a, b) { return a.order - b.order; });
+    list.forEach(function (e, i) {
+      e.at = still ? 0 : (B.fillMs - B.popMs) * Math.pow(i / list.length, 0.52);
+      e.stamp = i && e.luck < HEX_WORD_ONLY ? word : full;
+      const angle = Math.atan2(e.y - cy, e.x - cx), speed = 390 + e.luck * 450;
+      e.vx = Math.cos(angle) * speed;
+      e.vy = Math.sin(angle) * speed - 180;
+      e.spin = (e.luck - 0.5) * 7;
+    });
+    const t0 = performance.now();
+    let brokeAt = 0, settledCount = 0;
+    const put = function (to, e, x, y, scale, turn, alpha) {
+      const s = scale * to.res, c = Math.cos(turn) * s, n = Math.sin(turn) * s;
+      to.g.globalAlpha = alpha;
+      to.g.setTransform(c, n, -n, c, x * to.res, y * to.res);
+      to.g.drawImage(e.stamp, -HEX_BOX / 2, -HEX_BOX / 2, HEX_BOX, HEX_BOX);
+    };
+    const wipe = function (to) {
+      to.g.setTransform(1, 0, 0, 1, 0, 0);
+      to.g.clearRect(0, 0, to.g.canvas.width, to.g.canvas.height);
+    };
+    const draw = function (now) {
+      if (!layer.isConnected) return;
+      wipe(live);
+      if (brokeAt) {
+        if (now - brokeAt > B.shardMs) { layer.remove(); return; }
+        if (settledCount) wipe(rest);
+        settledCount = 0;
+        list.forEach(function (e) {
+          const s = Math.max(0, (now - brokeAt) / 1000 - e.luck * 0.08);
+          const alpha = 1 - s * 1.3;
+          if (alpha > 0) put(live, e, e.x + e.vx * s, e.y + e.vy * s + 900 * s * s, 1 - s * 0.5, e.spin * s, alpha);
+        });
+      } else {
+        const t = now - t0;
+        while (settledCount < list.length && t >= list[settledCount].at + B.popMs) {
+          const e = list[settledCount++];
+          put(rest, e, e.x, e.y, 1, 0, 1);
+        }
+        for (let i = settledCount; i < list.length && t >= list[i].at; i++) {
+          const m = (t - list[i].at) / B.popMs;
+          put(live, list[i], list[i].x, list[i].y, 1.35 - 0.35 * m, 0, m);
+        }
+      }
+      requestAnimationFrame(draw);
+    };
+    if (still) {
+      list.forEach(function (e) { put(rest, e, e.x, e.y, 1, 0, 1); });
+      fade(layer, 0, 1, 200);
+    } else {
+      requestAnimationFrame(draw);
+      // Denyut kecil selama tertahan penuh.
+      animate(layer, [1, 1.05, 1].map(function (x) { return { transform: "scale(" + x + ")" }; }), { duration: B.breakAt - B.fillMs, delay: B.fillMs, fill: "none" });
+    }
+    return {
+      shatter: function () {
+        if (still) fade(layer, 1, 0, B.flashMs);
+        else brokeAt = performance.now();
+      }
+    };
+  }
+
+  // Laga selesai dan kembali ke peta: layar laga memudar di atas peta, tanpa kartu tempat.
+  function fadeFromBattle() {
+    const el = $("screen-battle");
+    if (cover.skip || !el || isTransitionUp() || isDefeatNoticeUp()) return;
+    const ms = introTimes().BACK_MS;
+    el.classList.add("leaving");
+    const run = fade(el, 1, 0, ms);
+    const stop = function () {
+      clearTimeout(timer);
+      run.cancel();
+      el.classList.remove("leaving");
+      cover.back = null;
+    };
+    const timer = setTimeout(stop, ms);
+    cover.back = stop;
+  }
+
   // --- Pilih Party (P0 v3.6 Bab 9.1) ---
   // Satu-satunya daftar pilihan party: dipakai saat masuk Dungeon L5 / Labirin (context "DUNGEON").
   // Kandidat dari Sistem.getPartyCandidates() (sudah direkrut dan hidup). Sora selalu ikut.
@@ -2070,6 +2595,8 @@
 
     closeModal({ keepPaused: true });
     if (currentScreen === "TITLE" && key !== "TITLE") leaveTitle();
+    const fromBattle = currentScreen === "BATTLE" && key === "ROAMING";
+    if (cover.back) cover.back();
     currentScreen = key;
     if (key === "TITLE" || key === "BATTLE" || key === "STORY") stopAmbience();
     placeToasts();
@@ -2077,6 +2604,7 @@
     document.querySelectorAll("#screens .screen").forEach((sec) => {
       sec.classList.toggle("active", sec.id === targetId);
     });
+    if (fromBattle) fadeFromBattle();
 
     const hud = $("hud");
     if (hud) {
@@ -2119,14 +2647,15 @@
       return;
     }
     const zone = Math.max(1, Math.min(10, Math.floor(Number(S.state.world.zone) || 1)));
-    switchScreen("ROAMING");
     if (!global.Roaming || typeof global.Roaming.start !== "function") {
+      switchScreen("ROAMING");
       toast("Peta kota butuh roaming.js (mode standalone).", "info");
       return;
     }
     global.Roaming.start({
       mapId: townMapIdForZone(zone),
       spawn: "default",
+      openScreen: true,
       onExitTown: makeExitToTown(zone)
     });
   }
@@ -2137,12 +2666,12 @@
     const info = S && typeof S.getSafeMapInfo === "function" ? S.getSafeMapInfo(mapId) : null;
     const zone = info ? info.zone : ((S && S.state && S.state.world.zone) || 1);
     closeModal({ keepPaused: true });
-    switchScreen("ROAMING");
     if (!global.Roaming || typeof global.Roaming.start !== "function") {
+      switchScreen("ROAMING");
       toast("Warp butuh roaming.js (mode standalone).", "info");
       return;
     }
-    global.Roaming.start({ mapId: mapId, spawn: spawn || "default", onExitTown: makeExitToTown(zone) });
+    global.Roaming.start({ mapId: mapId, spawn: spawn || "default", openScreen: true, onExitTown: makeExitToTown(zone) });
   }
 
   // Roaming dijeda selama panel terbuka di layar peta, dilanjutkan saat panel ditutup.
@@ -2323,17 +2852,18 @@
     if (typeof Sis.setLocation === "function") {
       Sis.setLocation({ floor: floor, zone: zone, locationType: mapType });
     }
-    closeModal();
-    switchScreen("ROAMING");
+    closeModal({ keepPaused: true });
 
     if (global.Roaming && typeof global.Roaming.start === "function") {
       global.Roaming.start({
         floor: floor,
         zone: zone,
         mapType: mapType,
+        openScreen: true,
         onExitTown: makeExitToTown(zone)
       });
     } else {
+      switchScreen("ROAMING");
       toast("Masuk Lantai " + floor + " (" + mapType + ") — roaming.js belum dimuat.", "info");
     }
   }
@@ -4244,11 +4774,11 @@
         switchScreen("TOWN");
         return;
       }
-      switchScreen("ROAMING");
       global.Roaming.start({
         floor: rp.floor,
         zone: rp.zone,
         mapType: rp.mapType,
+        openScreen: true,
         customMapId: rp.customMapId || null,
         spawn: rp.spawn,
         resume: true, // kawanan di dekat titik lanjut menunggu sebentar sebelum mengejar
@@ -4540,6 +5070,7 @@
     refreshDevMode();
     bindTitle();
     bindTutorial();
+    bindCover();
     // Boot: state masih null; layar judul hanya membaca save (K1).
     updateHUD();
     shutGate();
@@ -4652,6 +5183,11 @@
     battleResult: battleResult,
     showDefeatNotice: showDefeatNotice,
     isDefeatNoticeUp: isDefeatNoticeUp,
+    showPlaceCard: showPlaceCard,
+    showBattleIntro: showBattleIntro,
+    isPlaceCardUp: isPlaceCardUp,
+    isTransitionUp: isTransitionUp,
+    transitionsOn: transitionsOn,
     closeBattleResult: closeBattleResult,
     motionOff: motionOff,
     faceEl: faceEl, // potret kecil berbingkai wajah: { id, name }
