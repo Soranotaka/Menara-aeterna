@@ -31,7 +31,8 @@
     inn: "inn",
     // RU-3: dibuka dari layar judul
     newgame: "newgame",
-    about: "about"
+    about: "about",
+    guide: "guide" // Panduan: isi tutorial untuk dibaca ulang
   };
 
   // PE-5b: "TOWN" bukan lagi layar sendiri. switchScreen("TOWN") = alias yang membuka peta kota zona
@@ -1248,7 +1249,7 @@
   const TUT_DIM = "rgba(4,10,20,.74)";
   // Tulisan di layar dihitung per benda ini; yang tertimpa teks tutorial disembunyikan selama tutorial tampil.
   const TUT_BLOCKS = ".hud-me,#roam-place,#quest-line,#battle-log,#battle-timeline,.toast,.pm,.btn,.list li,.chips";
-  const tut = { el: null, stats: null };
+  const tut = { el: null, stats: null, forNewGame: true };
 
   function tutorialDef(id) {
     return ((global.AeternaData && global.AeternaData.TUTORIALS) || []).find((d) => d.id === id) || null;
@@ -1522,7 +1523,56 @@
     circles.forEach((o) => { c.beginPath(); c.arc(o.x, o.y, o.r, 0, Math.PI * 2); c.stroke(); });
   }
 
+  // Pilihan di Permainan Baru: bawaan Nyala, sesudahnya pilihan terakhir. Baru disimpan saat permainan dimulai.
+  function renderNewGamePanel() {
+    pickNewTutorial(readPwaSettings().tutorial !== false);
+  }
+
+  function pickNewTutorial(on) {
+    tut.forNewGame = on;
+    document.querySelectorAll("#new-tutorial [data-tutorial]").forEach((b) => b.classList.toggle("on", (b.dataset.tutorial === "ON") === on));
+  }
+
+  function applyNewTutorial() {
+    writePwaSetting("tutorial", tut.forNewGame);
+    if (tut.forNewGame) writePwaSetting("tutorialSeen", []);
+  }
+
+  // Panduan: semua judul, juga yang belum dilihat; diketuk = teksnya terbuka di bawah judul.
+  function renderGuidePanel() {
+    const panel = $("panel-guide");
+    panel.textContent = "";
+    const list = make("div", "guide");
+    ((global.AeternaData && global.AeternaData.TUTORIALS) || []).forEach((def) => {
+      const text = tutorialText(def);
+      text.hidden = true;
+      const b = quickMenuButton(list, def.title, function () {
+        text.hidden = !text.hidden;
+        b.setAttribute("aria-expanded", String(!text.hidden));
+      }, "ghost");
+      b.dataset.guide = def.id;
+      b.setAttribute("aria-expanded", "false");
+      list.appendChild(text);
+    });
+    panel.appendChild(list);
+    quickMenuButton(panel, "Kembali ke Pengaturan", function () { openPanel("settings"); });
+  }
+
   function bindTutorial() {
+    if ($("new-tutorial")) {
+      $("new-tutorial").addEventListener("click", function (ev) {
+        const b = ev.target.closest("[data-tutorial]");
+        if (!b) return;
+        playClick();
+        pickNewTutorial(b.dataset.tutorial === "ON");
+      });
+    }
+    if ($("opt-tutorial")) {
+      $("opt-tutorial").addEventListener("change", function (ev) {
+        writePwaSetting("tutorial", ev.target.checked);
+        toast("Tutorial: " + (ev.target.checked ? "Nyala" : "Mati"), "info");
+      });
+    }
     global.addEventListener("resize", function () { if (tut.el) layoutTutorial(); });
     // Papan ketik: sebelum latihan dimulai tidak ada tombol yang diteruskan ke layar di bawahnya.
     global.addEventListener("keydown", function (ev) {
@@ -1855,6 +1905,8 @@
     else if (name === "gear") renderGearPanel();
     else if (name === "settings") renderSettingsPanel();
     else if (name === "about") renderAboutPanel();
+    else if (name === "newgame") renderNewGamePanel();
+    else if (name === "guide") renderGuidePanel();
     refreshBattleLock();
   }
 
@@ -3637,6 +3689,7 @@
     const chk = $("opt-autotiming");
     if (chk) chk.checked = Boolean(st && st.meta && st.meta.autoTiming);
     if ($("opt-parryaid")) $("opt-parryaid").checked = readPwaSettings().parryAid !== false;
+    if ($("opt-tutorial")) $("opt-tutorial").checked = readPwaSettings().tutorial === true;
     if ($("btn-settings-title")) $("btn-settings-title").hidden = !st || currentScreen === "TITLE";
     renderVisualFxOption();
     renderMoveOption();
@@ -3888,6 +3941,7 @@
 
     // Layar Judul
     const startFresh = function (mode) {
+      applyNewTutorial();
       global.Sistem.newGame(mode);
       updateHUD();
       if (global.Cerita && global.AeternaStory && global.AeternaStory.arc1 && global.AeternaStory.arc1.z1_f1_intro) {

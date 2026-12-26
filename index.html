@@ -202,6 +202,12 @@
             <span>Bantuan tangkis</span>
             <small>Segitiga kecil di atas target menyala tepat saat serangan kena.</small>
           </label>
+          <label class="switch">
+            <input type="checkbox" id="opt-tutorial">
+            <span>Tutorial</span>
+            <small>Penjelasan singkat saat sesuatu muncul pertama kali.</small>
+          </label>
+          <button class="btn" data-open="guide">Panduan</button>
           <div class="switch wide" id="opt-visualfx-row">
             <span>Efek visual</span>
             <div id="opt-visualfx" class="seg" role="group" aria-label="Efek visual">
@@ -230,11 +236,19 @@
 
         <!-- RU-3: pilihan mode dan Tentang, dibuka dari layar judul. Isi Tentang dibuat ui.js. -->
         <div class="panel" id="panel-newgame" data-title="Permainan Baru" hidden>
+          <div class="switch wide">
+            <span>Tutorial</span>
+            <div id="new-tutorial" class="seg" role="group" aria-label="Tutorial">
+              <button type="button" data-tutorial="ON" class="on">Nyala</button>
+              <button type="button" data-tutorial="OFF">Mati</button>
+            </div>
+          </div>
           <button id="btn-new-standard" class="btn mode">Mode Standar<small>Jika kalah, mundur ke tempat aman.</small></button>
           <button id="btn-new-ironman" class="btn danger mode">Mode Aeterna<small>Sekali mati tamat, save dihapus.</small></button>
           <button class="btn ghost" data-close>Batal</button>
         </div>
         <div class="panel" id="panel-about" data-title="Tentang" hidden></div>
+        <div class="panel" id="panel-guide" data-title="Panduan" hidden></div>
 
         <!-- PE-5b: isi ketiga panel ini dibuat oleh ui.js -->
         <div class="panel" id="panel-quickmenu" data-title="Menu" hidden></div>

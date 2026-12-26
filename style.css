@@ -547,6 +547,10 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 .tut-skip{position:absolute;top:calc(var(--st) + 6px);right:8px;pointer-events:auto;min-width:88px;min-height:48px;padding:4px 12px;opacity:.8}
 .tut-skip.hot{opacity:1;background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .tut-under{visibility:hidden!important}
+.guide{display:flex;flex-direction:column;gap:6px}
+.guide .btn{text-align:left}
+.guide p{padding:2px 14px 8px;font-size:16px;line-height:1.5}
+.guide b{color:var(--accent);font-weight:600}
 
 /* Panel TES (mode pengembang) */
 #dev-toggle{position:absolute;top:0;left:50%;transform:translateX(-50%);z-index:60;height:20px;padding:0 14px;border:1px solid var(--line-soft);
