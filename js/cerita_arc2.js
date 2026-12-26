@@ -1061,7 +1061,7 @@ window.AeternaStory.arc2 = {
     { type: "battle", encounter: {
       isBoss: false, isRaid: false, isDungeon: false, canFlee: false, supportGauge: false, arenaId: "z1_plains",
       enemies: [
-        { speciesId: "mon_z1_raider_chief", level: 9, tier: "MINI_BOSS", customName: "Kepala Penjarah", breakGauge: 5 },
+        { speciesId: "mon_z1_raider_chief", level: 9, tier: "MINI_BOSS", customName: "Kepala Penjarah", breakGauge: 5, hpMult: 1.00 },
         { speciesId: "mon_z1_raider", level: 8, tier: "MOB" },
         { speciesId: "mon_z1_raider", level: 8, tier: "MOB" }
       ]

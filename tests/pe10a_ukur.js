@@ -62,13 +62,13 @@ function pageCode() {
     "F1": { lv: 1, might: 0, agi: 0, grade: "START" },
     "F3": { lv: 4, might: 5, agi: 4, grade: "START" },
     "F7": { lv: 8, might: 11, agi: 10, grade: "UNCOMMON" },
-    "F9": { lv: 10, might: 14, agi: 13, grade: "UNCOMMON" },
+    "F9": { lv: 10, might: 14, agi: 13, grade: "UNCOMMON", compLv: 8 },
     "A-L5a": { lv: 8, might: 11, agi: 10, grade: "UNCOMMON", compLv: 7 },
     "A-L5b": { lv: 8, might: 21, agi: 0, grade: "UNCOMMON", compLv: 7 },
-    "D-L9": { lv: 9, might: 12, agi: 12, grade: "UNCOMMON" },
+    "D-L9": { lv: 9, might: 12, agi: 12, grade: "UNCOMMON", compLv: 7 },
     // PE-9b: level terukur saat tiba di obj_block_f9 (tests/pe9c_ukur.js): pemutar 7, kasual 9 (D-L9), menengah 10 (F9), penuntas 13.
-    "B-L7": { lv: 7, might: 9, agi: 9, grade: "UNCOMMON" },
-    "B-L13": { lv: 13, might: 18, agi: 18, grade: "UNCOMMON" }
+    "B-L7": { lv: 7, might: 9, agi: 9, grade: "UNCOMMON", compLv: 5 },
+    "B-L13": { lv: 13, might: 18, agi: 18, grade: "UNCOMMON", compLv: 11 }
   };
   const rep = (id, n) => Array(n).fill(id);
   // Urutan belajar; diambil sebanyak SP (= level). Lv 8 dan 11 sama dengan set PE-10a.
@@ -335,9 +335,10 @@ async function openPool(n) {
     const page = await ctx.newPage();
     page.on("pageerror", (e) => consoleErrors.push("pageerror: " + e.message));
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) consoleErrors.push(m.text()); });
+    await page.addInitScript(() => localStorage.setItem("aeterna_pwa_settings", JSON.stringify({ tutorial: false })));
     await page.goto(base + "index.html");
     await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
-    await page.click("#btn-new-standard");
+    await page.evaluate(() => { window.Sistem.newGame("STANDARD"); }); // tombolnya tersembunyi sejak RU-3
     await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
     await page.evaluate(pageCode);
     // OV='{"ENEMY_CLASS_MULTS.EXTRA_BOSS.atk":3.8}': menimpa angka di memori halaman uji untuk mencoba pilihan setelan.
@@ -395,10 +396,11 @@ const FOES = {
   duel_masaru: { label: "duel_masaru Lv10 (batas 40%)", enemies: [{ duelistId: "duel_masaru", level: 10 }], duel: { limitPct: 40 } }
 };
 // PE-10b. Penjaga pintu Dungeon L5 (peta belum ada) dan halangan lantai 9 (Break dasar 4 dan 5).
+// Laga Lantai 9 datang dari naskah: diukur dengan regu setParty adegannya (Sora + Toma), Kepala hpMult 1 (P0 10.14).
 Object.assign(FOES, {
   pintu_l5: { label: "Penjaga pintu Dungeon L5 (Lv6, Break 4)", enemies: mini("mon_z1_sentinel", 6, { breakGauge: 4 }) },
-  block_f9_b4: { label: "obj_block_f9 (Break 4)", enemies: mini("mon_z1_raider_chief", 9, { breakGauge: 4 }).concat([{ speciesId: "mon_z1_raider", level: 8 }, { speciesId: "mon_z1_raider", level: 8 }]) },
-  block_f9_b5: { label: "obj_block_f9 (Break 5)", enemies: mini("mon_z1_raider_chief", 9, { breakGauge: 5 }).concat([{ speciesId: "mon_z1_raider", level: 8 }, { speciesId: "mon_z1_raider", level: 8 }]) }
+  block_f9_b4: { label: "obj_block_f9 (Break 4)", enemies: mini("mon_z1_raider_chief", 9, { breakGauge: 4, hpMult: 1 }).concat([{ speciesId: "mon_z1_raider", level: 8 }, { speciesId: "mon_z1_raider", level: 8 }]), party: ["toma"] },
+  block_f9_b5: { label: "obj_block_f9 (Break 5)", enemies: mini("mon_z1_raider_chief", 9, { breakGauge: 5, hpMult: 1 }).concat([{ speciesId: "mon_z1_raider", level: 8 }, { speciesId: "mon_z1_raider", level: 8 }]), party: ["toma"] }
 });
 ["block_f9_b4", "block_f9_b5"].forEach((k) => { FOES[k + "_mob"] = Object.assign({}, FOES[k], { label: FOES[k].label + ", anak buah dulu", focus: "LAST" }); });
 [1, 3, 5, 7, 9].forEach((f) => { FOES["lantai" + f] = { label: "Pertemuan acak lantai " + f, enemies: [], floorEnc: f }; });
@@ -423,8 +425,8 @@ const GROUPS = {
   lantai: [["lantai1", "F1"], ["lantai3", "F3"], ["lantai5", "M-L5a"], ["lantai7", "F7"], ["lantai9", "F9"]].map((x) => group(x[0], x[1], 1)),
   // Uji ulang butir D: sisa PE-10a dengan profil PE-10a (Lv 8), dan halangan lantai 9.
   sisa: [].concat(bySize("chief5", ["A-L5a", "A-L5b"], [1]), bySize("chief9", ["A-L5a"], [1]), bySize("chief9_b5", ["A-L5a"], [1]), bySize("sentinel5", ["A-L5b", "M-L5b"], [3])),
-  blok: ["block_f9_b4", "block_f9_b4_mob", "block_f9_b5", "block_f9_b5_mob"].map((k) => group(k, "F9", 1)),
-  blok9: ["block_f9_b5", "block_f9_b5_mob"].flatMap((k) => ["B-L7", "D-L9", "F9", "B-L13"].map((p) => group(k, p, 1)))
+  blok: ["block_f9_b4", "block_f9_b4_mob", "block_f9_b5", "block_f9_b5_mob"].map((k) => group(k, "F9", 2)),
+  blok9: ["block_f9_b5", "block_f9_b5_mob"].flatMap((k) => ["B-L7", "D-L9", "F9", "B-L13"].map((p) => group(k, p, 2)))
 };
 
 // Sasaran kartu PE-10a: [aksi min, aksi maks]; regu 2 minimal 75% batas bawah; Kepala Penjarah Lv5 solo hanya dilaporkan
@@ -439,7 +441,7 @@ function targetOf(foe, size) {
 async function measure(pool, groups, runs, opts) {
   const out = {};
   await Promise.all(groups.map(async (g) => {
-    const F = FOES[g.foe], parties = g.size === 1 ? [[]] : combos(g.size - 1);
+    const F = FOES[g.foe], parties = F.party ? [F.party] : g.size === 1 ? [[]] : combos(g.size - 1);
     const parts = await Promise.all(parties.map((party) => pool.run((a) => window.__pe10a.batch(a.cond, a.runs),
       { cond: Object.assign({ tag: g.key + "|" + party.join("+"), enemies: F.enemies, boss: F.boss, sg: F.sg, focus: F.focus, floorEnc: F.floorEnc, duel: F.duel, profile: g.profile, party }, opts || {}), runs })));
     const all = [].concat(...parts);

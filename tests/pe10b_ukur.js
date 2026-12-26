@@ -26,7 +26,7 @@ const G = U.GROUPS;
 const BAGIAN = [
   ["Bos, tipe menengah", [].concat(G.eboss, G.labirin), "bos", true],
   ["Mini bos solo", G.mini.filter((g) => g.size === 1), "mini", true],
-  ["obj_block_f9 (solo)", G.blok, "mini", false],
+  ["obj_block_f9 (Sora + Toma)", G.blok, "mini", false],
   ["Mini bos regu (tanpa sasaran bahaya)", G.mini.filter((g) => g.size > 1), null, true],
   ["Sisa PE-10a", G.sisa, null, true],
   ["Mob dan elite per pertemuan", G.lantai, "mob", false],

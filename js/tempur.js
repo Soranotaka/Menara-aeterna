@@ -1405,10 +1405,13 @@
   function applyBuff(target, stat, pct, turns, tag) {
     if (!target || !target.alive) return;
     // Maks 2 stack berbeda per stat (P2 Bab 1.2)
+    // Penurun ATK (P0 10.16): giliran pertama korban sesudah terkena tidak mengurangi hitungan (fresh).
+    const fresh = stat === "ATK" && pct < 0;
     const sameTag = target.buffs.find(function (b) { return b.stat === stat && b.tag === (tag || "std_" + (pct >= 0 ? "p" : "n")); });
     if (sameTag) {
       sameTag.pct = pct;
       sameTag.turns = Math.max(sameTag.turns, turns);
+      if (fresh) sameTag.fresh = true;
       return;
     }
     const sameStat = target.buffs.filter(function (b) { return b.stat === stat; });
@@ -1416,7 +1419,9 @@
       const idx = target.buffs.indexOf(sameStat[0]);
       if (idx >= 0) target.buffs.splice(idx, 1);
     }
-    target.buffs.push({ stat: stat, pct: pct, turns: turns, tag: tag || ("std_" + (pct >= 0 ? "p" : "n")) });
+    const entry = { stat: stat, pct: pct, turns: turns, tag: tag || ("std_" + (pct >= 0 ? "p" : "n")) };
+    if (fresh) entry.fresh = true;
+    target.buffs.push(entry);
   }
 
   // Status EXPOSED (DEBUFF stat EXPOSED dari SKILLS): { critBonusPct, turns } dari data efek. Tidak mengubah Break.
@@ -1475,11 +1480,11 @@
     }
     const existing = target.ailments.find(function (a) { return a.type === type; });
     const capTurns = Math.min(numOr(getAilmentDef(type).maxTurns, Infinity), turns);
-    if (existing) {
-      existing.turns = Math.max(existing.turns, capTurns);
-    } else {
-      target.ailments.push({ type: type, turns: capTurns });
-    }
+    const entry = existing || { type: type, turns: capTurns };
+    if (existing) existing.turns = Math.max(existing.turns, capTurns);
+    else target.ailments.push(entry);
+    // BLIND / WOUNDED (P0 10.16): sama dengan penurun ATK di applyBuff. BLEED / POISON tidak berubah.
+    if (type === "BLIND" || type === "WOUNDED") entry.fresh = true;
     spawnFloat(target, ailmentLabel(type) + "!", "#f07575", 14);
     return true;
   }
@@ -2585,6 +2590,7 @@
         dealDamageToUnit(unit, dot, { noSfx: true, ignoreArmor: true }); // persen HP maks apa adanya, tanpa zirah
         spawnFloat(unit, ailmentLabel(al.type) + " -" + dot, DOT_COLORS[al.type] || "#ff6b6b", 13);
       }
+      if (al.fresh) { al.fresh = false; continue; }
       al.turns--;
       if (al.turns <= 0) unit.ailments.splice(i, 1);
     }
@@ -2600,7 +2606,7 @@
 
     // Turunkan durasi buff / shield / guard / cooldown
     for (let i = unit.buffs.length - 1; i >= 0; i--) {
-      // Buff yang didapat di giliran musuh (Razor Timing): dihitung mulai giliran ini, tidak hangus sebelum dipakai.
+      // fresh (Razor Timing, penurun ATK): buff yang didapat di giliran musuh dihitung mulai giliran ini, tidak hangus sebelum dipakai.
       if (unit.buffs[i].fresh) { unit.buffs[i].fresh = false; continue; }
       unit.buffs[i].turns--;
       if (unit.buffs[i].turns <= 0) unit.buffs.splice(i, 1);
