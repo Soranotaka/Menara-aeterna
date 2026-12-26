@@ -1396,6 +1396,10 @@
     end();
   }
 
+  function isPlaceCardUp() {
+    return Boolean(global.UI && typeof global.UI.isPlaceCardUp === "function" && global.UI.isPlaceCardUp());
+  }
+
   function isDefeatNoticeUp() {
     return Boolean(global.UI && typeof global.UI.isDefeatNoticeUp === "function" && global.UI.isDefeatNoticeUp());
   }
@@ -1433,7 +1437,6 @@
         return;
       }
       s.inBattle = true;
-      switchScreen("BATTLE");
       try {
         global.Tempur.start(encounter, handleResult);
       } catch (err) {
@@ -1512,14 +1515,15 @@
     finishTop(OUTCOME.RELOCATED);
 
     if (targetScreen === "ROAMING") {
-      switchScreen("ROAMING");
       if (global.Roaming && typeof global.Roaming.start === "function") {
         // Cerita memindahkan pemain ke lantai ini: catat sebagai lantai yang sudah dicapai (lewat Sistem).
         if (global.Sistem && global.Sistem.state && typeof global.Sistem.reachFloor === "function") {
           global.Sistem.reachFloor(roamCfg.floor);
         }
+        roamCfg.openScreen = true; // layar berpindah di balik kartu tempat
         global.Roaming.start(roamCfg);
       } else {
+        switchScreen("ROAMING");
         toast("Menuju eksplorasi (roaming.js belum dimuat).", "info");
       }
     } else {
@@ -1753,7 +1757,8 @@
   let _holdPump = 0;
 
   function pump() {
-    if (_pumping || _holdPump > 0) return;
+    // Kartu tempat masih menutup layar: antrean dilanjutkan pemicu ENTER_MAP sesudah kartu terbuka (P0 5.10 B).
+    if (_pumping || _holdPump > 0 || isPlaceCardUp()) return;
     _pumping = true;
     try {
       let guardCount = 0;

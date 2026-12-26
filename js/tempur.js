@@ -257,6 +257,8 @@
     mon_z1_raider_chief: true, mon_eboss_l5: true, mon_boss_l10: true,
     mon_arch_beast: true // lembar lama: cadangan terakhir (field sprite arketipe)
   };
+  // Lembar tempur bos (4 kolom): baris 1 bingkai 1 dipakai siluet transisi bos.
+  const KNOWN_BOSS_BATTLE_SHEETS = { mon_eboss_l5: true, mon_boss_l10: true };
   const KNOWN_CHAR_SHEETS = {
     sora: true, toma: true, nata: true, shiori: true, kensei: true,
     // Lembar NPC yang ada di repo (bisa dipakai lawan duel lewat DUELISTS[id].sprite).
@@ -717,9 +719,15 @@
   const spriteCache = {};
   function getSprite(key, path) {
     if (!spriteCache[key]) {
-      const entry = { img: new Image(), loaded: false, failed: false };
-      entry.img.onload = function () { entry.loaded = true; };
-      entry.img.onerror = function () { entry.failed = true; };
+      const entry = { img: new Image(), loaded: false, failed: false, ready: null };
+      // ready: selesai saat gambar siap digambar atau gagal (penyiapan di balik kartu tempat).
+      entry.ready = new Promise(function (resolve) {
+        entry.img.onload = function () {
+          entry.loaded = true;
+          entry.img.decode().then(resolve, resolve);
+        };
+        entry.img.onerror = function () { entry.failed = true; resolve(); };
+      });
       entry.img.src = path;
       spriteCache[key] = entry;
     }
@@ -783,6 +791,8 @@
     devPouch: null,
     soraTurns: 0,     // giliran Sora yang sudah dimulai di laga ini (tutorial)
     tutorHold: false, // tutorial sedang tampil: waktu laga berhenti
+    heldFrameTs: 0,
+    introHold: false, // transisi masuk laga masih tampil: waktu laga belum berjalan
     retrySnapshot: null, // Sistem.takeBattleSnapshot sebelum laga (encounter.retry SELF)
     retryChoice: null,   // { mode, payload, shown }: menunggu Ulangi / Mundur
     losing: false,       // layar kalah (P0 5.9f): arena kelabu, sorot ke Sora
@@ -924,6 +934,8 @@
     B.devPouch = null;
     B.soraTurns = 0;
     B.tutorHold = false;
+    B.introHold = false;
+    B.heldFrameTs = 0;
     B.retrySnapshot = null;
     B.retryChoice = null;
     B.losing = false;
@@ -5761,14 +5773,19 @@
     ctx.restore();
   }
 
+  const HELD_FRAME_MS = 100;
   function loop(ts) {
     if (!B.active) return;
     if (!B.lastTs) B.lastTs = ts;
     const dtMs = Math.min(50, ts - B.lastTs);
     B.lastTs = ts;
 
-    if (!B.paused && !B.manualClock) updateSimulation(dtMs);
-    renderFrame();
+    if (!B.paused && !B.manualClock && !B.introHold) updateSimulation(dtMs);
+    // Selama transisi masuk laga arenanya diam: cukup digambar sesekali (gambar yang baru termuat ikut tampil).
+    if (!B.introHold || ts - B.heldFrameTs > HELD_FRAME_MS) {
+      B.heldFrameTs = ts;
+      renderFrame();
+    }
     B.rafId = requestAnimationFrame(loop);
   }
 
@@ -6062,6 +6079,47 @@
     }, delayMs);
   }
 
+  function showBattleScreen() {
+    if (global.UI && typeof global.UI.switchScreen === "function") {
+      try { global.UI.switchScreen("BATTLE"); } catch (_) {}
+      return;
+    }
+    const screens = document.querySelectorAll(".screen");
+    for (let i = 0; i < screens.length; i++) screens[i].classList.remove("active");
+    const sb = document.getElementById("screen-battle");
+    if (sb) sb.classList.add("active");
+  }
+
+  // Lembar untuk siluet bos: lembar tempur, lalu lembar dasar.
+  function bossArtPaths(u) {
+    return u.sheetKeys.filter(function (k) { return KNOWN_BOSS_BATTLE_SHEETS[k]; })
+      .map(function (k) { return "assets/sprites/" + k + "_battle.webp"; })
+      .concat(u.sheetKeys.map(function (k) { return "assets/sprites/" + k + ".png"; }));
+  }
+
+  // Isi transisi masuk laga menurut musuhnya (P0 5.10 C), untuk UI.showBattleIntro.
+  function battleIntroInfo(again) {
+    const foes = B.enemies;
+    const pick = function (test) { return foes.find(test); };
+    const boss = pick(function (e) { return e.tier === "EXTRA_BOSS" || e.tier === "LABYRINTH_BOSS"; });
+    const mini = pick(function (e) { return e.tier === "MINI_BOSS"; });
+    const lead = (B.duel && foes[0]) || boss || mini || pick(function (e) { return e.isElite; }) || foes[0];
+    const spec = (B.encounter.enemies || [])[foes.indexOf(lead)];
+    const info = {
+      kind: B.duel ? "PANEL" : boss ? "BOSS" : mini ? "ALERT" : "PANEL",
+      name: spec && spec.customName ? lead.name : lead.name.replace(/ [B-Z]$/, ""), // "Serigala B" -> "Serigala"
+      sub: B.duel ? "Duel" : foes.length + " musuh",
+      level: lead.lv,
+      again: again,
+      canSkip: true
+    };
+    if (info.kind === "BOSS") {
+      info.art = bossArtPaths(boss);
+      info.metFlag = boss.bossId && !isDevTest() ? "MET_" + boss.bossId.toUpperCase() : null;
+    }
+    return info;
+  }
+
   const Tempur = {
     start: function (encounter, onFinish) {
       // Hentikan sesi tempur lama, seluruh timer, RAF, dan reset total state sebelum mulai
@@ -6077,19 +6135,11 @@
       }
       const enc = encounter || { isBoss: false, isRaid: false, isDungeon: false, canFlee: true, enemies: [{ archetypeId: "arch_beast", level: 1 }] };
 
-      // Pindah ke layar battle jika UI tersedia
-      if (global.UI && typeof global.UI.switchScreen === "function") {
-        try { global.UI.switchScreen("BATTLE"); } catch (_) {}
-      } else {
-        const screens = document.querySelectorAll(".screen");
-        for (let i = 0; i < screens.length; i++) screens[i].classList.remove("active");
-        const sb = document.getElementById("screen-battle");
-        if (sb) sb.classList.add("active");
-      }
-
       B.sessionId++;
+      const session = B.sessionId;
       B.active = true;
       B.paused = false;
+      B.introHold = true;
       B.phase = "IDLE";
       B.submenu = "ROOT";
       B.pendingAction = null;
@@ -6112,7 +6162,7 @@
         ? { limitPct: clamp(numOr(Number(enc.duel.limitPct), 0), 0, 100) }
         : null;
 
-      countTutorFight(sis);
+      const again = tutorFights.again; // laga yang sama diulang
 
       // Bangun Party Aktif (1-4 karakter). Companion KO (HP 0) tidak ikut bertempur dan tetap HP 0.
       let partyIds = (sis.state.world.activeParty && sis.state.world.activeParty.length)
@@ -6150,6 +6200,8 @@
         // party yang hidup di Sistem asli, kekalahan langsung dilaporkan lewat Sistem.applyBattleResult.
         if (!sis._isDummy) {
           B.isSolo = true;
+          showBattleScreen();
+          countTutorFight(sis);
           finishBattle("DEFEAT");
           return;
         }
@@ -6211,24 +6263,72 @@
       const arenaPick = resolveArenaCandidates(enc, B.zone, enc.floor || B.floor);
       B.arena = { requested: arenaPick.requested, candidates: arenaPick.candidates, activeId: null };
       getArenaLayers();
+      B.allies.forEach(function (u) { getUnitSheet(u); getBattleSheet(u); });
+      B.enemies.forEach(getUnitSheet);
 
-      resizeCanvas();
-      layoutUnits();
-      initCTB();
-      renderTimeline();
-      renderParty();
-      renderActions();
-      playBGM(enc.isBoss ? "boss" : "battle");
-      // Sesudah playBGM: jingle laga sebelumnya berhenti dan yang langsung main adalah BGM laga ini.
-      if (global.AudioFX && typeof global.AudioFX.stopJingle === "function") {
-        try { global.AudioFX.stopJingle(); } catch (_) {}
+      // Transisi masuk laga (P0 5.10 C): open saat layar tertutup, music untuk BGM, begin sesudah arena terbuka.
+      const info = battleIntroInfo(again);
+      const met = !info.metFlag || (typeof sis.hasFlag === "function" && sis.hasFlag(info.metFlag));
+      info.canSkip = met;
+      const open = function () {
+        if (B.sessionId !== session) return;
+        showBattleScreen();
+        countTutorFight(sis);
+        resizeCanvas();
+        layoutUnits();
+        initCTB();
+        renderTimeline();
+        renderParty();
+        renderActions();
+        const scaleTxt = B.allies.length > 1 ? "HP musuh x" + getDynamicScale(B.allies.length).toFixed(2) + " (regu " + B.allies.length + ")." : "";
+        setLog(("Pertarungan dimulai! " + scaleTxt + (B.isSolo ? "Bertarung sendiri: SPD +" + getSoloTempoSpdPct() + "%." : "")).trim());
+        B.rafId = requestAnimationFrame(loop);
+      };
+      const music = function () {
+        if (B.sessionId !== session) return;
+        playBGM(enc.isBoss ? "boss" : "battle");
+        // Sesudah playBGM: jingle laga sebelumnya berhenti dan yang langsung main adalah BGM laga ini.
+        if (global.AudioFX && typeof global.AudioFX.stopJingle === "function") {
+          try { global.AudioFX.stopJingle(); } catch (_) {}
+        }
+      };
+      const begin = function (res) {
+        if (B.sessionId !== session) return;
+        B.introHold = false;
+        if (res && res.shown && !met && typeof sis.setFlag === "function") sis.setFlag(info.metFlag, true);
+        scheduleNextTurn(420);
+      };
+      if (enc.intro !== "NONE" && global.UI && typeof global.UI.showBattleIntro === "function") {
+        info.onOpen = open;
+        info.onMusic = music;
+        global.UI.showBattleIntro(info, begin);
+      } else {
+        open();
+        music();
+        begin();
       }
+    },
 
-      const scaleTxt = B.allies.length > 1 ? "HP musuh x" + getDynamicScale(B.allies.length).toFixed(2) + " (regu " + B.allies.length + ")." : "";
-      setLog(("Pertarungan dimulai! " + scaleTxt + (B.isSolo ? "Bertarung sendiri: SPD +" + getSoloTempoSpdPct() + "%." : "")).trim());
-
-      B.rafId = requestAnimationFrame(loop);
-      scheduleNextTurn(420);
+    // Siapkan gambar laga yang bisa terjadi di suatu peta (di balik kartu tempat). encounters = daftar encounter;
+    // hasilnya daftar janji, selesai saat gambarnya termuat atau gagal.
+    prepare: function (encounters, zone, floor) {
+      if (B.active) return [];
+      const sis = getSistemBridge();
+      const seen = [];
+      const add = function (entry) { if (seen.indexOf(entry) < 0) seen.push(entry); };
+      B.zone = clamp(Number(zone) || 1, 1, 10);
+      encounters.forEach(function (enc) {
+        const arena = resolveArenaCandidates(enc, B.zone, enc.floor || floor).candidates[0];
+        if (arena) arenaLayerEntries(arena).forEach(function (l) { add(l.entry); });
+        (enc.enemies || []).forEach(function (spec) {
+          const u = buildEnemyUnit(spec, 0, 1, sis);
+          const k = u.sheetKeys[0];
+          if (!k) return;
+          add(getSprite(k, "assets/sprites/" + k + ".png"));
+          if (KNOWN_BOSS_BATTLE_SHEETS[k]) add(getSprite(k + "_battle", "assets/sprites/" + k + "_battle.webp"));
+        });
+      });
+      return seen.map(function (entry) { return entry.ready; });
     },
 
     stop: function () {

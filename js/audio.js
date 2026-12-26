@@ -414,6 +414,42 @@
         break;
       }
 
+      // Peringatan bos (P0 5.5): sirene 1,9 detik, makin keras.
+      case "boss_warning": {
+        for (let i = 0; i < 5; i++) {
+          [[622.25, 0], [466.16, 0.17]].forEach((n) => {
+            playTone(ctx, dest, {
+              startTime: now + i * 0.38 + n[1], duration: 0.18, type: "sawtooth",
+              freqStart: n[0], freqEnd: n[0] * 0.985, gain: 0.09 + i * 0.018, attack: 0.012
+            });
+          });
+          playTone(ctx, dest, {
+            startTime: now + i * 0.38, duration: 0.34, type: "sine",
+            freqStart: 92, freqEnd: 58, gain: 0.20, attack: 0.01
+          });
+        }
+        break;
+      }
+
+      // Segi enam pecah: serpihan kaca dan dentuman, sekitar 1 detik.
+      case "boss_break": {
+        playNoiseBurst(ctx, dest, {
+          startTime: now, duration: 0.85, filterType: "highpass",
+          freqStart: 2600, freqEnd: 1500, q: 0.7, gain: 0.34, attack: 0.002
+        });
+        [2637, 3322, 3951, 4699].forEach((f, i) => {
+          playTone(ctx, dest, {
+            startTime: now + i * 0.045, duration: 0.42 - i * 0.05, type: "triangle",
+            freqStart: f, freqEnd: f * 0.93, gain: 0.07, attack: 0.002
+          });
+        });
+        playTone(ctx, dest, {
+          startTime: now, duration: 1.0, type: "sine",
+          freqStart: 118, freqEnd: 34, gain: 0.46, attack: 0.004
+        });
+        break;
+      }
+
       case "fail":
       default: {
         playTone(ctx, dest, {
@@ -429,6 +465,15 @@
     if (!sfxId || state.muted) return;
     if (sfxId === LEVELUP) playLevelup();
     else emitSFX(sfxId, null);
+  }
+
+  // SFX yang bisa dihentikan di tengah jalan (transisi bos dilewati). Mengembalikan fungsi penghentinya.
+  function playCue(sfxId) {
+    const ctx = state.muted ? null : ensureContext();
+    if (!ctx) return () => {};
+    const voice = openVoice(ctx);
+    emitSFX(sfxId, voice);
+    return () => closeVoice(voice);
   }
 
   // Bunyikan SFX sekarang: berkas bila sudah termuat, selain itu nada sintetis. voice (boleh null) = saluran
@@ -525,6 +570,9 @@
     });
   }
 
+  // SFX yang berkasnya boleh belum ada (P0 5.5): bunyi Web Audio, tanpa galat 404 di konsol.
+  const OPTIONAL_SFX = ["boss_warning", "boss_break"];
+
   // Janji yang selesai saat berkasnya siap dipakai atau gagal (tidak pernah ditolak).
   function loadSFX(sfxId) {
     if (state.sfxLoading.has(sfxId)) return state.sfxLoading.get(sfxId);
@@ -533,9 +581,14 @@
     if (!ctx || typeof global.fetch !== "function") return Promise.resolve();
 
     const ambient = AMB_IDS.includes(sfxId);
+    const optional = OPTIONAL_SFX.includes(sfxId);
+    if (optional && state.sfxIds && !state.sfxIds.includes(sfxId)) {
+      state.missingSfx.add(sfxId); // tidak ada di assets/daftar.json: jangan diminta
+      return Promise.resolve();
+    }
     let gone = !JINGLE_TONES[sfxId] && !ambient;
     const url = "assets/sfx/" + encodeURIComponent(sfxId) + ".ogg";
-    const request = JINGLE_TONES[sfxId] || ambient
+    const request = JINGLE_TONES[sfxId] || ambient || optional
       ? probeFile(url).then((answer) => (answer && !answer.ok && (answer.status || ambient) ? answer : global.fetch(url)))
       : global.fetch(url);
     const loading = request
@@ -1216,6 +1269,23 @@
     if (state.currentTrack) ensureSounding();
   }
 
+  // Kartu tempat (P0 5.10 B): selesai saat musik yang sedang diminta dan suara suasananya siap berbunyi, atau gagal.
+  function whenMapReady() {
+    const jobs = AMB_IDS.filter((id) => amb.want[id]).map((id) => loadSFX(id));
+    const el = state.bgmElement;
+    if (el) {
+      jobs.push(new Promise((resolve) => {
+        const look = () => {
+          // Diganti lagu lain, gagal, atau nada cadangan sudah berbunyi: tidak ditunggu lagi.
+          if (state.bgmElement !== el || el.error || el.readyState >= 3 || state.procBgmTimer !== null) resolve();
+          else global.setTimeout(look, 60);
+        };
+        look();
+      }));
+    }
+    return Promise.all(jobs);
+  }
+
   function setVolume(bgmVol, sfxVol) {
     if (typeof bgmVol === "number" && !Number.isNaN(bgmVol)) {
       state.bgmVolume = clamp(bgmVol, 0, 1);
@@ -1248,6 +1318,8 @@
     stopBGM: requestStopBGM,
     stopTitleBGM,
     playSFX,
+    playCue,
+    whenMapReady,
     playJingle,
     stopJingle,
     preloadSFX,
