@@ -48,6 +48,13 @@ dicatat di tabel kedua; lisensinya per baris (victory memakai CC-BY 4.0, wajib a
 | amb_birds | Ambient Bird Sounds | isaiah658 | CC0 | https://opengameart.org/content/ambient-bird-sounds | dijadikan mono, sambungan ditumpuk |
 | amb_crickets | Crickets Ambient Noise - loopable | Wolfgang_ | CC0 | https://opengameart.org/content/crickets-ambient-noise-loopable | dikonversi ke Ogg mono, sambungan ditumpuk |
 
+## SFX buatan sendiri
+
+| ID | Pembuat | Sumber | Perubahan |
+|----|---------|--------|-----------|
+| boss_warning | dibuat sendiri untuk proyek Menara Aeterna (disintesis dengan bantuan Claude) | tanpa sumber pihak lain | - |
+| boss_break | dibuat sendiri untuk proyek Menara Aeterna (disintesis dengan bantuan Claude) | tanpa sumber pihak lain | - |
+
 ## Font
 
 Berkas tidak diubah, hanya diganti nama. Teks lisensi lengkap ada di `assets/fonts/`.
