@@ -1,4 +1,6 @@
-# Kredit Aset Audio
+# Kredit Aset
+
+## Audio
 
 Berkas dalam tabel pertama berlisensi CC0, diunduh 22 Des 2026. SFX dikonversi ke Ogg Vorbis, BGM ke
 MP3 128 kbps (hening dipangkas; sebagian dipotong atau disesuaikan volumenya). Jingle dan musik judul
@@ -45,3 +47,12 @@ dicatat di tabel kedua; lisensinya per baris (victory memakai CC-BY 4.0, wajib a
 | amb_wind | Wind whoosh loop | SketchMan3 | CC0 | https://opengameart.org/content/wind-whoosh-loop | dijadikan mono, volume disamakan |
 | amb_birds | Ambient Bird Sounds | isaiah658 | CC0 | https://opengameart.org/content/ambient-bird-sounds | dijadikan mono, sambungan ditumpuk |
 | amb_crickets | Crickets Ambient Noise - loopable | Wolfgang_ | CC0 | https://opengameart.org/content/crickets-ambient-noise-loopable | dikonversi ke Ogg mono, sambungan ditumpuk |
+
+## Font
+
+Berkas tidak diubah, hanya diganti nama. Teks lisensi lengkap ada di `assets/fonts/`.
+
+| Berkas | Font | Hak cipta | Lisensi | Sumber |
+|--------|------|-----------|---------|--------|
+| marcellus.woff2 | Marcellus | Copyright (c) 2012, Brian J. Bonislawsky DBA Astigmatic (AOETI), Reserved Font Names "Marcellus" | SIL Open Font License 1.1 (OFL_marcellus.txt) | npm @fontsource/marcellus 6.0.0, files/marcellus-latin-400-normal.woff2 |
+| nunito_sans.woff2 | Nunito Sans (variabel, sumbu tebal) | Copyright 2016 The Nunito Sans Project Authors | SIL Open Font License 1.1 (OFL_nunito_sans.txt) | npm @fontsource-variable/nunito-sans 6.0.0, files/nunito-sans-latin-wght-normal.woff2 |

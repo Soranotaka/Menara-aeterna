@@ -12,6 +12,16 @@
 (function (global) {
   'use strict';
 
+  // Nama font tulisan isi: --sans di style.css (P0 5.9h), dibaca sekali. Tanpa style.css: font halaman.
+  let sansName = '';
+  function sansFont(style) {
+    if (!sansName) {
+      sansName = global.getComputedStyle(document.documentElement).getPropertyValue('--sans').trim() ||
+        global.getComputedStyle(document.body).fontFamily;
+    }
+    return style + ' ' + sansName;
+  }
+
   // ==========================================================================
   // 1. KONSTANTA PROYEKSI 2.5D, GRID ASET & TEMA 10 ZONA
   // ==========================================================================
@@ -493,7 +503,7 @@
       Object.assign(host.style, {
         position: 'fixed', top: '14px', left: '50%', transform: 'translateX(-50%)',
         zIndex: '9999', padding: '8px 14px', borderRadius: '8px',
-        fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontWeight: '600',
+        fontFamily: 'var(--sans)', fontSize: '13px', fontWeight: '600',
         color: '#f8fafc', background: 'rgba(15,23,42,0.92)',
         border: '1px solid rgba(148,163,184,0.35)', boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
         pointerEvents: 'none', transition: 'opacity 0.25s ease', maxWidth: '88vw', textAlign: 'center'
@@ -793,7 +803,7 @@
       position: 'fixed', inset: '0', zIndex: '9998',
       background: 'rgba(8, 12, 22, 0.88)', display: 'flex',
       alignItems: 'center', justifyContent: 'center', padding: '16px',
-      fontFamily: 'system-ui, sans-serif', color: '#e2e8f0'
+      fontFamily: 'var(--sans)', color: '#e2e8f0'
     });
     const box = document.createElement('div');
     Object.assign(box.style, {
@@ -4962,7 +4972,7 @@
       ctx.arc(x, y - 38 - Math.round(pulse * 3), 5, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 9px system-ui, sans-serif';
+      ctx.font = sansFont('bold 9px');
       ctx.textAlign = 'center';
       ctx.fillText(isQuestNpc ? '!' : '·', x, y - 35 - Math.round(pulse * 3));
       return;
@@ -4980,7 +4990,7 @@
       ctx.fillStyle = '#78350f';
       ctx.fillRect(x - 2, y - 4, 4, 8);
       ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.font = sansFont('bold 10px');
       ctx.textAlign = 'center';
       const icon = obj.tab === 'TEMPA' ? '⚒' : (obj.panel === 'quest' ? '!' : (obj.facility === 'inn' ? '☾' : '★'));
       ctx.fillText(icon, x, y - 10);
@@ -4998,7 +5008,7 @@
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fecaca';
-      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.font = sansFont('bold 11px');
       ctx.textAlign = 'center';
       ctx.fillText('▲', 0, 4 - Math.round(pulse * 3));
       ctx.restore();
@@ -5016,7 +5026,7 @@
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#dcfce7';
-      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.font = sansFont('bold 11px');
       ctx.textAlign = 'center';
       ctx.fillText('▼', 0, 4 + Math.round(pulse * 3));
       ctx.restore();
@@ -5052,7 +5062,7 @@
       ctx.lineWidth = 1.6;
       ctx.strokeRect(-10, -20, 20, 22);
       ctx.fillStyle = '#fde68a';
-      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.font = sansFont('bold 10px');
       ctx.textAlign = 'center';
       ctx.fillText('≡', 0, -5);
       ctx.restore();
@@ -5078,7 +5088,7 @@
         ctx.fillRect(-13, -9, 26, 18);
         ctx.strokeRect(-13, -9, 26, 18);
         ctx.fillStyle = '#fca5a5';
-        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.font = sansFont('bold 12px');
         ctx.textAlign = 'center';
         ctx.fillText('!', 0, 4);
       } else {
@@ -5468,7 +5478,7 @@
       const ox = Math.round((state.nearbyObj.c + 0.5) * TILE_W);
       const oy = Math.round((state.nearbyObj.r + 0.5) * TILE_H - 34 - pulse * 4);
       const label = actionLabel(state.nearbyObj);
-      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.font = sansFont('bold 11px');
       const tw = Math.ceil(ctx.measureText(label).width) + 16;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.strokeStyle = '#facc15';
@@ -5503,7 +5513,7 @@
       const alpha = clamp(ft.life / ft.maxLife, 0, 1);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.font = sansFont('bold 12px');
       ctx.textAlign = 'center';
       ctx.fillStyle = '#000000';
       ctx.fillText(ft.text, ft.x + 1, ft.y - (1 - alpha) * 28 + 1);
@@ -5536,7 +5546,7 @@
       ? 'Desa Lantai ' + state.floor + ' · Zona Aman'
       : 'L' + state.floor + ' · Z' + state.zone + ' ' + theme.name +
         (state.mapType === 'FLOOR' ? '' : ' [' + state.mapType.replace('_', ' ') + ']');
-    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.font = sansFont('600 11px');
     const boxW = Math.min(vw - 120, Math.ceil(ctx.measureText(locTitle).width) + 18);
     ctx.fillStyle = 'rgba(10, 15, 28, 0.68)';
     ctx.fillRect(8, 8, boxW, 24);
@@ -7497,7 +7507,7 @@
       el.id = 'roam-stress';
       Object.assign(el.style, {
         position: 'absolute', right: '8px', top: '58px', zIndex: '55', padding: '4px 8px', borderRadius: '6px',
-        background: 'rgba(0,0,0,0.7)', color: '#86efac', font: '600 12px/1.45 ui-monospace, monospace',
+        background: 'rgba(0,0,0,0.7)', color: '#86efac', font: '600 12px/1.45 var(--sans)',
         textAlign: 'right', whiteSpace: 'pre', pointerEvents: 'none'
       });
       (document.getElementById('screen-roaming') || document.body).appendChild(el);
@@ -8082,7 +8092,7 @@
     for (let i = 0; i < tm.actors.length; i++) {
       const o = tm.actors[i];
       if (!(o._barkLeft > 0) || o._visible === false || talk.obj === o) continue;
-      ctx.font = '600 24px system-ui, sans-serif';
+      ctx.font = sansFont('600 24px');
       ctx.textAlign = 'center';
       let text = o._barkText;
       while (text.length > 4 && ctx.measureText(text).width > vw - 56) text = text.replace(/.…?$/, '…');
@@ -8897,7 +8907,7 @@
       if (o.type === 'VILLAGE_GATE') {
         const label = 'Desa Singgah';
         const ly = o.footY - 134;
-        ctx.font = 'bold 20px system-ui, sans-serif';
+        ctx.font = sansFont('bold 20px');
         const w = Math.ceil(ctx.measureText(label).width) + 20;
         ctx.fillStyle = 'rgba(6,32,22,0.88)';
         ctx.fillRect(o.x - w / 2, ly - 16, w, 30);
@@ -9110,7 +9120,7 @@
       const o = state.nearbyObj;
       const label = actionLabel(o);
       const ly = o.footY - (o.type === 'TEST_BOSS' ? 120 : 92) - ((Math.sin(state.elapsed * 4.2) + 1) * 3);
-      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.font = sansFont('bold 20px');
       const lw = Math.ceil(ctx.measureText(label).width) + 24;
       ctx.fillStyle = 'rgba(15,23,42,0.88)';
       ctx.strokeStyle = '#facc15';
@@ -9130,7 +9140,7 @@
       const ft = state.floatingTexts[j];
       const a = clamp(ft.life / ft.maxLife, 0, 1);
       ctx.globalAlpha = a;
-      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.font = sansFont('bold 22px');
       ctx.textAlign = 'center';
       ctx.fillStyle = '#000000';
       ctx.fillText(ft.text, ft.x + 2, ft.y - (1 - a) * 48 + 2);
@@ -9480,7 +9490,7 @@
       Object.assign(el.style, {
         position: 'absolute', right: '8px', top: '34px', zIndex: '55', padding: '2px 6px',
         borderRadius: '4px', background: 'rgba(0,0,0,0.65)', color: '#86efac',
-        font: '600 12px ui-monospace, monospace', pointerEvents: 'none'
+        font: '600 12px var(--sans)', pointerEvents: 'none'
       });
       (document.getElementById('screen-roaming') || document.body).appendChild(el);
     }
@@ -9639,7 +9649,7 @@
       position: 'fixed', left: '50%', top: '64px', transform: 'translateX(-50%)', zIndex: '9997',
       background: 'rgba(15,23,42,0.95)', border: '1px solid #475569', borderRadius: '10px',
       padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '230px',
-      font: '600 13px system-ui, sans-serif', color: '#e2e8f0'
+      font: '600 13px var(--sans)', color: '#e2e8f0'
     });
     function render() {
       box.innerHTML = '<div style="color:#facc15;font-size:11px;letter-spacing:1px">FLAG UJI (PE-6b)</div>';
