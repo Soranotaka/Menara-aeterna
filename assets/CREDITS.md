@@ -37,3 +37,11 @@ dicatat di tabel kedua; lisensinya per baris (victory memakai CC-BY 4.0, wajib a
 | defeat | Something sad | gearfox98 | CC0 | https://opengameart.org/content/something-sad | dipotong dan dikeraskan |
 | quest_done | Just a random fanfare | Spring Spring | CC0 | https://opengameart.org/content/just-a-random-fanfare | dipotong |
 | title | Fantasy Choir 1 | - | CC0 | https://3dvalley.com/music | - |
+
+## Suara suasana
+
+| ID | Judul | Pembuat | Lisensi | Sumber | Perubahan |
+|----|-------|---------|---------|--------|-----------|
+| amb_wind | Wind whoosh loop | SketchMan3 | CC0 | https://opengameart.org/content/wind-whoosh-loop | dijadikan mono, volume disamakan |
+| amb_birds | Ambient Bird Sounds | isaiah658 | CC0 | https://opengameart.org/content/ambient-bird-sounds | dijadikan mono, sambungan ditumpuk |
+| amb_crickets | Crickets Ambient Noise - loopable | Wolfgang_ | CC0 | https://opengameart.org/content/crickets-ambient-noise-loopable | dikonversi ke Ogg mono, sambungan ditumpuk |
