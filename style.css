@@ -254,9 +254,9 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 .ico img{width:100%;height:100%;object-fit:contain}
 .ico.plain{border:1px solid currentColor;border-radius:var(--r);transform:rotate(45deg) scale(.62);font-weight:700}
 .ico.plain b{transform:rotate(-45deg) scale(1.5)}
-.face{display:grid;place-items:center;flex:none;width:52px;height:52px;overflow:hidden;border:1px solid var(--line-soft);border-radius:var(--r);
+.face{position:relative;display:grid;place-items:center;flex:none;width:52px;height:52px;overflow:hidden;border:1px solid var(--line-soft);border-radius:var(--r);
   background:var(--well);font-size:20px;font-weight:700;color:var(--muted)}
-.face img{width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.face img{position:absolute;max-width:none;height:auto} /* letak dan ukuran: faceEl (PORTRAIT_FRAMES) */
 .badge{position:absolute;top:3px;right:3px;min-width:22px;height:22px;padding:0 5px;display:grid;place-items:center;border-radius:11px;
   background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:700;line-height:1}
 .count{display:inline-block;min-width:26px;padding:0 6px;border:1px solid var(--line-soft);border-radius:var(--r);text-align:center;color:var(--text);letter-spacing:0}
@@ -267,7 +267,7 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 
 /* Menu */
 .me{display:flex;gap:12px}
-.me .face{width:92px;height:auto;min-height:104px;align-self:stretch}
+.me .face{width:104px;height:104px}
 .me-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .me-name{display:flex;justify-content:space-between;align-items:baseline;font-size:18px;font-weight:700}
 .me-name small{font-size:15px;color:var(--accent)}

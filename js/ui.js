@@ -1434,10 +1434,25 @@
     });
   }
 
+  // Potret kecil: kotak bujur sangkar yang dibingkai pada wajah menurut PORTRAIT_FRAMES (puncak rambut dekat
+  // tepi atas, wajah di tengah, dagu dan leher terlihat). Tokoh tanpa ukuran memakai bingkai umum.
+  const PORTRAIT_PX = 512;
+  const FACE_DEFAULT = { top: 45, x: 255, y: 152 };
   function faceEl(ch) {
-    return artEl("face", "assets/portraits/" + ch.id + "_normal.webp", function (box) {
-      box.textContent = ch.name.charAt(0);
+    const box = artEl("face", "assets/portraits/" + ch.id + "_normal.webp", function (el) {
+      el.textContent = String(ch.name || ch.id).charAt(0);
     });
+    const img = box.querySelector("img");
+    if (img) {
+      const f = ((global.AeternaData && global.AeternaData.PORTRAIT_FRAMES) || {})[ch.id] || FACE_DEFAULT;
+      const side = (f.y - f.top) * 2 * 1.3; // sisi potongan: tinggi kepala + leher
+      const pct = (v) => (v / side) * 100 + "%";
+      img.decoding = "sync";
+      img.style.width = pct(PORTRAIT_PX);
+      img.style.left = pct(side / 2 - f.x);
+      img.style.top = pct(side * 0.05 - f.top);
+    }
+    return box;
   }
 
   // Bilah kecil (tanpa label) atau bilah bertulisan "HP 90/120".
