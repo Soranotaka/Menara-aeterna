@@ -661,19 +661,56 @@
 
   // Akhir Roaming.start (kedua mesin): bersihkan peta lama, hitung ulang objek, lalu ENTER_MAP.
   // Kendali ditahan sampai done + Cerita.checkQuestTriggers selesai (B5). Peta uji tanpa ENTER_MAP.
+  // Pintu kedatangan (P0 8.10): selama ditahan, peta boleh dimulai dan digambar, tetapi kendali dan adegan
+  // ENTER_MAP menunggu. Mengembalikan fungsi pelepas (aman dipanggil lebih dari sekali).
+  const arrival = { gate: 0, next: null };
+
+  function holdArrival() {
+    const gate = ++arrival.gate;
+    return function () {
+      if (arrival.gate !== gate) return;
+      arrival.gate = 0;
+      const next = arrival.next;
+      arrival.next = null;
+      if (next) next();
+    };
+  }
+
   function finishMapStart(prevMap) {
     if (!state.active) return;
     const cur = { id: getMapKey(), mapType: state.mapType };
     leaveMapCleanup(prevMap, cur);
     state.lastMap = cur;
+    if (global.UI && typeof global.UI.clearLootLabels === 'function') global.UI.clearLootLabels();
     refreshObjects();
     updateDangerUI();
+    updatePlaceUI();
+    const session = state.sessionId;
+    holdControl();
+    if (isDefeatNoticeUp()) renderBehindNotice();
+    if (arrival.gate) arrival.next = function () { if (state.active && session === state.sessionId) announceArrival(cur, session); };
+    else announceArrival(cur, session);
+  }
+
+  function isDefeatNoticeUp() {
+    return Boolean(global.UI && typeof global.UI.isDefeatNoticeUp === 'function' && global.UI.isDefeatNoticeUp());
+  }
+
+  // Peta baru tetap digambar di balik layar Mundur yang membuka perlahan; kendali masih ditahan (state.hold).
+  function renderBehindNotice() {
+    state.flashAlpha = 0; // kilat awal laga tidak ikut terbawa
+    state.paused = false;
+    state.lastTime = 0;
+    resizeCanvas();
+    if (!state.rafId) state.rafId = global.requestAnimationFrame(loop);
+  }
+
+  function announceArrival(cur, session) {
+    holdControl();
     if (isTestMapId(cur.id)) {
       returnControl();
       return;
     }
-    const session = state.sessionId;
-    holdControl();
     const enterEvent = { type: 'ENTER_MAP', floor: state.floor, mapType: state.mapType };
     if (state.engine === 'TIERED' && tiered.map) enterEvent.mapId = tiered.map.id;
     else if (state.customMapId) enterEvent.mapId = state.customMapId;
@@ -2846,6 +2883,26 @@
     el.style.boxShadow = pct >= 80 ? '0 0 10px rgba(239,68,68,0.85)' : 'none';
   }
 
+  // P0 5.9c: nama tempat dan waktu di bawah minimap (hanya menampilkan).
+  const TIME_LABEL = { DAY: 'Siang', DUSK: 'Senja', NIGHT: 'Malam' };
+  function placeName() {
+    if (state.engine === 'TIERED' && tiered.map && tiered.map.name) return tiered.map.name;
+    const info = getSafeMapInfo(state.customMapId);
+    if (info && info.name) return info.name;
+    const md = state.mdMapId ? getMiniDungeon(state.zone, state.floor, state.customMapId) : null;
+    if (md && md.name) return md.name;
+    if (state.mapType === 'LABYRINTH') return 'Labirin Lantai ' + state.floor;
+    if (state.mapType === 'DUNGEON_L5') return 'Dungeon Lantai ' + state.floor;
+    return 'Lantai ' + state.floor;
+  }
+
+  function updatePlaceUI() {
+    const el = document.getElementById('roam-place');
+    if (!el || !el.firstElementChild) return;
+    el.firstElementChild.textContent = placeName().replace(' · ', ' ');
+    el.lastElementChild.textContent = TIME_LABEL[state.timeOfDay] || '';
+  }
+
   // PE-8a: kumpulan musuh Danger Gauge = spesies MOB zona (helpers.getZoneSpecies). Zona tanpa spesies:
   // arketipe zona, speciesId lewat helpers.resolveSpecies bila tepat satu calon.
   function getEncounterPool(zone) {
@@ -3087,7 +3144,7 @@
         }
         // Objek BOSS (PE-6b) memakai afterObjectBattle (BATTLE_END), bukan fungsi ini.
       } else if (applied && applied.message) {
-        uiToast(applied.message, 'success');
+        if (!applied.summary) uiToast(applied.message, 'success'); // isinya sudah di panel hasil
       } else if (result && (result.expTotal || result.coinsTotal)) {
         uiToast('Menang! +' + (result.expTotal || 0) + ' EXP, +' + (result.coinsTotal || 0) + ' Koin', 'success');
       }
@@ -3107,9 +3164,6 @@
     else playBGM(isSafeMapType(state.mapType) ? 'town' : 'explore');
   }
 
-  // Teks sementara (teks final dari Juru Kisah menyusul).
-  const DEFEAT_WAKE_TEXT = 'Kau tersadar di tempat yang aman.';
-
   // Konfigurasi Roaming.start dari Sistem.getDefeatPoint. Lantai memakai floorStartCfg: peta lama tanpa
   // sumber bertingkat tidak boleh menerima mapId (customMapId = benih peta lama).
   function defeatStartCfg(p) {
@@ -3123,6 +3177,8 @@
   // Akibat kalah biasa (D52; Sistem.applyBattleResult sudah memulihkan party 50%). Dipanggil setelah
   // BATTLE_END (bila ada) tanpa relocated. Pindah ke Sistem.getDefeatPoint(): kota/desa lewat
   // Sistem.enterSafeMap (di Roaming.start), keluar Dungeon L5 / Labirin = resetParty + clearCheckpoint.
+  // Urutannya P0 8.10: layar hitam (UI.showDefeatNotice), lalu di baliknya pindah dan save, dan baru sesudah
+  // layar itu selesai kendali serta adegan ENTER_MAP jalan.
   // Trap Zone, penghadang, dan mini bos tidak ditandai; quest tetap aktif. Dungeon L5 -> floor_<F> from_dungeon.
   function applyDefeatConsequence() {
     state.hold = false;
@@ -3140,13 +3196,16 @@
     }
     if (point && point.mapType) {
       logControl('DEFEAT_POINT', { from: fromKey, to: point.mapId, spawn: point.spawn });
+      const release = holdArrival();
+      if (global.UI && typeof global.UI.showDefeatNotice === 'function') global.UI.showDefeatNotice(point, release);
+      else release();
       if (point.mapId !== fromKey && isPartyDungeonMap(fromType)) {
         callSistem('resetParty');
         callSistem('clearCheckpoint');
       }
       if (global.UI && typeof global.UI.switchScreen === 'function') global.UI.switchScreen('ROAMING');
       Roaming.start(defeatStartCfg(point));
-      uiToast(DEFEAT_WAKE_TEXT, 'warn');
+      callSistem('save');
       return;
     }
     // Tanpa Sistem asli (uji mandiri): sesi peta berakhir, ke Kota Aman (perilaku lama).
@@ -3304,8 +3363,8 @@
 
   // Tas diperiksa dulu, lalu konfirmasi. Batal = tidak terjadi apa-apa. Ya = gelombang; petinya dibuka sesudah menang.
   function askChestTrap(chest, trap) {
-    if (callSistem('canCarry', chestContents(chest).loot) === false) {
-      uiToast('Tas penuh', 'warn');
+    if (callSistem('canCarry', chestLoot(chest)) === false) {
+      showBagFull();
       return;
     }
     const session = state.sessionId;
@@ -3724,41 +3783,37 @@
     return HANDOFF;
   }
 
-  // ---------- Isi peti & titik material ----------
-  function materialText(id) {
-    const H = global.AeternaData && global.AeternaData.helpers;
-    return H && H.getMaterialName ? H.getMaterialName(id) : String(id || 'Material');
+  // Label barang di atas kepala Sora (P0 5.9f). Nama, jumlah, dan ikon dari Sistem.grantLoot; UI yang menyusun.
+  function showLoot(labels, chest) {
+    if (labels && labels.length && global.UI && typeof global.UI.lootLabels === 'function') global.UI.lootLabels(labels, { chest: chest });
   }
 
-  // Daftar teks dari isian granted Sistem.grantLoot (gear = uid di tas).
-  function grantedTexts(g) {
-    const S = getSistem();
-    const items = (global.AeternaData && global.AeternaData.CONSUMABLES) || {};
-    const bag = (S.state && S.state.inventory && S.state.inventory.gearBag) || [];
-    const out = [];
-    if (g.coins) out.push('+' + g.coins + ' Koin');
-    if (g.exp) out.push('+' + g.exp + ' EXP');
-    (g.items || []).forEach(function (it) { out.push('+' + it.qty + ' ' + ((items[it.id] && items[it.id].name) || it.id)); });
-    (g.materials || []).forEach(function (it) { out.push('+' + it.qty + ' ' + materialText(it.id)); });
-    (g.gear || []).forEach(function (uid) {
-      const found = bag.find(function (x) { return x.uid === uid; });
-      out.push('+ ' + ((found && found.name) || uid));
-    });
-    return out;
+  function showBagFull() {
+    if (global.UI && typeof global.UI.bagFullLabel === 'function') global.UI.bagFullLabel();
+  }
+
+  // Tiap bingkai: label mengikuti Sora, di dalam batas yang tidak menutupi minimap dan tujuan quest.
+  function placeLootLabels() {
+    if (!global.UI || typeof global.UI.placeLootLabels !== 'function' || !global.UI.hasLootLabels()) return;
+    const isTiered = state.engine === 'TIERED' && tiered.map;
+    const foot = isTiered ? tieredPlayerFoot() : null;
+    const at = isTiered ? screenPointOf({ x: foot.x, footY: foot.y })
+      : { x: state.player.x - state.camera.x, head: state.player.y - state.camera.y - 44 };
+    global.UI.placeLootLabels({ x: at.x, y: at.head }, talkBounds(state.dom.canvas));
   }
 
   // Peti ber-isian loot (format Sistem.grantLoot). Tas penuh = tetap tertutup, tidak ada yang diambil.
   function openLootChest(obj) {
-    const got = callSistem('grantLoot', obj.loot, 'CHEST');
+    const got = callSistem('grantLoot', chestLoot(obj), 'CHEST');
     if (!got || !got.ok) {
-      uiToast((got && got.message) || 'Peti tidak bisa dibuka.', 'warn');
+      if (got && got.bagFull) showBagFull();
+      else uiToast((got && got.message) || 'Peti tidak bisa dibuka.', 'warn');
       return;
     }
     obj.opened = true;
     callSistem('markObjectUsed', getMapKey(), obj.id);
-    const texts = grantedTexts(got.granted);
-    addFloatingText(obj.c, obj.r, texts[0] || 'Kosong', '#facc15');
-    uiToast(texts.length ? 'Peti dibuka: ' + texts.join(', ') : 'Peti ini kosong.', 'success');
+    if (got.labels && got.labels.length) showLoot(got.labels, true);
+    else uiToast('Peti ini kosong.', 'info');
     callSistem('save');
     uiUpdateHUD();
   }
@@ -3807,23 +3862,16 @@
     });
   }
 
-  // Isi peti: { loot, extraMsg }. Peti ber-isian loot memakai isian itu; selain itu menurut rarity.
-  function chestContents(obj) {
-    if (obj.loot && typeof obj.loot === 'object') return { loot: obj.loot, extraMsg: '' };
+  // Isi peti: isian loot, selain itu menurut rarity.
+  function chestLoot(obj) {
+    if (obj.loot && typeof obj.loot === 'object') return obj.loot;
     const z = state.zone;
     const loot = { coins: (obj.rarity === 'LEGEND_MAT' ? 140 : (obj.rarity === 'RARE' ? 85 : 45)) * z };
-    if (obj.rarity === 'LEGEND_MAT') {
-      loot.materials = [{ id: 'mat_z' + z + '_l', qty: 1 }];
-      return { loot: loot, extraMsg: ' + 1 ' + materialText(loot.materials[0].id) };
-    }
-    if (obj.rarity === 'MATERIAL_E' || obj.rarity === 'RARE') {
-      loot.materials = [{ id: 'mat_z' + z + '_e', qty: 1 }];
-      return { loot: loot, extraMsg: ' + 1 ' + materialText(loot.materials[0].id) };
-    }
+    if (obj.rarity === 'LEGEND_MAT') loot.materials = [{ id: 'mat_z' + z + '_l', qty: 1 }];
+    else if (obj.rarity === 'MATERIAL_E' || obj.rarity === 'RARE') loot.materials = [{ id: 'mat_z' + z + '_e', qty: 1 }];
     // Isi peti masuk tas (bukan pouch): pouch hanya terisi dari tas di zona aman (D34).
-    loot.items = [{ id: 'potion', qty: 1 }];
-    const potion = global.AeternaData && global.AeternaData.CONSUMABLES && global.AeternaData.CONSUMABLES.potion;
-    return { loot: loot, extraMsg: ' + 1 ' + ((potion && potion.name) || 'potion') };
+    else loot.items = [{ id: 'potion', qty: 1 }];
+    return loot;
   }
 
   const OBJECT_BEHAVIORS = {
@@ -3880,28 +3928,11 @@
     },
 
     CHEST: function (obj) {
-      const sistem = getSistem();
       if (obj.locked) {
         uiToast('Peti ini masih dijaga musuh kuat!', 'warn');
         return;
       }
-      if (obj.loot && typeof obj.loot === 'object') return openLootChest(obj);
-      const contents = chestContents(obj);
-      const loot = contents.loot, coins = loot.coins, extraMsg = contents.extraMsg;
-
-      // Peti lewat Sistem.grantLoot sumber CHEST: tas tidak muat = peti tetap tertutup, tidak ada yang hilang.
-      const got = callSistem('grantLoot', loot, 'CHEST');
-      if (got && !got.ok) {
-        uiToast(got.message || 'Tas penuh', 'warn');
-        return;
-      }
-      obj.opened = true;
-      callSistem('markObjectUsed', getMapKey(), obj.id);
-
-      addFloatingText(obj.c, obj.r, '+' + coins + ' Koin' + extraMsg, '#facc15');
-      uiToast('Peti dibuka: +' + coins + ' Koin' + extraMsg, 'success');
-      if (typeof sistem.save === 'function') sistem.save();
-      uiUpdateHUD();
+      return openLootChest(obj);
     },
 
     // Kilauan: isian loot (format Sistem.grantLoot), materialId + qty, atau titik lama bertingkat "u"/"e".
@@ -3916,7 +3947,7 @@
         loot = { materials: [{ id: 'mat_z' + state.zone + '_' + tier, qty: tier === 'e' ? 1 : 2 }] };
       }
       if (callSistem('canCarry', loot) === false) {
-        uiToast('Tas penuh', 'warn');
+        showBagFull();
         return;
       }
       const got = callSistem('grantLoot', loot, 'MATERIAL');
@@ -3926,9 +3957,8 @@
       }
       obj.gathered = true;
       callSistem('markObjectUsed', getMapKey(), obj.id);
-      const texts = grantedTexts(got.granted);
-      addFloatingText(obj.c, obj.r, texts[0] || 'Kosong', '#38bdf8');
-      uiToast(texts.length ? 'Mendapat ' + texts.join(', ') : 'Tidak ada yang bisa diambil.', 'info');
+      if (got.labels && got.labels.length) showLoot(got.labels, false);
+      else uiToast('Tidak ada yang bisa diambil.', 'info');
       callSistem('save');
       uiUpdateHUD();
     },
@@ -4352,7 +4382,7 @@
     if (outcome === 'WIN') {
       markBossDefeated(obj);
       const name = obj.customName || obj.bossName || (getSpeciesDef(obj.speciesId) || {}).name || 'Penjaga';
-      uiToast((applied && applied.message) || (name + ' dikalahkan!'), 'success');
+      if (!applied || !applied.summary) uiToast((applied && applied.message) || (name + ' dikalahkan!'), 'success');
     } else {
       uiToast('Pertempuran dibatalkan.', 'warn');
     }
@@ -4413,7 +4443,25 @@
   // Satu percobaan Trap Zone dari gelombang pertama. snap = keadaan party saat jebakan dipicu; held = hasil gelombang
   // yang sudah menang, baru diterapkan (berurutan) setelah semua gelombang menang.
   function startTrapWaves(obj, waves, session, snap) {
-    runTrapWave(obj, waves, 0, session, { snap: snap, held: [] });
+    runTrapWave(obj, waves, 0, session, { snap: snap, held: [], settled: null });
+  }
+
+  // Semua gelombang menang: hasilnya diterapkan berurutan, jebakan ditandai terpakai dan save ditulis sebelum
+  // panel hasil tampil. Mengembalikan { summary } gabungan semua gelombang. Aman dipanggil dua kali.
+  function settleTrap(obj, run, last) {
+    if (run.settled) return run.settled;
+    if (last && last.held) run.held.push(last);
+    const list = [];
+    run.held.forEach(function (r) {
+      const done = callSistem('applyBattleResult', r);
+      if (done && done.summary) list.push(done.summary);
+    });
+    obj.triggered = true;
+    callSistem('markObjectUsed', getMapKey(), obj.id);
+    if (obj.setFlag) callSistem('setFlag', obj.setFlag, true);
+    callSistem('save');
+    run.settled = { ok: true, summary: list.length ? callSistem('mergeBattleSummaries', list) : null };
+    return run.settled;
   }
 
   // Gelombang berurutan: satu Tempur.start per gelombang; HP, FP, dan pouch terbawa (tanpa pemulihan).
@@ -4429,6 +4477,10 @@
       enemies: waves[idx].map(trapWaveEnemy)
     };
     attachAssists(enc);
+    if (idx + 1 === waves.length) {
+      enc.settle = function (last) { return settleTrap(obj, run, last); };
+      enc.bigWin = waves.some(function (w) { return w.some(function (e) { return e && /BOSS/.test(String(e.tier || '')); }); });
+    }
     holdControl();
     logControl('BATTLE', { objectId: obj.id, wave: idx + 1, waves: waves.length, enc: encounterSummary(enc) });
     startBattleWithFallback(enc, function (result, applied) {
@@ -4444,21 +4496,15 @@
         startTrapWaves(obj, waves, session, run.snap);
         return;
       }
-      if (outcome === 'WIN' && result && result.held) run.held.push(result);
       if (outcome === 'WIN' && idx + 1 < waves.length) {
+        if (result && result.held) run.held.push(result);
         uiToast('Gelombang ' + (idx + 2) + '/' + waves.length + '!', 'warn');
         runTrapWave(obj, waves, idx + 1, session, run);
         return;
       }
       let chest = null;
       if (outcome === 'WIN') {
-        run.held.forEach(function (r) {
-          const done = callSistem('applyBattleResult', r);
-          if (done && done.message) uiToast(done.message, 'success');
-        });
-        obj.triggered = true;
-        callSistem('markObjectUsed', getMapKey(), obj.id);
-        if (obj.setFlag) callSistem('setFlag', obj.setFlag, true);
+        settleTrap(obj, run, result); // biasanya sudah dikerjakan Tempur sebelum panel hasil
         uiToast('Trap Zone ditaklukkan!', 'success');
         if (isChestTrap(obj)) chest = state.objects.find(function (o) { return o.type === 'CHEST' && o.id === obj.chestId; }) || null;
       } else if (outcome === 'DEFEAT') {
@@ -5844,12 +5890,14 @@
     // PE-6a jalur ganda: peta AeternaMaps memakai mesin bertingkat, peta lain penggambar lama.
     const isTiered = state.engine === 'TIERED' && tiered.map;
     tiered.lastDt = dt;
-    if (uiBlocking()) dropInputs();
+    if (uiBlocking() || isDefeatNoticeUp()) dropInputs();
+    else if (state.hold) { holdControl(); return; } // layar Mundur selesai, giliran adegan atau releaseControl
     else if (isTiered) updateTiered(dt);
     else update(dt);
 
     if (!state.paused && state.active) {
       renderFrame();
+      placeLootLabels();
       if (stress.loadMs === null && onStressMap()) {
         stress.loadMs = nowMs() - stress.t0 - stress.genMs;
         drawStressHud();
@@ -9044,14 +9092,6 @@
       ctx.globalAlpha = 1;
     }
 
-    // Nama peta (kanan atas, di bawah bar Danger).
-    ctx.font = '600 20px system-ui, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillText(tm.name, v.vw - 14, 92);
-    ctx.fillStyle = '#f1f5f9';
-    ctx.fillText(tm.name, v.vw - 16, 90);
-
     // (7) Tilt-shift: pita 15% atas & bawah dikaburkan bertahap (perkecil-perbesar, tanpa filter blur).
     if (full && !indoor) applyTiltShift(ctx, canvas);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -9672,6 +9712,7 @@
     const t = S.state && S.state.world ? S.state.world.timeOfDay : null;
     state.timeOfDay = t === 'DUSK' || t === 'NIGHT' ? t : 'DAY';
     state.mood = LIGHT_MOOD[currentMapLight()][state.timeOfDay];
+    updatePlaceUI();
   }
 
   // Malam: satu isian rata selebar layar (tanpa kabut, lentera, atau pengurangan jarak pandang).
@@ -10600,8 +10641,7 @@
         for (let i = 0; i < tm.blend.length; i++) if (tm.blend[i]) edge++;
         return { edge: edge, ready: tm.blendCount, pages: tm.blendPages.length };
       },
-      nightTint: Object.assign({}, NIGHT_TINT),
-      defeatText: DEFEAT_WAKE_TEXT
+      nightTint: Object.assign({}, NIGHT_TINT)
     },
 
     /**

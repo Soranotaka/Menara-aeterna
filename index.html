@@ -20,18 +20,15 @@
 -->
 <div id="app">
 
+  <!-- RU-2 (P0 5.9c): panel sudut di atas peta. Tombol menu pindah ke kolom kanan saat di peta (ui.js). -->
   <header id="hud" hidden>
-    <div class="hud-loc">
-      <span>Lantai <b id="hud-floor">1</b></span>
-      <span>Zona <b id="hud-zone">1</b></span>
-    </div>
-    <div class="hud-bars">
-      <div class="bar hp"><i id="hud-hp-fill"></i><span id="hud-hp-text">120/120</span></div>
-      <div class="bar fp"><i id="hud-fp-fill"></i><span id="hud-fp-text">8/8</span></div>
-    </div>
-    <div class="hud-meta">
-      <span id="hud-coins" title="Koin">150</span>
-      <span id="hud-date" title="Tanggal">6 Nov 2026</span>
+    <div class="hud-me">
+      <div id="hud-face"></div>
+      <div class="hud-info">
+        <b id="hud-lv">Lv 1</b>
+        <div class="bar hp"><i id="hud-hp-fill"></i><span id="hud-hp-text">120/120</span></div>
+        <div class="bar fp"><i id="hud-fp-fill"></i><span id="hud-fp-text">8/8</span></div>
+      </div>
     </div>
     <button id="btn-hud-menu" class="icon-btn" aria-label="Buka menu">&#9776;</button>
   </header>
@@ -56,8 +53,10 @@
       <div id="roaming-overlay">
         <canvas id="minimap" width="96" height="96" aria-label="Mini-map"></canvas>
         <div class="bar danger" title="Danger Gauge"><i id="danger-fill"></i></div>
+        <p id="roam-place"><b></b><span></span></p>
       </div>
       <div id="roaming-controls">
+        <div id="joy-rest" aria-hidden="true"><i></i></div>
         <div class="actions">
           <button id="btn-roam-act" class="btn primary">Periksa</button>
         </div>
@@ -68,8 +67,11 @@
       <ol id="battle-timeline" aria-label="Antrean giliran"></ol>
       <canvas id="battle-canvas" aria-label="Arena tempur"></canvas>
       <p id="battle-log" aria-live="polite"></p>
-      <div id="battle-actions"></div>
-      <button id="battle-parry" class="btn primary big" hidden>Tangkis</button>
+      <div id="battle-panel">
+        <div id="battle-party" aria-label="Regu"></div>
+        <div id="battle-actions"></div>
+        <button id="battle-parry" class="btn primary big" hidden>Tangkis</button>
+      </div>
     </section>
 
     <section id="screen-story" class="screen" aria-label="Cerita">

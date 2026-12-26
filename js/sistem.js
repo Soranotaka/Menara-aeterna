@@ -89,6 +89,13 @@
     }
   }
 
+  // P0 3.1: layar naik level (antrean yang sama dengan kotak quest). Hanya dipanggil dari sini.
+  function notifyLevelUps(levelUps) {
+    if (levelUps.length && global.UI && typeof global.UI.levelUpNotice === "function") {
+      global.UI.levelUpNotice(levelUps);
+    }
+  }
+
   // FIX-3: nama gear tampil tanpa akhiran zona (" Z1" dst.). ID tidak berubah.
   function cleanGearName(name) {
     return typeof name === "string" ? name.replace(/\s+Z(?:10|[1-9])$/, "") : name;
@@ -1484,19 +1491,60 @@
     return { expGained: gain, levelsGained, newLv: charObj.lv };
   }
 
+  // Pencatat naik level (P0 5.9f): add(charObj, hasil applyExpToChar) lalu done() = levelUps:
+  // [{ charId, name, fromLv, toLv, statPoints, sp, before?, after? }]; before/after = { hp, atk, def } Sora.
+  function trackLevelUps() {
+    const stats = () => {
+      const d = getDerivedStats("sora") || {};
+      return { hp: d.maxHp, atk: d.atk, def: d.def };
+    };
+    const before = stats();
+    const list = [];
+    return {
+      add: (c, res) => {
+        if (!(res.levelsGained > 0)) return;
+        list.push({
+          charId: c.id, name: c.name, fromLv: c.lv - res.levelsGained, toLv: c.lv,
+          statPoints: res.levelsGained * STAT_POINTS_PER_LEVEL, sp: res.levelsGained
+        });
+      },
+      done: () => {
+        const sora = list.find((u) => u.charId === "sora");
+        if (sora) { sora.before = before; sora.after = stats(); }
+        return list;
+      }
+    };
+  }
+
+  // Naik beberapa kali sebelum layarnya sempat tampil: digabung per karakter (level awal lama, level akhir baru).
+  function mergeLevelUps(older, newer) {
+    const out = (older || []).map((u) => Object.assign({}, u));
+    (newer || []).forEach((u) => {
+      const same = out.find((x) => x.charId === u.charId);
+      if (!same) { out.push(Object.assign({}, u)); return; }
+      same.toLv = u.toLv;
+      same.statPoints += u.statPoints;
+      same.sp += u.sp;
+      if (u.after) same.after = u.after;
+    });
+    return out;
+  }
+
   // Khusus panel TES: tepat +1 level untuk Sora dan semua companion yang sudah direkrut dan hidup.
   function devLevelUpParty() {
     const st = ensureState();
     if (!st) return noActiveRun();
     const names = [];
+    const ups = trackLevelUps();
     Object.keys(st.roster).forEach((cid) => {
       const c = st.roster[cid];
       if (!c || !c.recruited || !c.alive || c.lv >= MAX_LEVEL) return;
-      applyExpToChar(c, expToNextLevel(c.lv) - c.exp);
+      ups.add(c, applyExpToChar(c, expToNextLevel(c.lv) - c.exp));
       names.push(c.name);
     });
     save();
     refreshHUD();
+    notifyLevelUps(ups.done());
     return { ok: true, names };
   }
 
@@ -1511,6 +1559,7 @@
     const activeSet = new Set(st.world.activeParty || ["sora"]);
     const gains = {};
     let anyLevelUp = false;
+    const ups = trackLevelUps();
 
     Object.keys(st.roster).forEach((cid) => {
       const c = st.roster[cid];
@@ -1525,17 +1574,15 @@
       res.isReserve = !isActive;
       res.softMult = softMult;
       gains[cid] = res;
+      ups.add(c, res);
       if (res.levelsGained > 0) anyLevelUp = true;
     });
 
-    if (anyLevelUp) {
-      playSfx("levelup");
-      notifyUI("Level Up! Stat Point & SP bertambah.", "success");
-    }
-
+    const levelUps = ups.done();
     save();
     refreshHUD();
-    return { gains, anyLevelUp, isPartyBattle: Boolean(isPartyBattle) };
+    notifyLevelUps(levelUps);
+    return { gains, anyLevelUp, levelUps, isPartyBattle: Boolean(isPartyBattle) };
   }
 
   /* --------------------------------------------------------------------------
@@ -4010,6 +4057,37 @@
     return { ok: true };
   }
 
+  // Isi panel hasil (P0 3.2): { exp, coins, items:[{id,name,qty,icon,grade}], leftBehind:[{name,qty}],
+  // sora:{lv,exp,expNext} }. exp = yang benar-benar diterima Sora. Barang yang sama dijumlahkan.
+  function newBattleSummary() {
+    return { exp: 0, coins: 0, items: [], leftBehind: [], sora: null };
+  }
+
+  function addToSummary(list, entry, key) {
+    const same = list.find((e) => e[key] === entry[key] && !e.grade && !entry.grade);
+    if (same) same.qty += entry.qty;
+    else list.push(Object.assign({}, entry));
+  }
+
+  function soraExpState(st) {
+    const s = st.roster.sora;
+    return { lv: s.lv, exp: s.exp, expNext: s.lv >= MAX_LEVEL ? 0 : expToNextLevel(s.lv) };
+  }
+
+  // Satu ringkasan untuk beberapa laga (gelombang Trap Zone), menurut urutan.
+  function mergeBattleSummaries(list) {
+    const out = newBattleSummary();
+    (Array.isArray(list) ? list : []).forEach((s) => {
+      if (!s) return;
+      out.exp += s.exp;
+      out.coins += s.coins;
+      s.items.forEach((e) => addToSummary(out.items, e, "id"));
+      s.leftBehind.forEach((e) => addToSummary(out.leftBehind, e, "name"));
+      out.sora = s.sora;
+    });
+    return out;
+  }
+
   function applyBattleResult(result) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -4080,6 +4158,13 @@
       let materialCount = 0;
       let bossJustCleared = null;
       const leftBehind = [];
+      const summary = newBattleSummary();
+      summary.exp = (expResult.gains.sora && expResult.gains.sora.expGained) || 0;
+      summary.coins = coinsEarned;
+      const leave = (name, qty) => {
+        leftBehind.push(name + (qty ? " x" + qty : ""));
+        addToSummary(summary.leftBehind, { name, qty: qty || 1 }, "name");
+      };
 
       // Proses Drops: yang muat di tas masuk, sisanya tertinggal (material selalu muat).
       if (Array.isArray(res.drops)) {
@@ -4090,19 +4175,23 @@
             const q = Math.max(1, Math.floor(Number(drop.qty) || 1));
             st.inventory.materials[drop.id] = (Number(st.inventory.materials[drop.id]) || 0) + q;
             materialCount += q;
+            addToSummary(summary.items, { id: drop.id, name: D.helpers.getMaterialName(drop.id), qty: q, icon: drop.id }, "id");
             emitEvent("MATERIAL_GATHERED", { id: drop.id, qty: q });
           } else if (drop.type === "unappraised") {
             if (getGearSlotsUsed(st) < limits.gearSlots) {
               addUnappraised(drop.zone || st.world.zone, drop.minGrade || "RARE", drop.name);
+              const u = st.inventory.unappraised[st.inventory.unappraised.length - 1];
+              if (u) summary.items.push({ id: u.uid, name: u.name, qty: 1, icon: "" });
             } else {
-              leftBehind.push(drop.name || "Relik [Belum Dinilai]");
+              leave(drop.name || "Relik [Belum Dinilai]");
             }
           } else if (drop.type === "gear") {
             const g = drop.item || createGearItem(drop);
             if (getGearSlotsUsed(st) < limits.gearSlots) {
               st.inventory.gearBag.push(g);
+              summary.items.push({ id: g.uid, name: cleanGearName(g.name) || "Perlengkapan", qty: 1, icon: g.subtype, grade: g.grade });
             } else {
-              leftBehind.push(g.name || g.baseId || "Gear");
+              leave(cleanGearName(g.name) || "Perlengkapan");
             }
           } else if (drop.type === "consumable" && drop.id) {
             const q = Math.max(1, Math.floor(Number(drop.qty) || 1));
@@ -4110,8 +4199,9 @@
             const fit = Math.max(0, Math.min(q, limits.perConsumable - have));
             if (fit > 0) {
               st.inventory.bag[drop.id] = have + fit;
+              addToSummary(summary.items, { id: drop.id, name: itemLabel(drop.id), qty: fit, icon: drop.id }, "id");
             }
-            if (fit < q) leftBehind.push(itemLabel(drop.id) + " x" + (q - fit));
+            if (fit < q) leave(itemLabel(drop.id), q - fit);
           }
         });
       }
@@ -4151,9 +4241,9 @@
         (materialCount > 0 ? ", +" + materialCount + " Material" : "");
       if (leftBehind.length) {
         winMsg += ". Tas penuh, tertinggal: " + leftBehind.join(", ");
-        notifyUI("Tas penuh, tertinggal: " + leftBehind.join(", "), "warn");
       }
-      return { ok: true, message: winMsg, coinsEarned, expResult, leftBehind };
+      summary.sora = soraExpState(st);
+      return { ok: true, message: winMsg, coinsEarned, expResult, leftBehind, summary };
     }
 
     // FLEE
@@ -4334,18 +4424,22 @@
 
     const limits = getBagLimits();
     const granted = { coins: 0, exp: 0, items: [], materials: [], gear: [] };
+    const labels = []; // untuk label barang di peta (P0 5.9f): { kind, name, qty, icon, grade? }
 
     if (n.coins) {
       st.world.coins = Math.max(0, (Number(st.world.coins) || 0) + n.coins);
       granted.coins = n.coins;
+      labels.push({ kind: "coins", name: "Koin", qty: n.coins, icon: "ui_koin" });
     }
     n.items.forEach((it) => {
       st.inventory.bag[it.id] = Math.max(0, Math.floor(Number(st.inventory.bag[it.id]) || 0)) + it.qty;
       granted.items.push({ id: it.id, qty: it.qty });
+      labels.push({ kind: "item", name: itemLabel(it.id), qty: it.qty, icon: it.id });
     });
     n.materials.forEach((m) => {
       st.inventory.materials[m.id] = Math.max(0, Math.floor(Number(st.inventory.materials[m.id]) || 0)) + m.qty;
       granted.materials.push({ id: m.id, qty: m.qty });
+      labels.push({ kind: "material", name: getData().helpers.getMaterialName(m.id), qty: m.qty, icon: m.id });
       // MATERIAL_GATHERED hanya untuk titik material dan peti; hadiah QUEST/SCRIPT/BOSS tidak dihitung.
       if (src === "MATERIAL" || src === "CHEST") emitEvent("MATERIAL_GATHERED", { id: m.id, qty: m.qty });
     });
@@ -4354,6 +4448,7 @@
       if (!g) { n.skipped.push(baseId); return; }
       st.inventory.gearBag.push(g);
       granted.gear.push(g.uid);
+      labels.push({ kind: "gear", name: cleanGearName(g.name) || "Perlengkapan", qty: 1, icon: g.subtype, grade: g.grade });
     });
     if (n.skipped.length && global.console) {
       console.warn("[Sistem.grantLoot] Isian loot tidak dikenal, dilewati:", n.skipped);
@@ -4366,12 +4461,13 @@
     if (n.exp > 0) {
       addExp(n.exp, (st.world.activeParty || []).length > 1, st.world.zone); // addExp ikut menyimpan
       granted.exp = n.exp;
+      labels.push({ kind: "exp", name: "EXP", qty: n.exp, icon: "" });
     }
     if (!o.silentSave) {
       save();
       refreshHUD();
     }
-    return { ok: true, source: src, granted, overLimit, skipped: n.skipped };
+    return { ok: true, source: src, granted, labels, overLimit, skipped: n.skipped };
   }
 
   // grantLoot(loot, source) — satu pintu hadiah. source: CHEST | MATERIAL | SCRIPT | QUEST | BOSS.
@@ -4788,23 +4884,24 @@
     const D = getData();
     const cur = getCurrentMapRef(st, mapRef);
     if (cur.mapId && /^test_/.test(cur.mapId)) {
-      return { mapType: cur.mapType, floor: cur.floor, zone: cur.zone, mapId: cur.mapId, spawn: "default" };
+      return { mapType: cur.mapType, floor: cur.floor, zone: cur.zone, mapId: cur.mapId, spawn: "default", messageKey: "" };
     }
     if (cur.mapType === "DUNGEON_L5") {
-      return { mapType: "FLOOR", floor: cur.floor, zone: D.helpers.floorToZone(cur.floor), mapId: "floor_" + cur.floor, spawn: "from_dungeon" };
+      return { mapType: "FLOOR", floor: cur.floor, zone: D.helpers.floorToZone(cur.floor), mapId: "floor_" + cur.floor, spawn: "from_dungeon", messageKey: "DUNGEON_GATE" };
     }
     if (cur.mapType === "LABYRINTH") {
       const f = Math.max(1, cur.floor - 1);
       const mapId = "floor_" + f;
-      return { mapType: "FLOOR", floor: f, zone: D.helpers.floorToZone(f), mapId, spawn: pickMapSpawn(mapId, ["before_stairs", "from_above"]) };
+      return { mapType: "FLOOR", floor: f, zone: D.helpers.floorToZone(f), mapId, spawn: pickMapSpawn(mapId, ["before_stairs", "from_above"]), messageKey: "LABYRINTH_STAIRS" };
     }
     if (cur.mapType === "TOWN" || cur.mapType === "VILLAGE") {
       const safe = (cur.mapId && getSafeMapInfo(cur.mapId)) ||
         getSafeMapInfo(cur.mapType === "TOWN" ? "town_z" + D.helpers.floorToZone(cur.floor) : "village_" + cur.floor);
-      if (safe) return { mapType: safe.mapType, floor: safe.floor, zone: safe.zone, mapId: safe.parentMapId || safe.mapId, spawn: "default" };
+      if (safe) return { mapType: safe.mapType, floor: safe.floor, zone: safe.zone, mapId: safe.parentMapId || safe.mapId, spawn: "default", messageKey: safe.mapType };
     }
     // FLOOR dan MINI_DUNGEON (lantai mini dungeon dari MINI_DUNGEONS).
-    return floorSafeDestination(cur.floor);
+    const dest = floorSafeDestination(cur.floor);
+    return Object.assign(dest, { messageKey: dest.mapType });
   }
 
   /* --------------------------------------------------------------------------
@@ -5030,6 +5127,8 @@
     undoCompanionFallen,
     adjustStress,
     applyBattleResult,
+    mergeBattleSummaries,
+    mergeLevelUps,
     takeBattleSnapshot,
     restoreBattleSnapshot,
     getDateString,

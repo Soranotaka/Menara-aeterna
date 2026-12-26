@@ -73,14 +73,21 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 .bar.exp i{background:var(--exp)}
 .bar.tall{height:22px}.bar.tall span{display:flex;justify-content:space-between;align-items:center;padding:0 8px;font-size:14px}
 .bar.danger{height:10px}.bar.danger i{background:linear-gradient(var(--warn),var(--hp));width:0}
-#hud{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:10px;
-  padding:calc(var(--st) + 6px) 10px 6px;background:var(--panel-solid);border-bottom:1px solid var(--line-soft)}
-.hud-loc{font-size:12px;color:var(--muted);line-height:1.3}
-.hud-loc span{display:block}.hud-loc b{color:var(--text);font-size:15px}
-.hud-bars{display:flex;flex-direction:column;gap:4px}
-.hud-meta{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;color:var(--muted);line-height:1.3}
-#hud-coins{color:var(--text);font-weight:700;font-size:14px}
-#hud-coins::before{content:"\25C6\00a0";color:var(--exp)}
+/* HUD (P0 5.9c): panel hanya di sudut, peta sampai tepi atas. #hud setinggi 0; isinya mengambang. */
+#hud{position:absolute;top:0;left:0;right:0;height:0;z-index:6;pointer-events:none}
+.hud-me{position:absolute;top:calc(var(--st) + 8px);left:8px;display:none;gap:8px;width:calc(100% - 128px);max-width:260px;padding:6px;
+  border:1px solid var(--line-soft);border-radius:var(--r);background:var(--panel)}
+#hud[data-screen=ROAMING] .hud-me{display:flex}
+#hud-face{flex:none;width:58px;height:58px}#hud-face .face{width:100%;height:100%}
+.hud-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#hud-lv{font-size:14px;line-height:18px}
+.hud-info .bar{height:17px}.hud-info .bar span{font-size:14px;line-height:1}
+.hud-info .bar::after{position:absolute;left:5px;top:0;font-size:14px;line-height:15px;font-weight:700;opacity:.85;text-shadow:0 1px 2px #000}
+.hud-info .bar.hp::after{content:"HP"}.hud-info .bar.fp::after{content:"FP"}
+.hud-info .bar span{padding-left:20px}
+#btn-hud-menu{pointer-events:auto;background:var(--panel)}
+#hud>#btn-hud-menu{position:absolute;top:calc(var(--st) + 6px);right:8px}
+#hud[data-screen=MENU]>#btn-hud-menu{display:none}
 
 /* Layar judul */
 #screen-title{justify-content:flex-end;align-items:center;gap:14px;padding:24px 24px calc(var(--sb) + 24px);text-align:center;
@@ -96,30 +103,135 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 /* Eksplorasi */
 #roaming-canvas,#battle-canvas{display:block;width:100%;background:#050407}
 #roaming-canvas{position:absolute;inset:0;height:100%}
-#roaming-overlay{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:10px;pointer-events:none}
-#minimap{width:96px;height:96px;border:1px solid var(--line-soft);background:rgba(0,0,0,.6)}
-#roaming-overlay .bar{flex:1;margin-top:4px}
+/* Kolom kanan atas: minimap, Danger Gauge, nama tempat dan waktu, tombol menu */
+#roaming-overlay{position:absolute;top:calc(var(--st) + 8px);right:8px;z-index:4;width:104px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
+#minimap{width:104px;height:104px;border:1px solid var(--line-soft);background:rgba(0,0,0,.6)}
+#roaming-overlay .bar{width:100%}
+#roam-place{width:100%;margin:0;padding:3px 4px;border:1px solid var(--line-soft);border-radius:var(--r);background:rgba(8,26,48,.82);
+  font-size:14px;line-height:1.2;text-align:center}
+#roam-place b{display:block;font-weight:600}#roam-place span{color:var(--muted)}
 #screen-roaming{overflow:hidden;touch-action:none}
-#roaming-controls{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:flex-end;
-  padding:12px 14px calc(var(--sb) + 14px);pointer-events:none}
-#roaming-controls .actions{display:flex;flex-direction:column;gap:10px;width:116px;pointer-events:auto}
-#btn-roam-act{touch-action:none}
+#roaming-controls{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;
+  padding:12px 14px calc(var(--sb) + 18px);pointer-events:none}
+#roaming-controls .actions{margin-left:auto;pointer-events:auto}
+/* Tombol Periksa bulat: tulisannya mengikuti benda di depan pemain, redup bila tidak ada */
+#btn-roam-act{display:grid;place-items:center;width:98px;height:98px;padding:7px;border-radius:50%;font-size:14px;line-height:1.12;
+  letter-spacing:0;text-align:center;text-wrap:balance;touch-action:none}
+#btn-roam-act:disabled{opacity:.5;border:1px solid var(--line-soft);background:rgba(8,26,48,.6);color:var(--muted)}
+/* Tempat istirahat joystick (hanya gambar). Hilang selama joystick mengambang dipakai. */
+#joy-rest{position:relative;width:98px;height:98px;border:2px solid var(--line-soft);border-radius:50%;background:rgba(8,26,48,.35);opacity:.6}
+#joy-rest i{position:absolute;left:27px;top:27px;width:40px;height:40px;border:1px solid var(--line-soft);border-radius:50%;background:var(--cell-on)}
+#screen-roaming:has(#joystick:not([hidden])) #joy-rest{visibility:hidden}
 /* Joystick mengambang: hanya gambar, sentuhan tetap milik peta */
 #joystick{position:absolute;z-index:3;width:104px;height:104px;margin:-52px 0 0 -52px;border:2px solid var(--line-soft);
   border-radius:50%;background:rgba(8,26,48,.45);pointer-events:none}
 #joystick i{position:absolute;left:28px;top:28px;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;
   background:var(--accent-dim)}
 
-/* Tempur */
-#battle-timeline{display:flex;gap:6px;margin:0;padding:8px 10px;list-style:none;overflow-x:auto;background:var(--p2);border-bottom:1px solid var(--line-soft)}
-#battle-timeline li{flex:none;width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--line-soft);
-  border-radius:var(--r);background:var(--p1);font-size:11px;font-weight:700}
-#battle-timeline li.foe{border-color:var(--hp);color:var(--down)}
+/* Tempur (P0 5.9c): urutan giliran dan log mengambang di atas arena, panel regu dan tombol di bawah */
+#screen-battle{overflow:hidden}
 #battle-canvas{flex:1;min-height:0}
-#battle-log{margin:0;padding:8px 14px;min-height:3.6em;font-size:14px;color:var(--text);background:var(--p2);border-top:1px solid var(--line-soft)}
-#battle-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px calc(var(--sb) + 12px);background:var(--p2)}
-#battle-parry{position:absolute;left:12px;right:12px;bottom:calc(var(--sb) + 12px);height:104px;z-index:5;font-size:22px;
+#battle-timeline{position:absolute;top:calc(var(--st) + 6px);left:8px;right:62px;z-index:2;display:flex;align-items:center;gap:4px;height:50px;margin:0;padding:0;
+  list-style:none;pointer-events:none}
+#battle-timeline li{position:relative;flex:none;width:34px;height:34px}
+#battle-timeline li.now{width:50px;height:50px}
+#battle-timeline .face{position:relative;width:100%;height:100%;border:2px solid var(--fp);background:#0c2238;font-size:15px}
+#battle-timeline .foe .face{border-color:var(--hp);background:#2a1420}
+#battle-timeline .now .face{box-shadow:0 0 10px var(--accent-dim)}
+#battle-timeline .foe.now .face{box-shadow:0 0 10px var(--hp)}
+#battle-timeline .broken .face{filter:grayscale(.8)}
+#battle-timeline li>b{position:absolute;right:-3px;top:-3px;width:16px;height:16px;display:grid;place-items:center;border-radius:50%;background:var(--warn);color:#241300;font-size:14px;line-height:1}
+#battle-log{position:absolute;top:calc(var(--st) + 60px);left:8px;right:8px;z-index:2;display:grid;align-items:center;min-height:44px;margin:0;padding:3px 10px;
+  border:1px solid var(--line-soft);border-radius:var(--r);background:rgba(8,26,48,.78);font-size:14px;line-height:18px;pointer-events:none}
+#battle-panel{position:relative;flex:none;display:flex;flex-direction:column;gap:6px;height:calc(var(--sb) + 272px);padding:6px 8px calc(var(--sb) + 8px);
+  background:var(--panel-solid);border-top:1px solid var(--line-soft)}
+#battle-panel[data-rows="1"]{height:calc(var(--sb) + 226px)}
+#battle-party{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#battle-party[data-n="1"]{grid-template-columns:1fr}
+.pm{display:flex;gap:6px;min-width:0;height:44px;padding:2px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--cell)}
+.pm .face{width:38px;height:38px}
+.pm>div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between}
+.pm .bar{height:18px}.pm .bar span{font-size:14px;line-height:1;white-space:nowrap}
+.pm.now{border-color:var(--accent);background:var(--cell-on);box-shadow:0 0 0 1px var(--accent)}
+.pm.down .face{filter:grayscale(1);opacity:.5}.pm.down .bar i{width:0!important}
+#battle-actions{flex:1;min-height:0;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:1fr 1fr 44px;gap:6px}
+#battle-actions .btn{min-height:44px;padding:2px 6px;line-height:1.15}
+#battle-actions .btn small{font-size:14px;font-weight:400;opacity:.85}
+#battle-actions .a-main{grid-area:1/1/3/3;font-size:20px}
+#battle-actions .a-main small{display:block;margin-top:2px}
+#battle-actions .a-skill{grid-area:1/3/2/5}
+#battle-actions .a-item{grid-area:1/5/2/7}
+#battle-actions .a-guard{grid-area:2/3/3/7}
+#battle-actions .a-low{grid-column:span 3;grid-row:3;font-size:14px}
+#battle-actions .a-low:nth-last-child(3),#battle-actions .a-low:nth-last-child(3)~.a-low{grid-column:span 2}
+#battle-actions .a-low:first-of-type:last-of-type{grid-column:4/7}
+/* Daftar pilihan (skill, item, sasaran): seluruh panel, bisa digulir */
+#battle-panel.sub #battle-party{display:none}
+#battle-panel.sub #battle-actions{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:minmax(48px,max-content);align-content:start;overflow-y:auto}
+#battle-panel.sub .btn small{display:block}
+#battle-panel.sub .a-back{position:sticky;bottom:0;grid-column:1/-1;background:var(--p1)}
+/* Menangkis: panel diganti satu tombol selebar layar */
+#battle-parry{position:absolute;inset:0;z-index:5;width:100%;min-height:0;border-width:1px 0 0;border-radius:0;font-size:34px;letter-spacing:.08em;
   background:var(--hp);color:#fff;border-color:var(--down)}
+
+/* Layar kalah (P0 5.9f): panel perintah menjadi lapis tulisan dan tombol di atas arena kelabu */
+#battle-panel.lose{position:absolute;inset:0;z-index:7;height:auto!important;padding:calc(var(--st) + 11vh) 28px calc(var(--sb) + 22px);border:0;
+  background:linear-gradient(transparent 55%,rgba(4,10,20,.85))}
+#battle-panel.lose #battle-party{display:none}
+#battle-panel.lose #battle-actions{display:flex;flex-direction:column;gap:10px;text-align:center}
+#battle-panel.lose #battle-actions .btn{flex:none;min-height:52px;font-size:17px}
+.lose-title{font-family:var(--serif);font-weight:400;font-size:56px;line-height:1;text-shadow:0 2px 18px #000}
+.lose-sub{margin:0 0 auto;color:var(--muted);font-size:16px;text-shadow:0 1px 6px #000}
+.lose-note{margin:2px 0 0;color:var(--muted);font-size:14px}
+#screen-battle:has(.lose) :is(#battle-timeline,#battle-log),#screen-battle.won :is(#battle-panel,#battle-timeline,#battle-log),
+#app:has(.lose,.won) #btn-hud-menu{display:none}
+
+#app:has(#modal-root:not([hidden])) #battle-panel.lose :is(.btn,.lose-note){visibility:hidden}
+
+/* Panel menang (P0 5.9f): tanpa kotak, pita miring 7 derajat. cqw = lebar layar permainan */
+#battle-result{position:absolute;inset:0;z-index:8;container-type:size;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;
+  background:linear-gradient(rgba(4,10,20,.42),rgba(4,10,20,.72));animation:fadeIn .2s}
+.win-hero{position:relative;flex:none}
+.win-band{position:absolute;left:-12%;right:-12%;transform:rotate(-7deg);border-top:3px solid #EAF6FF;border-bottom:2px solid var(--line);
+  background:linear-gradient(90deg,#174a72,#2f81ad 62%,#63b4da);box-shadow:0 6px 30px rgba(0,0,0,.45);animation:bandIn .25s ease-out}
+.win-head{position:absolute;left:28px;right:24px;display:flex;align-items:center;justify-content:space-between;transform:rotate(-7deg);text-shadow:0 2px 6px rgba(4,12,24,.6)}
+.win-head h2{font-family:var(--serif);font-weight:400;font-size:48px;line-height:1}
+.win-exp{color:var(--text);font-size:15px;white-space:nowrap}
+.win-exp b{font-family:var(--serif);font-weight:400;font-size:30px;color:#FFE3A3}
+.thin .win-hero{height:92px;margin-top:29cqh}
+.thin .win-band{top:0;height:88px}
+.thin .win-head{top:18px;height:52px}
+.big .win-hero{height:52cqh;max-height:400px;clip-path:polygon(0 0,100% 0,100% calc(100% - 12.3cqw),0 100%)}
+.big .win-band{top:auto;bottom:-46cqw;height:calc(46cqw + 30cqh + 40px);max-height:none}
+.big .win-face{position:absolute;right:-16cqw;bottom:-4cqw;height:min(46cqh,84cqw);aspect-ratio:1;object-fit:cover;object-position:50% 0}
+.big .win-head{left:24px;bottom:9cqw}
+.big .win-head h2{font-size:60px}
+.win-box{position:relative;margin:0 28px;padding:10px 14px;background:rgba(4,12,24,.62);animation:fadeIn .25s .15s backwards}
+.thin .win-box{margin-top:26px}
+.big .win-box{flex:0 1 auto;min-height:0;margin:10px 0 0;padding:4px 28px;background:none;overflow-y:auto}
+.win-sora{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:16px}
+.win-sora small{font-size:15px;color:var(--muted)}
+.win-bar{flex:1;height:10px;min-width:120px}.big .win-bar{flex:1 1 100%}
+.win-bar i{position:absolute;left:0;top:0;background:var(--exp)}
+.win-bar .gain{background:#FFE9B8;animation:grow .7s .3s ease-out backwards}
+.spoils{list-style:none;margin:6px 0 0;padding:0}
+.spoils li{text-align:left;display:flex;align-items:center;gap:14px;min-height:46px;font-size:16px;color:var(--g,var(--text))}
+.spoils li>span:nth-child(2){flex:1}
+.spoils li>b{font-family:var(--serif);font-weight:400;font-size:20px;color:var(--text)}
+.win-left{margin:6px 0 0;color:var(--warn);font-size:14px}
+.win-tap{margin:auto 0 calc(var(--sb) + 22px);text-align:center;color:var(--muted);font-size:15px}
+.still,.still *{animation:none!important}
+/* Layar Mundur (P0 8.10): hitam seketika, kalimat menyusul, lalu peta terbuka perlahan */
+#defeat-notice{position:absolute;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  padding:28px 32px;background:#000;text-align:center;cursor:pointer;transition:opacity .8s}
+#defeat-notice p{margin:0;font-family:var(--serif);font-size:20px;line-height:1.5;animation:fadeIn .5s}
+#defeat-notice small{font-size:14px;color:var(--muted);animation:fadeIn .5s .3s backwards}
+#defeat-notice.open{opacity:0}
+#defeat-notice.still{transition:none}
+
+@keyframes fadeIn{from{opacity:0}}
+@keyframes bandIn{from{transform:translateX(-100%) rotate(-7deg)}}
+@keyframes grow{from{width:0}}
 
 /* Cerita: potret berdiri di belakang tepi atas kotak dialog dan memudar ke dalamnya (P0 3.5) */
 #screen-story{overflow:hidden;justify-content:flex-end}
@@ -148,7 +260,7 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
   max-height:calc(100% - var(--st) - var(--sb) - 16px);
   background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--glow);animation:sheetUp .2s ease-out}
 /* Peta tetap tampak di belakang panel, tetapi tulisan dan tombolnya tidak menembus isi panel */
-#app:has(#modal-root:not([hidden])) :is(#roaming-overlay,#roaming-controls,#quest-line,#screen-menu>*,#screen-title>:not(.title-art)){visibility:hidden}
+#app:has(#modal-root:not([hidden])) :is(#hud,#roaming-overlay,#roaming-controls,#quest-line,#screen-menu>*,#screen-title>:not(.title-art)){visibility:hidden}
 /* Karakter dan Tas: tinggi tetap agar tidak melompat saat ganti tab */
 #sheet[data-panel=character],#sheet[data-panel=gear]{height:calc(100% - var(--st) - var(--sb) - 16px)}
 @keyframes sheetUp{from{transform:translateY(24px);opacity:0}}
@@ -201,9 +313,9 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 .ico img{width:100%;height:100%;object-fit:contain}
 .ico.plain{border:1px solid currentColor;border-radius:var(--r);transform:rotate(45deg) scale(.62);font-weight:700}
 .ico.plain b{transform:rotate(-45deg) scale(1.5)}
-.face{display:grid;place-items:center;flex:none;width:52px;height:52px;overflow:hidden;border:1px solid var(--line-soft);border-radius:var(--r);
+.face{position:relative;display:grid;place-items:center;flex:none;width:52px;height:52px;overflow:hidden;border:1px solid var(--line-soft);border-radius:var(--r);
   background:var(--well);font-size:20px;font-weight:700;color:var(--muted)}
-.face img{width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.face img{position:absolute;max-width:none;height:auto} /* letak dan ukuran: faceEl (PORTRAIT_FRAMES) */
 .badge{position:absolute;top:3px;right:3px;min-width:22px;height:22px;padding:0 5px;display:grid;place-items:center;border-radius:11px;
   background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:700;line-height:1}
 .count{display:inline-block;min-width:26px;padding:0 6px;border:1px solid var(--line-soft);border-radius:var(--r);text-align:center;color:var(--text);letter-spacing:0}
@@ -214,7 +326,7 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 
 /* Menu */
 .me{display:flex;gap:12px}
-.me .face{width:92px;height:auto;min-height:104px;align-self:stretch}
+.me .face{width:104px;height:104px}
 .me-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .me-name{display:flex;justify-content:space-between;align-items:baseline;font-size:18px;font-weight:700}
 .me-name small{font-size:15px;color:var(--accent)}
@@ -316,16 +428,16 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 .who-card .option{width:100%;min-height:68px;cursor:pointer}
 
 /* Toast */
-#toast-root{position:absolute;top:calc(var(--st) + 66px);left:12px;right:12px;z-index:50;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#toast-root{position:absolute;top:calc(var(--st) + 60px);left:8px;right:8px;z-index:50;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 .toast{padding:10px 14px;border:1px solid var(--line-soft);border-left:4px solid var(--accent);border-radius:var(--r);
   background:var(--panel-solid);font-size:14px;animation:toastIn .2s ease-out;transition:opacity .3s}
 .toast.warn{border-left-color:var(--warn)}.toast.success{border-left-color:var(--up)}.toast.danger{border-left-color:var(--hp)}
 .toast.out{opacity:0}
 
 /* FIX-3: baris tujuan quest (di bawah minimap), balon obrolan NPC, kotak quest */
-#quest-line{position:absolute;top:112px;left:8px;right:8px;z-index:4;display:-webkit-box;margin:0;padding:3px 8px;
+#quest-line{position:absolute;top:calc(var(--st) + 86px);left:8px;z-index:4;display:-webkit-box;width:calc(100% - 128px);max-width:260px;min-height:44px;margin:0;padding:3px 8px;
   border:1px solid var(--line-soft);border-left:3px solid var(--accent);border-radius:var(--r);background:rgba(8,26,48,.82);
-  color:var(--text);font:inherit;font-size:12px;line-height:1.35;text-align:left;
+  color:var(--text);font:inherit;font-size:14px;line-height:18px;text-align:left;
   -webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;cursor:pointer}
 #quest-line.open{-webkit-line-clamp:unset}
 #quest-line[hidden]{display:none}
@@ -340,14 +452,67 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 #talk-balloon.below::after{bottom:auto;top:-7px;transform:rotate(225deg)}
 #quest-box{position:absolute;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;padding:22px;
   background:var(--veil-hi);touch-action:manipulation}
-.quest-card{width:100%;max-width:340px;max-height:100%;overflow-y:auto;padding:18px 18px 16px;text-align:center;
-  border:1px solid var(--line);border-radius:var(--r);background:var(--panel-solid);box-shadow:var(--glow)}
-.quest-card h3{margin:0;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
-.quest-card h2{margin:6px 0 12px;font-size:19px;color:var(--text)}
-.quest-card small{display:block;font-size:11px;color:var(--muted)}
-.quest-card p{margin:4px 0 0;font-size:15px;line-height:1.5}
-.quest-card ul{list-style:none;margin:4px 0 0;padding:0;font-size:15px;line-height:1.6}
-.quest-card .btn{width:100%;margin-top:16px}
+/* Label barang di atas kepala Sora (P0 5.9f) */
+#loot-labels{position:absolute;left:0;top:0;z-index:12;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none}
+.loot-row{display:flex;align-items:center;gap:6px;min-height:30px;padding:2px 9px 2px 5px;background:rgba(9,29,50,.86);border:1px solid var(--g,transparent);
+  color:var(--text);font-size:14px;white-space:nowrap;animation:lootIn .25s ease-out;transition:opacity .25s,translate .25s}
+.loot-row .ico{width:26px;height:26px;border:0;background:none}
+.loot-row>span:only-child{padding-left:6px}
+.loot-row.bye{opacity:0;translate:0 -8px}
+.loot-row.full{background:rgba(98,20,38,.92)}
+.still .loot-row{transition:none}
+@keyframes lootIn{from{opacity:0;translate:0 12px}}
+/* Kotak quest (P0 5.9f): pita lurus selebar layar; --q = warna garis */
+#quest-box:not(.level){flex-direction:column;align-items:stretch;gap:20px;padding:0 0 var(--sb)}
+#quest-box:not(.level)>.btn{flex:none;margin:0 36px}
+.quest-card{--q:var(--accent);position:relative;align-self:stretch;min-height:0;display:flex;flex-direction:column;
+  background:linear-gradient(#143d5f,#0a1c33);border:2px solid;border-width:2px 0;border-image:linear-gradient(90deg,transparent,var(--q) 12%,var(--q) 88%,transparent) 1;animation:sweep .25s ease-out}
+#story-notice .quest-card{margin:46px -22px 0}
+#story-notice .quest-card h2{color:var(--text)}
+.quest-in{padding:18px 28px 20px;overflow-y:auto;text-align:left}
+.quest-card h3{margin:0;font-size:16px;font-weight:400;color:var(--q)}
+.quest-card h2{margin:4px 0 8px;font-family:var(--serif);font-weight:400;font-size:27px;line-height:1.25;color:var(--text)}
+.quest-card p{margin:4px 0 0;font-size:16px;line-height:1.5}
+.quest-card .quest-exp{display:flex;gap:18px;color:var(--muted);font-size:15px}
+.quest-exp b{font-family:var(--serif);font-weight:400;font-size:25px;color:#FFE3A3}
+.quest-card.main{--q:#F0CD83}
+.main .quest-in{padding-top:50px;text-align:center}
+.main h2{font-size:32px}
+.main .quest-exp{justify-content:center}
+.quest-gem{position:absolute;left:50%;top:-1px;width:60px;height:60px;margin:-30px;display:grid;place-items:center;
+  transform:rotate(45deg);border:2px solid var(--q);background:#0c2340}
+.quest-gem .ico{transform:rotate(-45deg);border:0;background:none}
+@keyframes sweep{from{clip-path:inset(-60px 100% -10px 0)}to{clip-path:inset(-60px 0 -10px 0)}}
+/* Layar naik level (P0 5.9f) */
+#quest-box.level{container-type:size;flex-direction:column;align-items:stretch;justify-content:flex-end;gap:0;padding:0 28px calc(var(--sb) + 22px);
+  background:linear-gradient(rgba(4,10,20,.66),#040D1A 52%)}
+.lv-hero{position:relative;flex:0 1000 54cqh;min-height:30cqh;margin:0 -28px;overflow:hidden}
+.lv-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(127,212,245,.5),rgba(127,212,245,.12));
+  clip-path:polygon(52% 0,84% 0,96% 100%,44% 100%)}
+.lv-hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:34%;background:linear-gradient(transparent,#040D1A)}
+.lv-hero img{position:absolute;right:-15cqw;bottom:0;height:88%;max-width:none;animation:fadeIn .3s}
+.lv-num{position:absolute;left:28px;top:12%;height:70%;z-index:1;display:grid;align-items:center;font-family:var(--serif);font-size:min(56cqw,33cqh);line-height:1;color:#F6FBFF;
+  text-shadow:0 6px 30px rgba(4,12,24,.75)}
+.lv-num>*{grid-area:1/1;font-weight:400;animation:lvIn .45s .45s ease-out backwards}
+.lv-num .old{opacity:0;animation:lvOut .45s ease-in}
+.lv-num[data-len="2"]{font-size:min(42cqw,27cqh);left:18px;letter-spacing:-.05em}.lv-num[data-len="3"]{font-size:min(30cqw,20cqh);left:14px;letter-spacing:-.06em}
+.lv-body{flex:0 1 auto;min-height:0;overflow-y:auto}
+.lv-title{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.lv-title h2{font-family:var(--serif);font-weight:400;font-size:38px;line-height:1.2}
+.lv-change{display:inline-flex;align-items:baseline;gap:6px;font-family:var(--serif);font-size:20px;color:var(--muted)}
+.lv-change small{font-family:var(--sans);font-size:14px}.lv-change i{font-style:normal;font-size:14px;color:var(--accent)}
+.lv-change b{font-weight:400;color:var(--up)}
+.lv-row{display:flex;justify-content:space-between;align-items:center;min-height:38px;border-bottom:1px solid var(--line-soft);font-size:16px}
+.lv-row>span:first-child{color:var(--muted)}
+.lv-points{display:flex;gap:18px;margin:10px 0 0;color:var(--muted);font-size:15px}
+.lv-points b{color:var(--up);font-size:18px}
+.lv-mates{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.lv-mates>div{display:flex;align-items:center;gap:10px;font-size:15px}
+.lv-mates .face{width:48px;height:48px;border-color:var(--accent-dim)}
+.lv-mates .lv-change{display:flex}
+#quest-box.level .btn{flex:none;margin-top:18px}
+@keyframes lvIn{from{transform:translateY(30%);opacity:0}}
+@keyframes lvOut{from{opacity:1}to{transform:translateY(-30%);opacity:0}}
 @keyframes toastIn{from{transform:translateY(-10px);opacity:0}}
 
 /* Panel TES (mode pengembang) */
@@ -360,4 +525,4 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 #dev-panel button{min-height:44px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--cell);font-size:12px;cursor:pointer}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media (max-width:359px){#screen-title h1{font-size:34px}.hud-bars{min-width:96px}}
+@media (max-width:359px){#screen-title h1{font-size:34px}}

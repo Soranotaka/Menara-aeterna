@@ -298,7 +298,7 @@
         note.textContent = "Sedang bertarung: panel hanya untuk melihat.";
         body.insertBefore(note, body.firstChild);
       }
-      note.hidden = !locked;
+      note.hidden = !locked || currentPanel === "confirm"; // pertanyaan (Mundur) bukan panel lihat-lihat
     }
     BATTLE_LOCKED_IDS.forEach(function (id) {
       const b = $(id);
@@ -366,7 +366,7 @@
 
   // State null (belum ada permainan / run Ironman berakhir): kosongkan tampilan HUD tanpa membaca state.
   function clearHUD() {
-    ["hud-floor", "hud-zone", "hud-hp-text", "hud-fp-text", "hud-coins", "hud-date"].forEach(function (id) {
+    ["hud-lv", "hud-hp-text", "hud-fp-text"].forEach(function (id) {
       if ($(id)) $(id).textContent = "-";
     });
     if ($("hud-hp-fill")) $("hud-hp-fill").style.width = "0%";
@@ -402,12 +402,13 @@
     }, ms || TOAST_MS);
   }
 
-  // P0 3.1: selama notif target quest tampil di peta, tumpukan toast turun ke bawah minimap dan baris tujuan.
+  // P0 3.1: di peta, tumpukan toast selalu di bawah minimap dan baris tujuan, dan tidak masuk kolom kanan
+  // (nama tempat, tombol menu).
   function placeToasts() {
     const root = $("toast-root");
     if (!root) return;
-    let top = "";
-    if (currentScreen === "ROAMING" && root.offsetParent && root.querySelector(".toast.quest-target")) {
+    let top = "", right = "";
+    if (currentScreen === "ROAMING" && root.offsetParent) {
       const base = root.offsetParent.getBoundingClientRect().top;
       let bottom = 0;
       ["minimap", "quest-line"].forEach(function (id) {
@@ -415,8 +416,17 @@
         if (el && !el.hidden && el.offsetParent) bottom = Math.max(bottom, el.getBoundingClientRect().bottom - base);
       });
       if (bottom) top = Math.ceil(bottom + 6) + "px";
+      const side = $("roaming-overlay");
+      if (side && side.offsetParent) right = side.offsetWidth + 16 + "px";
+    }
+    // Tempur: di bawah urutan giliran dan log.
+    if (currentScreen === "BATTLE" && $("battle-log") && $("battle-log").offsetHeight) {
+      top = $("battle-log").offsetTop + $("battle-log").offsetHeight + 6 + "px";
+    } else if (resultBox.el) {
+      top = "8px"; // panel hasil: di atas pita
     }
     root.style.top = top;
+    root.style.right = right;
   }
 
   // --- Notif target quest papan: antre sampai pemain ada di peta (bukan di tempur, adegan, atau kotak). ---
@@ -470,6 +480,7 @@
 
   function questEntryIsValid(entry) {
     const st = Sis.state;
+    if (entry.kind === "level") return Boolean(st);
     if (!st || !st.quests) return false;
     const done = (st.quests.completed || []).indexOf(entry.id) !== -1;
     if (entry.kind === "done") return done;
@@ -510,6 +521,20 @@
     if (!questBox.timer) questBox.timer = setInterval(pumpQuestBox, QUEST_POLL_MS);
   }
 
+  // P0 3.1: layar naik level. Antreannya sama dengan kotak quest dan selalu lebih dulu. Hanya dipanggil Sistem.
+  function levelUpNotice(levelUps) {
+    const st = Sis.state;
+    if (!st || !Array.isArray(levelUps) || !levelUps.length) return;
+    if (questBox.state !== st) { clearQuestBox(); questBox.state = st; }
+    // Yang sempat tersela adegan kembali ke antrean, di belakang layar naik level.
+    if (questBox.current && !questBox.el) { questBox.queue.unshift(questBox.current); questBox.current = null; }
+    const wait = questBox.queue.find((e) => e.kind === "level");
+    // Langsung ke Sistem: Sis menolak selama laga, padahal beberapa hasil laga bisa datang sebelum layar tempur ditutup.
+    if (wait) wait.list = global.Sistem.mergeLevelUps(wait.list, levelUps);
+    else questBox.queue.unshift({ kind: "level", id: "", list: levelUps });
+    if (!questBox.timer) questBox.timer = setInterval(pumpQuestBox, QUEST_POLL_MS);
+  }
+
   // Layar lain sudah memberitakan quest ini (notice adegan): jangan tampilkan kotaknya.
   function skipQuestBox(kind, questId) {
     const before = questBox.queue.length;
@@ -518,6 +543,7 @@
   }
 
   function questBoxAllowed() {
+    if (isDefeatNoticeUp()) return false;
     if (!Sis.state || currentScreen === "STORY" || currentScreen === "BATTLE" || currentScreen === "TITLE") return false;
     return !(global.Cerita && typeof global.Cerita.isPlaying === "function" && global.Cerita.isPlaying());
   }
@@ -552,69 +578,12 @@
     questBox.calm += 1;
     if (questBox.calm < 2) return;
     if (!questBox.current) questBox.current = questBox.queue.shift();
-    showQuestBox(questBox.current);
+    if (questBox.current.kind === "level") showLevelBox(questBox.current);
+    else showQuestBox(questBox.current);
   }
 
-  // Nama gear dari ID dasar ("wpn_z1_r_sword" -> "Pedang Taring Lembah"). Tak dikenal = "".
-  function gearLabel(baseId) {
-    const H = global.AeternaData && global.AeternaData.helpers;
-    return H && H.getGearNameByBaseId ? H.getGearNameByBaseId(baseId) : "";
-  }
-
-  function questRewardTexts(def) {
-    const r = (def && def.rewards) || {};
-    const list = [];
-    const entries = (spec) => {
-      if (Array.isArray(spec)) {
-        return spec.map((it) => typeof it === "string" ? { id: it, qty: 1 } : { id: it.id, qty: it.qty || it.count || 1 });
-      }
-      return Object.keys(spec || {}).map((k) => ({ id: k, qty: spec[k] }));
-    };
-    if (r.coins) list.push(r.coins + " Koin");
-    if (r.exp) list.push(r.exp + " EXP");
-    if (r.sp) list.push(r.sp + " SP");
-    entries(r.items).forEach((it) => list.push(consumableName(it.id) + " x" + it.qty));
-    entries(r.materials).forEach((it) => list.push(materialLabel(it.id) + " x" + it.qty));
-    (r.gear ? [].concat(r.gear) : []).forEach((g) => {
-      const label = typeof g === "string" ? gearLabel(g) : (g && g.name);
-      list.push(label || "Perlengkapan baru");
-    });
-    if (r.trust) list.push("Kepercayaan +" + r.trust);
-    return list;
-  }
-
-  function showQuestBox(entry) {
-    const app = $("app") || document.body;
-    const def = questCatalog()[entry.id];
-    const active = ((Sis.state.quests && Sis.state.quests.active) || []).find((q) => q.id === entry.id);
-    const make = (tag, cls, text) => {
-      const el = document.createElement(tag);
-      if (cls) el.className = cls;
-      if (text) el.textContent = text;
-      return el;
-    };
-    const root = make("div");
-    root.id = "quest-box";
-    root.dataset.kind = entry.kind;
-    root.dataset.quest = entry.id;
-    root.setAttribute("role", "dialog");
-    root.setAttribute("aria-modal", "true");
-    const card = make("div", "quest-card");
-    card.appendChild(make("h3", "", entry.kind === "done" ? "Quest selesai" : "Quest baru"));
-    card.appendChild(make("h2", "", (def && def.title) || (active && active.title) || entry.id));
-    if (entry.kind === "done") {
-      const rewards = questRewardTexts(def);
-      if (rewards.length) {
-        card.appendChild(make("small", "", "Hadiah"));
-        const ul = make("ul");
-        rewards.forEach((t) => ul.appendChild(make("li", "", t)));
-        card.appendChild(ul);
-      }
-    } else if (def && def.desc) {
-      card.appendChild(make("small", "", "Tujuan"));
-      card.appendChild(make("p", "", def.desc));
-    }
-    const btn = make("button", "btn primary", "Lanjut");
+  // Pasang kotak antrean ke layar; hanya tombol "Lanjut" yang menutupnya.
+  function mountQuestBox(root, btn) {
     btn.type = "button";
     btn.id = "btn-quest-ok";
     btn.addEventListener("click", function () {
@@ -626,11 +595,183 @@
       questBox.calm = 2;
       pumpQuestBox();
     });
-    card.appendChild(btn);
-    root.appendChild(card);
-    app.appendChild(root);
+    ($("app") || document.body).appendChild(root);
     questBox.el = root;
     questBox.shownAt = performance.now();
+  }
+
+  // Layar naik level (P0 5.9f): satu layar untuk semua. Sora rinci; rekan satu baris. Angka dari Sistem.
+  function showLevelBox(entry) {
+    const sora = entry.list.find((u) => u.charId === "sora");
+    const mates = entry.list.filter((u) => u.charId !== "sora");
+    const root = make("div", "level" + (motionOff() ? " still" : ""));
+    root.id = "quest-box";
+    root.dataset.kind = "level";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.setAttribute("aria-label", "Level up");
+    const change = function (from, to) {
+      const el = make("span", "lv-change");
+      el.appendChild(make("span", "", String(from)));
+      el.appendChild(make("i", "", "\u25B8"));
+      el.appendChild(make("b", "", String(to)));
+      return el;
+    };
+    if (sora) {
+      const hero = make("div", "lv-hero");
+      const img = make("img");
+      img.alt = "";
+      img.src = "assets/portraits/sora_serius.webp";
+      hero.appendChild(img);
+      const num = make("div", "lv-num");
+      num.dataset.len = String(sora.toLv).length;
+      const old = make("span", "old", String(sora.fromLv));
+      old.setAttribute("aria-hidden", "true");
+      num.appendChild(old);
+      num.appendChild(make("b", "", String(sora.toLv)));
+      hero.appendChild(num);
+      root.appendChild(hero);
+    }
+    const body = make("div", "lv-body");
+    const title = make("div", "lv-title");
+    title.appendChild(make("h2", "", "Level up"));
+    if (sora) {
+      const lv = change(sora.fromLv, sora.toLv);
+      lv.insertBefore(make("small", "", "Lv"), lv.firstChild);
+      title.appendChild(lv);
+    }
+    body.appendChild(title);
+    if (sora && sora.before && sora.after) {
+      [["HP maks", "hp"], ["ATK", "atk"], ["DEF", "def"]].forEach((r) => {
+        const row = make("div", "lv-row");
+        row.appendChild(make("span", "", r[0]));
+        row.appendChild(change(sora.before[r[1]], sora.after[r[1]]));
+        body.appendChild(row);
+      });
+    }
+    if (sora) {
+      const pts = make("p", "lv-points");
+      [[sora.statPoints, " poin stat"], [sora.sp, " SP"]].forEach((x) => {
+        const el = make("span");
+        el.appendChild(make("b", "", "+" + x[0]));
+        el.appendChild(document.createTextNode(x[1]));
+        pts.appendChild(el);
+      });
+      body.appendChild(pts);
+    }
+    if (mates.length) {
+      const wrap = make("div", "lv-mates");
+      mates.forEach((u) => {
+        const cell = make("div");
+        cell.dataset.char = u.charId;
+        cell.appendChild(faceEl({ id: u.charId, name: u.name }));
+        const info = make("div", "", u.name);
+        const lv = change(u.fromLv, u.toLv);
+        lv.insertBefore(make("small", "", "Lv"), lv.firstChild);
+        info.appendChild(lv);
+        cell.appendChild(info);
+        wrap.appendChild(cell);
+      });
+      body.appendChild(wrap);
+    }
+    root.appendChild(body);
+    const btn = make("button", "btn primary big", "Lanjut");
+    root.appendChild(btn);
+    mountQuestBox(root, btn);
+    if (!entry.sounded && global.AudioFX && typeof global.AudioFX.playSFX === "function") {
+      entry.sounded = true;
+      try { global.AudioFX.playSFX("levelup"); } catch (_) { /* ignore */ }
+    }
+  }
+
+  // Nama gear dari ID dasar ("wpn_z1_r_sword" -> "Pedang Taring Lembah"). Tak dikenal = "".
+  function gearLabel(baseId) {
+    const H = global.AeternaData && global.AeternaData.helpers;
+    return H && H.getGearNameByBaseId ? H.getGearNameByBaseId(baseId) : "";
+  }
+
+  // Hadiah quest sebagai baris: { icon, name, qty, cls }.
+  function questRewardRows(def) {
+    const r = (def && def.rewards) || {};
+    const rows = [];
+    const entries = (spec) => {
+      if (Array.isArray(spec)) {
+        return spec.map((it) => typeof it === "string" ? { id: it, qty: 1 } : { id: it.id, qty: it.qty || it.count || 1 });
+      }
+      return Object.keys(spec || {}).map((k) => ({ id: k, qty: spec[k] }));
+    };
+    if (r.coins) rows.push({ icon: "ui_koin", name: "Koin", qty: "+" + r.coins });
+    entries(r.items).forEach((it) => rows.push({ icon: it.id, name: consumableName(it.id), qty: it.qty }));
+    entries(r.materials).forEach((it) => rows.push({ icon: it.id, name: materialLabel(it.id), qty: it.qty }));
+    (r.gear ? [].concat(r.gear) : []).forEach((g) => {
+      const label = typeof g === "string" ? gearLabel(g) : (g && g.name);
+      rows.push({ icon: gearIconId(g), name: label || "Perlengkapan baru", qty: 1 });
+    });
+    if (r.trust) rows.push({ icon: "", name: "Kepercayaan", qty: "+" + r.trust });
+    return rows;
+  }
+
+  // Jenis senjata/zirah dari ID dasar, untuk ikon; kosong bila tidak dikenal.
+  function gearIconId(g) {
+    if (g && typeof g === "object") return g.subtype || "";
+    const D = global.AeternaData || {};
+    const known = (D.STARTER_GEAR || {})[g] || (D.NAMED_GEAR || {})[g];
+    if (known) return known.subtype || "";
+    const m = /^[a-z]{3}_z\d+_[a-z]_([a-z_]+)$/i.exec(String(g || ""));
+    return m ? m[1].toLowerCase() : "";
+  }
+
+  // Pita quest selebar layar (P0 5.9f), dipakai kotak quest dan notice ber-questId di Cerita. Quest utama: garis
+  // emas dan lambang di tepi atas; sampingan: garis biru, rata kiri.
+  function questBand(kind, questId) {
+    const def = questCatalog()[questId];
+    const active = ((Sis.state && Sis.state.quests && Sis.state.quests.active) || []).find((q) => q.id === questId);
+    const main = String((def && def.type) || (active && active.type) || "").toUpperCase() === "MAIN";
+    const done = kind === "done";
+    const card = make("div", "quest-card" + (main ? " main" : ""));
+    if (main) {
+      const gem = make("div", "quest-gem");
+      gem.appendChild(iconEl("ui_quest", "Quest"));
+      card.appendChild(gem);
+    }
+    const body = make("div", "quest-in");
+    body.appendChild(make("h3", "", (main ? "Quest utama " : "Quest ") + (done ? "selesai" : "baru")));
+    body.appendChild(make("h2", "", (def && def.title) || (active && active.title) || questId));
+    if (done) {
+      const rows = questRewardRows(def);
+      if (rows.length) {
+        const ul = make("ul", "spoils");
+        rows.forEach((x) => ul.appendChild(spoilRow(x.icon ? iconEl(x.icon, x.name) : make("span", "ico"), x.name, x.qty)));
+        body.appendChild(ul);
+      }
+      const r = (def && def.rewards) || {};
+      const gain = make("p", "quest-exp");
+      [[r.exp, " EXP"], [r.sp, " SP"]].forEach((x) => {
+        if (!x[0]) return;
+        const el = make("span");
+        el.appendChild(make("b", "", "+" + x[0]));
+        el.appendChild(document.createTextNode(x[1]));
+        gain.appendChild(el);
+      });
+      if (gain.children.length) body.appendChild(gain);
+    } else if (def && def.desc) {
+      body.appendChild(make("p", "", def.desc));
+    }
+    card.appendChild(body);
+    return card;
+  }
+
+  function showQuestBox(entry) {
+    const root = make("div", motionOff() ? "still" : "");
+    root.id = "quest-box";
+    root.dataset.kind = entry.kind;
+    root.dataset.quest = entry.id;
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.appendChild(questBand(entry.kind, entry.id));
+    const btn = make("button", "btn primary big", "Lanjut");
+    root.appendChild(btn);
+    mountQuestBox(root, btn);
     if (entry.kind === "done" && !entry.jingled && global.AudioFX && typeof global.AudioFX.playJingle === "function") {
       entry.jingled = true;
       try { questBox.cancelJingle = global.AudioFX.playJingle("quest_done"); } catch (_) { /* ignore */ }
@@ -666,6 +807,7 @@
       el.addEventListener("click", function () {
         playClick();
         el.setAttribute("aria-expanded", el.classList.toggle("open") ? "true" : "false");
+        placeToasts();
       });
       screen.appendChild(el);
     }
@@ -676,6 +818,7 @@
       el.setAttribute("aria-expanded", "false");
     }
     el.hidden = false;
+    placeToasts();
   }
 
   function updateHUD() {
@@ -696,14 +839,12 @@
     const hp = Math.min(maxHp, Math.max(0, sora.hp != null ? sora.hp : maxHp));
     const fp = Math.min(maxFp, Math.max(0, sora.fp != null ? sora.fp : maxFp));
 
-    if ($("hud-floor")) $("hud-floor").textContent = String(st.world.floor || 1);
-    if ($("hud-zone")) $("hud-zone").textContent = String(st.world.zone || 1);
+    if ($("hud-lv")) $("hud-lv").textContent = "Lv " + sora.lv;
+    if ($("hud-face") && !$("hud-face").firstChild) $("hud-face").appendChild(faceEl(sora));
     if ($("hud-hp-fill")) $("hud-hp-fill").style.width = Math.round((hp / maxHp) * 100) + "%";
     if ($("hud-hp-text")) $("hud-hp-text").textContent = hp + "/" + maxHp;
     if ($("hud-fp-fill")) $("hud-fp-fill").style.width = Math.round((fp / maxFp) * 100) + "%";
     if ($("hud-fp-text")) $("hud-fp-text").textContent = fp + "/" + maxFp;
-    if ($("hud-coins")) $("hud-coins").textContent = String(st.world.coins || 0);
-    if ($("hud-date")) $("hud-date").textContent = formatDateFromDay(st.world.day || 1);
 
     refreshContinueButton();
   }
@@ -771,6 +912,236 @@
     }, "primary");
     pendingConfirm = done;
     refreshBattleLock();
+  }
+
+  // --- Panel hasil laga (P0 5.9f) ---
+  // Efek visual Ringan atau reduced motion: semua langsung tampil tanpa gerak.
+  function motionOff() {
+    return readVisualFx() === "LITE" || Boolean(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  // Dipanggil Tempur sesudah hasil diterapkan dan disimpan. summary dari Sistem.applyBattleResult; UI hanya
+  // menampilkan. opts.big = bos (menunggu ketukan); selain itu tertutup sendiri. onDone tepat sekali.
+  const RESULT_MS = 3000;
+  const RESULT_TAP_GUARD_MS = 400;
+  const resultBox = { el: null, timer: 0 };
+
+  function closeBattleResult() {
+    if (resultBox.timer) clearTimeout(resultBox.timer);
+    resultBox.timer = 0;
+    if (resultBox.el) resultBox.el.remove();
+    resultBox.el = null;
+    if ($("screen-battle")) $("screen-battle").classList.remove("won");
+  }
+
+  function spoilRow(icon, name, qty, cls) {
+    const row = make("li", cls || "");
+    row.appendChild(icon);
+    row.appendChild(make("span", "", name));
+    row.appendChild(make("b", "", String(qty)));
+    return row;
+  }
+
+  function battleResult(summary, opts, onDone) {
+    closeBattleResult();
+    const host = $("screen-battle") || document.body;
+    const big = Boolean(opts && opts.big);
+    const sum = summary || {};
+    const root = make("div", (big ? "big" : "thin") + (motionOff() ? " still" : ""));
+    root.id = "battle-result";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-label", "Menang");
+    const exp = function () {
+      const e = make("span", "win-exp");
+      e.appendChild(make("b", "", "+" + sum.exp));
+      e.appendChild(document.createTextNode(" EXP"));
+      return e;
+    };
+
+    const hero = make("div", "win-hero");
+    hero.appendChild(make("div", "win-band"));
+    if (big) {
+      const img = make("img", "win-face");
+      img.alt = "";
+      img.src = "assets/portraits/sora_senyum.webp";
+      hero.appendChild(img);
+    }
+    const head = make("div", "win-head");
+    head.appendChild(make("h2", "", "Menang"));
+    if (!big && sum.exp > 0) head.appendChild(exp());
+    hero.appendChild(head);
+    root.appendChild(hero);
+
+    const box = make("div", "win-box");
+    const s = sum.sora;
+    if (s) {
+      const line = make("div", "win-sora");
+      const who = make("span", "", "Sora ");
+      who.appendChild(make("small", "", "Lv " + s.lv));
+      line.appendChild(who);
+      if (big && sum.exp > 0) line.appendChild(exp());
+      if (s.expNext > 0) {
+        const bar = make("div", "bar win-bar");
+        const old = make("i"), gain = make("i", "gain");
+        const pct = (v) => Math.max(0, Math.min(100, (v / s.expNext) * 100)) + "%";
+        old.style.width = pct(s.exp - sum.exp);
+        gain.style.width = pct(s.exp);
+        bar.appendChild(gain);
+        bar.appendChild(old);
+        line.appendChild(bar);
+      }
+      box.appendChild(line);
+    }
+    const list = make("ul", "spoils");
+    if (sum.coins > 0) list.appendChild(spoilRow(iconEl("ui_koin", "Koin"), "Koin", "+" + sum.coins));
+    (sum.items || []).forEach((it) => list.appendChild(spoilRow(iconEl(it.icon, it.name), it.name, it.qty, it.grade ? gradeClass(it) : "")));
+    if (list.children.length) box.appendChild(list);
+    if ((sum.leftBehind || []).length) {
+      box.appendChild(make("p", "win-left", "Tertinggal, tas penuh: " + sum.leftBehind.map((e) => e.name + (e.qty > 1 ? " x" + e.qty : "")).join(", ")));
+    }
+    root.appendChild(box);
+    if (big) root.appendChild(make("p", "win-tap", "Ketuk untuk lanjut"));
+
+    const shownAt = performance.now();
+    const finish = function () {
+      if (resultBox.el !== root) return;
+      closeBattleResult();
+      if (typeof onDone === "function") onDone();
+    };
+    root.addEventListener("click", function () {
+      if (performance.now() - shownAt >= RESULT_TAP_GUARD_MS) finish();
+    });
+    host.appendChild(root);
+    host.classList.add("won");
+    resultBox.el = root;
+    placeToasts();
+    if (!big) resultBox.timer = setTimeout(finish, RESULT_MS);
+  }
+
+  // --- Label barang di peta (P0 5.9f) ---
+  // labels dari Sistem.grantLoot: { kind, name, qty, icon, grade? }. Roaming memanggil placeLootLabels tiap bingkai
+  // dengan titik kepala Sora; jam label hanya maju di situ, jadi berhenti selama kotak quest atau adegan.
+  const LOOT_MS = { glint: 1200, chest: 2000, gear: 3000, step: 260, bye: 250 };
+  const LOOT_ROWS = 4;
+  const loot = { el: null, wait: [], live: [], last: 0, next: 0 };
+
+  function pushLootRow(icon, text, life, cls, gap) {
+    const el = make("div", "loot-row" + (cls ? " " + cls : ""));
+    if (icon) el.appendChild(iconEl(icon, text));
+    el.appendChild(make("span", "", text));
+    loot.wait.push({ el: el, life: life, gap: gap });
+  }
+
+  function lootText(l) {
+    if (l.kind === "coins" || l.kind === "exp") return "+" + l.qty + " " + l.name;
+    return l.name + (l.qty > 1 ? " x" + l.qty : "");
+  }
+
+  function lootLabels(labels, opts) {
+    const chest = Boolean(opts && opts.chest);
+    const base = chest ? LOOT_MS.chest : LOOT_MS.glint;
+    // Lebih dari empat baris: gear didahulukan supaya tidak tersembunyi di "lainnya".
+    if (labels.length > LOOT_ROWS) labels = labels.filter((l) => l.kind === "gear").concat(labels.filter((l) => l.kind !== "gear"));
+    labels.slice(0, LOOT_ROWS).forEach((l, i) => {
+      const gear = l.kind === "gear";
+      pushLootRow(l.icon, lootText(l), gear ? LOOT_MS.gear : base, gear ? gradeClass(l) : "", chest && i ? LOOT_MS.step : 0);
+    });
+    if (labels.length > LOOT_ROWS) pushLootRow("", "+" + (labels.length - LOOT_ROWS) + " lainnya", base, "more", chest ? LOOT_MS.step : 0);
+  }
+
+  function bagFullLabel() {
+    if (loot.wait.concat(loot.live).some((r) => r.el.classList.contains("full"))) return;
+    pushLootRow("ui_tas", "Tas penuh", LOOT_MS.glint, "full", 0);
+  }
+
+  function hasLootLabels() { return loot.wait.length + loot.live.length > 0; }
+
+  function clearLootLabels() {
+    loot.wait.length = 0;
+    loot.live.length = 0;
+    if (loot.el) loot.el.textContent = "";
+  }
+
+  // at = { x, y } titik di atas kepala Sora; area = { w, top, bottom } batas yang boleh dipakai (piksel layar peta).
+  function placeLootLabels(at, area) {
+    const now = performance.now();
+    const dt = Math.min(100, now - loot.last);
+    loot.last = now;
+    if (!loot.el) {
+      loot.el = make("div");
+      loot.el.id = "loot-labels";
+      loot.el.setAttribute("aria-live", "polite");
+      $("screen-roaming").appendChild(loot.el);
+    }
+    loot.el.classList.toggle("still", motionOff());
+    loot.el.hidden = isQuestBoxBlocking();
+    if (loot.el.hidden) return;
+    loot.live = loot.live.filter((r) => {
+      r.life -= dt;
+      r.el.classList.toggle("bye", r.life <= LOOT_MS.bye);
+      if (r.life <= 0) r.el.remove();
+      return r.life > 0;
+    });
+    loot.next -= dt;
+    while (loot.wait.length && (!loot.wait[0].gap || loot.next <= 0)) {
+      const r = loot.wait.shift();
+      loot.el.appendChild(r.el);
+      loot.live.push(r);
+      loot.next = LOOT_MS.step;
+      // Diambil beruntun: paling banyak empat baris ditambah "lainnya"; yang paling lama mengalah.
+      if (loot.live.length > LOOT_ROWS + 1) loot.live.shift().el.remove();
+    }
+    const w = loot.el.offsetWidth, h = loot.el.offsetHeight;
+    const y = Math.max(area.top, at.y - h - 4);
+    // Sejajar kolom kanan (minimap, nama tempat, tombol menu): tumpukan digeser ke kirinya.
+    const col = $("roaming-overlay");
+    const right = col && y < col.offsetTop + col.offsetHeight ? col.offsetLeft : area.w;
+    const x = Math.max(6, Math.min(right - w - 6, at.x - w / 2));
+    loot.el.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
+  }
+
+  // --- Layar Mundur (P0 3.1, 8.10) ---
+  // Layar hitam dengan kalimat menurut point.messageKey, lalu peta terbuka perlahan. Total ±3 detik, ketuk =
+  // lewati. onDone tepat sekali; messageKey kosong = langsung onDone.
+  const DEFEAT_NOTICE_MS = 3000;
+  const DEFEAT_FADE_MS = 800;
+  const defeatNotice = { el: null };
+
+  function isDefeatNoticeUp() { return Boolean(defeatNotice.el); }
+
+  function showDefeatNotice(point, onDone) {
+    const D = global.AeternaData || {};
+    const texts = D.DEFEAT_TEXTS || {};
+    const text = point && point.messageKey ? texts[point.messageKey] : "";
+    let called = false;
+    const done = function () {
+      if (called) return;
+      called = true;
+      if (typeof onDone === "function") onDone();
+    };
+    if (!text) { done(); return; }
+    const zone = (D.ZONES || {})[point.zone] || {};
+    const root = make("div", motionOff() ? "still" : "");
+    root.id = "defeat-notice";
+    root.setAttribute("role", "status");
+    root.appendChild(make("p", "", text.replace("{kota}", zone.townName || "")));
+    root.appendChild(make("small", "", texts.RECOVERY));
+    const shownAt = performance.now();
+    const timers = [
+      setTimeout(function () { root.classList.add("open"); }, DEFEAT_NOTICE_MS - DEFEAT_FADE_MS),
+      setTimeout(finish, DEFEAT_NOTICE_MS)
+    ];
+    function finish() {
+      timers.forEach(clearTimeout);
+      root.remove();
+      if (defeatNotice.el === root) defeatNotice.el = null;
+      done();
+    }
+    root.addEventListener("click", function () {
+      if (performance.now() - shownAt >= QUEST_TAP_GUARD_MS) finish();
+    });
+    ($("app") || document.body).appendChild(root);
+    defeatNotice.el = root;
   }
 
   // --- Pilih Party (P0 v3.6 Bab 9.1) ---
@@ -900,7 +1271,14 @@
     });
 
     const hud = $("hud");
-    if (hud) hud.hidden = (key === "TITLE");
+    if (hud) {
+      hud.hidden = (key === "TITLE");
+      hud.dataset.screen = key;
+    }
+    // Di peta tombol menu berada di kolom kanan (di bawah nama tempat); di layar lain di sudut kanan atas.
+    const menuHome = key === "ROAMING" ? $("roaming-overlay") : hud;
+    if (menuHome && $("btn-hud-menu")) menuHome.appendChild($("btn-hud-menu"));
+    refreshJoyRest();
 
     if (key === "ROAMING" && global.Roaming && typeof global.Roaming.resume === "function") {
       try { global.Roaming.resume(); } catch (_) { /* ignore */ }
@@ -1419,10 +1797,25 @@
     });
   }
 
+  // Potret kecil: kotak bujur sangkar yang dibingkai pada wajah menurut PORTRAIT_FRAMES (puncak rambut dekat
+  // tepi atas, wajah di tengah, dagu dan leher terlihat). Tokoh tanpa ukuran memakai bingkai umum.
+  const PORTRAIT_PX = 512;
+  const FACE_DEFAULT = { top: 45, x: 255, y: 152 };
   function faceEl(ch) {
-    return artEl("face", "assets/portraits/" + ch.id + "_normal.webp", function (box) {
-      box.textContent = ch.name.charAt(0);
+    const box = artEl("face", "assets/portraits/" + ch.id + "_normal.webp", function (el) {
+      el.textContent = String(ch.name || ch.id).charAt(0);
     });
+    const img = box.querySelector("img");
+    if (img) {
+      const f = ((global.AeternaData && global.AeternaData.PORTRAIT_FRAMES) || {})[ch.id] || FACE_DEFAULT;
+      const side = (f.y - f.top) * 2 * 1.3; // sisi potongan: tinggi kepala + leher
+      const pct = (v) => (v / side) * 100 + "%";
+      img.decoding = "sync";
+      img.style.width = pct(PORTRAIT_PX);
+      img.style.left = pct(side / 2 - f.x);
+      img.style.top = pct(side * 0.05 - f.top);
+    }
+    return box;
   }
 
   // Bilah kecil (tanpa label) atau bilah bertulisan "HP 90/120".
@@ -2856,6 +3249,11 @@
     return value;
   }
 
+  // Gambar tempat istirahat joystick hanya ada di mode Joystick.
+  function refreshJoyRest() {
+    if ($("joy-rest")) $("joy-rest").hidden = readPwaSettings().moveControl === "TAP";
+  }
+
   function renderMoveOption() {
     const box = $("opt-move");
     if (!box) return;
@@ -3208,6 +3606,7 @@
         playClick();
         const v = writePwaSetting("moveControl", b.dataset.move === "TAP" ? "TAP" : "JOYSTICK");
         renderMoveOption();
+        refreshJoyRest();
         toast("Cara gerak: " + (v === "TAP" ? "Ketuk tujuan" : "Joystick"), "info");
       });
     }
@@ -3402,9 +3801,22 @@
     getScreen: function () { return currentScreen; },
     pickParty: pickParty,
     confirm: confirmSheet,
+    battleResult: battleResult,
+    showDefeatNotice: showDefeatNotice,
+    isDefeatNoticeUp: isDefeatNoticeUp,
+    closeBattleResult: closeBattleResult,
+    motionOff: motionOff,
+    faceEl: faceEl, // potret kecil berbingkai wajah: { id, name }
     hasPanel: hasPanel,
     registerDevAction: registerDevAction,
     questNotice: questNotice,
+    levelUpNotice: levelUpNotice,
+    questBand: questBand,
+    lootLabels: lootLabels,
+    bagFullLabel: bagFullLabel,
+    hasLootLabels: hasLootLabels,
+    clearLootLabels: clearLootLabels,
+    placeLootLabels: placeLootLabels,
     questTarget: questTarget,
     skipQuestBox: skipQuestBox,
     isQuestBoxBlocking: isQuestBoxBlocking

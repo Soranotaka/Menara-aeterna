@@ -739,6 +739,10 @@
     elLog: null,
     elActions: null,
     elParry: null,
+    elPanel: null,
+    elParty: null,
+    partySig: "",
+    hudRects: [], // letak bilah dan nama di layar pada bingkai terakhir (untuk nama musuh dan uji)
 
     encounter: null,
     onFinish: null,
@@ -769,6 +773,9 @@
     devPouch: null,
     retrySnapshot: null, // Sistem.takeBattleSnapshot sebelum laga (encounter.retry SELF)
     retryChoice: null,   // { mode, payload, shown }: menunggu Ulangi / Mundur
+    losing: false,       // layar kalah (P0 5.9f): arena kelabu, sorot ke Sora
+    loseT: 0,
+    resultShown: false,  // panel menang sedang tampil
     submenu: "ROOT", // ROOT | SKILL | ITEM | TARGET_ENEMY | TARGET_ALLY | STANCE | ASSIST
     pendingAction: null,
 
@@ -905,6 +912,9 @@
     B.devPouch = null;
     B.retrySnapshot = null;
     B.retryChoice = null;
+    B.losing = false;
+    B.loseT = 0;
+    B.resultShown = false;
     B.submenu = "ROOT";
     B.pendingAction = null;
     B.parry = null;
@@ -1422,10 +1432,24 @@
     return entry;
   }
 
-  // Teks melayang EXPOSED (tanpa angka kosong): "EXPOSED CRIT +20% (3t)".
+  // Teks melayang EXPOSED (tanpa angka kosong): "TERBUKA KRITIS +20% (3t)".
+  // Istilah tampilan (P0 5.9c): semua berbahasa Indonesia.
+  const DMG_TYPE_LABEL = { SLASH: "Tebas", PIERCE: "Tusuk", BLUNT: "Tumpul" };
+  function dmgTypeLabel(t) { return DMG_TYPE_LABEL[t] || String(t || ""); }
+  function ailmentLabel(t) {
+    const d = dataTable("AILMENTS", {})[t];
+    return String((d && d.name) || t).toUpperCase();
+  }
+  const STANCE_LABEL = { BALANCED: "Seimbang", VANGUARD: "Kokoh", ASSAULT: "Menyerang", TEMPEST: "Badai" };
+  function stanceLabel(id) {
+    const d = dataTable("STANCES", {})[id];
+    const own = d && d.name ? " (" + d.name.replace(/ Stance$/, "") + ")" : "";
+    return (STANCE_LABEL[id] || id) + own;
+  }
+
   function exposedLabel(entry) {
-    const parts = ["EXPOSED"];
-    if (numOr(entry.critBonusPct, 0) > 0) parts.push("CRIT +" + entry.critBonusPct + "%");
+    const parts = ["TERBUKA"];
+    if (numOr(entry.critBonusPct, 0) > 0) parts.push("KRITIS +" + entry.critBonusPct + "%");
     parts.push("(" + entry.turns + "t)");
     return parts.join(" ");
   }
@@ -1436,13 +1460,13 @@
     const res = getEffectiveStat(target, "RES");
     const effChance = clamp(chance * (1 - res / 100), 5, 100);
     if (trueRandom() * 100 > effChance) {
-      if (!(opts && opts.quiet)) spawnFloat(target, "RESIST", "#9aa5b8", 13);
+      if (!(opts && opts.quiet)) spawnFloat(target, "TIDAK MEMPAN", "#9aa5b8", 13);
       return false;
     }
     // ue_arm_immune1: BLEED / POISON pertama yang lolos RES ditahan, sekali per laga.
     if (target.dotImmune && (type === "BLEED" || type === "POISON")) {
       target.dotImmune = false;
-      spawnFloat(target, type + " DITAHAN!", "#a8e6cf", 14);
+      spawnFloat(target, ailmentLabel(type) + " DITAHAN!", "#a8e6cf", 14);
       return false;
     }
     const existing = target.ailments.find(function (a) { return a.type === type; });
@@ -1452,7 +1476,7 @@
     } else {
       target.ailments.push({ type: type, turns: capTurns });
     }
-    spawnFloat(target, type + "!", "#f07575", 14);
+    spawnFloat(target, ailmentLabel(type) + "!", "#f07575", 14);
     return true;
   }
 
@@ -1479,7 +1503,7 @@
         B.ctbTokens[i].av = Math.max(0, B.ctbTokens[i].av + delta);
       }
     }
-    spawnFloat(target, (clampedPct < 0 ? "AV " : "DELAY +") + Math.round(clampedPct) + "%", clampedPct < 0 ? "#7de0ff" : "#ffb969", 12);
+    spawnFloat(target, (clampedPct < 0 ? "GILIRAN MAJU " : "GILIRAN MUNDUR ") + Math.abs(Math.round(clampedPct)) + "%", clampedPct < 0 ? "#7de0ff" : "#ffb969", 12);
     renderTimeline();
     return true;
   }
@@ -1550,7 +1574,7 @@
     if (defender.ironBulwark && !defender.broken) {
       if (flags.indexOf("GUARD_BREAK") >= 0) {
         defender.ironBulwark = false;
-        spawnFloat(defender, "BULWARK PECAH!", "#ffd166", 14);
+        spawnFloat(defender, "BENTENG PECAH!", "#ffd166", 14);
       } else {
         raw *= 0.60;
       }
@@ -1691,8 +1715,8 @@
       playSFX("break");
       triggerHitStop(75);
       triggerShake(10, 260);
-      spawnFloat(enemy, "BROKEN!", "#ffd166", 20);
-      setLog(enemy.name + " HANCUR (BROKEN)! Damage +" + numOr(R.brokenDamagePct, 0) + "% & Telegraph batal!");
+      spawnFloat(enemy, "HANCUR!", "#ffd166", 20);
+      setLog(enemy.name + " hancur pertahanannya! Damage +" + numOr(R.brokenDamagePct, 0) + "% dan serangan besarnya batal!");
 
       // Boss L30: Segel Monolit
       if (enemy.monolithSeals > 0) {
@@ -1825,7 +1849,7 @@
       const absorbed = Math.min(target.shield, remain);
       target.shield -= absorbed;
       remain -= absorbed;
-      if (absorbed > 0) spawnFloat(target, "SHIELD -" + absorbed, "#74c0fc", 12);
+      if (absorbed > 0) spawnFloat(target, "PERISAI -" + absorbed, "#74c0fc", 12);
     }
 
     // Phase Gate (P3 Bab 3.1): HP ditahan di ambang gerbang pertama yang terlewati, sisa damage hangus.
@@ -1883,7 +1907,7 @@
     if (remain > 0) {
       const color = opts.isCrit ? "#ffe066" : (opts.isWeak ? "#ff922b" : (target.side === "ALLY" ? "#ff6b6b" : "#ffffff"));
       const size = opts.isCrit ? 20 : (opts.isWeak ? 17 : 15);
-      const label = (opts.isCrit ? "CRIT " : "") + remain + (opts.isWeak ? " WEAK!" : (opts.isResist ? " res" : ""));
+      const label = (opts.isCrit ? "KRITIS " : "") + remain + (opts.isWeak ? " LEMAH!" : (opts.isResist ? " tahan" : ""));
       spawnFloat(target, label, color, size);
       spawnHitParticles(target.x, target.y - 24, color, opts.isCrit ? 14 : 8);
       if (opts.isCrit) {
@@ -2143,7 +2167,7 @@
               }
               spawnSlash(tgt.x, tgt.y - 26, ef.dmgType || actor.dmgType);
               if (res.missed) {
-                spawnFloat(tgt, "MISS", "#adb5bd", 14);
+                spawnFloat(tgt, "MELESET", "#adb5bd", 14);
               } else {
                 dealDamageToUnit(tgt, res.dmg, res);
                 // Kelemahan menambah damage saja; Break hanya dari efek BREAK.
@@ -2183,7 +2207,7 @@
           for (let t = 0; t < targets.length; t++) {
             if (!targets[t].alive || !targets[t].telegraph) continue;
             targets[t].telegraph = null;
-            spawnFloat(targets[t], "TELEGRAPH BATAL!", "#74c0fc", 13);
+            spawnFloat(targets[t], "SERANGAN BATAL!", "#74c0fc", 13);
           }
           break;
         }
@@ -2233,7 +2257,7 @@
             const val = Math.max(10, Math.round(base * (ef.power || 1.0)));
             targets[t].shield = Math.max(targets[t].shield, val);
             targets[t].shieldTurns = Math.max(targets[t].shieldTurns, ef.turns || 2);
-            spawnFloat(targets[t], "SHIELD +" + val, "#74c0fc", 13);
+            spawnFloat(targets[t], "PERISAI +" + val, "#74c0fc", 13);
           }
           break;
         }
@@ -2256,7 +2280,7 @@
               for (let k = targets[t].ailments.length - 1; k >= 0 && removed < cnt; k--) {
                 if (types.indexOf(targets[t].ailments[k].type) >= 0) { targets[t].ailments.splice(k, 1); removed++; }
               }
-              if (removed > 0) spawnFloat(targets[t], "CLEANSE", "#a8e6cf", 13);
+              if (removed > 0) spawnFloat(targets[t], "EFEK BERSIH", "#a8e6cf", 13);
               continue;
             }
             while (removed < cnt && targets[t].ailments.length > 0) { targets[t].ailments.shift(); removed++; }
@@ -2269,7 +2293,7 @@
                 removed++;
               }
             }
-            if (removed > 0) spawnFloat(targets[t], "CLEANSE", "#a8e6cf", 13);
+            if (removed > 0) spawnFloat(targets[t], "EFEK BERSIH", "#a8e6cf", 13);
           }
           break;
         }
@@ -2278,7 +2302,7 @@
           const cnt = ef.count || 1;
           if (B.hazardChimeSnare > 0 && actor.side === "ALLY") {
             B.hazardChimeSnare = 0;
-            setLog("Perangkap Chime Snare dilumpuhkan!");
+            setLog("Perangkap Lonceng dilumpuhkan!");
           }
           for (let t = 0; t < targets.length; t++) {
             const pos = targets[t].buffs.filter(function (b) { return b.pct > 0; });
@@ -2289,7 +2313,7 @@
               if (idx >= 0) targets[t].buffs.splice(idx, 1);
               removed++;
             }
-            if (removed > 0) spawnFloat(targets[t], "DISPEL!", "#ffd166", 13);
+            if (removed > 0) spawnFloat(targets[t], "EFEK DICABUT!", "#ffd166", 13);
           }
           break;
         }
@@ -2301,10 +2325,10 @@
               spawnFloat(targets[t], (ef.delta >= 0 ? "+" : "") + ef.delta + " FP", "#4dabf7", 13);
             } else if (ef.type === "CHAIN") {
               targets[t].chain = clamp(targets[t].chain + ef.delta, 0, 3);
-              spawnFloat(targets[t], "CHAIN " + targets[t].chain + "/3", "#e599f7", 13);
+              spawnFloat(targets[t], "RANTAI " + targets[t].chain + "/3", "#e599f7", 13);
             } else if (ef.type === "SUPPORT_GAUGE") {
               addSupportGauge(ef.delta);
-              spawnFloat(targets[t], "SUPPORT +" + ef.delta, "#ffd166", 13);
+              spawnFloat(targets[t], "DUKUNGAN +" + ef.delta, "#ffd166", 13);
             }
           }
           break;
@@ -2312,7 +2336,7 @@
         case "GUARD_COVER": {
           if (ef.mode === "TAUNT") {
             actor.tauntTurns = Math.max(actor.tauntTurns, ef.turns || 2);
-            spawnFloat(actor, "TAUNT!", "#ffd166", 13);
+            spawnFloat(actor, "PANCING!", "#ffd166", 13);
           } else if (ef.mode === "FORMATION_GUARD") {
             actor.formationGuard = { turns: ef.turns || 1, pct: ef.mitigatePct || 40 };
             spawnFloat(actor, "FORMASI -" + (ef.mitigatePct || 40) + "%", "#74c0fc", 14);
@@ -2352,7 +2376,7 @@
               spawnFloat(targets[t], "GARIS TAKDIR", "#ffe066", 13);
             }
           }
-          if (hasMod) spawnFloat(actor, "FOKUS PARRY", "#e5dbff", 13);
+          if (hasMod) spawnFloat(actor, "FOKUS TANGKIS", "#e5dbff", 13);
           break;
         }
         case "STANCE_STYLE": {
@@ -2398,14 +2422,14 @@
   // onPhaseGate(phaseNum, resume, info): info = { gatePct, cutscene, isolation } (tambahan, boleh diabaikan).
   function handleBossPhaseGate(boss, phaseNum, gateIdx) {
     const gatePct = Math.round((boss.phaseGates[gateIdx] || 0) * 100);
-    showBanner("PHASE " + (phaseNum + 1) + " — " + boss.name.toUpperCase(), "#ff8787");
+    showBanner("BABAK " + (phaseNum + 1) + ": " + boss.name.toUpperCase(), "#ff8787");
     triggerShake(9, 320);
 
     // Mekanik khusus per Boss (hanya aturan yang ada di data bos)
     if (hasRule(boss, "WEAKNESS_ROTATION_PER_PHASE")) {
       const order = [["SLASH"], ["PIERCE"], ["BLUNT"]];
       boss.weak = order[phaseNum % 3].slice();
-      setLog(boss.name + " mengubah postur! Kelemahan baru: " + boss.weak[0]);
+      setLog(boss.name + " mengubah postur! Kelemahan baru: " + dmgTypeLabel(boss.weak[0]));
     }
     const iso = gateRuleMatches(boss, gateIdx, /^ISOLATION_1V1_AT_(\d+)$/);
     if (iso.length && !B.isolated1v1 && B.allies.length > 1) {
@@ -2414,7 +2438,7 @@
       B.allies = B.allies.filter(function (a) { return a.id === "sora"; });
       B.ctbTokens = B.ctbTokens.filter(function (t) { return t.unit.side === "ENEMY" || t.unit.id === "sora"; });
       layoutUnits();
-      setLog("ISOLATION 1v1! Rekan dipaksa keluar arena — duel murni Sora vs " + boss.name + "!");
+      setLog("Satu lawan satu! Rekan dipaksa keluar arena. Sora melawan " + boss.name + "!");
     }
     if (hasRule(boss, "BLIZZARD_DMG_PLUS_10")) {
       B.blizzardActive = true;
@@ -2494,8 +2518,8 @@
     B.shiftLog.push({ uid: u.uid, id: u.id, on: S.on, turn: B.turnCount });
     if (opts && opts.bannerAfter) B.bannerQueue.push({ text: u.name.toUpperCase() + " BERUBAH POLA!", color: "#ffa94d" });
     else queueBanner(u.name.toUpperCase() + " BERUBAH POLA!", "#ffa94d");
-    spawnFloat(u, "SHIFT!", "#ffa94d", 16);
-    setLog(u.name + " berubah pola serangan" + (tm > 0 && tm < 1 ? " — iramanya makin cepat!" : "!"));
+    spawnFloat(u, "BERUBAH!", "#ffa94d", 16);
+    setLog(u.name + " berubah pola serangan" + (tm > 0 && tm < 1 ? ", iramanya makin cepat!" : "!"));
     return true;
   }
 
@@ -2555,7 +2579,7 @@
       if (dotPct > 0) {
         const dot = Math.max(1, Math.round(unit.maxHp * dotPct * dotMult));
         dealDamageToUnit(unit, dot, { noSfx: true, ignoreArmor: true }); // persen HP maks apa adanya, tanpa zirah
-        spawnFloat(unit, al.type + " -" + dot, DOT_COLORS[al.type] || "#ff6b6b", 13);
+        spawnFloat(unit, ailmentLabel(al.type) + " -" + dot, DOT_COLORS[al.type] || "#ff6b6b", 13);
       }
       al.turns--;
       if (al.turns <= 0) unit.ailments.splice(i, 1);
@@ -2684,11 +2708,11 @@
         u.broken = false;
         u.breakGauge = u.maxBreak;
         spawnFloat(u, "PULIH", "#ced4da", 14);
-        setLog(u.name + " bangkit dari kondisi Broken" + (isBreakImmune(u) ? " dan kini kebal Break!" : "."));
+        setLog(u.name + " memulihkan pertahanannya" + (isBreakImmune(u) ? " dan kini kebal Break!" : "."));
         // Shift AFTER_BROKEN: terpicu saat bangkit dari Broken pertama.
         if (u.shift && !u.shiftDone && u.shift.on === "AFTER_BROKEN") applyEnemyShift(u);
       } else {
-        setLog(u.name + " masih terhuyung (Broken)!");
+        setLog(u.name + " masih terhuyung!");
       }
       B.phase = "ANIMATING";
       scheduleNextTurn(520);
@@ -3048,10 +3072,10 @@
   function announceTelegraph(enemy, move) {
     const target = moveMode(move) === "SINGLE" ? chooseEnemyTarget(enemy, move) : null;
     enemy.telegraph = { name: move.name, move: move, target: target };
-    spawnFloat(enemy, "TELEGRAPH!", "#ff8787", 16);
+    spawnFloat(enemy, "BERSIAP!", "#ff8787", 16);
     setCameraFocus(enemy.homeX, enemy.homeY);
     setLog(enemy.name + " mengisi serangan besar (" + move.name + ")" + (target ? " ke " + target.name : "") + "! " +
-      (isBreakImmune(enemy) ? "Bersiap menangkis!" : "Hancurkan Break Gauge untuk membatalkan!"));
+      (isBreakImmune(enemy) ? "Bersiap menangkis!" : "Hancurkan pertahanannya untuk membatalkan!"));
     scheduleNextTurn(780);
   }
 
@@ -3065,7 +3089,7 @@
 
     // Boss khusus: Arsitek Terbalik AV Scramble tiap 3t
     if (hasRule(enemy, "ARENA_FLIP_AV_3T") && enemy.turnCounter % 3 === 0) {
-      setLog(enemy.name + " memutar pijakan arena! Timeline CTB bergeser!");
+      setLog(enemy.name + " memutar pijakan arena! Urutan giliran bergeser!");
       B.allies.concat(B.enemies).forEach(function (u) {
         if (!u.alive) return;
         const delta = Math.round((trueRandom() * 30) - 15);
@@ -3123,7 +3147,7 @@
     // Sable PK: tanam Chime Snare
     if (enemy.special === "CHIME_SNARE" && B.hazardChimeSnare <= 0 && trueRandom() < 0.4) {
       B.hazardChimeSnare = 2;
-      setLog(enemy.name + " menanam Chime Snare! Basic Attack party memicu Bleed & Delay hingga di-Dispel!");
+      setLog(enemy.name + " menanam Perangkap Lonceng! Serangan biasa memicu pendarahan dan memundurkan giliran sampai perangkap dicabut.");
       scheduleNextTurn(650);
       return;
     }
@@ -3197,8 +3221,8 @@
     enemy.animOffsetX = 0;
     enemy.animOffsetY = 0;
 
-    const tgtLabel = mode === "AOE" ? "SELURUH PARTY" : (mode === "RANDOM" ? "party secara acak" : primaryTarget.name);
-    setLog(enemy.name + " melancarkan " + B.parry.moveName + " ke " + tgtLabel + "!" + (unparryable ? " (tidak bisa ditangkis)" : " Siap TANGKIS!"));
+    const tgtLabel = mode === "AOE" ? "seluruh regu" : (mode === "RANDOM" ? "regu secara acak" : primaryTarget.name);
+    setLog(enemy.name + " melancarkan " + B.parry.moveName + " ke " + tgtLabel + "!" + (unparryable ? " (tidak bisa ditangkis)" : " Siap menangkis!"));
     setCameraFocus(mode === "SINGLE" ? primaryTarget.homeX : partyCenter().x, mode === "SINGLE" ? primaryTarget.homeY : partyCenter().y);
 
     if (B.elParry) {
@@ -3213,7 +3237,7 @@
 
   function partyCenter() {
     const alive = B.allies.filter(function (a) { return a.alive; });
-    if (!alive.length) return { x: 210, y: 760 };
+    if (!alive.length) return { x: 210, y: CAM_FOCUS_Y };
     let sx = 0, sy = 0;
     for (let i = 0; i < alive.length; i++) { sx += alive[i].homeX; sy += alive[i].homeY; }
     return { x: sx / alive.length, y: sy / alive.length };
@@ -3335,7 +3359,7 @@
       const rawPot = computeDamage(atk, t, { power: P.power, dmgType: P.dmgType, noMiss: true });
       const refDmg = Math.max(1, Math.round(rawPot.dmg * (reflPct / 100)));
       const dealt = dealDamageToUnit(atk, refDmg, { dmgType: pm.reflectDmgType || "BLUNT" });
-      if (dealt > 0) spawnFloat(atk, "DEFLECT -" + dealt, "#74c0fc", 13);
+      if (dealt > 0) spawnFloat(atk, "PANTUL -" + dealt, "#74c0fc", 13);
       (P.reflects || (P.reflects = [])).push({ beat: beat.index, by: t.id, pct: reflPct, beatDmg: rawPot.dmg, dmg: refDmg, dealt: dealt });
     }
   }
@@ -3384,7 +3408,7 @@
           parryResult: "FAIL"
         });
         if (res.missed) {
-          spawnFloat(t, "DODGE!", "#a8e6cf", 14);
+          spawnFloat(t, "HINDAR!", "#a8e6cf", 14);
           continue;
         }
         // Balanced III: sekali per laga satu ketukan gagal tidak memberi damage.
@@ -3651,7 +3675,7 @@
         const rDealt = dealDamageToUnit(atk, rRes.dmg, rRes);
         if (rRes.isCrit) applyStanceCrit(actor);
         P.riposte = { actorId: actor.id, power: power, dmg: rRes.dmg, dealt: rDealt, dmgType: actor.dmgType, count: 1 };
-        setLog(actor.name + " menangkis seluruh ketukan dan membalas (" + rDealt + " dmg)!");
+        setLog(actor.name + " menangkis seluruh ketukan dan membalas (" + rDealt + " damage)!");
       }
       applyFullParryHooks(P);
       applyNataLink(P, atk);
@@ -3713,7 +3737,7 @@
 
     // Tolak skill yang masih jeda (sama seperti cek CD Potion di doUseItem)
     const cdLeft = actor.cooldowns[skillDef.id] || 0;
-    if (cdLeft > 0) { setLog(skillDef.name + " masih cooldown (" + cdLeft + " giliran)."); renderActions(); return; }
+    if (cdLeft > 0) { setLog(skillDef.name + " masih jeda " + cdLeft + " giliran."); renderActions(); return; }
     // oncePerBattle (data skill): sekali per laga.
     if (skillDef.oncePerBattle && actor.oncePerBattleUsed[skillDef.id]) { setLog(skillDef.name + " hanya sekali per laga."); renderActions(); return; }
     // stimCost (data skill): memakai stimulan dari kuota laga pelaku (FIELD_MOD fieldStimQuota pasif).
@@ -3751,7 +3775,7 @@
 
     // Hormati sakelar Sistem.state.meta.autoTiming (+10% datar, tanpa perfectBonus)
     if (autoTiming) {
-      spawnFloat(actor, "AUTO QTE +10%", "#74c0fc", 13);
+      spawnFloat(actor, "OTOMATIS +10%", "#74c0fc", 13);
       finalizeSkillExecution(actor, skillDef, target, skillLv, 1.10, false, "AUTO");
       return;
     }
@@ -3788,11 +3812,11 @@
       resolvedCount: 0
     };
 
-    setLog(actor.name + " menyiapkan " + skillDef.name + " — " + (isHold ? "TAHAN & LEPAS tepat di cincin!" : "KETUK tepat di cincin!"));
+    setLog(actor.name + " menyiapkan " + skillDef.name + ". " + (isHold ? "Tahan, lalu lepas tepat di cincin!" : "Ketuk tepat di cincin!"));
     if (B.elParry) {
       B.elParry.hidden = false;
       B.elParry.disabled = false;
-      B.elParry.textContent = isHold ? "TAHAN & LEPAS!" : "KETUK QTE!";
+      B.elParry.textContent = isHold ? "TAHAN & LEPAS!" : "KETUK!";
     }
     renderActions();
   }
@@ -3821,15 +3845,15 @@
       grade = "PERFECT";
       Q.perfectCount++;
       playSFX("parry_perfect");
-      spawnFloat(Q.actor, "PERFECT!", "#ffe066", 15);
+      spawnFloat(Q.actor, "SEMPURNA!", "#ffe066", 15);
     } else if (diff <= Q.goodWin) {
       grade = "GOOD";
       Q.goodCount++;
       playSFX("ui_click");
-      spawnFloat(Q.actor, "GOOD +15%", "#74c0fc", 14);
+      spawnFloat(Q.actor, "BAGUS +15%", "#74c0fc", 14);
     } else {
       playSFX("ui_click");
-      spawnFloat(Q.actor, "NORMAL", "#ced4da", 13);
+      spawnFloat(Q.actor, "BIASA", "#ced4da", 13);
     }
 
     ring.resolved = true;
@@ -3887,7 +3911,7 @@
     // reqChain + consumeChain: Chain dipakai habis setelah efek (bonus Chain tetap berlaku untuk serangan ini)
     if (skillDef.consumeChain && skillDef.reqChain) {
       actor.chain = clamp(actor.chain - skillDef.reqChain, 0, 3);
-      spawnFloat(actor, "CHAIN " + actor.chain + "/3", "#e599f7", 13);
+      spawnFloat(actor, "RANTAI " + actor.chain + "/3", "#e599f7", 13);
     }
     addSupportGauge(8);
 
@@ -3933,7 +3957,7 @@
       dealDamageToUnit(actor, snareDmg, {});
       shiftAV(actor, 15);
       B.hazardChimeSnare--;
-      spawnFloat(actor, "CHIME SNARE!", "#ff6b6b", 13);
+      spawnFloat(actor, "PERANGKAP LONCENG!", "#ff6b6b", 13);
       if (B.phase === "ENDED") return;
       if (!actor.alive) { scheduleNextTurn(500); return; }
     }
@@ -3942,7 +3966,7 @@
     spawnSlash(target.x, target.y - 26, actor.dmgType);
     if (res.missed) {
       // Luput (EVA / BLIND): tanpa FP.
-      spawnFloat(target, "MISS", "#adb5bd", 14);
+      spawnFloat(target, "MELESET", "#adb5bd", 14);
       if (target.duelistId) setPoseAct(target, 2, 0.32); // lawan duel menangkis
       setLog(actor.name + " menyerang " + target.name + ", namun meleset!");
     } else {
@@ -3958,7 +3982,7 @@
         actor.chain = clamp(actor.chain + (res.isCrit ? numOr((getStanceTierDef(actor) || {}).critChainGain, 1) : 1), 0, 3);
       }
       addSupportGauge(6);
-      setLog(actor.name + " menyerang " + target.name + " sebesar " + dealt + " dmg (+" + fpGain + " FP).");
+      setLog(actor.name + " menyerang " + target.name + " sebesar " + dealt + " damage (+" + fpGain + " FP).");
     }
     updateHostHUD();
     scheduleNextTurn(520);
@@ -3971,7 +3995,7 @@
     const fpGain = Math.max(0, Math.round(numOr(getGuardConfig().fp, 0)));
     actor.fp = clamp(actor.fp + fpGain, 0, actor.maxFp);
     playSFX("ui_click");
-    spawnFloat(actor, "GUARD +" + fpGain + " FP", "#74c0fc", 15);
+    spawnFloat(actor, "BERTAHAN +" + fpGain + " FP", "#74c0fc", 15);
     setLog(actor.name + " bersiap bertahan! Damage masuk berkurang & +" + fpGain + " FP.");
     updateHostHUD();
     scheduleNextTurn(440);
@@ -4016,8 +4040,8 @@
     const baseCd = numOr(data.baseCd, 0); // jeda dasar dari CONSUMABLES
     const potBonus = 1 + potEffPct / 100;
 
-    if (item.cat === "POT" && B.potCd > 0) { setLog("Ramuan masih cooldown (" + B.potCd + " giliran)."); return; }
-    if (item.cat === "MED" && B.medCd > 0) { setLog("Obat masih cooldown (" + B.medCd + " giliran)."); return; }
+    if (item.cat === "POT" && B.potCd > 0) { setLog("Ramuan masih jeda " + B.potCd + " giliran."); return; }
+    if (item.cat === "MED" && B.medCd > 0) { setLog("Obat masih jeda " + B.medCd + " giliran."); return; }
 
     // Smoke Bomb dicek sebelum stok dikurangi (tidak ada pengembalian stok ke pouch).
     if (itemId === "smoke_bomb" && !canFleeBattle()) {
@@ -4041,7 +4065,7 @@
     renderActions();
 
     if (itemId === "smoke_bomb") {
-      setLog(actor.name + " melempar " + itemName + "! Party berhasil kabur 100%!");
+      setLog(actor.name + " melempar " + itemName + "! Seluruh regu berhasil kabur!");
       scheduleTimer(function () { finishBattle("FLEE"); }, 520);
       return;
     }
@@ -4084,7 +4108,7 @@
     B.actionSeq++;
     const target = B.enemies.find(function (e) { return e.alive && e.uid === B.selectedEnemyUid; }) || B.enemies.find(function (e) { return e.alive; });
     const proxy = B.activeUnit || B.allies.find(function (a) { return a.alive; });
-    showBanner("RAID ASSIST: " + getRaidAssistName(def).toUpperCase(), "#ffd166");
+    showBanner("BANTUAN: " + getRaidAssistName(def).toUpperCase(), "#ffd166");
     playSFX("crit");
     triggerShake(8, 220);
 
@@ -4094,7 +4118,7 @@
     B.supportGauge = 0;
     B.lastAssist = { id: assistId };
     if (B.phase === "ENDED") return;
-    setLog("Raid Assist " + getRaidAssistName(def) + " dilancarkan secara instan!");
+    setLog("Bantuan " + getRaidAssistName(def) + " dilancarkan!");
     B.submenu = "ROOT";
     if (!checkBattleEnd()) renderActions();
   }
@@ -4116,7 +4140,7 @@
     const avgEnemySpd = B.enemies.reduce(function (s, e) { return s + (e.alive ? getEffectiveStat(e, "SPD") : 0); }, 0) / Math.max(1, B.enemies.filter(function (e) { return e.alive; }).length);
     const chance = clamp(0.55 + (avgAllySpd - avgEnemySpd) * 0.008, 0.25, 0.90);
     if (trueRandom() < chance) {
-      setLog("Party berhasil melarikan diri!");
+      setLog("Regu berhasil melarikan diri!");
       scheduleTimer(function () { finishBattle("FLEE"); }, 450);
     } else {
       setLog("Gagal kabur! Jalur mundur tertutup!");
@@ -4145,31 +4169,111 @@
     }
   }
 
-  function renderTimeline() {
-    if (!B.elTimeline) return;
-    const sorted = B.ctbTokens.filter(function (t) { return t.unit && t.unit.alive; })
-      .sort(function (a, b) { return a.av - b.av; })
-      .slice(0, 8);
-
-    B.elTimeline.innerHTML = "";
-    for (let i = 0; i < sorted.length; i++) {
-      const tk = sorted[i];
-      const u = tk.unit;
-      const li = document.createElement("li");
-      li.className = (u.side === "ALLY" ? "tl-ally" : "tl-enemy") + (u === B.activeUnit ? " active" : "");
-      li.style.cssText = "display:inline-flex;align-items:center;gap:4px;padding:3px 7px;margin-right:4px;border-radius:6px;font-size:11px;white-space:nowrap;border:1px solid " +
-        (u.side === "ALLY" ? "#4dabf7" : "#ff6b6b") + ";background:" + (u === B.activeUnit ? "rgba(255,224,102,0.22)" : "rgba(20,20,28,0.8)") + ";color:#f1f3f5;";
-      const tag = u.name.slice(0, 8) + (u.broken ? " [BRK]" : u.telegraph ? " [!]" : "");
-      li.textContent = tag + " (" + Math.round(tk.av) + ")";
-      B.elTimeline.appendChild(li);
+  // Wajah kotak: companion = potret _normal, musuh = baris 1 sprite-nya, cadangan huruf pertama.
+  function unitFaceEl(u) {
+    if (u.side === "ALLY" && global.UI && typeof global.UI.faceEl === "function") return global.UI.faceEl({ id: u.id, name: u.name });
+    const box = document.createElement("span");
+    box.className = "face";
+    box.setAttribute("aria-hidden", "true");
+    const keys = u.side === "ENEMY" ? (u.sheetKeys || []) : [];
+    let entry = null;
+    for (let i = 0; i < keys.length && !entry; i++) {
+      const e = getSprite(keys[i], "assets/sprites/" + keys[i] + ".png");
+      if (!e.failed) entry = e;
     }
+    if (!entry) { box.textContent = u.name.charAt(0); return box; }
+    if (!entry.loaded) {
+      box.textContent = u.name.charAt(0);
+      const session = B.sessionId;
+      const again = function () { if (B.active && session === B.sessionId) renderTimeline(); };
+      entry.img.addEventListener("load", again, { once: true });
+      entry.img.addEventListener("error", again, { once: true });
+      return box;
+    }
+    // Sel pertama (baris 1, kolom 1) diperbesar sedikit; kaki sel = tepi bawah kotak.
+    const zoom = 1.25;
+    const img = document.createElement("img");
+    img.alt = "";
+    img.decoding = "sync";
+    img.src = entry.img.src;
+    img.style.cssText = "position:absolute;max-width:none;height:auto;width:" + 400 * zoom + "%;left:" + -(zoom - 1) * 50 + "%;top:" + -(zoom - 1) * 75 + "%";
+    box.appendChild(img);
+    return box;
   }
 
-  function makeBtn(label, cls, onClick, disabled) {
+  // Urutan giliran (P0 5.9c): yang sedang bergiliran paling depan dan paling besar, lalu giliran berikutnya.
+  const TIMELINE_MAX = 7;
+  function renderTimeline() {
+    if (!B.elTimeline) return;
+    const next = B.ctbTokens.filter(function (t) { return t.unit && t.unit.alive; })
+      .sort(function (a, b) { return a.av - b.av; })
+      .map(function (t) { return t.unit; });
+    const list = (B.activeUnit && B.activeUnit.alive ? [B.activeUnit] : []).concat(next).slice(0, TIMELINE_MAX);
+
+    B.elTimeline.innerHTML = "";
+    list.forEach(function (u, i) {
+      const li = document.createElement("li");
+      li.className = (u.side === "ALLY" ? "ally" : "foe") + (i === 0 ? " now" : "") + (u.broken ? " broken" : "");
+      li.dataset.unit = u.uid;
+      li.setAttribute("aria-label", u.name);
+      li.appendChild(unitFaceEl(u));
+      if (u.telegraph) {
+        const m = document.createElement("b");
+        m.textContent = "!";
+        li.appendChild(m);
+      }
+      B.elTimeline.appendChild(li);
+    });
+  }
+
+  // Panel regu (P0 5.9c): wajah, HP dengan angka, FP. Digambar ulang hanya bila ada yang berubah.
+  function renderParty() {
+    if (!B.elParty) return;
+    const list = B.allies.concat(B.benchedAllies, B.downed).sort(function (a, b) { return a.partyIdx - b.partyIdx; });
+    const sig = B.sessionId + "|" + list.map(function (u) {
+      return [u.uid, u.hp, u.maxHp, u.fp, u.maxFp, u.shield || 0, u.alive ? 1 : 0, u === B.activeUnit ? 1 : 0, u.chain || 0, u.stance].join(",");
+    }).join("|");
+    if (sig === B.partySig) return;
+    B.partySig = sig;
+    B.elPanel.dataset.rows = list.length > 2 ? "2" : "1";
+    B.elParty.dataset.n = String(list.length);
+    B.elParty.innerHTML = "";
+    const bar = function (kind, label, cur, max, extra) {
+      const b = document.createElement("div");
+      b.className = "bar " + kind;
+      const fill = document.createElement("i");
+      fill.style.width = clamp(cur / Math.max(1, max), 0, 1) * 100 + "%";
+      const text = document.createElement("span");
+      text.textContent = label + " " + cur + "/" + max + (extra || "");
+      b.appendChild(fill);
+      b.appendChild(text);
+      return b;
+    };
+    list.forEach(function (u) {
+      const cell = document.createElement("div");
+      cell.className = "pm" + (u === B.activeUnit && u.alive ? " now" : "") + (u.alive ? "" : " down");
+      cell.dataset.char = u.id;
+      cell.setAttribute("aria-label", u.name);
+      cell.appendChild(unitFaceEl(u));
+      const info = document.createElement("div");
+      info.appendChild(bar("hp", "HP", u.hp, u.maxHp, u.shield > 0 ? " +" + u.shield : ""));
+      info.appendChild(bar("fp", "FP", u.fp, u.maxFp, u.id === "sora" && u.stance === "TEMPEST" ? " · Rantai " + u.chain + "/3" : ""));
+      cell.appendChild(info);
+      B.elParty.appendChild(cell);
+    });
+  }
+
+  function makeBtn(label, cls, onClick, disabled, sub) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "btn " + (cls || "");
     b.textContent = label;
+    if (sub) {
+      const small = document.createElement("small");
+      small.textContent = sub;
+      b.appendChild(document.createTextNode(" "));
+      b.appendChild(small);
+    }
     b.disabled = !!disabled;
     b.addEventListener("click", function () {
       playSFX("ui_click");
@@ -4178,71 +4282,68 @@
     return b;
   }
 
+  // Tombol utama: Serang (paling besar), Skill, Item, Bertahan; lalu Kuda-kuda, Bantuan, Kabur lebih kecil.
+  // locked = bukan giliran pemain: tombol tetap di tempatnya, redup.
+  function renderRootActions(u, aliveEnemies, selEnemy, locked) {
+    const add = function (area, label, cls, onClick, disabled, sub) {
+      const b = makeBtn(label, cls + " a-" + area, onClick, locked || disabled, sub);
+      B.elActions.appendChild(b);
+      return b;
+    };
+    const open = function (name) {
+      return function () { B.submenu = name; renderActions(); };
+    };
+    add("main", "Serang", "primary", function () {
+      if (aliveEnemies.length > 1) {
+        B.pendingAction = { type: "ATTACK" };
+        B.submenu = "TARGET_ENEMY";
+        renderActions();
+      } else {
+        doBasicAttack(u, selEnemy);
+      }
+    }, false, u ? dmgTypeLabel(u.dmgType) : "");
+    add("skill", "Skill", "", open("SKILL"));
+    // Duel: pouch dikunci (tombol nonaktif; doUseItem juga menolak).
+    add("item", "Item", "", function () { if (!B.duel) open("ITEM")(); }, !!B.duel, B.duel ? "terkunci" : "");
+    add("guard", "Bertahan", "", function () { doGuard(u); }, false, "+" + Math.max(0, Math.round(numOr(getGuardConfig().fp, 0))) + " FP");
+    if (!u || u.id === "sora") add("low", "Kuda-kuda", "ghost", open("STANCE"));
+    if (B.supportGaugeOn && B.supportGauge >= 100 && !B.isolated1v1 && B.assists.length > 0) {
+      add("low", "Bantuan", "primary", open("ASSIST"));
+    }
+    add("low", "Kabur", "ghost", function () { doFlee(u); }, !canFleeBattle());
+  }
+
   function renderActions() {
     if (!B.elActions) return;
     B.elActions.innerHTML = "";
+    B.elActions.scrollTop = 0;
+    if (B.elPanel) {
+      B.elPanel.classList.remove("sub");
+      B.elPanel.classList.toggle("lose", B.losing);
+    }
 
     if (B.retryChoice) {
       renderRetryChoice();
       return;
     }
-    if (B.phase !== "PLAYER_INPUT" || !B.activeUnit) {
-      return;
-    }
+    if (!B.active || B.phase === "ENDED") return;
     B.elActions.hidden = false;
     B.elActions.style.display = "";
+    if (B.phase !== "PLAYER_INPUT" || !B.activeUnit) {
+      const who = B.activeUnit && B.activeUnit.side === "ALLY" ? B.activeUnit : B.allies.find(function (a) { return a.alive; });
+      renderRootActions(who || null, [], null, true);
+      return;
+    }
 
     const u = B.activeUnit;
     const aliveEnemies = B.enemies.filter(function (e) { return e.alive; });
     const selEnemy = aliveEnemies.find(function (e) { return e.uid === B.selectedEnemyUid; }) || aliveEnemies[0];
 
     if (B.submenu === "ROOT") {
-      // Baris utama: Attack, Skill, Guard, Item, Flee (+ Stance / Raid Assist)
-      B.elActions.appendChild(makeBtn("Attack (" + u.dmgType + ")", "primary", function () {
-        if (aliveEnemies.length > 1) {
-          B.pendingAction = { type: "ATTACK" };
-          B.submenu = "TARGET_ENEMY";
-          renderActions();
-        } else {
-          doBasicAttack(u, selEnemy);
-        }
-      }));
-
-      B.elActions.appendChild(makeBtn("Skill (FP " + u.fp + ")", "", function () {
-        B.submenu = "SKILL";
-        renderActions();
-      }));
-
-      B.elActions.appendChild(makeBtn("Guard (+" + Math.max(0, Math.round(numOr(getGuardConfig().fp, 0))) + " FP)", "", function () {
-        doGuard(u);
-      }));
-
-      // Duel: pouch dikunci (tombol nonaktif; doUseItem juga menolak).
-      B.elActions.appendChild(makeBtn(B.duel ? "Item (terkunci)" : "Item", B.duel ? "ghost" : "", function () {
-        if (B.duel) return;
-        B.submenu = "ITEM";
-        renderActions();
-      }, !!B.duel));
-
-      if (u.id === "sora") {
-        B.elActions.appendChild(makeBtn("Stance: " + u.stance, "ghost", function () {
-          B.submenu = "STANCE";
-          renderActions();
-        }));
-      }
-
-      if (B.supportGaugeOn && B.supportGauge >= 100 && !B.isolated1v1 && B.assists.length > 0) {
-        B.elActions.appendChild(makeBtn("RAID ASSIST (100%)", "primary", function () {
-          B.submenu = "ASSIST";
-          renderActions();
-        }));
-      }
-
-      B.elActions.appendChild(makeBtn("Flee", "ghost", function () {
-        doFlee(u);
-      }, !canFleeBattle()));
+      renderRootActions(u, aliveEnemies, selEnemy, false);
       return;
     }
+    if (B.elPanel) B.elPanel.classList.add("sub"); // daftar pilihan memakai seluruh panel
 
     if (B.submenu === "SKILL") {
       const skillIds = Object.keys(u.skills || {});
@@ -4267,13 +4368,13 @@
         const disabled = cdLeft > 0 || lackFp || lackDual || lackChain || lackStim || usedOnce;
         const targetType = getSkillTargetType(def);
 
-        const sub = cdLeft > 0 ? "CD " + cdLeft
-          : lackDual ? "Perlu " + (def.activeWhenLeftHand === "DUAL" ? "Dual" : def.activeWhenLeftHand)
-          : lackChain ? "Chain " + u.chain + "/" + def.reqChain
-          : usedOnce ? "1x/laga"
+        const sub = cdLeft > 0 ? "jeda " + cdLeft
+          : lackDual ? "perlu " + ({ DUAL: "dua bilah", SHIELD: "perisai" }[def.activeWhenLeftHand] || def.activeWhenLeftHand)
+          : lackChain ? "Rantai " + u.chain + "/" + def.reqChain
+          : usedOnce ? "sudah dipakai"
           : lackStim ? "Stim " + (u.stimLeft || 0) + "/" + stimCost
-          : cost + " FP" + (stimCost > 0 ? " + " + stimCost + " Stim (" + (u.stimLeft || 0) + ")" : "") + (def.cd > 0 ? " · CD " + def.cd : "");
-        B.elActions.appendChild(makeBtn(def.name + " [" + sub + "]", disabled ? "ghost" : "primary", function () {
+          : cost + " FP" + (stimCost > 0 ? " + " + stimCost + " Stim (" + (u.stimLeft || 0) + ")" : "") + (def.cd > 0 ? " · jeda " + def.cd : "");
+        B.elActions.appendChild(makeBtn(def.name, disabled ? "ghost" : "primary", function () {
           if (targetType === "ENEMY" && aliveEnemies.length > 1) {
             B.pendingAction = { type: "SKILL", skillDef: def };
             B.submenu = "TARGET_ENEMY";
@@ -4286,13 +4387,13 @@
             const tgt = (targetType === "SELF" || targetType === "ALLY") ? u : selEnemy;
             startSkillExecution(u, def, tgt);
           }
-        }, disabled));
+        }, disabled, sub));
         count++;
       }
       if (count === 0) {
         B.elActions.appendChild(makeBtn("Belum ada skill aktif", "ghost", function () {}, true));
       }
-      B.elActions.appendChild(makeBtn("Kembali", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      B.elActions.appendChild(makeBtn("Kembali", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
       return;
     }
 
@@ -4306,8 +4407,8 @@
         const item = ITEM_DEFS[id];
         const noTarget = item.target === "FALLEN" && !getFallenAllies().length;
         const onCd = (item.cat === "POT" && B.potCd > 0) || (item.cat === "MED" && B.medCd > 0);
-        const cdStr = item.cat === "POT" && B.potCd > 0 ? " CD:" + B.potCd : (item.cat === "MED" && B.medCd > 0 ? " CD:" + B.medCd : "");
-        B.elActions.appendChild(makeBtn((getItemData(id).name || item.name) + " x" + qty + cdStr, "", function () {
+        const cdStr = item.cat === "POT" && B.potCd > 0 ? "jeda " + B.potCd : (item.cat === "MED" && B.medCd > 0 ? "jeda " + B.medCd : "");
+        B.elActions.appendChild(makeBtn((getItemData(id).name || item.name) + " x" + qty, "", function () {
           if (item.target === "FALLEN") {
             B.pendingAction = { type: "ITEM", itemId: id };
             B.submenu = "TARGET_FALLEN";
@@ -4319,9 +4420,9 @@
           } else {
             doUseItem(u, id, u);
           }
-        }, qty <= 0 || onCd || noTarget));
+        }, qty <= 0 || onCd || noTarget, cdStr));
       }
-      B.elActions.appendChild(makeBtn("Kembali", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      B.elActions.appendChild(makeBtn("Kembali", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
       return;
     }
 
@@ -4330,15 +4431,15 @@
       if (u.leftHand === "DUAL" || getSistemBridge().hasFlag("DUAL_WIELDER")) stances.push("TEMPEST");
       for (let i = 0; i < stances.length; i++) {
         const st = stances[i];
-        B.elActions.appendChild(makeBtn(st + (u.stance === st ? " (Aktif)" : ""), u.stance === st ? "primary" : "", function () {
+        B.elActions.appendChild(makeBtn(stanceLabel(st), u.stance === st ? "primary" : "", function () {
           u.stance = st;
-          spawnFloat(u, "STANCE: " + st, "#ffe066", 13);
-          setLog("Sora beralih ke Stance " + st + " (bebas giliran).");
+          spawnFloat(u, "KUDA-KUDA " + (STANCE_LABEL[st] || st).toUpperCase(), "#ffe066", 13);
+          setLog("Sora beralih ke kuda-kuda " + stanceLabel(st) + ". Gilirannya tidak terpakai.");
           B.submenu = "ROOT";
           renderActions();
-        }));
+        }, false, u.stance === st ? "dipakai" : ""));
       }
-      B.elActions.appendChild(makeBtn("Kembali", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      B.elActions.appendChild(makeBtn("Kembali", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
       return;
     }
 
@@ -4351,7 +4452,7 @@
           doRaidAssist(aid);
         }));
       }
-      B.elActions.appendChild(makeBtn("Kembali", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      B.elActions.appendChild(makeBtn("Kembali", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
       return;
     }
 
@@ -4367,7 +4468,7 @@
           else if (act.type === "SKILL") startSkillExecution(u, act.skillDef, e);
         }));
       }
-      B.elActions.appendChild(makeBtn("Batal", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      B.elActions.appendChild(makeBtn("Batal", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
       return;
     }
 
@@ -4380,7 +4481,7 @@
           doUseItem(u, act.itemId, a);
         }));
       });
-      B.elActions.appendChild(makeBtn("Batal", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      B.elActions.appendChild(makeBtn("Batal", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
       return;
     }
 
@@ -4396,14 +4497,14 @@
           else if (act.type === "SKILL") startSkillExecution(u, act.skillDef, a);
         }));
       }
-      B.elActions.appendChild(makeBtn("Batal", "ghost", function () { B.submenu = "ROOT"; renderActions(); }));
+      B.elActions.appendChild(makeBtn("Batal", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
     }
   }
 
   // =========================================================================
   // 14. ARENA 4 LAPIS, KAMERA, SPRITE PER SEL & KANVAS 60 FPS (#battle-canvas)
   // =========================================================================
-  // Dunia tempur 720x1280 (kaki unit di y 640-880; y 900-1280 = area panel perintah).
+  // Dunia tempur 720x1280 (kaki unit di y 645-830, D99; y 900-1280 tidak tampil di layar potret).
   // Kanvas menampilkan potongan dunia ini: lebar 720 penuh bila muat, bawah di y 900.
   const WORLD_W = 720;
   const WORLD_H = 1280;
@@ -4416,18 +4517,20 @@
   const CAM_MAX_X = 24;
   const CAM_MAX_Y = 12;
   // Slot kaki unit [x, y]: party x 90-330 menghadap kanan, musuh x 390-650 menghadap kiri.
+  // RU-2 (D99): dinaikkan supaya kaki dan bilah HP semua anggota di atas panel (360x760 dan 360x640).
   const ALLY_SLOTS = {
-    1: [[230, 770]],
-    2: [[290, 710], [160, 840]],
-    3: [[300, 690], [140, 760], [270, 870]],
-    4: [[310, 670], [150, 720], [290, 860], [110, 880]]
+    1: [[230, 750]],
+    2: [[290, 690], [150, 795]],
+    3: [[310, 655], [140, 715], [260, 815]],
+    4: [[316, 645], [180, 680], [265, 800], [100, 830]]
   };
   const ENEMY_SLOTS = {
-    1: [[500, 770]],
-    2: [[430, 710], [570, 840]],
-    3: [[420, 690], [590, 760], [450, 870]],
-    4: [[410, 670], [580, 720], [440, 860], [620, 880]]
+    1: [[500, 750]],
+    2: [[430, 690], [575, 790]],
+    3: [[420, 655], [600, 715], [460, 805]],
+    4: [[430, 645], [600, 685], [440, 765], [610, 820]]
   };
+  const CAM_FOCUS_Y = 735;
 
   function layoutUnits() {
     const place = function (list, slots) {
@@ -4458,7 +4561,7 @@
   function setCameraFocus(wx, wy) {
     if (!B.cam) return;
     B.cam.tx = clamp((wx - WORLD_W / 2) * 0.25, -CAM_MAX_X, CAM_MAX_X);
-    B.cam.ty = clamp((wy - 760) * 0.25, -CAM_MAX_Y, CAM_MAX_Y);
+    B.cam.ty = clamp((wy - CAM_FOCUS_Y) * 0.25, -CAM_MAX_Y, CAM_MAX_Y);
   }
 
   function clearCameraFocus() {
@@ -4666,25 +4769,33 @@
     ctx.drawImage(e.img, (WORLD_W - dw) / 2 - c.x * f, (WORLD_H - dh) / 2 - c.y * f, dw, dh);
   }
 
+  // Tepi bawah urutan giliran dan log yang mengambang di atas kanvas (piksel layar).
+  function topInset() {
+    const el = B.elLog;
+    return el && el.offsetHeight ? el.offsetTop + el.offsetHeight - (B.canvas ? B.canvas.offsetTop : 0) + 6 : 6;
+  }
+
   function drawGaugeHud(ctx, w) {
-    // Indikator Support Gauge (hanya bila aktif) & Solo Tempo di sudut atas kanvas (ruang layar)
-    ctx.font = "bold 10px sans-serif";
+    // Bilah dukungan (hanya bila aktif) dan Tempo Solo, di bawah log (ruang layar)
+    if (!B.supportGaugeOn && !B.isSolo) return;
+    const y = topInset();
+    ctx.font = "bold 12px sans-serif";
     if (B.supportGaugeOn) {
-      ctx.fillStyle = "rgba(10,12,18,0.68)";
-      ctx.fillRect(8, 8, 128, 20);
-      ctx.fillStyle = B.supportGauge >= 100 ? "#ffd166" : "#4dabf7";
-      ctx.fillRect(10, 10, Math.round(124 * (B.supportGauge / 100)), 16);
+      ctx.fillStyle = "rgba(8,26,48,0.8)";
+      ctx.fillRect(8, y, 132, 20);
+      ctx.fillStyle = B.supportGauge >= 100 ? "#b98f3d" : "#4d87c4";
+      ctx.fillRect(10, y + 2, Math.round(128 * (B.supportGauge / 100)), 16);
       ctx.fillStyle = "#ffffff";
       ctx.textAlign = "left";
-      ctx.fillText("SUPPORT " + B.supportGauge + "%", 14, 22);
+      ctx.fillText("Dukungan " + B.supportGauge + "%", 15, y + 14);
     }
 
     if (B.isSolo) {
-      ctx.fillStyle = "rgba(255,224,102,0.18)";
-      ctx.fillRect(w - 116, 8, 108, 20);
+      ctx.fillStyle = "rgba(8,26,48,0.7)";
+      ctx.fillRect(w - 124, y, 116, 20);
       ctx.fillStyle = "#ffe066";
       ctx.textAlign = "right";
-      ctx.fillText("SOLO TEMPO +" + getSoloTempoSpdPct() + "%", w - 12, 22);
+      ctx.fillText("Tempo Solo +" + getSoloTempoSpdPct() + "%", w - 14, y + 14);
     }
   }
 
@@ -5012,52 +5123,93 @@
     ctx.restore();
   }
 
-  // HUD mini unit (layar): HP, Shield, Break pips, Telegraph, nama.
+  function hudText(ctx, text, x, y, color, font) {
+    ctx.font = font;
+    ctx.textAlign = "center";
+    ctx.lineWidth = 3;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(5,10,18,0.9)";
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+  }
+
+  // HUD mini unit (layar): HP, Perisai, titik Break atau tanda "kebal", ancang-ancang. Nama musuh: drawEnemyNames;
+  // nama anggota regu tidak digambar (ada di panel regu).
   function drawUnitHud(ctx, u) {
     if (!u.alive) return;
     const foot = worldToScreen(u.x, u.y);
     const head = worldToScreen(u.x, u.y - unitHeight(u));
     const barW = u.isBoss ? 68 : 48;
     const barY = foot.y + 6;
+    const immune = u.side === "ENEMY" && isBreakImmune(u);
     ctx.fillStyle = "rgba(0,0,0,0.72)";
     ctx.fillRect(foot.x - barW / 2, barY, barW, 6);
     const hpRatio = clamp(u.hp / Math.max(1, u.maxHp), 0, 1);
     ctx.fillStyle = u.side === "ALLY" ? (hpRatio < 0.3 ? "#ff6b6b" : "#51cf66") : "#fa5252";
     ctx.fillRect(foot.x - barW / 2 + 1, barY + 1, Math.round((barW - 2) * hpRatio), 4);
+    B.hudRects.push({ uid: u.uid, side: u.side, kind: "bar", x: foot.x - barW / 2, y: barY, w: barW, h: u.side === "ENEMY" ? (immune ? 20 : 12) : 6 });
     if (u.shield > 0) {
       ctx.strokeStyle = "#74c0fc";
       ctx.lineWidth = 1.5;
       ctx.strokeRect(foot.x - barW / 2, barY, barW, 6);
     }
-    if (u.side === "ENEMY") {
+    if (u.side !== "ENEMY") return;
+    if (immune) {
+      hudText(ctx, "kebal", foot.x, barY + 18, "#ced4da", "bold 12px sans-serif");
+    } else {
       const pipSize = 6;
       const startX = foot.x - ((u.maxBreak * (pipSize + 2)) / 2);
       for (let p = 0; p < u.maxBreak; p++) {
         ctx.fillStyle = p < u.breakGauge ? "#ffd166" : "rgba(255,255,255,0.18)";
         ctx.fillRect(startX + p * (pipSize + 2), barY + 8, pipSize, 4);
       }
-      if (u.telegraph) {
-        ctx.fillStyle = "#ff4d4d";
-        ctx.font = "bold 12px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("⚠ " + u.telegraph.name, head.x, head.y - 8);
-      }
-      if (u.broken) {
-        ctx.fillStyle = "#ffd166";
-        ctx.font = "bold 11px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("BROKEN", head.x, head.y - (u.telegraph ? 22 : 8));
-      }
-    } else if (u.id === "sora" && u.stance === "TEMPEST") {
-      ctx.fillStyle = "#e599f7";
-      ctx.font = "bold 10px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("CHAIN " + u.chain + "/3", foot.x, barY + 18);
     }
-    ctx.fillStyle = "#e9ecef";
-    ctx.font = "10px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(u.name.slice(0, 12), foot.x, barY + (u.side === "ENEMY" ? 22 : 16));
+    const top = Math.max(head.y - 8, topInset() + 12);
+    if (u.telegraph) hudText(ctx, "⚠ " + u.telegraph.name, clamp(head.x, 70, (B.canvas.clientWidth || 360) - 70), top, "#ff8a8a", "bold 13px sans-serif");
+    if (u.broken) hudText(ctx, "Hancur", head.x, top + (u.telegraph ? 16 : 0), "#ffd166", "bold 13px sans-serif");
+  }
+
+  // Nama musuh selalu utuh: dilipat paling lebar NAME_W, lalu ditaruh di tempat pertama yang tidak menabrak
+  // bilah atau nama lain (bawah bilah, geser ke samping, atau di atas kepala).
+  const NAME_W = 124;
+  const NAME_LINE = 15;
+  function wrapName(ctx, name) {
+    const lines = [];
+    String(name).split(" ").forEach(function (word) {
+      const last = lines.length - 1;
+      if (last >= 0 && ctx.measureText(lines[last] + " " + word).width <= NAME_W) lines[last] += " " + word;
+      else lines.push(word);
+    });
+    return lines;
+  }
+
+  function drawEnemyNames(ctx, w, h) {
+    const font = "bold 13px sans-serif";
+    ctx.font = font;
+    B.enemies.filter(function (u) { return u.alive; }).sort(function (a, b) { return a.y - b.y; }).forEach(function (u) {
+      ctx.font = font;
+      const lines = wrapName(ctx, u.name);
+      const tw = Math.max.apply(null, lines.map(function (t) { return ctx.measureText(t).width; }));
+      const th = lines.length * NAME_LINE;
+      const foot = worldToScreen(u.x, u.y);
+      const head = worldToScreen(u.x, u.y - unitHeight(u));
+      const under = foot.y + 6 + (isBreakImmune(u) ? 22 : 14);
+      const spots = [[0, under], [26, under], [-26, under], [44, under], [-44, under], [0, head.y - th - 6], [0, foot.y - 4 - th]];
+      let rect = null;
+      for (let i = 0; i < spots.length; i++) {
+        const c = { uid: u.uid, side: "ENEMY", kind: "name", text: lines.join(" "),
+          x: clamp(foot.x + spots[i][0] - tw / 2, 4, w - 4 - tw), y: spots[i][1], w: tw, h: th };
+        if (c.y + th > h - 2 || c.y < topInset()) continue;
+        const hit = B.hudRects.some(function (o) {
+          return c.x < o.x + o.w + 2 && o.x < c.x + c.w + 2 && c.y < o.y + o.h && o.y < c.y + c.h;
+        });
+        if (!hit) { rect = c; break; }
+      }
+      if (!rect) rect = { uid: u.uid, side: "ENEMY", kind: "name", text: lines.join(" "), x: clamp(foot.x - tw / 2, 4, w - 4 - tw), y: Math.min(under, h - 2 - th), w: tw, h: th };
+      B.hudRects.push(rect);
+      lines.forEach(function (t, i) { hudText(ctx, t, rect.x + tw / 2, rect.y + (i + 1) * NAME_LINE - 3, "#f1f3f5", font); });
+    });
   }
 
   // Bantuan parry (parryAid, bawaan aktif): segitiga kecil di atas kepala target ketukan,
@@ -5182,7 +5334,7 @@
           r.resolved = true;
           r.grade = "MISS";
           Q.resolvedCount++;
-          spawnFloat(Q.actor, "MISS", "#adb5bd", 13);
+          spawnFloat(Q.actor, "MELESET", "#adb5bd", 13);
         }
       }
       if (Q.resolvedCount >= Q.rings.length) {
@@ -5220,7 +5372,46 @@
     }
   }
 
+  function findSora() {
+    return B.allies.concat(B.downed).find(function (u) { return u.id === "sora"; }) || null;
+  }
+
+  // Layar kalah (P0 5.9f): seluruh arena kelabu gelap, satu sorot dari atas ke Sora (satu-satunya yang berwarna).
+  function drawLoseLight(ctx, sora, w, h) {
+    const still = global.UI && typeof global.UI.motionOff === "function" && global.UI.motionOff();
+    const k = still || B.manualClock ? 1 : clamp((B.time - B.loseT) / 0.6, 0, 1);
+    const p = worldToScreen(sora.x, sora.y);
+    const v = B.view;
+    const rad = unitHeight(sora) * v.s * 0.72;
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.globalCompositeOperation = "saturation";
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "rgba(4,9,18,0.66)";
+    ctx.fillRect(0, 0, w, h);
+    const beam = ctx.createLinearGradient(0, 0, 0, p.y);
+    beam.addColorStop(0, "rgba(190,224,245,0.05)");
+    beam.addColorStop(1, "rgba(190,224,245,0.30)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(p.x - rad * 0.35, 0);
+    ctx.lineTo(p.x + rad * 0.35, 0);
+    ctx.lineTo(p.x + rad, p.y);
+    ctx.ellipse(p.x, p.y, rad, rad * 0.26, 0, 0, Math.PI);
+    ctx.closePath();
+    ctx.fill();
+    ctx.scale(v.s, v.s);
+    ctx.translate(-v.left, -v.top);
+    const po = playOffset();
+    ctx.translate(po.x, po.y);
+    drawUnitBody(ctx, sora);
+    ctx.restore();
+  }
+
   function renderFrame() {
+    renderParty();
     if (!B.canvas || !B.ctx) return;
     resizeCanvas();
     const ctx = B.ctx;
@@ -5234,6 +5425,8 @@
       if (br.height > 0 && br.top > cr.top && br.top < cr.bottom) effH = Math.max(200, br.top - cr.top - 6);
     }
     const target = computeView(w, effH);
+    const sora = B.losing ? findSora() : null;
+    if (sora && target.vw < WORLD_W) target.left = clamp(sora.homeX - target.vw / 2, 0, WORLD_W - target.vw);
     // Perubahan ukuran kanvas antar fase dihaluskan (tanpa lompatan).
     const prev = B.view;
     let v = target;
@@ -5244,6 +5437,7 @@
     } else {
       v = { s: target.s, top: target.top, vw: w / target.s, vh: h / target.s, left: (WORLD_W - w / target.s) / 2 };
     }
+    if (sora) v.left = target.left;
     B.view = v;
 
     ctx.save();
@@ -5274,8 +5468,18 @@
     if (layers) drawArenaLayer(ctx, layers[3]);
     ctx.restore();
 
+    if (sora) drawLoseLight(ctx, sora, w, h);
+    // Layar kalah dan panel hasil: arena saja, tanpa bilah, angka, dan banner.
+    if (sora || B.resultShown) {
+      B.hudRects = [];
+      ctx.restore();
+      return;
+    }
+
     // --- Lapis layar: HUD unit, efek, Bantuan parry, angka, banner ---
+    B.hudRects = [];
     for (let i = 0; i < drawOrder.length; i++) drawUnitHud(ctx, drawOrder[i]);
+    drawEnemyNames(ctx, w, h);
 
     for (let i = 0; i < B.slashes.length; i++) {
       const s = B.slashes[i];
@@ -5333,11 +5537,12 @@
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = "rgba(10,8,14,0.82)";
-      ctx.fillRect(0, h * 0.16, w, 34);
+      const by = topInset() + 26;
+      ctx.fillRect(0, by, w, 34);
       ctx.fillStyle = B.banner.color;
       ctx.font = "bold 14px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(B.banner.text, w / 2, h * 0.16 + 22);
+      ctx.fillText(B.banner.text, w / 2, by + 22, w - 16);
       ctx.restore();
     }
 
@@ -5365,6 +5570,8 @@
     B.elLog = document.getElementById("battle-log");
     B.elActions = document.getElementById("battle-actions");
     B.elParry = document.getElementById("battle-parry");
+    B.elPanel = document.getElementById("battle-panel");
+    B.elParty = B.elPanel ? document.getElementById("battle-party") : null;
     if (B.canvas) B.ctx = B.canvas.getContext("2d");
 
     if (listenersBound) return;
@@ -5463,12 +5670,12 @@
 
     const msg = B.duel ? (outcome === "WIN" ? "Duel dimenangkan!" : outcome === "DEFEAT" ? "Duel berakhir: Sora mencapai batas." : "Duel berakhir.")
       : outcome === "WIN"
-      ? "MENANG! EXP +" + B.expTotal + " · Koin +" + B.coinsTotal
+      ? "MENANG!"
       : outcome === "FLEE" ? "Berhasil melarikan diri."
-      : B.soraFellIronman ? "KALAH! Sora gugur — perjalanan Mode Aeterna berakhir." : "KALAH! Seluruh party tumbang.";
+      : B.soraFellIronman ? "KALAH! Sora gugur. Perjalanan Mode Aeterna berakhir." : "KALAH! Seluruh regu tumbang.";
     const fallenMsg = announceFallen();
     setLog(msg + (fallenMsg ? " " + fallenMsg : ""));
-    showBanner(outcome === "WIN" ? "VICTORY" : outcome, outcome === "WIN" ? "#69db7c" : "#ff6b6b");
+    showBanner(outcome === "WIN" ? "MENANG" : outcome === "FLEE" ? "KABUR" : "KALAH", outcome === "WIN" ? "#69db7c" : "#ff6b6b");
     // Jingle (D119). Tanpa jingle: kabur, gelombang bukan terakhir (silentWin), kalah duel, dan kalah lunak
     // (kecuali kalah lunak itu mengakhiri run).
     const encJ = B.encounter || {};
@@ -5511,8 +5718,11 @@
     // Kalah biasa: tawarkan Ulangi / Mundur. Sampai pemain memilih Mundur, tidak ada hasil yang diterapkan.
     const retry = outcome === "DEFEAT" ? getRetryMode() : "NONE";
     if (retry !== "NONE") {
-      setLog("KALAH! Seluruh party tumbang. Ulangi pertarungan, atau mundur ke tempat aman?");
       B.retryChoice = { mode: retry, payload: payload, shown: false };
+      B.losing = true;
+      B.loseT = B.time;
+      B.banner = null;
+      renderActions();
       B.finishTimerId = setTimeout(function () {
         B.finishTimerId = 0;
         if (!B.retryChoice) return;
@@ -5538,16 +5748,38 @@
     return mode === "SELF" && (isDevTest() || B.retrySnapshot) ? "SELF" : "NONE";
   }
 
+  // Layar kalah (P0 5.9f), di atas arena kelabu. Tombolnya redup dulu, baru aktif saat shown (±1 detik).
   function renderRetryChoice() {
-    if (!B.retryChoice.shown) return;
     B.elActions.hidden = false;
     B.elActions.style.display = "";
-    const again = makeBtn("Ulangi pertarungan", "primary", retryBattle);
-    const leave = makeBtn("Mundur", "ghost", withdrawBattle);
-    again.id = "battle-retry";
-    leave.id = "battle-withdraw";
+    const add = function (tag, cls, text) {
+      const el = document.createElement(tag);
+      el.className = cls;
+      el.textContent = text;
+      B.elActions.appendChild(el);
+    };
+    add("h2", "lose-title", "Kalah");
+    add("p", "lose-sub", "Seluruh regu tumbang");
+    const ready = B.retryChoice.shown;
+    const again = makeBtn("Ulangi pertarungan", "primary big", retryBattle, !ready);
+    const leave = makeBtn("Mundur", "", askWithdraw, !ready);
+    if (ready) {
+      again.id = "battle-retry";
+      leave.id = "battle-withdraw";
+    }
     B.elActions.appendChild(again);
     B.elActions.appendChild(leave);
+    add("p", "lose-note", "Mundur: kembali ke tempat aman, HP dan FP pulih 50%");
+  }
+
+  // Mundur ditanya sekali lagi; batal = tetap di layar kalah.
+  function askWithdraw() {
+    const choice = B.retryChoice;
+    if (!choice || !choice.shown) return;
+    if (!global.UI || typeof global.UI.confirm !== "function") { withdrawBattle(); return; }
+    global.UI.confirm("Mundur ke tempat aman? HP dan FP pulih 50%, tanpa kehilangan barang.", function (yes) {
+      if (yes && B.retryChoice === choice) withdrawBattle();
+    });
   }
 
   // Ulangi: keadaan party sebelum laga dikembalikan, laga yang sama dibangun ulang dari awal. Percobaan yang gagal
@@ -5574,12 +5806,15 @@
     completeBattle(choice.payload, 0);
   }
 
-  // Terapkan hasil ke Sistem TEPAT SATU KALI (finishBattle dijaga phase ENDED), lalu beri tahu pemanggil.
-  // encounter.holdResult (Trap Zone): hasil WIN tidak diterapkan di sini; pemanggil yang menerapkannya nanti.
+  // Terapkan hasil ke Sistem TEPAT SATU KALI (finishBattle dijaga phase ENDED), tampilkan panel hasil bila menang
+  // (P0 3.4), lalu beri tahu pemanggil.
+  // encounter.holdResult (Trap Zone): hasil WIN tidak diterapkan di sini. Gelombang terakhir membawa
+  // encounter.settle(payload): pemanggil menerapkan semua gelombang dan mengembalikan { summary } gabungannya.
   function completeBattle(payload, delayMs) {
     let applied = null;
     if (payload.outcome === "WIN" && B.encounter && B.encounter.holdResult) {
       payload.held = true;
+      if (typeof B.encounter.settle === "function") applied = B.encounter.settle(payload) || null;
     } else if (isDevTest()) {
       applied = { ok: true, devTest: true, message: "Tempur uji: hasil tidak disimpan." };
     } else if (global.Sistem && global.Sistem.state && typeof global.Sistem.applyBattleResult === "function") {
@@ -5593,11 +5828,23 @@
 
     const cb = B.onFinish;
     const capturedSession = B.sessionId;
-    B.finishTimerId = setTimeout(function () {
-      B.finishTimerId = 0;
+    const enc = B.encounter || {};
+    const big = !!enc.bigWin || B.enemies.some(function (e) { return !!BOSS_TIERS[e.tier]; });
+    const close = function () {
       if (B.sessionId !== capturedSession) return;
       Tempur.stop();
       if (typeof cb === "function") cb(payload, applied);
+    };
+    B.finishTimerId = setTimeout(function () {
+      B.finishTimerId = 0;
+      if (B.sessionId !== capturedSession) return;
+      const summary = payload.outcome === "WIN" && !payload.duel && applied ? applied.summary : null;
+      if (summary && global.UI && typeof global.UI.battleResult === "function") {
+        B.resultShown = true;
+        global.UI.battleResult(summary, { big: big }, close);
+      } else {
+        close();
+      }
     }, delayMs);
   }
 
@@ -5753,14 +6000,16 @@
       layoutUnits();
       initCTB();
       renderTimeline();
+      renderParty();
+      renderActions();
       playBGM(enc.isBoss ? "boss" : "battle");
       // Sesudah playBGM: jingle laga sebelumnya berhenti dan yang langsung main adalah BGM laga ini.
       if (global.AudioFX && typeof global.AudioFX.stopJingle === "function") {
         try { global.AudioFX.stopJingle(); } catch (_) {}
       }
 
-      const scaleTxt = "Skala Party " + B.allies.length + "p (HP x" + getDynamicScale(B.allies.length).toFixed(2) + ")";
-      setLog("Pertarungan dimulai! " + scaleTxt + (B.isSolo ? " · Solo Tempo SPD +" + getSoloTempoSpdPct() + "%" : ""));
+      const scaleTxt = B.allies.length > 1 ? "HP musuh x" + getDynamicScale(B.allies.length).toFixed(2) + " (regu " + B.allies.length + ")." : "";
+      setLog(("Pertarungan dimulai! " + scaleTxt + (B.isSolo ? "Bertarung sendiri: SPD +" + getSoloTempoSpdPct() + "%." : "")).trim());
 
       B.rafId = requestAnimationFrame(loop);
       scheduleNextTurn(420);
@@ -5774,6 +6023,10 @@
         B.rafId = 0;
       }
       resetBattleState();
+      B.partySig = "";
+      B.hudRects = [];
+      if (B.elPanel) B.elPanel.classList.remove("sub", "lose");
+      if (global.UI && typeof global.UI.closeBattleResult === "function") global.UI.closeBattleResult();
       if (B.elActions) B.elActions.innerHTML = "";
       if (B.elParry) {
         B.elParry.hidden = true;
@@ -5834,6 +6087,10 @@
       nextTurn: function () { B.manualPendingTurn = 0; advanceTurn(); },
       killEnemies: function () {
         B.enemies.forEach(function (e) { if (e.alive) dealDamageToUnit(e, e.hp + (e.shield || 0) + 1, { ignoreArmor: true }); });
+        return checkBattleEnd();
+      },
+      killAllies: function () {
+        B.allies.forEach(function (a) { if (a.alive) dealDamageToUnit(a, a.hp + (a.shield || 0) + 1, { ignoreArmor: true }); });
         return checkBattleEnd();
       },
       buildBeatSchedule: buildBeatSchedule,

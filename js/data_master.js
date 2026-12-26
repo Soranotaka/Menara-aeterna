@@ -110,6 +110,24 @@
     "windowMs": 25,
     "fp": 1
   },
+  // Kalimat layar Mundur (P0 6.1), menurut Sistem.getDefeatPoint().messageKey. {kota} = ZONES[z].townName.
+  "DEFEAT_TEXTS": {
+    "VILLAGE": "Aku siuman di kamar penginapan desa. Napasku mulai teratur lagi.",
+    "TOWN": "Aku sudah kembali di Kota {kota}. Sebaiknya aku periksa perlengkapanku.",
+    "DUNGEON_GATE": "Aku membuka mata di depan gerbang Dungeon. Aku belum boleh menyerah.",
+    "LABYRINTH_STAIRS": "Aku siuman tepat di depan tangga Labirin. Angin dataran terasa dingin.",
+    "RECOVERY": "HP dan FP pulih 50%"
+  },
+  // Bingkai potret kecil (P0 5.9f), diukur pada assets/portraits/<id>_normal.webp (512 x 512 piksel):
+  // top = puncak rambut, x dan y = tengah kepala. Dipakai semua potret kecil lewat UI.faceEl.
+  "PORTRAIT_FRAMES": {
+    "sora": { "top": 30, "x": 256, "y": 154 },
+    "toma": { "top": 38, "x": 246, "y": 148 },
+    "nata": { "top": 40, "x": 257, "y": 146 },
+    "shiori": { "top": 52, "x": 254, "y": 156 },
+    "kensei": { "top": 63, "x": 244, "y": 160 },
+    "bento": { "top": 33, "x": 253, "y": 160 }
+  },
   // Kuda-kuda Sora (P0 10.15): dmgMult ke semua damage Sora, dmgTakenMult ke semua damage serangan musuh ke Sora.
   "STANCES": {
     "BALANCED": {
