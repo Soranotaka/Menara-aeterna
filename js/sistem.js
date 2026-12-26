@@ -1204,9 +1204,15 @@
   }
 
   function getDerivedStats(charId) {
+    return computeDerivedStats(charId, null);
+  }
+
+  // Rumus getDerivedStats. charObj (opsional) = salinan tokoh yang diandaikan (previewEquip); kosong = tokoh di state.
+  // Hanya membaca.
+  function computeDerivedStats(charId, charObj) {
     const st = ensureState();
     const D = getData();
-    const c = st.roster[charId];
+    const c = charObj || st.roster[charId];
     const pouchBase = getPouchBase();
     if (!c) {
       return {
@@ -2071,7 +2077,7 @@
 
     // Sinkronkan leftHand Sora otomatis
     if (charId === "sora" && gear.slot === "offhand") {
-      c.leftHand = gear.subtype === "off_sword" ? "DUAL" : "SHIELD";
+      c.leftHand = leftHandForOffhand(gear);
     }
 
     syncCharacterVitals(charId, false);
@@ -2080,6 +2086,80 @@
     refreshHUD();
     return { ok: true, equipped: gear };
   }
+
+  // Pratinjau memasang gear dari tas (RU-1). Hanya membaca: ok/message dari canEquip, before/after dari rumus
+  // getDerivedStats dengan salinan tokoh yang sudah memakai gear itu. after = null bila tidak boleh dipakai.
+  function previewEquip(charId, gearUid) {
+    const st = ensureState();
+    if (!st) return Object.assign(noActiveRun(), { before: null, after: null });
+    const c = st.roster[charId];
+    if (!c) return { ok: false, message: "Karakter tidak dikenal.", before: null, after: null };
+    const before = getDerivedStats(charId);
+    const gear = st.inventory.gearBag.find((g) => g.uid === gearUid);
+    if (!gear) return { ok: false, message: "Gear tidak ditemukan di tas.", before, after: null };
+    const allowed = canEquip(charId, gear);
+    if (!allowed.ok) return { ok: false, message: allowed.message, before, after: null };
+
+    const worn = Object.assign({}, c, { equip: Object.assign({}, c.equip, { [gear.slot]: gear }) });
+    if (charId === "sora" && gear.slot === "offhand") worn.leftHand = leftHandForOffhand(gear);
+    return { ok: true, message: allowed.message, before, after: computeDerivedStats(charId, worn) };
+  }
+
+  function leftHandForOffhand(gear) {
+    return gear.subtype === "off_sword" ? "DUAL" : "SHIELD";
+  }
+
+  const LEFT_HAND_NAMES = { FREE_HAND: "Tangan Kosong", SHIELD: "Gaya Perisai", DUAL: "Dua Bilah" };
+
+  // Gaya tangan kiri dan kuda-kuda Sora yang sedang berlaku (RU-1). Hanya membaca.
+  // leftHand.bonus: jumlah pasif ber-activeWhenLeftHand yang aktif sekarang (aturan forEachOwnPassiveEffect).
+  // stances: desc tingkat yang berlaku; tingkat yang tidak ada memakai tingkat tertinggi di bawahnya (sama dengan
+  // Tempur getStanceTierDef). Kuda-kuda dua bilah tidak ikut sebelum DUAL_WIELDER terbuka.
+  function getSoraStyleInfo() {
+    const st = ensureState();
+    if (!st) return null;
+    const D = getData();
+    const sora = st.roster.sora;
+    const style = sora.leftHand || "FREE_HAND";
+
+    const sum = {};
+    const add = (key, v) => { if (v) sum[key] = (sum[key] || 0) + v; };
+    forEachOwnPassiveEffect(D, "sora", sora, (e, lv, def) => {
+      if (!def.activeWhenLeftHand) return;
+      const statMod = e.tag === "PASSIVE_HOOK" && e.trigger === "STAT_MOD";
+      if (!statMod && e.tag !== "PARRY_MOD") return;
+      STYLE_BONUS_TEXT.forEach((b) => { if (b.stat === statMod) add(b.key, passiveLvValue(e, b.key, lv)); });
+    });
+    const parts = STYLE_BONUS_TEXT.filter((b) => sum[b.key]).map((b) => b.text.replace("%n", sum[b.key]));
+
+    const tier = getDerivedStats("sora").stanceTier;
+    const stances = {};
+    Object.keys(D.STANCES).forEach((id) => {
+      if (D.STANCES[id].reqDualWield && !st.flags.DUAL_WIELDER) return;
+      const tiers = D.STANCES[id].tiers || {};
+      for (let n = tier; n >= 1; n--) {
+        if (tiers[String(n)]) { stances[id] = tiers[String(n)].desc; break; }
+      }
+    });
+    return {
+      leftHand: { name: LEFT_HAND_NAMES[style] || style, bonus: parts.length ? parts.join(" · ") : "Belum ada bonus." },
+      stances
+    };
+  }
+
+  // Kunci efek pasif gaya tangan kiri dan tulisannya. stat: true = STAT_MOD, false = PARRY_MOD.
+  const STYLE_BONUS_TEXT = [
+    { key: "atkPct", stat: true, text: "ATK +%n%" },
+    { key: "defPct", stat: true, text: "DEF +%n%" },
+    { key: "maxHpPct", stat: true, text: "Max HP +%n%" },
+    { key: "spd", stat: true, text: "SPD +%n" },
+    { key: "critPct", stat: true, text: "CRIT +%n%" },
+    { key: "evaPct", stat: true, text: "EVA +%n%" },
+    { key: "resPct", stat: true, text: "RES +%n%" },
+    { key: "windowMs", stat: false, text: "Waktu tangkis +%n ms" },
+    { key: "ripostePowerPct", stat: false, text: "Riposte +%n%" },
+    { key: "failMitigatePct", stat: false, text: "Damage gagal tangkis -%n%" }
+  ];
 
   function unequipGear(charId, slot) {
     const st = ensureState();
@@ -4877,6 +4957,8 @@
     getUsableWeaponTypes,
     equipGear,
     unequipGear,
+    previewEquip,
+    getSoraStyleInfo,
     setSoraStance,
     setSoraLeftHand,
 
