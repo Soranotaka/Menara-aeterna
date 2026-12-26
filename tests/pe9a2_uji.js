@@ -207,9 +207,11 @@ function installTools() {
 
   // ------------------------------------------------------------------ A-F: data
   console.log("A-F. Isi peta");
-  // Enam peta PE-9b diperiksa di pe9b_uji.js; di sini hanya dipastikan tidak ada peta lain.
+  // Enam peta PE-9b diperiksa di pe9b_uji.js; sembilan peta kota dan desa di kota_uji.js. Di sini hanya dipastikan tidak
+  // ada peta lain.
   const PE9B = ["floor_6", "floor_7", "floor_8", "floor_9", "md_z1_2", "labyrinth_l10"];
-  check("Tepat 7 peta final PE-9a-2 dan 6 peta PE-9b termuat", J(Object.keys(maps).sort()) === J(IDS.concat(PE9B).sort()), Object.keys(maps));
+  const SAFE = ["town_z1", "village_2", "village_3", "village_4", "village_6", "village_7", "village_8", "village_9", "village_9_hall"];
+  check("Tepat 7 peta final PE-9a-2, 6 peta PE-9b, dan 9 peta kota dan desa termuat", J(Object.keys(maps).sort()) === J(IDS.concat(PE9B, SAFE).sort()), Object.keys(maps));
   const LIMIT = { FLOOR: 96, MINI_DUNGEON: 38, DUNGEON_L5: 48 };
   IDS.forEach((id) => {
     const m = maps[id], s = SPEC[id], bad = [], all = m.objects.map((o) => Object.assign({ type: o.kind }, o)).concat(m.npcs.map((n) => Object.assign({ type: "NPC" }, n)));
@@ -417,13 +419,15 @@ function installTools() {
   };
   const talk = await ev(async (list) => {
     const P = __p, out = { t: {}, vil: [] }; P.fresh();
-    const say = async (map, id) => { const o = P.obj(id); await P.go({ mapId: map, spawn: { col: o.c, row: o.r } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); const lines = await P.balloon(); await P.free(); return lines; };
-    for (const map of Object.keys(list)) { await P.go({ mapId: map }); if (Roaming.getMapInfo().objects.some((o) => /^npc_villager/.test(o.id))) out.vil.push(map); for (const id of Object.keys(list[map])) out.t[id] = await say(map, id); }
+    // Kota dan desa bertingkat: orangnya padat, jadi berdiri di sel sebelahnya sambil menghadap (peta lama Zona 2: di selnya).
+    const beside = (o) => { const m = Roaming.getMapInfo(); if (m.engine !== "TIERED") return { col: o.c, row: o.r }; const s = [[0, 1, "UP"], [-1, 0, "RIGHT"], [1, 0, "LEFT"], [0, -1, "DOWN"]].find(([x, y]) => m.walkable[o.r + y][o.c + x] === "." && m.heights[o.r + y][o.c + x] === m.heights[o.r][o.c]); return { col: o.c + s[0], row: o.r + s[1], dir: s[2] }; };
+    const say = async (map, id) => { const o = P.obj(id); await P.go({ mapId: map, spawn: beside(o) }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); const lines = await P.balloon(); await P.free(); return lines; };
+    for (const map of Object.keys(list)) { await P.go({ mapId: map }); if (Roaming.getMapInfo().objects.some((o) => /^npc_villager_f\d+$/.test(o.id))) out.vil.push(map); for (const id of Object.keys(list[map])) out.t[id] = await say(map, id); }
     await P.go({ mapId: "village_12" }); out.z2 = [P.obj("npc_villager_f12") !== undefined, await say("village_12", "npc_elder_f12")];
     return out;
   }, TALK);
   const wrong = []; Object.keys(TALK).forEach((m) => Object.keys(TALK[m]).forEach((id) => { const [first, n] = TALK[m][id], t = talk.t[id] || []; if (t.length !== n || !t[0].includes(": " + first) || (/elder/.test(id) && !/^Sesepuh Desa: /.test(t[0])) || t.some((x) => SECRET.test(x))) wrong.push([id, t]); }));
-  check("Lima NPC kota dan 14 NPC desa Zona 1 memakai talk baru; Sesepuh Desa; tanpa npc_villager", !wrong.length && !talk.vil.length, [wrong, talk.vil]);
+  check("Lima NPC kota dan 14 NPC desa Zona 1 memakai talk baru; Sesepuh Desa; tanpa npc_villager lama", !wrong.length && !talk.vil.length, [wrong, talk.vil]);
   check("Zona 2 tidak berubah: Tetua Desa, teks lama, dan warga masih ada", talk.z2[0] && J(talk.z2[1]) === J(["Tetua Desa: Selamat datang di desa Lantai 12. Beristirahatlah sebelum melanjutkan."]), talk.z2);
 
   // ------------------------------------------------------------------ H

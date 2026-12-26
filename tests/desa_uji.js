@@ -95,10 +95,30 @@ function startServer() {
     }, [mapType, floor, spawn || undefined]);
     await sleep(250);
   };
-  // Menekan tombol aksi peta di petak sebelah kiri objek (jalur pemain sungguhan).
+  // Sel pijak pemain di sebuah layanan: yang menempel tapak bangunannya, setingkat, dan tercapai dari titik muncul.
+  const standAt = (info, o) => {
+    const seen = new Set(), s = info.spawns.default, queue = [[s.c, s.r]], stair = (c, r) => info.stairs.some((x) => x.c === c && x.r === r);
+    seen.add(s.c + "," + s.r);
+    while (queue.length) {
+      const [c, r] = queue.shift();
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dc, dr]) => {
+        const C = c + dc, R = r + dr, k = C + "," + R;
+        if (seen.has(k) || (info.walkable[R] || "")[C] !== ".") return;
+        if (info.heights[R][C] !== info.heights[r][c] && !(dr === -1 && stair(c, r)) && !(dr === 1 && stair(C, R))) return;
+        seen.add(k);
+        queue.push([C, R]);
+      });
+    }
+    const left = o.c - Math.floor(o.foot.w / 2), cells = [];
+    for (let i = 0; i < o.foot.h; i++) cells.push([left - 1, o.r - i, "RIGHT"], [left + o.foot.w, o.r - i, "LEFT"]);
+    for (let i = 0; i < o.foot.w; i++) cells.push([left + i, o.r + 1, "UP"], [left + i, o.r - o.foot.h, "DOWN"]);
+    const at = cells.find(([c, r]) => seen.has(c + "," + r) && info.heights[r][c] === info.heights[o.r][o.c]);
+    return { seen, at: at && { col: at[0], row: at[1], dir: at[2] } };
+  };
+  // Menekan tombol aksi peta di sel yang menempel bangunannya (jalur pemain sungguhan).
   const press = async (floor, id) => {
-    const o = await page.evaluate((id) => Roaming.getMapInfo().objects.find((x) => x.id === id), id);
-    await enter("VILLAGE", floor, { col: o.c - 1, row: o.r, dir: "RIGHT" });
+    const info = await page.evaluate(() => Roaming.getMapInfo());
+    await enter("VILLAGE", floor, standAt(info, info.objects.find((x) => x.id === id)).at);
     await settle();
     await page.evaluate(() => { document.getElementById("modal-root").hidden = true; Roaming.resume(); });
     await page.waitForFunction(() => !document.getElementById("btn-roam-act").disabled, null, { timeout: 5000 }).catch(() => {});
@@ -131,22 +151,18 @@ function startServer() {
     const info = await page.evaluate(() => Roaming.getMapInfo());
     const m = info.objects.find((o) => o.id === "obj_fac_market_v" + f);
     const q = info.objects.find((o) => o.id === "obj_fac_quest_v" + f);
-    const seen = new Set(), queue = Object.values(info.spawns).map((s) => [s.c, s.r]);
-    const taken = new Set(info.objects.filter((o) => o !== m && o !== q).map((o) => o.c + "," + o.r));
-    queue.forEach(([c, r]) => seen.add(c + "," + r));
-    while (queue.length) {
-      const [c, r] = queue.shift();
-      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dc, dr]) => {
-        const k = (c + dc) + "," + (r + dr);
-        if (seen.has(k) || (info.walkable[r + dr] || "")[c + dc] !== ".") return;
-        seen.add(k);
-        queue.push([c + dc, r + dr]);
-      });
-    }
-    const good = (o) => o && seen.has(o.c + "," + o.r) && seen.has((o.c - 1) + "," + o.r) && !taken.has(o.c + "," + o.r) &&
-      !(o.c >= 10 && o.c <= 13) && Object.values(info.spawns).every((s) => s.c !== o.c || s.r !== o.r);
+    // Bangunan bertapak 3x2 dan padat: "tercapai" = dari sel penempelnya; "di luar jalan" = tidak ada selnya yang
+    // menutup titik muncul, dan gerbang desa tetap tercapai.
+    const foot = (o) => { const out = []; for (let y = 0; y < o.foot.h; y++) for (let x = 0; x < o.foot.w; x++) out.push((o.c - Math.floor(o.foot.w / 2) + x) + "," + (o.r - y)); return out; };
+    const taken = new Set(info.objects.filter((o) => o !== m && o !== q && o.visible).flatMap(foot));
+    const gate = info.objects.find((o) => o.type === "VILLAGE_EXIT");
+    const good = (o) => {
+      if (!o) return false;
+      const { seen, at } = standAt(info, o);
+      return Boolean(at) && foot(o).every((k) => !taken.has(k) && Object.values(info.spawns).every((s) => s.c + "," + s.r !== k)) && seen.has(gate.c + "," + (gate.r - 1));
+    };
     check("desa " + f + ": Pasar dan Papan Quest ada, tercapai, di luar jalan, tidak bertumpuk",
-      good(m) && good(q) && (m.c !== q.c || m.r !== q.r) && !info.objects.some((o) => /forge/.test(o.id)), { m, q });
+      good(m) && good(q) && !foot(m).some((k) => foot(q).includes(k)) && !info.objects.some((o) => /forge/.test(o.id)), { m, q });
     const pm = await press(f, "obj_fac_market_v" + f);
     check("desa " + f + ": Pasar membuka panel market tab Beli tanpa Tempa",
       pm.open && J(pm.shown) === J(["panel-market"]) && pm.on === "PASAR" && pm.tabs.includes("JUAL") && !pm.tabs.includes("TEMPA"), pm);

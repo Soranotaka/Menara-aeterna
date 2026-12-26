@@ -87,7 +87,7 @@ async function openGame(b, w, h) {
 // ---------------------------------------------------------------------------- 1. Waktu di Sistem
 async function partTime(g) {
   console.log("1. Waktu (Sistem)");
-  check("BUILD v3.13-79", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-79";'));
+  check("BUILD v3.13-80", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-80";'));
   const r = await g.ev(() => {
     const S = Sistem, out = {};
     __p.fresh(); out.fresh = [S.state.meta.version, __p.W().timeOfDay, __p.raw().world.timeOfDay];
@@ -206,7 +206,8 @@ async function partLight(g) {
   });
   const L = "DAY DUSK NIGHT ", D = "DUNGEON DUNGEON DUNGEON ";
   check("Tabel suasana: kota, desa, lantai (mesin baru dan lama), floor_5 bawaan senja, dungeon tetap", J(r.mood) === J({ town_z1: L, village_2: L, floor_1: L, floor_5: "DUSK DUSK NIGHT ", floor_9: L, md_z1_1: D, md_z1_2: D, dungeon_l5: D, labyrinth_l10: D }), r.mood);
-  check("Zona 1: hanya floor_5 yang light DUSK", J(r.light) === J({ floor_1: "DAY", floor_2: "DAY", floor_3: "DAY", floor_4: "DAY", floor_5: "DUSK", md_z1_1: "DUNGEON", dungeon_l5: "DUNGEON", floor_6: "DAY", floor_7: "DAY", floor_8: "DAY", floor_9: "DAY", md_z1_2: "DUNGEON", labyrinth_l10: "DUNGEON" }), r.light);
+  check("Zona 1: hanya floor_5 yang light DUSK", J(r.light) === J({ floor_1: "DAY", floor_2: "DAY", floor_3: "DAY", floor_4: "DAY", floor_5: "DUSK", md_z1_1: "DUNGEON", dungeon_l5: "DUNGEON", floor_6: "DAY", floor_7: "DAY", floor_8: "DAY", floor_9: "DAY", md_z1_2: "DUNGEON", labyrinth_l10: "DUNGEON",
+    town_z1: "DAY", village_2: "DAY", village_3: "DAY", village_4: "DAY", village_6: "DAY", village_7: "DAY", village_8: "DAY", village_9: "DAY", village_9_hall: "INDOOR" }), r.light);
   check("Malam: satu isian rata selebar layar; teks peta digambar sesudahnya", [r.f5, r.f5l, r.town, r.townl].every((x) => x.night && x.full && x.textAfter), r);
   check("Lampu: menyala di FULL, mati di LITE; warna malam tetap di LITE", r.f5.lamp && r.town.lamp && !r.f5l.lamp && !r.townl.lamp && r.f5l.night, r);
   check("Siang tanpa lapisan malam; dungeon tanpa lapisan malam, gambarnya sama siang dan malam", !r.day.night && !r.dun.night && !r.lab.night && r.same, r);
