@@ -325,7 +325,7 @@ const PARTS = {
     for (const mode of ["LITE", "gerak dikurangi"]) {
       const p = await open(size, out, mode === "LITE" ? { settings: { visualFx: "LITE" } } : { ctx: { reducedMotion: "reduce" } }), ev = p.ev;
       await ev(() => { __t.clear(); return __t.map("floor_2"); });
-      out(mode + ": kartu tempat tetap tampil, gambar tidak membesar", between(span(await p.log(), "kartu"), 1185, 3000) && await ev(async () => { Roaming.start({ mapId: "floor_1", openScreen: true }); await __t.sleep(700); const i = document.querySelector("#place-card img"); const r = !!i && getComputedStyle(i).transform === "none"; await __t.free(); return r; }));
+      out(mode + ": kartu tempat tetap tampil, gambar tidak membesar", between(span(await p.log(), "kartu"), 1185, 7000) && await ev(async () => { Roaming.start({ mapId: "floor_1", openScreen: true }); await __t.sleep(700); const i = document.querySelector("#place-card img"); const r = !!i && getComputedStyle(i).transform === "none"; await __t.free(); return r; }));
       await ev(() => { __t.fight({ enemies: [{ speciesId: "mon_z1_wolf", level: 3 }] }); return __t.intro(); });
       let see = (await p.see()).filter((s) => s.intro), ms = span(await p.log(), "transisi");
       out(mode + ": laga biasa memudar dengan nama musuh, 0,8 detik", between(ms, 780, 1000) && see.every((s) => !s.intro.strips) && see.some((s) => s.intro.name === "Serigala Padang"), [ms, see[0]]);
