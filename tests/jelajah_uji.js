@@ -122,7 +122,7 @@ async function openGame(browser, base, size, errors, scale) {
 // ---------------------------------------------------------------------------- 1. Penyimpanan
 async function partSave(g) {
   console.log("1. Penyimpanan (world.exploredMaps)");
-  check("BUILD v3.13-77", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-77";'));
+  check("BUILD v3.13-78", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-78";'));
   let r = await g.ev(() => {
     __p.fresh();
     const out = { ver: Sistem.state.meta.version, fresh: JSON.stringify(__p.W().exploredMaps), time: __p.W().timeOfDay, empty: Sistem.getExplored("floor_1") };

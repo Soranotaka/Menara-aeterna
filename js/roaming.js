@@ -1929,6 +1929,28 @@
       );
     }
 
+    // Desa Lantai 8 dan 9: tokoh cerita Arc 2 (AR-2b Bagian 2), di sisi kiri lapangan supaya jalan tetap kosong.
+    if (floor === 8) {
+      data.objects.push({
+        id: 'masaru', type: 'NPC', charId: 'npc_player', name: 'Masaru',
+        c: 8, r: 12, dir: 'RIGHT', hideFlag: 'F8_DUEL_WON',
+        talk: [
+          'Jangan cuma lewat di pinggir alun-alun. Kalau kau tidak menyembunyikan apa pun, bicara langsung di depanku.',
+          'Seluruh desa ini menunggu jawabanmu.'
+        ],
+        label: 'Bicara: Masaru'
+      });
+    }
+    // Kensei baru hilang di akhir rapat besar: bila aplikasi ditutup di tengahnya, rapat bisa diulang.
+    if (floor === 9) {
+      data.objects.push({
+        id: 'kensei', type: 'NPC', charId: 'kensei', name: 'Kensei',
+        c: 8, r: 12, dir: 'RIGHT', hideFlag: 'F9_READY_L10',
+        talk: ['Celah Timur ada di sisi kanan dataran Lantai 9. Tolong bantu Toma dan Makoto membawa tiga perintis itu pulang.'],
+        label: 'Bicara: Kensei'
+      });
+    }
+
     applySafeNpcTalk(data.objects);
 
     if (hasWarp) {

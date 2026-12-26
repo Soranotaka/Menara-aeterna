@@ -138,7 +138,7 @@ const only = (h, t) => h.file.length === 1 && h.file[0] === t && !h.tone;
   w = world({}); await w.tap(); w.fx.playBGM("town"); await w.flush(); w.fx.playBGM("town"); await w.tap(); w.show();
   h = await w.heard(); check("Lagu sama yang sudah berbunyi tidak dimulai ulang", only(h, "town") && w.els.length === 1, [h, w.els.length]);
 
-  const files = ["cerita_arc1", "cerita_engine", "roaming", "tempur", "peta_z1"].map((f) => fs.readFileSync(path.join(ROOT, "js", f + ".js"), "utf8")).join("\n");
+  const files = ["cerita_arc1", "cerita_arc2", "cerita_engine", "roaming", "tempur", "peta_z1"].map((f) => fs.readFileSync(path.join(ROOT, "js", f + ".js"), "utf8")).join("\n");
   const used = [...new Set([...files.matchAll(/type: "bgm", track: "(\w+)"|playBGM\(['"](\w+)['"]|\bbgm: ['"](\w+)['"]/g)].map((m) => m[1] || m[2] || m[3]))].filter((t) => t !== "none");
   check("Hanya lagu P0 Bab 5.5 yang dipakai: " + used.sort().join(", "), used.length >= 6 && used.every((t) => ["town", "village", "explore", "dungeon", "battle", "boss", "tension", "title"].includes(t)), used);
 
