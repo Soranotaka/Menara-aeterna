@@ -61,7 +61,7 @@ function helpers() {
   const src = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 
   console.log("1. Data dan batas pouch");
-  check("BUILD v3.13-76, versi save tetap 3.12", src("sw.js").includes('const BUILD = "v3.13-76";') && /SAVE_VERSION = "3\.12"/.test(src("js/sistem.js")));
+  check("BUILD v3.13-77, versi save tetap 3.12", src("sw.js").includes('const BUILD = "v3.13-77";') && /SAVE_VERSION = "3\.12"/.test(src("js/sistem.js")));
   const s1 = await ev(() => {
     const H = __k, D = AeternaData, out = { limits: D.BAG_LIMITS, item: Object.assign({}, D.CONSUMABLES.revive_item), belt: [] };
     out.text = [typeof out.item.name, typeof out.item.desc]; delete out.item.name; delete out.item.desc;
@@ -307,7 +307,7 @@ function helpers() {
     await free(); out.f5 = [bag().potion >= 1, bag().bandage >= 1, bag().revive_item, H.st().world.coins >= c + 140];
     return out;
   });
-  eq("Hanya obj_chest_f3_3 dan obj_chest_f5_1", s9.all.sort(), ["obj_chest_f3_3 x1", "obj_chest_f5_1 x1"]);
+  eq("Hanya obj_chest_f3_3, obj_chest_f5_1, dan obj_chest_f8_3 (PE-9b)", s9.all.sort(), ["obj_chest_f3_3 x1", "obj_chest_f5_1 x1", "obj_chest_f8_3 x1"]);
   check("Tidak dari quest", s9.quest === false);
   eq("obj_chest_f3_3: 50 koin, 1 Antidote, 1 Barang Kebangkitan", s9.f3, [50, 1, 1]);
   eq("obj_chest_f5_1 (sesudah jebakan): isi lama dan 1 Barang Kebangkitan", s9.f5, [true, true, 1, true]);

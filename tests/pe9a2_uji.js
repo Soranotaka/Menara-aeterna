@@ -207,7 +207,9 @@ function installTools() {
 
   // ------------------------------------------------------------------ A-F: data
   console.log("A-F. Isi peta");
-  check("Tepat 7 peta final termuat", J(Object.keys(maps).sort()) === J(IDS.slice().sort()), Object.keys(maps));
+  // Enam peta PE-9b diperiksa di pe9b_uji.js; di sini hanya dipastikan tidak ada peta lain.
+  const PE9B = ["floor_6", "floor_7", "floor_8", "floor_9", "md_z1_2", "labyrinth_l10"];
+  check("Tepat 7 peta final PE-9a-2 dan 6 peta PE-9b termuat", J(Object.keys(maps).sort()) === J(IDS.concat(PE9B).sort()), Object.keys(maps));
   const LIMIT = { FLOOR: 96, MINI_DUNGEON: 38, DUNGEON_L5: 48 };
   IDS.forEach((id) => {
     const m = maps[id], s = SPEC[id], bad = [], all = m.objects.map((o) => Object.assign({ type: o.kind }, o)).concat(m.npcs.map((n) => Object.assign({ type: "NPC" }, n)));
@@ -314,7 +316,7 @@ function installTools() {
     for (let f = 1; f <= 5; f++) { await P.go({ mapId: "floor_" + f }); P.clear(); await P.use("obj_stairs_" + f); out.locked.push(Roaming.getState().mapId === "floor_" + f && P.toasts.includes(AeternaMaps["floor_" + f].objects.find((o) => o.id === "obj_stairs_" + f).lockedText)); }
     P.fresh(); await P.go({ mapId: "town_z1" }); await P.use("obj_tgate_1"); out.up = [land("from_town")];
     for (let f = 1; f <= 4; f++) { Sistem.setFlag(FL[f - 1], true); await P.use("obj_stairs_" + f); out.up.push(land("from_below")); }
-    Sistem.setFlag(FL[4], true); await P.use("obj_stairs_5"); out.f6 = [Roaming.getState().mapType, Roaming.getState().floor, Roaming.getState().engine];
+    Sistem.setFlag(FL[4], true); await P.use("obj_stairs_5"); out.f6 = [Roaming.getState().mapType, Roaming.getState().floor, land("from_below")];
     out.high = Sistem.state.world.highestFloor;
     await P.go({ mapId: "floor_5" }); out.down = []; for (let f = 5; f >= 2; f--) { await P.use("obj_down_" + f); out.down.push(land("from_above")); }
     await P.use("obj_down_1"); out.down.push(land("from_floor"));
@@ -342,7 +344,7 @@ function installTools() {
   });
   check("Tangga Lantai 1-5 terkunci dengan lockedText sebelum flag", link.locked.every(Boolean) && link.locked.length === 5, link.locked);
   check("Kota -> floor_1 (from_town); naik sampai floor_5 (from_below)", J(link.up) === J(["floor_1:from_town", "floor_2:from_below", "floor_3:from_below", "floor_4:from_below", "floor_5:from_below"]), link.up);
-  check("Tangga Lantai 5 ke Lantai 6 (generator lama), lantai tertinggi 6", J(link.f6) === J(["FLOOR", 6, "LEGACY"]) && link.high === 6, [link.f6, link.high]);
+  check("Tangga Lantai 5 ke Lantai 6 (peta final PE-9b, from_below), lantai tertinggi 6", J(link.f6) === J(["FLOOR", 6, "floor_6:from_below"]) && link.high === 6, [link.f6, link.high]);
   check("Turun 5 -> 1 (from_above) lalu kota (from_floor)", J(link.down) === J(["floor_4:from_above", "floor_3:from_above", "floor_2:from_above", "floor_1:from_above", "town_z1:from_floor"]), link.down);
   check("Masuk dan keluar desa Lantai 2-4 (from_village)", J(link.vil) === J([2, 3, 4].reduce((a, f) => a.concat("village_" + f + ":from_village", "floor_" + f + ":from_village"), [])), link.vil);
   check("md_z1_1: gerbang tampil hanya bila terbuka; masuk di default; portal masuk (sebelum mini bos) dan portal dalam ke from_dungeon", J(link.gate) === "[false,true]" && J(link.md) === J(["md_z1_1:default", true, "floor_3:from_dungeon", "floor_3:from_dungeon"]), [link.gate, link.md]);
@@ -429,7 +431,7 @@ function installTools() {
   const src = (f) => fs.readFileSync(path.join(ROOT, "js", f + ".js"), "utf8");
   check("Glass Ledger tidak lagi menjual koordinat mini dungeon", !/Koordinat Mini Dungeon|MD_COORDS|buyMiniDungeonCoords/.test(src("ui")));
   check("PORTAL_EXIT memakai z1_portal; nama lama z1_portal_exit hilang", !/z1_portal_exit/.test(src("roaming")) && fs.existsSync(path.join(ROOT, "assets/props/z1_portal.webp")));
-  const f9 = await ev(async () => { const P = __p, out = []; P.fresh(); for (const f of [6, 7, 8, 9]) { await P.go({ mapType: "FLOOR", floor: f, zone: 1 }); const o = P.obj("village_scout"); if (!o) continue; await P.go({ mapType: "FLOOR", floor: f, zone: 1, spawn: { col: o.c, row: o.r } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); out.push((await P.balloon()).join(" ")); await P.free(); } return out; });
+  const f9 = await ev(async () => { const P = __p, out = [], keep = {}; P.fresh(); for (const f of [6, 7, 8, 9]) { keep["floor_" + f] = AeternaMaps["floor_" + f]; delete AeternaMaps["floor_" + f]; } /* generator lama: peta final PE-9b dilepas dulu */ for (const f of [6, 7, 8, 9]) { await P.go({ mapType: "FLOOR", floor: f, zone: 1 }); const o = P.obj("village_scout"); if (!o) continue; await P.go({ mapType: "FLOOR", floor: f, zone: 1, spawn: { col: o.c, row: o.r } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); out.push((await P.balloon()).join(" ")); await P.free(); } Object.assign(AeternaMaps, keep); return out; });
   check("Pemandu lantai lama Zona 1 tidak menyebut pintu dungeon", f9.length > 0 && f9.every((t) => /Jalur utara menuju tangga naik\.$/.test(t)), f9);
 
   // zone2_tiles.png (desa Zona 2, hanya dibuka untuk pembanding di bagian G) memang belum ada di repo.

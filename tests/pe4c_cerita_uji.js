@@ -338,7 +338,7 @@ function installHarness() {
   const cases = [
     { name: "floor_3 -> village_3", go: { mapType: "FLOOR", floor: 3, zone: 1 }, want: { mapId: "village_3", mapType: "VILLAGE" }, safe: 1, dungeon: false },
     { name: "floor_5 -> town_z1", go: { mapType: "FLOOR", floor: 5, zone: 1 }, want: { mapId: "town_z1", mapType: "TOWN" }, safe: 1, dungeon: false },
-    // floor_9 belum punya titik before_stairs di peta_z1.js: dipasang sementara (seperti uji PE-8a) agar
+    // floor_9 (peta final PE-9b) punya titik before_stairs; tanpa peta itu titiknya dipasang sementara agar
     // rantai getDefeatPoint -> Roaming.start membawa nama titik itu.
     { name: "labyrinth_l10 -> floor_9 before_stairs", go: { mapType: "LABYRINTH", floor: 10, zone: 1 }, want: { mapId: "floor_9", spawn: "before_stairs" }, safe: 0, dungeon: true, fakeSpawn: true },
     { name: "dungeon_l5 -> floor_5 from_dungeon", go: { mapType: "DUNGEON_L5", floor: 5, zone: 1 }, want: { mapId: "floor_5", spawn: "from_dungeon" }, safe: 0, dungeon: true }

@@ -87,7 +87,7 @@ async function openGame(b, w, h) {
 // ---------------------------------------------------------------------------- 1. Waktu di Sistem
 async function partTime(g) {
   console.log("1. Waktu (Sistem)");
-  check("BUILD v3.13-76", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-76";'));
+  check("BUILD v3.13-77", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-77";'));
   const r = await g.ev(() => {
     const S = Sistem, out = {};
     __p.fresh(); out.fresh = [S.state.meta.version, __p.W().timeOfDay, __p.raw().world.timeOfDay];
@@ -181,10 +181,12 @@ async function partLight(g) {
   console.log("3. Cahaya");
   const r = await g.ev(async () => {
     __p.fresh(); const out = { mood: {}, light: {} };
+    Object.keys(AeternaMaps).forEach((id) => { const m = AeternaMaps[id]; if (m && m.tiles && !/^test/.test(id)) out.light[id] = m.light; });
+    const final9 = AeternaMaps.floor_9; delete AeternaMaps.floor_9; // mesin lama: peta final Lantai 9 (PE-9b) dilepas dulu
     const maps = { town_z1: { mapId: "town_z1" }, village_2: { mapId: "village_2" }, floor_1: { mapId: "floor_1" }, floor_5: { mapId: "floor_5" }, floor_9: { mapType: "FLOOR", floor: 9 },
       md_z1_1: { mapId: "md_z1_1" }, md_z1_2: { mapType: "MINI_DUNGEON", floor: 7, mapId: "md_z1_2" }, dungeon_l5: { mapId: "dungeon_l5" }, labyrinth_l10: { mapType: "LABYRINTH", floor: 10 } };
     for (const id in maps) { out.mood[id] = ""; for (const t of ["DAY", "DUSK", "NIGHT"]) { __p.time(t); await __p.go(maps[id]); out.mood[id] += Roaming.getState().mood + " "; } }
-    Object.keys(AeternaMaps).forEach((id) => { const m = AeternaMaps[id]; if (m && m.tiles && !/^test/.test(id)) out.light[id] = m.light; });
+    AeternaMaps.floor_9 = final9;
     const N = Roaming._test.nightTint, isNight = (x) => x[0] === "rect" && x[1] === "rgba(" + [N.r, N.g, N.b, N.alpha].join(", ") + ")";
     const look = async (cfg, t, fx) => {
       Roaming.setVisualFx(fx); __p.time(t); await __p.go(cfg); await __p.sleep(150);
@@ -204,7 +206,7 @@ async function partLight(g) {
   });
   const L = "DAY DUSK NIGHT ", D = "DUNGEON DUNGEON DUNGEON ";
   check("Tabel suasana: kota, desa, lantai (mesin baru dan lama), floor_5 bawaan senja, dungeon tetap", J(r.mood) === J({ town_z1: L, village_2: L, floor_1: L, floor_5: "DUSK DUSK NIGHT ", floor_9: L, md_z1_1: D, md_z1_2: D, dungeon_l5: D, labyrinth_l10: D }), r.mood);
-  check("Zona 1: hanya floor_5 yang light DUSK", J(r.light) === J({ floor_1: "DAY", floor_2: "DAY", floor_3: "DAY", floor_4: "DAY", floor_5: "DUSK", md_z1_1: "DUNGEON", dungeon_l5: "DUNGEON" }), r.light);
+  check("Zona 1: hanya floor_5 yang light DUSK", J(r.light) === J({ floor_1: "DAY", floor_2: "DAY", floor_3: "DAY", floor_4: "DAY", floor_5: "DUSK", md_z1_1: "DUNGEON", dungeon_l5: "DUNGEON", floor_6: "DAY", floor_7: "DAY", floor_8: "DAY", floor_9: "DAY", md_z1_2: "DUNGEON", labyrinth_l10: "DUNGEON" }), r.light);
   check("Malam: satu isian rata selebar layar; teks peta digambar sesudahnya", [r.f5, r.f5l, r.town, r.townl].every((x) => x.night && x.full && x.textAfter), r);
   check("Lampu: menyala di FULL, mati di LITE; warna malam tetap di LITE", r.f5.lamp && r.town.lamp && !r.f5l.lamp && !r.townl.lamp && r.f5l.night, r);
   check("Siang tanpa lapisan malam; dungeon tanpa lapisan malam, gambarnya sama siang dan malam", !r.day.night && !r.dun.night && !r.lab.night && r.same, r);
@@ -216,8 +218,9 @@ async function partNature(g) {
   console.log("4. Gerak alam");
   const r = await g.ev(async () => {
     const T = Roaming._test, out = { on: {} }; __p.fresh();
-    for (const [id, cfg] of Object.entries({ town: { mapId: "town_z1" }, desa: { mapId: "village_2" }, f1: { mapId: "floor_1" }, f9: { mapType: "FLOOR", floor: 9 }, md: { mapId: "md_z1_1" }, dg: { mapId: "dungeon_l5" }, lab: { mapType: "LABYRINTH", floor: 10 } })) {
-      await __p.go(cfg); const n = T.nature(); out.on[id] = n.on + "/" + (n.birds.length > 1) + "/" + (n.tufts > 0);
+    for (const [id, cfg] of Object.entries({ town: { mapId: "town_z1" }, desa: { mapId: "village_2" }, f1: { mapId: "floor_1" }, f9: { mapType: "FLOOR", floor: 9 }, f9b: { mapId: "floor_9" }, md: { mapId: "md_z1_1" }, dg: { mapId: "dungeon_l5" }, lab: { mapType: "LABYRINTH", floor: 10 } })) {
+      const keep9 = AeternaMaps.floor_9; if (id === "f9") delete AeternaMaps.floor_9; // f9 = mesin lama, f9b = peta final PE-9b
+      await __p.go(cfg); AeternaMaps.floor_9 = keep9; const n = T.nature(); out.on[id] = n.on + "/" + (n.birds.length > 1) + "/" + (n.tufts > 0);
     }
     // Acak permainan tidak dipakai, save tidak berubah, sel yang bisa diinjak tidak berubah.
     // PE-9c: orang dan kawanan Lantai 1 berjalan; hanya sel yang sedang mereka tempati yang dianggap bebas di kedua sisi.
@@ -244,7 +247,7 @@ async function partNature(g) {
     await __p.go({ mapId: "floor_1" }); Roaming.pause(); const t0 = T.nature().t; await __p.sleep(300); out.stop = T.nature().t === t0; Roaming.resume(); await __p.sleep(200); out.run = T.nature().t > t0;
     return out;
   });
-  check("Aktif di kota, desa, dan lantai (kedua mesin); tidak di dungeon", J(r.on) === J({ town: "true/true/true", desa: "true/true/true", f1: "true/true/true", f9: "true/true/true", md: "false/false/false", dg: "false/false/false", lab: "false/false/false" }), r.on);
+  check("Aktif di kota, desa, dan lantai (kedua mesin); tidak di dungeon", J(r.on) === J({ town: "true/true/true", desa: "true/true/true", f1: "true/true/true", f9: "true/true/true", f9b: "true/true/true", md: "false/false/false", dg: "false/false/false", lab: "false/false/false" }), r.on);
   check("Tidak memakai Math.random, tidak masuk save, sel yang bisa diinjak tidak berubah", r.random === 0 && r.save && r.walk, r);
   check("Burung jauh dari semua objek (termasuk kilauan) dan terbang pergi saat didekati", r.birdFar && r.sit === "SIT" && r.at && r.fly === "FLY" && r.away === "AWAY", r);
   check("FULL: 24 daun; LITE: 12 daun, tanpa awan, rumput, dan burung", ["DAY", "DUSK", "NIGHT"].every((t) => Math.abs(r[t + "FULL"].leaf - 24) <= 1 && Math.abs(r[t + "LITE"].leaf - 12) <= 0.6 && !r[t + "LITE"].cloud && !r[t + "LITE"].tuft && !r[t + "LITE"].bird && r[t + "FULL"].tuft > 0), r);
