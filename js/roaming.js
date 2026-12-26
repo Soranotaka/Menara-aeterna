@@ -975,6 +975,45 @@
     return Boolean(global.UI && typeof global.UI.isQuestBoxBlocking === 'function' && global.UI.isQuestBoxBlocking());
   }
 
+  // ---------- Tutorial (P0 5.9g) ----------
+  // Paling banyak satu pelajaran tiap kendali kembali (peta mulai, laga, adegan, panel, atau kotak quest selesai).
+  // turn = jatah kendali ini belum dipakai; bag = ramuan/obat pertama sudah diambil, pelajarannya menunggu.
+  const tutor = { turn: false, bag: false };
+
+  function tutorialDue(id) {
+    const UI = global.UI;
+    return Boolean(UI && typeof UI.isTutorialDue === 'function' && UI.isTutorialDue(id));
+  }
+
+  // Dipanggil tiap bingkai saat pemain memegang kendali. true = satu pelajaran tampil dan peta berhenti.
+  function takeTutorialTurn() {
+    const UI = global.UI;
+    if (!tutor.turn || !UI || typeof UI.showTutorial !== 'function') return false;
+    if (getMapKey() === 'town_z1' && tutorialDue('move')) UI.showTutorial('move', { rects: [playerSpot()] });
+    else if (UI.showMapTutorial()) { /* pelajaran milik UI (Naik Level) */ }
+    else if (tutor.bag) {
+      if (UI.hasLootLabels()) return false; // sesudah label barangnya selesai tampil
+      tutor.bag = false;
+      UI.showTutorial('bag');
+    }
+    tutor.turn = false;
+    return UI.isTutorialUp();
+  }
+
+  // Ramuan atau obat di antara barang yang baru diambil.
+  function noteBagTutorial(labels) {
+    const C = (global.AeternaData && global.AeternaData.CONSUMABLES) || {};
+    const found = labels.some(function (l) { return l.kind === 'item' && C[l.icon] && /^(potion|med)$/.test(C[l.icon].pouchGroup); });
+    if (found && tutorialDue('bag')) tutor.bag = true;
+  }
+
+  // Kotak Sora di layar (piksel).
+  function playerSpot() {
+    const at = playerScreenPoint(), host = state.dom.canvas.getBoundingClientRect();
+    const h = at.foot - at.head;
+    return { x: host.left + at.x - h / 2, y: host.top + at.head, w: h, h: h };
+  }
+
   // NPC: TALK_NPC; tanpa adegan yang cocok, tampilkan talk / fallbackText milik roaming (P0 Bab 4.3 poin 4).
   // PE-6b: kendali ditahan selama adegan atau balon; lepas setelah done + checkQuestTriggers (B5).
   function talkToNpc(obj) {
@@ -3786,19 +3825,27 @@
   // Label barang di atas kepala Sora (P0 5.9f). Nama, jumlah, dan ikon dari Sistem.grantLoot; UI yang menyusun.
   function showLoot(labels, chest) {
     if (labels && labels.length && global.UI && typeof global.UI.lootLabels === 'function') global.UI.lootLabels(labels, { chest: chest });
+    noteBagTutorial(labels || []);
   }
 
   function showBagFull() {
     if (global.UI && typeof global.UI.bagFullLabel === 'function') global.UI.bagFullLabel();
   }
 
+  // Sora di layar peta: x tengah, puncak kepala, dan kaki.
+  function playerScreenPoint() {
+    if (state.engine === 'TIERED' && tiered.map) {
+      const foot = tieredPlayerFoot();
+      return screenPointOf({ x: foot.x, footY: foot.y });
+    }
+    const y = state.player.y - state.camera.y;
+    return { x: state.player.x - state.camera.x, head: y - 44, foot: y + 8 };
+  }
+
   // Tiap bingkai: label mengikuti Sora, di dalam batas yang tidak menutupi minimap dan tujuan quest.
   function placeLootLabels() {
     if (!global.UI || typeof global.UI.placeLootLabels !== 'function' || !global.UI.hasLootLabels()) return;
-    const isTiered = state.engine === 'TIERED' && tiered.map;
-    const foot = isTiered ? tieredPlayerFoot() : null;
-    const at = isTiered ? screenPointOf({ x: foot.x, footY: foot.y })
-      : { x: state.player.x - state.camera.x, head: state.player.y - state.camera.y - 44 };
+    const at = playerScreenPoint();
     global.UI.placeLootLabels({ x: at.x, y: at.head }, talkBounds(state.dom.canvas));
   }
 
@@ -5890,8 +5937,11 @@
     // PE-6a jalur ganda: peta AeternaMaps memakai mesin bertingkat, peta lain penggambar lama.
     const isTiered = state.engine === 'TIERED' && tiered.map;
     tiered.lastDt = dt;
-    if (uiBlocking() || isDefeatNoticeUp()) dropInputs();
-    else if (state.hold) { holdControl(); return; } // layar Mundur selesai, giliran adegan atau releaseControl
+    if (uiBlocking() || isDefeatNoticeUp()) {
+      dropInputs();
+      if (!(global.UI && typeof global.UI.isTutorialUp === 'function' && global.UI.isTutorialUp())) tutor.turn = true; // kotak quest: kendali kembali sesudahnya
+    } else if (state.hold) { holdControl(); return; } // layar Mundur selesai, giliran adegan atau releaseControl
+    else if (takeTutorialTurn()) dropInputs();
     else if (isTiered) updateTiered(dt);
     else update(dt);
 
@@ -10490,6 +10540,7 @@
       checkHiddenNearby();
       state.paused = false;
       state.lastTime = 0;
+      tutor.turn = true;
       resizeCanvas();
       syncPartyCompanions();
       updateActionButton();

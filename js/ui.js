@@ -1249,6 +1249,7 @@
   const TUT_DIM = "rgba(4,10,20,.74)";
   // Tulisan di layar dihitung per benda ini; yang tertimpa teks tutorial disembunyikan selama tutorial tampil.
   const TUT_BLOCKS = ".hud-me,#roam-place,#quest-line,#battle-log,#battle-timeline,.toast,.pm,.btn,.list li,.chips";
+  // stats = permainan yang kotak Level up-nya sudah ditutup dan pelajarannya menunggu kendali kembali.
   const tut = { el: null, stats: null, forNewGame: true };
 
   function tutorialDef(id) {
@@ -1381,6 +1382,16 @@
 
   function cancelTutorial() {
     if (tut.el) closeTutorial({ shown: false });
+  }
+
+  // Pelajaran peta milik UI (Naik Level & Stat, sesudah kotak Level up dan kotak quest ditutup). Dipanggil Roaming saat
+  // kendali kembali dan tidak ada pelajaran bernomor lebih kecil. true = tampil.
+  function showMapTutorial() {
+    if (!tut.stats) return false;
+    const mine = tut.stats === Sis.state;
+    tut.stats = null;
+    if (mine) showTutorial("stats");
+    return isTutorialUp();
   }
 
   function showUnderTutorial() {
@@ -4333,6 +4344,7 @@
     isQuestBoxBlocking: isQuestBoxBlocking,
     isTutorialDue: isTutorialDue,
     showTutorial: showTutorial,
+    showMapTutorial: showMapTutorial,
     isTutorialUp: isTutorialUp,
     cancelTutorial: cancelTutorial
   };
