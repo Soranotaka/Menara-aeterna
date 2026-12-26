@@ -1,7 +1,8 @@
 # Kredit Aset Audio
 
-Semua berkas di bawah berlisensi CC0, diunduh 22 Des 2026. SFX dikonversi ke Ogg Vorbis, BGM ke
-MP3 128 kbps (hening dipangkas; sebagian dipotong atau disesuaikan volumenya).
+Berkas dalam tabel pertama berlisensi CC0, diunduh 22 Des 2026. SFX dikonversi ke Ogg Vorbis, BGM ke
+MP3 128 kbps (hening dipangkas; sebagian dipotong atau disesuaikan volumenya). Jingle dan musik judul
+dicatat di tabel kedua; lisensinya per baris (victory memakai CC-BY 4.0, wajib atribusi).
 
 | ID | Nama file asli | Paket | Pembuat | Lisensi | Sumber | Diunduh |
 |----|----------------|-------|---------|---------|--------|---------|
@@ -27,3 +28,12 @@ MP3 128 kbps (hening dipangkas; sebagian dipotong atau disesuaikan volumenya).
 | battle | Battle.mp3 | Battle Theme | Wolfgang_ | CC0 | https://opengameart.org/content/battle-theme-0 | 22 Des 2026 |
 | boss | jrpg_battle_loop.mp3 | JRPG Epic Rock Battle Theme #1 | HydroGene | CC0 | https://opengameart.org/content/jrpg-epic-rock-battle-theme-1 | 22 Des 2026 |
 | tension | Lament of the War - MP3 Preview.mp3 | Lament of the War | Cethiel | CC0 | https://opengameart.org/content/laments-of-the-war | 22 Des 2026 |
+
+## Jingle dan musik judul
+
+| ID | Judul | Pembuat | Lisensi | Sumber | Perubahan |
+|----|-------|---------|---------|--------|-----------|
+| victory | Won! (Orchestral winning jingle) | spuispuin | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://opengameart.org/content/won-orchestral-winning-jingle | dipotong |
+| defeat | Something sad | gearfox98 | CC0 | https://opengameart.org/content/something-sad | dipotong dan dikeraskan |
+| quest_done | Just a random fanfare | Spring Spring | CC0 | https://opengameart.org/content/just-a-random-fanfare | dipotong |
+| title | Fantasy Choir 1 | - | CC0 | https://3dvalley.com/music | - |
