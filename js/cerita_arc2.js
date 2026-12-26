@@ -2531,6 +2531,80 @@ window.AeternaStory.arc2 = {
     { type: "narasi", text: "Yomi menyarungkan odachi bergeriginya perlahan, lalu berbalik melangkah masuk ke dalam gelap bersama bayangan para pengikutnya. Denting lonceng kecil terdengar sekali lagi dari kejauhan—sebelum akhirnya lenyap ditelan malam." },
     { type: "narasi", text: "Dua belas hari pertama di Dataran Mula telah berlalu, dan babak baru Menara Aeterna baru saja dimulai. Di balik kabut Lantai 11, para penyintas, para pemburu, dan satu pemain yang memikul nama \"Hollow\" melangkah menuju sembilan puluh lantai yang tersisa." },
     { type: "notice", title: "Akhir Zona 1 — Dataran Mula" }
+  ],
+
+  // Adegan cerita Sesepuh Desa (JK-3): hanya cerita, quest desa diurus papan quest.
+  "z1_f6_sq_raider_ambil": [
+    { type: "bg", id: "z1_f6_village_warp" },
+    { type: "narasi", text: "Sesepuh Desa memandang ke arah jalan menuju gerbang dari pelataran sejuk di dekat pilar warp." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Ramainya pelancong di sekitar pilar warp ternyata membawa masalah sendiri, Sora." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Penjarah Padang sering mengintai di jalur hutan luar gerbang, mengincar pendaki yang keluar masuk desa." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Mereka memanfaatkan arus orang yang lalu-lalang di sini." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Ya. Semakin ramai sebuah persinggahan, semakin banyak pula pengintai yang mencoba mengambil keuntungan di tepi hutan." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_normal", text: "Memang tidak bisa lengah begitu melangkah keluar dari gerbang desa." }
+  ],
+  "z1_f6_sq_raider_lapor": [
+    { type: "bg", id: "z1_f6_village_warp" },
+    { type: "narasi", text: "Udara sejuk dataran tinggi bertiup pelan saat aku kembali berbincang dengan Sesepuh Desa di pelataran." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Pilar warp memang membuat jarak terasa singkat, Sora, tapi tetap saja perjalanan di luar sana butuh usaha nyata." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_normal", text: "Banyak orang mungkin mengira begitu sampai di desa yang punya pilar, sisanya jadi mudah." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Padahal semakin tinggi lantai, jalur hutannya juga semakin menuntut kesiapan fisik dan perhatian penuh." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_senyum", text: "Kemudahan jalan pintas tetap tidak menggantikan kewaspadaan di lapangan." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Pikiran yang jernih. Gunakan persinggahan ini untuk mengatur napas, lalu hadapi jalan di depan apa adanya." }
+  ],
+  "z1_f7_sq_sentinel_ambil": [
+    { type: "bg", id: "z1_f7_village_camp" },
+    { type: "narasi", text: "Sesepuh Desa berdiri tegak di dekat pagar desa dengan tatapan awas mengarah ke jalur perbukitan yang lengang." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Jalur luar desa di sekitar suaka reruntuhan ini jarang terasa aman, Sora." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Penjaga Batu Lonceng sering menghadang celah antar-bukit. Di rute sesepi ini, pendaki yang lengah gampang terdesak." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Jalur perbukitannya memang sempit dan minim tempat memutar." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Karena itu aku selalu mengingatkan siapa pun yang singgah agar tidak menurunkan kewaspadaan di sekitar reruntuhan." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Catatan yang penting. Aku akan lebih awas saat melintasi celah bukit." }
+  ],
+  "z1_f7_sq_sentinel_lapor": [
+    { type: "bg", id: "z1_f7_village_camp" },
+    { type: "narasi", text: "Sesepuh Desa menyapu pandangan ke sekeliling perbukitan sunyi sebelum menoleh kepadaku dengan sikap tegas." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Keheningan di lantai ini sering menipu, Sora. Jalanan yang terlihat kosong bukan berarti bebas dari ancaman." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_normal", text: "Suasananya memang jauh lebih lengang dibanding lantai-lantai bawah." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Justru di jalur sepi seperti ini, bantuan tidak mudah datang kalau sampai terjadi kesalahan." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Jadi setiap langkah harus diperhitungkan sendiri dari awal." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Bagus. Pasang mata di tiap belokan batu dan jangan pernah memberi celah pada kelengahan." }
+  ],
+  "z1_f8_sq_slime_ambil": [
+    { type: "bg", id: "z1_f8_village_square" },
+    { type: "narasi", text: "Mantel Sesepuh Desa berkibar diterpa angin kencang punggung bukit, namun sikapnya tetap santai saat menyapaku." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Angin di punggung bukit ini kadang membawa kejutan yang tidak enak, Sora." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Lendir Embun pekat sering berkumpul di celah batu dekat jalan desa. Pendaki yang baru tiba kerap terkena racunnya karena terburu-buru menghindar." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Celah batunya pasti ikut menyulitkan gerak saat angin sedang kuat." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Nah, itu dia. Kalau melangkah terlalu kaku di rute berangin, ujung-ujungnya malah salah pijak ke tempat yang licin." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_normal", text: "Berarti di jalur luar, gerak tubuh juga perlu menyesuaikan hembusan angin." }
+  ],
+  "z1_f8_sq_slime_lapor": [
+    { type: "bg", id: "z1_f8_village_square" },
+    { type: "narasi", text: "Sesepuh Desa tersenyum kecil sambil memegangi ujung jubahnya yang tersapu hembusan angin dataran tinggi." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Melawan angin bukit dengan bahu kaku cuma bikin cepat lelah, Sora." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_senyum", text: "Kedengarannya seperti pengalaman bertahun-tahun tinggal di punggung bukit." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Cukup perhatikan arah hembusannya, lalu ikuti iramanya. Gerakan yang luwes selalu lebih hemat tenaga di lantai ini." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_normal", text: "Prinsip yang sama juga berguna waktu harus menjaga keseimbangan di jalan berbatu." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Tepat sekali. Biar perjalananmu tetap ringan seperti angin, jangan keras kepala saat medan memintamu lentur." }
+  ],
+  "z1_f9_sq_clear_ambil": [
+    { type: "bg", id: "z1_f9_village_hall" },
+    { type: "narasi", text: "Di hadapan hamparan padang yang terbuka luas, Sesepuh Desa berdiri tenang memandangi gerbang desa." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Padang terbuka di lantai ini memang terlihat lapang, Sora, tapi monster dari berbagai arah kerap merapat hingga dekat gerbang." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Sebagai pos singgah terakhir di dataran ini, kami berusaha menjaga agar desa tetap jadi tempat tenang bagi pendaki yang berhenti sejenak." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Karena medannya terbuka, ancaman bisa datang dari sisi mana saja." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Benar. Tidak ada dinding tebing atau hutan rapat yang menahan gerak mereka di sekitar sini." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_normal", text: "Pantas saja pos ini terasa sangat penting bagi orang-orang yang melintas di dataran tinggi." }
+  ],
+  "z1_f9_sq_clear_lapor": [
+    { type: "bg", id: "z1_f9_village_hall" },
+    { type: "narasi", text: "Sesepuh Desa menatap langit dekat di atas padang luas sebelum mengangguk hangat saat aku menghampirinya." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Banyak pendaki terpaku memandang jauh ke depan begitu sampai di pos terakhir ini, Sora." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_normal", text: "Wajar, sih. Rasanya puncak dataran ini sudah tinggal selangkah lagi." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Semangat itu bagus, tapi jangan sampai lupa hal yang paling sederhana: periksa isi tas dan kecukupan bekalmu." },
+    { type: "dialog", speaker: "Sora", portrait: "sora_senyum", text: "Persiapan dasar memang sering jadi pembeda saat perjalanan makin berat." },
+    { type: "dialog", speaker: "Sesepuh Desa", text: "Benar sekali. Ambil waktu sejenak untuk merapikan perlengkapan sebelum melangkah lebih jauh di padang ini." }
   ]
 };
 
@@ -2575,4 +2649,16 @@ window.AeternaStory.triggers.push(
   { arc: "arc2", sceneId: "z1_f10_makoto_fall", event: "QUEST_DONE", match: { questId: "mq_z1_labyrinth_l10" } },
   { arc: "arc2", sceneId: "z1_f10_boss_retreat", event: "BATTLE_END", match: { bossId: "boss_l10", outcome: "DEFEAT" }, once: false },
   { arc: "arc2", sceneId: "z1_f10_interlude_chronicle", event: "QUEST_DONE", match: { questId: "mq_z1_labyrinth_l10" }, reqFlag: "SEEN_z1_f10_makoto_fall" }
+);
+
+// Pemicu adegan Sesepuh Desa. Sengaja paling akhir: pemicu cerita utama npc yang sama selalu menang.
+window.AeternaStory.triggers.push(
+  { arc: "arc2", sceneId: "z1_f6_sq_raider_ambil", event: "TALK_NPC", match: { npcId: "npc_elder_f6", floor: 6 } },
+  { arc: "arc2", sceneId: "z1_f6_sq_raider_lapor", event: "TALK_NPC", match: { npcId: "npc_elder_f6", floor: 6 }, reqFlag: "SEEN_z1_f6_sq_raider_ambil" },
+  { arc: "arc2", sceneId: "z1_f7_sq_sentinel_ambil", event: "TALK_NPC", match: { npcId: "npc_elder_f7", floor: 7 } },
+  { arc: "arc2", sceneId: "z1_f7_sq_sentinel_lapor", event: "TALK_NPC", match: { npcId: "npc_elder_f7", floor: 7 }, reqFlag: "SEEN_z1_f7_sq_sentinel_ambil" },
+  { arc: "arc2", sceneId: "z1_f8_sq_slime_ambil", event: "TALK_NPC", match: { npcId: "npc_elder_f8", floor: 8 } },
+  { arc: "arc2", sceneId: "z1_f8_sq_slime_lapor", event: "TALK_NPC", match: { npcId: "npc_elder_f8", floor: 8 }, reqFlag: "SEEN_z1_f8_sq_slime_ambil" },
+  { arc: "arc2", sceneId: "z1_f9_sq_clear_ambil", event: "TALK_NPC", match: { npcId: "npc_elder_f9", floor: 9 } },
+  { arc: "arc2", sceneId: "z1_f9_sq_clear_lapor", event: "TALK_NPC", match: { npcId: "npc_elder_f9", floor: 9 }, reqFlag: "SEEN_z1_f9_sq_clear_ambil" }
 );
