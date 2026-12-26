@@ -28,7 +28,10 @@
     menu: "quickmenu",
     quickmenu: "quickmenu",
     warp: "warp",
-    inn: "inn"
+    inn: "inn",
+    // RU-3: dibuka dari layar judul
+    newgame: "newgame",
+    about: "about"
   };
 
   // PE-5b: "TOWN" bukan lagi layar sendiri. switchScreen("TOWN") = alias yang membuka peta kota zona
@@ -350,7 +353,7 @@
     return d.getDate() + " " + MONTHS_ID[d.getMonth()] + " " + d.getFullYear();
   }
 
-  // Tombol Lanjutkan hanya memakai Sistem.hasSave() (P0 Bab 2.2 butir 3).
+  // Ada tidaknya tombol Lanjutkan hanya memakai Sistem.hasSave() (P0 Bab 2.2 butir 3).
   function hasSavedGame() {
     if (Sis && typeof Sis.hasSave === "function") {
       try { return Boolean(Sis.hasSave()); }
@@ -360,8 +363,143 @@
     catch (_) { return false; }
   }
 
-  function refreshContinueButton() {
-    if ($("btn-continue")) $("btn-continue").disabled = !hasSavedGame();
+  // --- Layar judul (RU-3, P0 5.9d) ---
+  const TITLE_ART_DIR = "assets/bg/";
+  const titleArt = { entry: null, ready: false, video: null, videoFailed: false, missing: {} }; // missing: berkas gambar yang gagal
+
+  function titleScreens() {
+    return (global.AeternaData && global.AeternaData.TITLE_SCREENS) || [];
+  }
+
+  // Entri terakhir yang flag-nya menyala; tanpa save (summary null) = entri pertama.
+  function pickTitleScreen(summary) {
+    const list = titleScreens();
+    if (!summary) return list[0] || null;
+    return list.filter((e) => !titleArt.missing[e.file] && (!e.reqFlag || summary.flags[e.reqFlag])).pop() || list[0] || null;
+  }
+
+  function showTitleArt(entry) {
+    const img = $("title-img");
+    if (!img || !entry || titleArt.entry === entry) return;
+    dropTitleVideo();
+    titleArt.entry = entry;
+    titleArt.ready = false;
+    titleArt.videoFailed = false;
+    img.onload = function () {
+      titleArt.ready = true;
+      img.hidden = false;
+      syncTitleVideo();
+    };
+    img.onerror = function () {
+      img.hidden = true;
+      titleArt.missing[entry.file] = true;
+      const first = titleScreens()[0];
+      if (entry !== first) showTitleArt(first);
+    };
+    img.src = TITLE_ART_DIR + entry.file;
+  }
+
+  // Video hanya hiasan di atas gambar diam: dipasang sesudah gambarnya tampil, terlihat sesudah benar-benar
+  // berputar. Ditolak atau gagal = dilepas, gambar diam tetap ada.
+  function syncTitleVideo() {
+    const e = titleArt.entry;
+    const want = currentScreen === "TITLE" && titleArt.ready && Boolean(e && e.video) && !titleArt.videoFailed && !motionOff();
+    if (!want) { dropTitleVideo(); return; }
+    if (titleArt.video) return;
+    const v = document.createElement("video");
+    const fail = function () {
+      if (titleArt.video !== v) return;
+      titleArt.videoFailed = true;
+      dropTitleVideo();
+    };
+    titleArt.video = v;
+    v.muted = true;
+    v.loop = true;
+    v.playsInline = true;
+    v.setAttribute("muted", "");
+    v.setAttribute("playsinline", "");
+    v.disablePictureInPicture = true;
+    v.disableRemotePlayback = true;
+    v.addEventListener("playing", function () { v.classList.add("on"); });
+    v.addEventListener("error", fail);
+    v.src = TITLE_ART_DIR + e.video;
+    $("title-img").after(v);
+    const p = v.play();
+    if (p && typeof p.catch === "function") p.catch(fail);
+  }
+
+  // Lepas dari memori: sumber dikosongkan, bukan hanya disembunyikan.
+  function dropTitleVideo() {
+    const v = titleArt.video;
+    if (!v) return;
+    titleArt.video = null;
+    v.pause();
+    v.removeAttribute("src");
+    v.load();
+    v.remove();
+  }
+
+  // Isi layar judul mengikuti save di perangkat. Hanya membaca (P0 2.2). Save rusak: Lanjutkan tanpa ringkasan.
+  function refreshTitle() {
+    if (currentScreen !== "TITLE") return;
+    const saved = hasSavedGame();
+    const sum = saved && typeof Sis.getSaveSummary === "function" ? Sis.getSaveSummary() : null;
+    if ($("btn-continue")) $("btn-continue").hidden = !saved;
+    const info = $("continue-info");
+    if (info) {
+      info.hidden = !sum;
+      info.textContent = sum ? "Lantai " + sum.floor + " \u00B7 Lv " + sum.lv + " \u00B7 " + sum.dateText : "";
+    }
+    showTitleArt(pickTitleScreen(sum));
+    syncTitleVideo();
+  }
+
+  function enterTitle() {
+    titleArt.videoFailed = false;
+    refreshTitle();
+    if (global.AudioFX && typeof global.AudioFX.playBGM === "function") {
+      try { global.AudioFX.playBGM("title"); } catch (_) { /* ignore */ }
+    }
+  }
+
+  function leaveTitle() {
+    dropTitleVideo();
+    if (global.AudioFX && typeof global.AudioFX.stopTitleBGM === "function") {
+      try { global.AudioFX.stopTitleBGM(); } catch (_) { /* ignore */ }
+    }
+  }
+
+  function bindTitle() {
+    // Logo tidak ada: tulisan biasa.
+    const logo = document.querySelector("#title-logo img");
+    if (logo) {
+      const useText = function () { logo.hidden = true; logo.nextElementSibling.hidden = false; };
+      if (logo.complete && !logo.naturalWidth) useText();
+      else logo.addEventListener("error", useText);
+    }
+    const mq = global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)");
+    if (mq && typeof mq.addEventListener === "function") mq.addEventListener("change", syncTitleVideo);
+  }
+
+  // Kredit singkat menurut assets/CREDITS.md (pembuat saja; semuanya CC0).
+  const AUDIO_CREDITS = [
+    ["Musik", "cynicmusic, Destin715, TAD, Paul Wortmann, Wolfgang_, HydroGene, Cethiel"],
+    ["Efek suara", "Kenney, StarNinjas, qubodup, rubberduck, wobbleboxx, Someoneman, flarn2006"]
+  ];
+
+  function renderAboutPanel() {
+    const panel = $("panel-about");
+    panel.textContent = "";
+    panel.appendChild(make("b", "", "Menara Aeterna"));
+    panel.appendChild(make("p", "muted", $("title-ver") ? $("title-ver").textContent : ""));
+    AUDIO_CREDITS.forEach(function (c) {
+      const p = make("p");
+      p.appendChild(make("b", "", c[0] + ": "));
+      p.appendChild(document.createTextNode(c[1] + "."));
+      panel.appendChild(p);
+    });
+    panel.appendChild(make("p", "muted", "Semua audio berlisensi CC0."));
+    quickMenuButton(panel, "Tutup", function () { closeModal(); }, "ghost");
   }
 
   // State null (belum ada permainan / run Ironman berakhir): kosongkan tampilan HUD tanpa membaca state.
@@ -828,7 +966,7 @@
     watchBag();
     if (!st || !st.world || !st.roster) {
       clearHUD();
-      refreshContinueButton();
+      refreshTitle();
       return;
     }
 
@@ -846,7 +984,7 @@
     if ($("hud-fp-fill")) $("hud-fp-fill").style.width = Math.round((fp / maxFp) * 100) + "%";
     if ($("hud-fp-text")) $("hud-fp-text").textContent = fp + "/" + maxFp;
 
-    refreshContinueButton();
+    refreshTitle();
   }
 
   // opts.keepPaused: jangan lanjutkan Roaming (dipakai switchScreen & pindah peta).
@@ -1263,6 +1401,7 @@
     if (key === "TITLE") clearQuestBox();
 
     closeModal({ keepPaused: true });
+    if (currentScreen === "TITLE" && key !== "TITLE") leaveTitle();
     currentScreen = key;
     placeToasts();
 
@@ -1285,6 +1424,7 @@
     }
 
     updateHUD();
+    if (key === "TITLE") enterTitle();
     refreshBattleLock();
     if (runEnded) {
       toast("Run Aeterna berakhir. Save telah dihapus.", "danger");
@@ -1415,6 +1555,7 @@
     else if (name === "character") renderCharacterPanel();
     else if (name === "gear") renderGearPanel();
     else if (name === "settings") renderSettingsPanel();
+    else if (name === "about") renderAboutPanel();
     refreshBattleLock();
   }
 
@@ -3192,6 +3333,8 @@
   // --- 7. Panel Settings ---
   function renderSettingsPanel() {
     const st = Sis.state;
+    // Tanpa permainan aktif (dibuka dari layar judul): yang butuh state disembunyikan.
+    document.querySelectorAll("#panel-settings [data-need-game]").forEach((el) => { el.hidden = !st; });
     const chk = $("opt-autotiming");
     if (chk) chk.checked = Boolean(st && st.meta && st.meta.autoTiming);
     if ($("opt-parryaid")) $("opt-parryaid").checked = readPwaSettings().parryAid !== false;
@@ -3446,7 +3589,6 @@
 
     // Layar Judul
     const startFresh = function (mode) {
-      playClick();
       global.Sistem.newGame(mode);
       updateHUD();
       if (global.Cerita && global.AeternaStory && global.AeternaStory.arc1 && global.AeternaStory.arc1.z1_f1_intro) {
@@ -3454,6 +3596,13 @@
       } else {
         switchScreen("TOWN");
       }
+    };
+
+    // Kedua mode: save lama hanya ditimpa sesudah konfirmasi.
+    const askNewGame = function (mode, question) {
+      playClick();
+      if (!hasSavedGame()) { startFresh(mode); return; }
+      confirmSheet(question, function (yes) { if (yes) startFresh(mode); });
     };
 
     if ($("btn-continue")) {
@@ -3470,14 +3619,12 @@
     }
     if ($("btn-new-standard")) {
       $("btn-new-standard").addEventListener("click", function () {
-        if (hasSavedGame() && !global.confirm("Permainan baru (Mode Standar) akan menimpa save lama. Lanjutkan?")) return;
-        startFresh("STANDARD");
+        askNewGame("STANDARD", "Permainan baru (Mode Standar) akan menimpa save lama. Lanjutkan?");
       });
     }
     if ($("btn-new-ironman")) {
       $("btn-new-ironman").addEventListener("click", function () {
-        if (hasSavedGame() && !global.confirm("Mode Aeterna (sekali mati tamat) akan menimpa save lama. Lanjutkan?")) return;
-        startFresh("IRONMAN");
+        askNewGame("IRONMAN", "Mode Aeterna (sekali mati tamat) akan menimpa save lama. Lanjutkan?");
       });
     }
 
@@ -3586,6 +3733,7 @@
         playClick();
         const v = writeVisualFx(b.dataset.fx);
         renderVisualFxOption();
+        syncTitleVideo();
         toast("Efek visual: " + (v === "FULL" ? "Penuh" : "Ringan"), "info");
       });
     }
@@ -3673,6 +3821,7 @@
         if (ok) {
           toast("Kode cadangan berhasil diimpor!", "success");
           updateHUD();
+          renderSettingsPanel();
         } else {
           // Pesan penolakan dari Sistem (alasan + jaminan save lama tidak diubah).
           toast((res && res.message) || "Kode cadangan tidak valid. Save lama tidak diubah.", isBattleReject(res) ? "warn" : "danger");
@@ -3707,9 +3856,10 @@
     ensureSistemFallback();
     bindGlobalEvents();
     refreshDevMode();
-    // Boot: state masih null; tombol Lanjutkan hanya mengikuti keberadaan save (K1).
-    refreshContinueButton();
+    bindTitle();
+    // Boot: state masih null; layar judul hanya membaca save (K1).
     updateHUD();
+    enterTitle();
     registerServiceWorker();
   }
 
@@ -3749,15 +3899,21 @@
     try { sessionStorage.removeItem(RELOAD_KEY); } catch (_) { /* ignore */ }
     if (builds.length === 1 && $("title-ver")) {
       $("title-ver").textContent = "build " + builds[0];
-    } else if (builds.length === 0 && navigator.serviceWorker.controller && typeof MessageChannel === "function") {
-      // Peramban tanpa Server-Timing: tampilkan build service worker yang melayani halaman ini.
-      const ch = new MessageChannel();
-      ch.port1.onmessage = function (ev) {
-        if (ev.data && ev.data.build && $("title-ver")) $("title-ver").textContent = "build " + ev.data.build;
-      };
-      navigator.serviceWorker.controller.postMessage({ type: "GET_BUILD" }, [ch.port2]);
+    } else if (builds.length === 0) {
+      askWorkerBuild(); // peramban tanpa Server-Timing
     }
     return false;
+  }
+
+  // Tampilkan build service worker yang melayani halaman ini.
+  function askWorkerBuild() {
+    const worker = navigator.serviceWorker.controller;
+    if (!worker || typeof MessageChannel !== "function") return;
+    const ch = new MessageChannel();
+    ch.port1.onmessage = function (ev) {
+      if (ev.data && ev.data.build && $("title-ver")) $("title-ver").textContent = "build " + ev.data.build;
+    };
+    worker.postMessage({ type: "GET_BUILD" }, [ch.port2]);
   }
 
   // Daftarkan Service Worker (offline). Build baru diunduh di latar belakang dan langsung aktif;
@@ -3778,7 +3934,8 @@
     let switched = false;
     sw.addEventListener("controllerchange", function () {
       // Pemasangan pertama (belum ada SW sebelumnya) tidak perlu dimuat ulang.
-      if (!hadController || switched) return;
+      if (!hadController) { askWorkerBuild(); return; }
+      if (switched) return;
       switched = true;
       const modal = $("modal-root");
       const idle = currentScreen === "TITLE" && !Sis.state && (!modal || modal.hidden);

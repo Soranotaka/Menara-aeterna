@@ -118,6 +118,11 @@
     "LABYRINTH_STAIRS": "Aku siuman tepat di depan tangga Labirin. Angin dataran terasa dingin.",
     "RECOVERY": "HP dan FP pulih 50%"
   },
+  // Gambar layar judul (P0 5.9d), berurutan, di assets/bg/. Dipakai entri TERAKHIR yang flag save-nya menyala
+  // (tanpa reqFlag = selalu). Entri pertama = tanpa save, atau bila berkas entri lain tidak ada.
+  "TITLE_SCREENS": [
+    { "file": "title_1.webp", "video": "title_1.mp4" }
+  ],
   // Bingkai potret kecil (P0 5.9f), diukur pada assets/portraits/<id>_normal.webp (512 x 512 piksel):
   // top = puncak rambut, x dan y = tengah kepala. Dipakai semua potret kecil lewat UI.faceEl.
   "PORTRAIT_FRAMES": {

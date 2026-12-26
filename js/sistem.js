@@ -978,6 +978,28 @@
     }
   }
 
+  // Ringkasan save untuk layar judul (RU-3): { floor, lv, dateText, mode, flags }, atau null bila save tidak
+  // ada / rusak. Hanya membaca: Sistem.state tidak diisi dan tidak ada yang ditulis. Karena itu tidak memakai
+  // validateAndMigrateState (migrasi bisa menulis pengaturan PWA); syarat sah dan nilai bawaannya disamakan.
+  function getSaveSummary() {
+    let raw = null;
+    try {
+      raw = JSON.parse(global.localStorage.getItem(SAVE_KEY));
+    } catch (_) {
+      return null;
+    }
+    if (!isPlainObject(raw) || !isPlainObject(raw.world) || !isPlainObject(raw.roster) || !isPlainObject(raw.roster.sora)) return null;
+    if (raw.inventory !== undefined && !isPlainObject(raw.inventory)) return null;
+    const mode = String((isPlainObject(raw.meta) && raw.meta.mode) || "STANDARD").toUpperCase();
+    return {
+      floor: toInt(raw.world.floor, 1, 1, 100),
+      lv: toInt(raw.roster.sora.lv, 1, 1, 100),
+      dateText: getDateString(toInt(raw.world.day, 1, 1, 1000000)),
+      mode: ["STANDARD", "IRONMAN", "AETERNA"].includes(mode) ? mode : "STANDARD",
+      flags: isPlainObject(raw.flags) ? raw.flags : {}
+    };
+  }
+
   function deleteSave() {
     try {
       if (global.localStorage) global.localStorage.removeItem(SAVE_KEY);
@@ -5019,6 +5041,7 @@
     save,
     load,
     hasSave,
+    getSaveSummary,
     deleteSave,
     exportCode,
     importCode,

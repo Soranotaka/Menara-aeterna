@@ -36,16 +36,21 @@
   <main id="screens">
 
     <section id="screen-title" class="screen active" aria-label="Layar judul">
-      <div class="title-art" aria-hidden="true"></div>
-      <h1>Menara Aeterna</h1>
-      <p class="tagline">6 November 2026. Seratus lantai, dan tombol keluar telah lenyap.</p>
-      <div class="stack">
-        <button id="btn-continue" class="btn primary big" disabled>Lanjutkan</button>
-        <button id="btn-new-standard" class="btn">Permainan baru, Mode Standar</button>
-        <button id="btn-new-ironman" class="btn danger">Mode Aeterna, sekali mati tamat</button>
-        <button class="btn ghost" data-open="settings">Pengaturan</button>
+      <!-- RU-3 (P0 5.9d): gambar (dan video) latar dipasang ui.js menurut AeternaData.TITLE_SCREENS -->
+      <div class="title-art" aria-hidden="true"><img id="title-img" alt="" hidden></div>
+      <h1 id="title-logo">
+        <img src="assets/bg/title_logo.webp" width="1080" height="464" alt="Menara Aeterna. Seratus lantai, satu kali kesempatan.">
+        <span hidden><span>MENARA</span><b>AETERNA</b><span>SERATUS LANTAI</span><small>SATU KALI KESEMPATAN</small></span>
+      </h1>
+      <div class="title-menu">
+        <button id="btn-continue" class="btn primary big" hidden>Lanjutkan<small id="continue-info" hidden></small></button>
+        <button id="btn-new-game" class="btn" data-open="newgame">Permainan Baru</button>
+        <div class="title-low">
+          <button class="btn" data-open="settings">Pengaturan</button>
+          <button class="btn" data-open="about">Tentang</button>
+          <small id="title-ver">v3.13</small>
+        </div>
       </div>
-      <small id="title-ver">v3.0</small>
     </section>
 
     <section id="screen-roaming" class="screen" aria-label="Eksplorasi">
@@ -187,7 +192,7 @@
         </div>
 
         <div class="panel" id="panel-settings" data-title="Pengaturan" hidden>
-          <label class="switch">
+          <label class="switch" data-need-game>
             <input type="checkbox" id="opt-autotiming">
             <span>Auto-timing QTE</span>
             <small>Ketukan ritme jurus aktif berjalan otomatis (aksesibilitas).</small>
@@ -214,14 +219,22 @@
             <small>Joystick: tahan dan geser di peta. Ketuk tujuan: ketuk tempat atau benda untuk berjalan ke sana.</small>
           </div>
           <div class="stack">
-            <button id="btn-save" class="btn">Simpan sekarang</button>
-            <button id="btn-export" class="btn">Ekspor kode cadangan</button>
+            <button id="btn-save" class="btn" data-need-game>Simpan sekarang</button>
+            <button id="btn-export" class="btn" data-need-game>Ekspor kode cadangan</button>
             <textarea id="save-code" rows="4" placeholder="Kode cadangan muncul di sini. Tempel kode untuk impor."></textarea>
-            <button id="btn-copy-code" class="btn ghost">Salin kode</button>
+            <button id="btn-copy-code" class="btn ghost" data-need-game>Salin kode</button>
             <button id="btn-import" class="btn">Impor kode</button>
             <button id="btn-settings-title" class="btn ghost" hidden>Simpan &amp; ke layar judul</button>
           </div>
         </div>
+
+        <!-- RU-3: pilihan mode dan Tentang, dibuka dari layar judul. Isi Tentang dibuat ui.js. -->
+        <div class="panel" id="panel-newgame" data-title="Permainan Baru" hidden>
+          <button id="btn-new-standard" class="btn mode">Mode Standar<small>Jika kalah, mundur ke tempat aman.</small></button>
+          <button id="btn-new-ironman" class="btn danger mode">Mode Aeterna<small>Sekali mati tamat, save dihapus.</small></button>
+          <button class="btn ghost" data-close>Batal</button>
+        </div>
+        <div class="panel" id="panel-about" data-title="Tentang" hidden></div>
 
         <!-- PE-5b: isi ketiga panel ini dibuat oleh ui.js -->
         <div class="panel" id="panel-quickmenu" data-title="Menu" hidden></div>

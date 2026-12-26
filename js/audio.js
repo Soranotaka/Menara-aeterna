@@ -933,6 +933,17 @@
     startBgmFile(trackId);
   }
 
+  // Trek layar judul (P0 5.5): berkas tidak ada = hening, tanpa nada cadangan dan tanpa percobaan berkala.
+  // Dicoba lagi hanya saat jaringan kembali, aplikasi dibuka lagi, atau layar judul dibuka lagi.
+  const TITLE_TRACK = "title";
+
+  // Meninggalkan layar judul: hanya trek title yang dihentikan (juga yang masih menunggu sentuhan pertama).
+  function stopTitleBGM() {
+    if (bgmHold && bgmHold.track === TITLE_TRACK) bgmHold.track = null;
+    if (state.pendingTrack === TITLE_TRACK) state.pendingTrack = null;
+    if (state.currentTrack === TITLE_TRACK) fadeOutBGM(BGM_FADE_MS);
+  }
+
   const BGM_STALL_MS = 4000;                        // batas menunggu berkas sebelum nada cadangan
   const BGM_RETRY_MS = [3000, 6000, 12000, 30000];  // jeda percobaan ulang; yang terakhir diulang terus
 
@@ -940,8 +951,9 @@
   // Lagu tidak pernah dicatat "hilang": setiap percobaan memeriksa berkasnya lagi.
   function startBgmFile(trackId) {
     clearBgmTimers();
+    const silentTrack = trackId === TITLE_TRACK;
     if (typeof global.Audio !== "function") {
-      if (state.procBgmTimer === null) startProceduralBGM(trackId);
+      if (state.procBgmTimer === null && !silentTrack) startProceduralBGM(trackId);
       return;
     }
 
@@ -959,6 +971,7 @@
       if (!isLive()) return;
       state.bgmElement = null;
       clearBgmTimers();
+      if (silentTrack) return;
       if (state.procBgmTimer === null) startProceduralBGM(trackId);
       const wait = BGM_RETRY_MS[Math.min(state.bgmRetryCount, BGM_RETRY_MS.length - 1)];
       state.bgmRetryCount += 1;
@@ -986,7 +999,7 @@
     state.bgmElement = audio;
     state.bgmStallTimer = global.setTimeout(() => {
       state.bgmStallTimer = null;
-      if (isLive() && state.procBgmTimer === null) startProceduralBGM(trackId);
+      if (isLive() && state.procBgmTimer === null && !silentTrack) startProceduralBGM(trackId);
     }, BGM_STALL_MS);
 
     const playPromise = audio.play();
@@ -1035,6 +1048,7 @@
   global.AudioFX = Object.freeze({
     playBGM,
     stopBGM: requestStopBGM,
+    stopTitleBGM,
     playSFX,
     playJingle,
     stopJingle,
