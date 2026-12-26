@@ -2459,6 +2459,7 @@
     const chk = $("opt-autotiming");
     if (chk) chk.checked = Boolean(st && st.meta && st.meta.autoTiming);
     renderVisualFxOption();
+    renderMoveOption();
   }
 
   // PE-6a: pilihan Efek visual (Penuh/Ringan). Disimpan di localStorage "aeterna_pwa_settings"
@@ -2491,6 +2492,30 @@
     if (!box) return;
     const cur = readVisualFx();
     box.querySelectorAll("[data-fx]").forEach((b) => b.classList.toggle("on", b.dataset.fx === cur));
+  }
+
+  // Cara gerak (P0 8.6): UI hanya menulis kunci moveControl; roaming.js yang membacanya.
+  function readPwaSettings() {
+    try {
+      const o = JSON.parse(localStorage.getItem(PWA_SETTINGS_KEY) || "{}");
+      return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function writeMoveControl(value) {
+    const o = readPwaSettings();
+    o.moveControl = value === "TAP" ? "TAP" : "JOYSTICK";
+    try { localStorage.setItem(PWA_SETTINGS_KEY, JSON.stringify(o)); } catch (_) { /* ignore */ }
+    return o.moveControl;
+  }
+
+  function renderMoveOption() {
+    const box = $("opt-move");
+    if (!box) return;
+    const cur = readPwaSettings().moveControl === "TAP" ? "TAP" : "JOYSTICK";
+    box.querySelectorAll("[data-move]").forEach((b) => b.classList.toggle("on", b.dataset.move === cur));
   }
 
   // --- Standalone Test Dev Panel (P0 Bab 5.2) ---
@@ -2760,6 +2785,18 @@
         const v = writeVisualFx(b.dataset.fx);
         renderVisualFxOption();
         toast("Efek visual: " + (v === "FULL" ? "Penuh" : "Ringan"), "info");
+      });
+    }
+
+    // Settings: Cara gerak
+    if ($("opt-move")) {
+      $("opt-move").addEventListener("click", function (ev) {
+        const b = ev.target.closest("[data-move]");
+        if (!b) return;
+        playClick();
+        const v = writeMoveControl(b.dataset.move);
+        renderMoveOption();
+        toast("Cara gerak: " + (v === "TAP" ? "Ketuk tujuan" : "Joystick"), "info");
       });
     }
 
