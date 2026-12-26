@@ -484,7 +484,8 @@
   // Semua SFX dibuka sebelum permainan dimulai (P0 5.10 A butir 7). Selesai = semuanya siap atau gagal. Aman diulang.
   function preloadSFX() {
     if (!ensureContext() || typeof global.fetch !== "function") return Promise.resolve();
-    const ids = state.sfxIds ? Promise.resolve(state.sfxIds) : global.fetch("assets/daftar.json")
+    const ids = state.sfxIds ? Promise.resolve(state.sfxIds) : Promise.resolve()
+      .then(() => global.fetch("assets/daftar.json")) // galat apa pun di sini tidak boleh menggagalkan unlockAudio
       .then((res) => (res.ok ? res.json() : { files: [] }))
       .then((list) => {
         const found = list.files.map((f) => (/^assets\/sfx\/([^/]+)\.ogg$/.exec(f.path) || [])[1])
