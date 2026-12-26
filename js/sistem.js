@@ -837,6 +837,36 @@
       base.world.activeParty = party;
     }
 
+    // D103 (Bab 2.2 butir 9): senjata terpasang yang bukan jenis tokohnya pindah ke tas (boleh melewati batas),
+    // slotnya diisi senjata dasar. Slot kosong dan senjata yang jenisnya tidak terbaca dibiarkan.
+    // ID teks dibaca dari save ini, bukan dari state yang sedang berjalan.
+    Object.keys(base.roster).forEach((cid) => {
+      const tpl = D.ROSTER_TEMPLATES[cid];
+      const equip = base.roster[cid].equip;
+      const ref = equip.weapon;
+      if (!ref) return;
+      let gear = ref;
+      let inBag = false;
+      if (typeof ref === "string") {
+        gear = D.STARTER_GEAR[ref] || null;
+        if (!gear) {
+          gear = base.inventory.gearBag.find((g) => g.uid === ref || g.baseId === ref) || null;
+          inBag = Boolean(gear);
+        }
+        if (!gear) gear = createGearFromBaseId(ref);
+      }
+      if (!gear || !D.GEAR_SUBTYPES[gear.subtype] || gear.subtype === tpl.weaponType) return;
+      if (!inBag) {
+        const item = toBagGear(gear);
+        if (bagUids.has(item.uid)) item.uid = nextUid("gear");
+        bagUids.add(item.uid);
+        base.inventory.gearBag.push(item);
+      }
+      equip.weapon = cid === "sora"
+        ? "wpn_z1_c_sword"
+        : createGearItem({ slot: "weapon", subtype: tpl.weaponType, zone: base.world.zone, grade: "UNCOMMON" });
+    });
+
     // Nama gear di save lama disusun ulang: gear awal dan gear bernama mengikuti datanya, gear biasa dari
     // zona, jenis, dan tingkat (hanya bila ada di GEAR_NAMES). Field lain tidak diubah.
     const officialName = (g) => {
@@ -1968,10 +1998,58 @@
   /* --------------------------------------------------------------------------
    * Equipment, Stance & Left-Hand Style Management
    * -------------------------------------------------------------------------- */
+  // Satu-satunya aturan siapa boleh memakai apa (Bab 3.2 & 6.6). gear: objek atau ID. Hanya membaca.
+  function canEquip(charId, gear) {
+    const D = getData();
+    const st = ensureState();
+    const tpl = D.ROSTER_TEMPLATES[charId];
+    if (!tpl) return { ok: false, message: "Karakter tidak dikenal." };
+    const g = resolveEquipObject(gear);
+    if (!g) return { ok: false, message: "Gear tidak ditemukan." };
+
+    if (g.slot === "weapon" && g.subtype !== tpl.weaponType) {
+      return { ok: false, message: tpl.name + " hanya memakai " + weaponTypeName(tpl.weaponType) + "." };
+    }
+    if (g.slot === "offhand") {
+      if (g.subtype === "off_sword") {
+        if (charId !== "sora" || !st || !st.flags.DUAL_WIELDER) {
+          return { ok: false, message: "Hanya Sora dengan Dual Wielder yang dapat memakai bilah kedua." };
+        }
+      } else if (!tpl.canShield) {
+        return { ok: false, message: tpl.name + " tidak menggunakan perisai." };
+      }
+    }
+    return { ok: true, message: "" };
+  }
+
+  function weaponTypeName(subtype) {
+    const sub = getData().GEAR_SUBTYPES[subtype];
+    return sub ? sub.name.toLowerCase() : String(subtype);
+  }
+
+  // Jenis senjata tokoh yang sudah direkrut, tanpa kembar, Sora lebih dulu (Bab 3.2). Dipakai Pasar, Tempa, dan penilaian.
+  function getUsableWeaponTypes() {
+    const T = getData().ROSTER_TEMPLATES;
+    const st = ensureState();
+    const types = [T.sora.weaponType];
+    Object.keys(T).forEach((cid) => {
+      const c = st && st.roster[cid];
+      if (c && c.recruited && !types.includes(T[cid].weaponType)) types.push(T[cid].weaponType);
+    });
+    return types;
+  }
+
+  // Penolakan Pasar/Tempa untuk senjata yang jenisnya belum dipakai siapa pun, atau null bila boleh.
+  // Slot dan jenis kosong mengikuti createGearItem (weapon, sword).
+  function rejectWeaponType(slot, subtype) {
+    if ((slot || "weapon") !== "weapon" || getUsableWeaponTypes().includes(subtype || "sword")) return null;
+    playSfx("fail");
+    return { ok: false, message: "Belum ada anggota yang memakai " + weaponTypeName(subtype) + "." };
+  }
+
   function equipGear(charId, gearUid) {
     const st = ensureState();
     if (!st) return noActiveRun();
-    const D = getData();
     const c = st.roster[charId];
     if (!c || !c.recruited || c.alive === false) return { ok: false, message: "Karakter tidak tersedia." };
 
@@ -1979,17 +2057,8 @@
     if (bagIdx === -1) return { ok: false, message: "Gear tidak ditemukan di tas." };
     const gear = st.inventory.gearBag[bagIdx];
 
-    // Validasi offhand
-    if (gear.slot === "offhand") {
-      const tpl = D.ROSTER_TEMPLATES[charId] || {};
-      if (gear.subtype === "off_sword") {
-        if (charId !== "sora" || !st.flags.DUAL_WIELDER) {
-          return { ok: false, message: "Hanya Sora dengan Dual Wielder yang dapat memakai bilah kedua." };
-        }
-      } else if (!tpl.canShield) {
-        return { ok: false, message: c.name + " tidak menggunakan perisai." };
-      }
-    }
+    const allowed = canEquip(charId, gear);
+    if (!allowed.ok) return allowed;
 
     // Kembalikan gear lama ke gearBag (jika bukan null)
     const oldEquip = resolveEquipObject(c.equip[gear.slot]);
@@ -2307,13 +2376,14 @@
 
     // Hanya grade sampai shopMaxGrade (Zona 1: UNCOMMON). Rare ke atas tidak dijual.
     const maxRank = getShopMaxRank();
+    const weaponTypes = getUsableWeaponTypes();
     const gearOffers = [];
     D.GEAR_GRADE_ORDER.forEach((grade) => {
       const gInfo = D.GEAR_GRADES[grade];
       if (!gInfo || !gInfo.shopPriceMult || gInfo.rank > maxRank || z < (gInfo.minZone || 1)) return;
       const price = gInfo.shopPriceMult * z;
       [
-        { slot: "weapon", subtype: "sword" },
+        ...weaponTypes.map((subtype) => ({ slot: "weapon", subtype })),
         { slot: "offhand", subtype: "shield" },
         { slot: "armor", subtype: "armor" },
         { slot: "acc", subtype: "acc" }
@@ -2412,6 +2482,8 @@
     if (z < (gInfo.minZone || 1)) {
       return { ok: false, message: "Grade " + gKey + " baru tersedia mulai Zona " + gInfo.minZone + "." };
     }
+    const badType = rejectWeaponType(slot, subtype);
+    if (badType) return badType;
     if (isGearSlotsFull(st)) {
       playSfx("fail");
       return gearSlotsFullResult(st);
@@ -2538,8 +2610,9 @@
 
     const slots = ["weapon", "armor", "acc"];
     const slot = slots[Math.floor(Math.random() * slots.length)];
+    const weaponTypes = getUsableWeaponTypes();
     const subtype = slot === "weapon"
-      ? ["sword", "rapier", "katana", "dagger", "mace", "hammer"][Math.floor(Math.random() * 6)]
+      ? weaponTypes[Math.floor(Math.random() * weaponTypes.length)]
       : slot;
 
     const gear = createGearItem({
@@ -2633,6 +2706,8 @@
       playSfx("fail");
       return { ok: false, bagFull: Boolean(check.bagFull), message: check.reason };
     }
+    const badType = rejectWeaponType(o.slot, o.subtype);
+    if (badType) return badType;
 
     st.world.coins -= check.fee;
     addMaterial(check.zone, "u", -(check.materials.U || 0));
@@ -4798,6 +4873,8 @@
     transferConsumable,
     createGearItem,
     getGearStats,
+    canEquip,
+    getUsableWeaponTypes,
     equipGear,
     unequipGear,
     setSoraStance,

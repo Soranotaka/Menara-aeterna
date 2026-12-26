@@ -325,6 +325,7 @@
     partySoloSora: false,
     marketTab: "PASAR",
     forgeSlot: "weapon",
+    forgeWeaponType: null,
     partyCharId: "sora",
     pendingStats: { might: 0, agi: 0, end: 0, ins: 0, res: 0 },
     skillCharId: "sora",
@@ -1417,13 +1418,18 @@
     { id: "LEDGER",    label: "Glass Ledger", service: "glass_ledger" }
   ];
 
+  // Jenis senjata tidak tetap: dipilih pemain dari Sistem.getUsableWeaponTypes.
   const FORGE_SLOTS = [
-    { slot: "weapon",  subtype: "sword",  label: "Senjata" },
+    { slot: "weapon",  label: "Senjata" },
     { slot: "offhand", subtype: "shield", label: "Perisai" },
     { slot: "armor",   subtype: "armor",  label: "Zirah" },
     { slot: "acc",     subtype: "acc",    label: "Aksesori" }
   ];
 
+  function gearTypeName(subtype) {
+    const sub = global.AeternaData && global.AeternaData.GEAR_SUBTYPES[subtype];
+    return sub ? sub.name : subtype;
+  }
 
   function sisCall(fnName) {
     const S = Sis;
@@ -1702,7 +1708,7 @@
     if (!cat.gearOffers.length) addNote(ulG, "Tidak ada gear yang dijual di zona ini.", "li");
     cat.gearOffers.forEach((g) => {
       const q = sisCall("getPriceQuote", "BUY_GEAR", { slot: g.slot, subtype: g.subtype, grade: g.grade });
-      ulG.appendChild(listRow(g.previewName, g.grade + " · " + g.slot, [{
+      ulG.appendChild(listRow(g.previewName, g.grade + " · " + (g.slot === "weapon" ? gearTypeName(g.subtype) : g.slot), [{
         label: (q && q.ok ? q.price : g.price) + " K",
         onClick: function () {
           const res = Sis.buyShopGear(g.slot, g.subtype, g.grade);
@@ -1825,21 +1831,45 @@
     const fslot = FORGE_SLOTS.find((f) => f.slot === uiState.forgeSlot);
 
     addHeading(body, "Tempa gear baru");
-    const chips = document.createElement("div");
-    chips.className = "chips";
-    FORGE_SLOTS.forEach((f) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "chip" + (f.slot === fslot.slot ? " on" : "");
-      b.textContent = f.label;
-      b.addEventListener("click", function () {
-        playClick();
-        uiState.forgeSlot = f.slot;
-        renderMarketPanel();
+    const addChips = function (list) {
+      const chips = document.createElement("div");
+      chips.className = "chips";
+      list.forEach((o) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip" + (o.on ? " on" : "");
+        b.textContent = o.label;
+        b.addEventListener("click", function () {
+          playClick();
+          o.pick();
+          renderMarketPanel();
+        });
+        chips.appendChild(b);
       });
-      chips.appendChild(b);
-    });
-    body.appendChild(chips);
+      body.appendChild(chips);
+      return chips;
+    };
+    addChips(FORGE_SLOTS.map((f) => ({
+      label: f.label,
+      on: f.slot === fslot.slot,
+      pick: function () { uiState.forgeSlot = f.slot; }
+    })));
+
+    let subtype = fslot.subtype;
+    if (fslot.slot === "weapon") {
+      const types = sisCall("getUsableWeaponTypes") || ["sword"];
+      if (!types.includes(uiState.forgeWeaponType)) uiState.forgeWeaponType = types[0];
+      subtype = uiState.forgeWeaponType;
+      if (types.length > 1) {
+        addNote(body, "Jenis senjata");
+        addChips(types.map((t) => ({
+          label: gearTypeName(t),
+          on: t === subtype,
+          pick: function () { uiState.forgeWeaponType = t; }
+        }))).id = "forge-weapon-types";
+      }
+    }
+    const forgeLabel = fslot.slot === "weapon" ? gearTypeName(subtype) : fslot.label;
 
     const ulF = newList(body);
     const grades = (D && D.GEAR_GRADE_ORDER) || [];
@@ -1848,11 +1878,11 @@
       const sub = chk.ok
         ? "Biaya " + chk.fee + " K · " + materialsText(chk.materials, chk.zone)
         : chk.reason;
-      ulF.appendChild(listRow(grade + " · " + fslot.label, sub, [{
+      ulF.appendChild(listRow(grade + " · " + forgeLabel, sub, [{
         label: "Tempa",
         disabled: !chk.ok,
         onClick: function () {
-          showResult(Sis.forgeGear({ grade: grade, slot: fslot.slot, subtype: fslot.subtype }), null);
+          showResult(Sis.forgeGear({ grade: grade, slot: fslot.slot, subtype: subtype }), null);
           afterMarketAction();
         }
       }]));
