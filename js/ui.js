@@ -419,6 +419,10 @@
       const side = $("roaming-overlay");
       if (side && side.offsetParent) right = side.offsetWidth + 16 + "px";
     }
+    // Tempur: di bawah urutan giliran dan log.
+    if (currentScreen === "BATTLE" && $("battle-log") && $("battle-log").offsetHeight) {
+      top = $("battle-log").offsetTop + $("battle-log").offsetHeight + 6 + "px";
+    }
     root.style.top = top;
     root.style.right = right;
   }
@@ -3419,6 +3423,7 @@
     getScreen: function () { return currentScreen; },
     pickParty: pickParty,
     confirm: confirmSheet,
+    faceEl: faceEl, // potret kecil berbingkai wajah: { id, name }
     hasPanel: hasPanel,
     registerDevAction: registerDevAction,
     questNotice: questNotice,

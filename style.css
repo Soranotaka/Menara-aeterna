@@ -128,15 +128,50 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 #joystick i{position:absolute;left:28px;top:28px;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;
   background:var(--accent-dim)}
 
-/* Tempur */
-#battle-timeline{display:flex;gap:6px;margin:0;padding:8px 10px;list-style:none;overflow-x:auto;background:var(--p2);border-bottom:1px solid var(--line-soft)}
-#battle-timeline li{flex:none;width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--line-soft);
-  border-radius:var(--r);background:var(--p1);font-size:11px;font-weight:700}
-#battle-timeline li.foe{border-color:var(--hp);color:var(--down)}
+/* Tempur (P0 5.9c): urutan giliran dan log mengambang di atas arena, panel regu dan tombol di bawah */
+#screen-battle{overflow:hidden}
 #battle-canvas{flex:1;min-height:0}
-#battle-log{margin:0;padding:8px 14px;min-height:3.6em;font-size:14px;color:var(--text);background:var(--p2);border-top:1px solid var(--line-soft)}
-#battle-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px calc(var(--sb) + 12px);background:var(--p2)}
-#battle-parry{position:absolute;left:12px;right:12px;bottom:calc(var(--sb) + 12px);height:104px;z-index:5;font-size:22px;
+#battle-timeline{position:absolute;top:calc(var(--st) + 6px);left:8px;right:62px;z-index:2;display:flex;align-items:center;gap:4px;height:50px;margin:0;padding:0;
+  list-style:none;pointer-events:none}
+#battle-timeline li{position:relative;flex:none;width:34px;height:34px}
+#battle-timeline li.now{width:50px;height:50px}
+#battle-timeline .face{position:relative;width:100%;height:100%;border:2px solid var(--fp);background:#0c2238;font-size:15px}
+#battle-timeline .foe .face{border-color:var(--hp);background:#2a1420}
+#battle-timeline .now .face{box-shadow:0 0 10px var(--accent-dim)}
+#battle-timeline .foe.now .face{box-shadow:0 0 10px var(--hp)}
+#battle-timeline .broken .face{filter:grayscale(.8)}
+#battle-timeline li>b{position:absolute;right:-3px;top:-3px;width:16px;height:16px;display:grid;place-items:center;border-radius:50%;background:var(--warn);color:#241300;font-size:14px;line-height:1}
+#battle-log{position:absolute;top:calc(var(--st) + 60px);left:8px;right:8px;z-index:2;display:grid;align-items:center;min-height:44px;margin:0;padding:3px 10px;
+  border:1px solid var(--line-soft);border-radius:var(--r);background:rgba(8,26,48,.78);font-size:14px;line-height:18px;pointer-events:none}
+#battle-panel{position:relative;flex:none;display:flex;flex-direction:column;gap:6px;height:calc(var(--sb) + 272px);padding:6px 8px calc(var(--sb) + 8px);
+  background:var(--panel-solid);border-top:1px solid var(--line-soft)}
+#battle-panel[data-rows="1"]{height:calc(var(--sb) + 226px)}
+#battle-party{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#battle-party[data-n="1"]{grid-template-columns:1fr}
+.pm{display:flex;gap:6px;min-width:0;height:44px;padding:2px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--cell)}
+.pm .face{width:38px;height:38px}
+.pm>div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between}
+.pm .bar{height:18px}.pm .bar span{font-size:14px;line-height:1;white-space:nowrap}
+.pm.now{border-color:var(--accent);background:var(--cell-on);box-shadow:0 0 0 1px var(--accent)}
+.pm.down .face{filter:grayscale(1);opacity:.5}.pm.down .bar i{width:0!important}
+#battle-actions{flex:1;min-height:0;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:1fr 1fr 44px;gap:6px}
+#battle-actions .btn{min-height:44px;padding:2px 6px;line-height:1.15}
+#battle-actions .btn small{font-size:14px;font-weight:400;opacity:.85}
+#battle-actions .a-main{grid-area:1/1/3/3;font-size:20px}
+#battle-actions .a-main small{display:block;margin-top:2px}
+#battle-actions .a-skill{grid-area:1/3/2/5}
+#battle-actions .a-item{grid-area:1/5/2/7}
+#battle-actions .a-guard{grid-area:2/3/3/7}
+#battle-actions .a-low{grid-column:span 3;grid-row:3;font-size:14px}
+#battle-actions .a-low:nth-last-child(3),#battle-actions .a-low:nth-last-child(3)~.a-low{grid-column:span 2}
+#battle-actions .a-low:first-of-type:last-of-type{grid-column:4/7}
+/* Daftar pilihan (skill, item, sasaran): seluruh panel, bisa digulir */
+#battle-panel.sub #battle-party{display:none}
+#battle-panel.sub #battle-actions{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:minmax(48px,max-content);align-content:start;overflow-y:auto}
+#battle-panel.sub .btn small{display:block}
+#battle-panel.sub .a-back{position:sticky;bottom:0;grid-column:1/-1;background:var(--p1)}
+/* Menangkis: panel diganti satu tombol selebar layar */
+#battle-parry{position:absolute;inset:0;z-index:5;width:100%;min-height:0;border-width:1px 0 0;border-radius:0;font-size:34px;letter-spacing:.08em;
   background:var(--hp);color:#fff;border-color:var(--down)}
 
 /* Cerita: potret berdiri di belakang tepi atas kotak dialog dan memudar ke dalamnya (P0 3.5) */
