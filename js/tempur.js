@@ -252,9 +252,11 @@
     // Lembar NPC yang ada di repo (bisa dipakai lawan duel lewat DUELISTS[id].sprite).
     npc_blacksmith: true, npc_elder: true, npc_guard: true, npc_innkeeper: true, npc_merchant: true, npc_player: true, npc_villager: true
   };
-  // Lembar tempur karakter (4x4, sel 128). Yang dipakai baru frame "bangkit" (baris 4 kolom 4).
+  // Lembar tempur karakter (4x4, sel 128). Yang dipakai baris 4: "tumbang" (kolom 3) dan "bangkit" (kolom 4).
   const KNOWN_BATTLE_SHEETS = { sora: true, toma: true, nata: true, shiori: true, kensei: true };
   const RISE_FRAME = { row: 3, col: 3 };
+  const DOWN_FRAME = { row: 3, col: 2 };
+  const DOWN_FADE_ALPHA = 0.4; // tanpa lembar tempur: gambar lama dipudarkan (D129)
   const RISE_SEC = 0.9;
   // Ukuran tampil (dunia 720x1280): sel 96 x1,5 = 144, sel 128 x1,5 = 192; elite x1,15.
   const MONSTER_PX = 144;
@@ -806,6 +808,7 @@
     blizzardActive: false,
     isolated1v1: false,
     benchedAllies: [],
+    downed: [], // anggota yang sudah tumbang sebelum laga: hanya digambar, bukan bagian B.allies (D129)
 
     // Cooldown Pouch global per-battle
     potCd: 0,
@@ -934,6 +937,7 @@
     B.blizzardActive = false;
     B.isolated1v1 = false;
     B.benchedAllies = [];
+    B.downed = [];
 
     B.potCd = 0;
     B.medCd = 0;
@@ -4438,7 +4442,9 @@
         u.y = u.homeY + (u.animOffsetY || 0);
       }
     };
-    place(B.allies, ALLY_SLOTS);
+    // Yang tergeletak memegang tempatnya menurut urutan party (D129), juga bila rekannya di bangku Isolation.
+    const party = B.allies.concat(B.benchedAllies.filter(isDownedAlly), B.downed).sort(function (a, b) { return a.partyIdx - b.partyIdx; });
+    place(party, ALLY_SLOTS);
     place(B.enemies, ENEMY_SLOTS);
   }
 
@@ -4808,6 +4814,16 @@
     return entry.loaded ? entry : null;
   }
 
+  // Pose tumbang (D129): anggota party yang HP-nya 0 tetap digambar di tempatnya, hanya tampilan.
+  function isDownedAlly(u) {
+    return u.side === "ALLY" && !u.alive;
+  }
+
+  // Semua anggota yang tergeletak: tumbang di laga ini, di bangku Isolation, atau sebelum laga.
+  function downedUnits() {
+    return B.allies.concat(B.benchedAllies).filter(isDownedAlly).concat(B.downed);
+  }
+
   // Pose bangkit: sebentar sesudah dibangkitkan, sampai ada aksi lain. null = pose biasa.
   function getRiseSheet(u) {
     if (!(u.riseUntil > B.time) || (u.poseAct && u.poseAct.until > B.time)) return null;
@@ -4889,7 +4905,8 @@
 
   function drawUnitBody(ctx, u) {
     const dying = u.side === "ENEMY" && !u.alive && u.deathT && (B.time - u.deathT) < 0.9;
-    if (!u.alive && !dying) return;
+    const down = isDownedAlly(u);
+    if (!u.alive && !dying && !down) return;
     const D = u.displaySize || MONSTER_PX;
     const r = unitDrawRect(u);
     const footX = u.x;
@@ -4938,12 +4955,14 @@
       ctx.fill();
     }
 
-    const rise = getRiseSheet(u);
-    const sheet = rise || getUnitSheet(u);
+    const rise = down ? null : getRiseSheet(u);
+    const lying = down ? getBattleSheet(u) : null;
+    const sheet = rise || lying || getUnitSheet(u);
+    if (down && !lying) ctx.globalAlpha = DOWN_FADE_ALPHA;
     if (sheet) {
       const cell = sheet.img.naturalWidth / 4;
       const rows = Math.max(1, Math.round(sheet.img.naturalHeight / cell));
-      const fr = rise ? RISE_FRAME : unitFrame(u, sheet);
+      const fr = rise ? RISE_FRAME : lying ? DOWN_FRAME : unitFrame(u, sheet);
       const row = Math.min(fr.row, rows - 1);
       ctx.save();
       if (fr.flip) {
@@ -5248,7 +5267,9 @@
     ctx.save();
     ctx.translate(po.x, po.y);
     const drawOrder = B.allies.concat(B.enemies).slice().sort(function (a, b) { return a.y - b.y; });
-    for (let i = 0; i < drawOrder.length; i++) drawUnitBody(ctx, drawOrder[i]);
+    // Yang tergeletak digambar lebih dulu (bawah), agar tidak menutupi anggota yang masih berdiri.
+    downedUnits().concat(drawOrder.filter(function (u) { return !isDownedAlly(u); }))
+      .forEach(function (u) { drawUnitBody(ctx, u); });
     ctx.restore();
     if (layers) drawArenaLayer(ctx, layers[3]);
     ctx.restore();
@@ -5635,6 +5656,7 @@
         ? sis.state.world.activeParty.slice(0, 4)
         : ["sora"];
       if (B.duel) partyIds = ["sora"];
+      const fullParty = partyIds;
       partyIds = partyIds.filter(function (cid) {
         const raw = sis.state.roster && sis.state.roster[cid];
         if (!raw) return false;
@@ -5646,8 +5668,20 @@
       B.allies = [];
       for (let i = 0; i < partyIds.length; i++) {
         const u = buildPartyUnit(partyIds[i], i, partyIds.length, sis);
-        if (u) B.allies.push(u);
+        if (u) { u.partyIdx = fullParty.indexOf(u.id); B.allies.push(u); }
       }
+      // Tumbang sebelum laga (D129): tergeletak di tempatnya, di luar B.allies (bukan sasaran, tanpa giliran).
+      B.downed = [];
+      fullParty.forEach(function (cid, i) {
+        if (partyIds.indexOf(cid) >= 0) return;
+        const u = buildPartyUnit(cid, i, fullParty.length, sis); // null: tidak ada di roster / gugur permanen
+        if (!u) return;
+        u.partyIdx = i;
+        u.alive = false;
+        u.hp = 0;
+        getBattleSheet(u);
+        B.downed.push(u);
+      });
       if (B.allies.length === 0) {
         // Tempur tidak menghidupkan Sora sendiri (Bab 3.0: hanya hp/fp/stance). Jika tidak ada anggota
         // party yang hidup di Sistem asli, kekalahan langsung dilaporkan lewat Sistem.applyBattleResult.
