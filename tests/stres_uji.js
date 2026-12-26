@@ -194,7 +194,7 @@ function density(m) {
   });
   check("Peta cerita: FLOOR <= 96, jenis lain <= 64; peta bukan test_* dipotong di batas jenisnya", !other.bad.length && J(other.big) === J([9216, 4096, 4096, 4096, 4096, 4096]), other);
   check("Hitungan stress test tersembunyi di peta lain", other.hud === true);
-  check("BUILD v3.13-78", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-78";'));
+  check("BUILD v3.13-79", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-79";'));
   check("Tanpa galat halaman", !errors.length, errors);
 
   if (process.argv.includes("ukur")) await measure(page, tes);
