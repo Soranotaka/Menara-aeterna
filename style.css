@@ -96,14 +96,16 @@ h3{color:var(--gold);font-size:16px;margin:18px 0 8px}
 #roaming-overlay{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:10px;pointer-events:none}
 #minimap{width:96px;height:96px;border:1px solid var(--gold-dim);background:rgba(0,0,0,.6)}
 #roaming-overlay .bar{flex:1;margin-top:4px}
-#roaming-controls{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;
-  align-items:flex-end;padding:12px 14px calc(var(--sb) + 14px)}
-#dpad{display:grid;grid-template:repeat(3,56px)/repeat(3,56px);grid-template-areas:". u ." "l . r" ". d .";touch-action:none}
-#dpad button{border:1px solid var(--gold-dim);border-radius:8px;background:rgba(21,17,26,.85);color:var(--gold-hi);font-size:20px}
-#dpad button:active{background:var(--gold-dim)}
-#dpad [data-dir=up]{grid-area:u}#dpad [data-dir=left]{grid-area:l}
-#dpad [data-dir=right]{grid-area:r}#dpad [data-dir=down]{grid-area:d}
-#roaming-controls .actions{display:flex;flex-direction:column;gap:10px;width:116px}
+#screen-roaming{overflow:hidden;touch-action:none}
+#roaming-controls{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:flex-end;
+  padding:12px 14px calc(var(--sb) + 14px);pointer-events:none}
+#roaming-controls .actions{display:flex;flex-direction:column;gap:10px;width:116px;pointer-events:auto}
+#btn-roam-act{touch-action:none}
+/* Joystick mengambang: hanya gambar, sentuhan tetap milik peta */
+#joystick{position:absolute;z-index:3;width:104px;height:104px;margin:-52px 0 0 -52px;border:2px solid var(--gold-dim);
+  border-radius:50%;background:rgba(21,17,26,.45);pointer-events:none}
+#joystick i{position:absolute;left:28px;top:28px;width:44px;height:44px;border:1px solid var(--gold-hi);border-radius:50%;
+  background:rgba(200,164,90,.75)}
 
 /* Tempur */
 #battle-timeline{display:flex;gap:6px;margin:0;padding:8px 10px;list-style:none;overflow-x:auto;background:var(--bg2);border-bottom:1px solid var(--line)}

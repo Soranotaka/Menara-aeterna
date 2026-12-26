@@ -205,7 +205,7 @@ async function openGame(browser, base, size, errors) {
 }
 
 // ---------------------------------------------------------------------------- B. Alur di browser
-const HUD = ["#hud", "#minimap", "#quest-line", "#dpad", "#btn-roam-act"];
+const HUD = ["#hud", "#minimap", "#quest-line", "#btn-roam-act"];
 
 async function partFlow(browser, base, size) {
   const tag = size.width + "x" + size.height;
@@ -244,13 +244,13 @@ async function partFlow(browser, base, size) {
   r = await g.ev(async () => {
     const q = document.getElementById("quest-line"), main = Sistem.state.quests.active.filter((x) => AeternaData.QUEST_CATALOG[x.id].type === "MAIN").pop();
     const def = AeternaData.QUEST_CATALOG[main.id];
-    const out = { text: q.textContent, want: def.desc || def.title, inView: __p.inView("#quest-line"), over: __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud", "#dpad"]), h: q.offsetHeight };
+    const out = { text: q.textContent, want: def.desc || def.title, inView: __p.inView("#quest-line"), over: __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud"]), h: q.offsetHeight };
     q.click(); out.open = [q.classList.contains("open"), q.scrollWidth <= q.clientWidth + 1, q.offsetHeight];
-    out.overOpen = __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud", "#dpad"]);
+    out.overOpen = __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud"]);
     return out;
   });
   check("Baris tujuan: hanya tujuan quest MAIN aktif (FIX-4), maksimal 2 baris", r.text === r.want && r.inView && r.h <= 42, r);
-  check("Baris tujuan tidak menutupi Danger Gauge, minimap, HUD, atau D-pad (juga saat dibuka)", !r.over.length && !r.overOpen.length, r);
+  check("Baris tujuan tidak menutupi Danger Gauge, minimap, HUD, (juga saat dibuka)", !r.over.length && !r.overOpen.length, r);
   check("Ketuk baris tujuan: teks lengkap terbaca", r.open[0] && r.open[1], r.open);
   await g.shot("baris_tujuan_terbuka");
   await g.ev(() => document.getElementById("quest-line").click());
@@ -286,13 +286,13 @@ async function partFlow(browser, base, size) {
     if (res !== "balloon") return { res };
     await __p.sleep(300);
     const b = Roaming.getTalkBalloon();
-    const out = { res, b, hold: Roaming.getState().hold, inView: __p.inView("#talk-balloon"), over: __p.overlaps("#talk-balloon", ["#hud", "#minimap", "#quest-line", "#dpad", "#btn-roam-act"]),
+    const out = { res, b, hold: Roaming.getState().hold, inView: __p.inView("#talk-balloon"), over: __p.overlaps("#talk-balloon", ["#hud", "#minimap", "#quest-line", "#btn-roam-act"]),
       name: document.querySelector("#talk-balloon strong").textContent, text: document.querySelector("#talk-balloon p").textContent, screen: __p.screen(), toasts: __p.toasts.filter((t) => t.indexOf(b.name + ":") === 0) };
     out.frozen = await __p.frozen();
     return out;
   });
   check("Obrolan biasa tampil sebagai balon (nama + satu baris), bukan toast atau kotak cerita", r.b && r.name && r.text === r.b.text && r.screen === "ROAMING" && !r.toasts.length && (await g.ev(() => __p.scenes.length)) === before, r);
-  check("Balon di dalam layar dan tidak tertutup HUD atau D-pad", r.inView && r.over && !r.over.length, r);
+  check("Balon di dalam layar dan tidak tertutup HUD atau tombol Periksa", r.inView && r.over && !r.over.length, r);
   check("Selama balon terbuka gerak ditahan", r.hold && r.frozen && r.frozen.same, r);
   await g.shot("balon_obrolan");
   r = await g.ev(async () => {
@@ -365,13 +365,13 @@ async function partFlow(browser, base, size) {
       await __p.sleep(400);
       document.getElementById("btn-roam-act").click();
       await __p.settle({ stopOnBalloon: true });
-      out.push({ inView: __p.inView("#talk-balloon"), over: __p.overlaps("#talk-balloon", ["#hud", "#minimap", "#quest-line", "#dpad", "#btn-roam-act"]), total: Roaming.getTalkBalloon().total });
+      out.push({ inView: __p.inView("#talk-balloon"), over: __p.overlaps("#talk-balloon", ["#hud", "#minimap", "#quest-line", "#btn-roam-act"]), total: Roaming.getTalkBalloon().total });
       await __p.settle();
     }
     delete AeternaMaps.fix3_map;
     return out;
   });
-  check("NPC di pojok atas dan bawah peta: balon tetap di dalam layar dan bebas HUD/D-pad", r.length === 2 && r.every((x) => x.inView && !x.over.length) && r[0].total === 2, r);
+  check("NPC di pojok atas dan bawah peta: balon tetap di dalam layar dan bebas HUD/tombol Periksa", r.length === 2 && r.every((x) => x.inView && !x.over.length) && r[0].total === 2, r);
 
   // ---- penanda tidak membocorkan rahasia ----
   r = await g.ev(async () => {

@@ -5,7 +5,7 @@
  * Kontrak : P0_Kontrak_Teknis_v3.1.md (Bab 3.3, Bab 4, Bab 5)
  * Fitur   : 3 Skala Peta (TOWN 28x28, FLOOR 48x48, DUNGEON 38x38),
  *           Parser Aset 4x5 & 6x4 + Hapus Hitam Prop, Minimap Adaptif,
- *           Pencahayaan Lentera & Obor, Partikel Sea-of-Stars, Mobile D-Pad
+ *           Pencahayaan Lentera & Obor, Partikel Sea-of-Stars, Joystick & Ketuk Tujuan
  *           + Tap-to-Move, serta Standalone Test & Integrasi Tombol TES.
  * ============================================================================
  */
@@ -812,7 +812,7 @@
   // ---------- Balon obrolan NPC (FIX-3) ----------
   // Balon di atas NPC yang bicara: satu baris per ketukan (atau Spasi/Enter). Lapisannya menutupi seluruh
   // layar peta, dan kendali tetap ditahan (holdControl) sampai baris terakhir ditutup. Balon dijepit di antara
-  // bagian atas layar (minimap & baris tujuan) dan D-pad.
+  // bagian atas layar (minimap & baris tujuan) dan tombol Periksa.
   const TALK_GUARD_MS = 250; // ketukan yang membuka balon tidak sekaligus melewati baris pertama
   const talk = { layer: null, obj: null, lines: [], index: 0, done: null, openedAt: 0 };
 
@@ -841,10 +841,8 @@
       const el = document.getElementById(id);
       if (el && !el.hidden && el.offsetParent) top = Math.max(top, el.getBoundingClientRect().bottom - h.top + 6);
     });
-    ['dpad', 'btn-roam-act'].forEach(function (id) {
-      const el = document.getElementById(id);
-      if (el && el.offsetParent) bottom = Math.min(bottom, el.getBoundingClientRect().top - h.top - 6);
-    });
+    const act = document.getElementById('btn-roam-act');
+    if (act && act.offsetParent) bottom = Math.min(bottom, act.getBoundingClientRect().top - h.top - 6);
     return { w: h.width, top: top, bottom: bottom };
   }
 
@@ -1502,12 +1500,11 @@
       btnAct: null,
       btnExit: null,
       screen: null,
-      dpad: null
+      joystick: null
     },
     lightCanvas: null,
     lightCtx: null,
     listenersBound: false,
-    dpadPointerId: null,
 
     cols: 48,
     rows: 48,
@@ -2565,9 +2562,7 @@
     const blockedTrap = new Uint8Array(total);
     for (let i = 0; i < state.objects.length; i++) {
       const o = state.objects[i];
-      if (o.type === 'TRAP' && !o.triggered && !o.disarmed && ins >= o.insThreshold) {
-        blockedTrap[o.r * cols + o.c] = 1;
-      }
+      if (isLegacyTrapShown(o, ins)) blockedTrap[o.r * cols + o.c] = 1;
     }
 
     const cameFrom = new Int32Array(total).fill(-1);
@@ -2615,6 +2610,15 @@
     }
     path.reverse();
     return path;
+  }
+
+  function isLegacyTrapShown(o, ins) {
+    if (o.type !== 'TRAP') return false;
+    return o.trapKind ? !o.triggered && !o.disarmed && ins >= o.insThreshold : isTrapShown(o);
+  }
+
+  function legacyTrapShownAt(c, r, ins) {
+    return state.objects.some(function (o) { return o.c === c && o.r === r && isLegacyTrapShown(o, ins); });
   }
 
   function findNearestWalkableAround(c, r, fromC, fromR) {
@@ -5721,8 +5725,12 @@
         if (state.movePath.length === 0 && state.autoInteractTarget) {
           const targetObj = state.autoInteractTarget;
           state.autoInteractTarget = null;
-          state.nearbyObj = findNearbyInteractable() || targetObj;
-          if (state.nearbyObj === targetObj) {
+          const tc = Math.floor(state.player.x / TILE_W), tr = Math.floor(state.player.y / TILE_H);
+          if (isObjectInteractable(targetObj, getSoraInsight()) &&
+              Math.hypot(targetObj.c - tc, targetObj.r - tr) <= 1.55) {
+            state.player.isMoving = false;
+            state.nearbyObj = targetObj;
+            updateActionButton();
             executeContextAction();
             return;
           }
@@ -5863,37 +5871,115 @@
   // Buang arah yang ditekan, jalur ketuk, dan tujuan otomatis (jeda, atau kotak quest terbuka).
   function dropInputs() {
     state.inputDirs = { UP: false, DOWN: false, LEFT: false, RIGHT: false };
-    state.dpadPointerId = null;
+    releaseJoystick();
     state.movePath = [];
+    state.tapMarker = null;
     state.autoInteractTarget = null;
     state.player.isMoving = false;
-    tiered.queuedDir = null;
-    tiered.path = [];
-    tiered.autoTarget = null;
+    stopTapWalk();
   }
 
   // ==========================================================================
-  // 13. PENGIKATAN DOM, D-PAD MOBILE RESPONSIF & TAP-TO-MOVE
+  // 12b. CARA GERAK (P0 8.6): joystick mengambang / ketuk tujuan
+  // --------------------------------------------------------------------------
+  // Pengaturan perangkat "aeterna_pwa_settings".moveControl, dibaca tiap sentuhan (berlaku tanpa muat ulang).
+  // ==========================================================================
+  const JOY_DEAD = 12;   // px: di bawah ini belum ada arah (ketukan biasa)
+  const JOY_RADIUS = 52; // px: jari-jari alas
+  const JOY_TRAVEL = 36; // px: jarak terjauh tuas dari titik sentuh
+  const joy = { id: null, x: 0, y: 0, dragged: false, dir: null, from: null };
+
+  function getMoveControl() {
+    return String(readPwaSettings().moveControl || '').toUpperCase() === 'TAP' ? 'TAP' : 'JOYSTICK';
+  }
+
+  function joystickElement() {
+    let el = state.dom.joystick;
+    if (el && el.isConnected) return el;
+    el = document.createElement('div');
+    el.id = 'joystick';
+    el.hidden = true;
+    el.setAttribute('aria-hidden', 'true');
+    el.appendChild(document.createElement('i'));
+    (document.getElementById('screen-roaming') || document.body).appendChild(el);
+    state.dom.joystick = el;
+    return el;
+  }
+
+  // Alas digambar di titik sentuh, digeser seperlunya agar tidak menutupi minimap atau baris tujuan.
+  function showJoystick(dx, dy) {
+    const el = joystickElement();
+    const host = el.parentNode.getBoundingClientRect();
+    const b = talkBounds(el.parentNode);
+    const top = b.top + JOY_RADIUS;
+    el.style.left = Math.round(clamp(joy.x - host.left, JOY_RADIUS, Math.max(JOY_RADIUS, host.width - JOY_RADIUS))) + 'px';
+    el.style.top = Math.round(clamp(joy.y - host.top, top, Math.max(top, host.height - JOY_RADIUS))) + 'px';
+    const k = Math.min(1, JOY_TRAVEL / Math.max(1, Math.hypot(dx, dy)));
+    el.firstChild.style.transform = 'translate(' + Math.round(dx * k) + 'px,' + Math.round(dy * k) + 'px)';
+    el.hidden = false;
+  }
+
+  function setJoystickDir(dir) {
+    if (dir === joy.dir) return;
+    joy.dir = dir;
+    state.inputDirs = { UP: false, DOWN: false, LEFT: false, RIGHT: false };
+    if (!dir) return;
+    state.inputDirs[dir] = true;
+    tiered.queuedDir = dir; // geser singkat tetap jadi satu langkah
+    if (!joy.from) joy.from = { x: state.player.x, y: state.player.y, dir: dir };
+    joy.from.dir = dir;
+  }
+
+  function moveJoystick(e) {
+    const dx = e.clientX - joy.x, dy = e.clientY - joy.y;
+    const far = Math.hypot(dx, dy) >= JOY_DEAD;
+    if (!far && !joy.dragged) return;
+    joy.dragged = true;
+    showJoystick(dx, dy);
+    setJoystickDir(!far ? null : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'RIGHT' : 'LEFT') : (dy > 0 ? 'DOWN' : 'UP'));
+  }
+
+  function releaseJoystick() {
+    if (state.dom.joystick) state.dom.joystick.hidden = true;
+    if (joy.id === null) return;
+    joy.id = null;
+    joy.from = null;
+    setJoystickDir(null);
+  }
+
+  // Mesin lama bergerak per piksel: geser singkat diselesaikan sampai satu sel.
+  function finishLegacyStep(from) {
+    if (!from || Math.hypot(state.player.x - from.x, state.player.y - from.y) >= TILE_H / 2) return;
+    const v = DIR_VEC[from.dir];
+    const c = Math.floor(from.x / TILE_W) + v[0], r = Math.floor(from.y / TILE_H) + v[1];
+    if (!isWalkableTile(c, r)) return;
+    state.movePath = [{ x: (c + 0.5) * TILE_W, y: (r + 0.5) * TILE_H }];
+    state.autoInteractTarget = null;
+  }
+
+  function isTapWalking() {
+    return state.engine === 'TIERED' ? tiered.tapWalking : state.movePath.length > 0;
+  }
+
+  function stopAllTapWalk() {
+    stopTapWalk();
+    state.movePath = [];
+    state.autoInteractTarget = null;
+    state.tapMarker = null;
+  }
+
+  // ==========================================================================
+  // 13. PENGIKATAN DOM, SENTUHAN PETA & KEYBOARD
   // ==========================================================================
   function ensureFallbackControlsIfMissing() {
-    if (document.getElementById('dpad')) return;
+    if (document.getElementById('btn-roam-act')) return;
     const wrap = document.createElement('div');
     wrap.id = 'roaming-controls';
     Object.assign(wrap.style, {
-      position: 'fixed', bottom: '18px', left: '16px', right: '16px',
-      display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end',
-      pointerEvents: 'none', zIndex: '9980'
+      position: 'fixed', bottom: '18px', right: '16px', zIndex: '9980'
     });
     wrap.innerHTML =
-      '<div id="dpad" style="position:relative;width:132px;height:132px;pointer-events:auto;touch-action:none;">' +
-        '<button data-dir="up" style="position:absolute;top:0;left:44px;width:44px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.28);background:rgba(15,23,42,0.52);color:#fff;font-size:16px;">▲</button>' +
-        '<button data-dir="left" style="position:absolute;top:44px;left:0;width:44px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.28);background:rgba(15,23,42,0.52);color:#fff;font-size:16px;">◀</button>' +
-        '<button data-dir="right" style="position:absolute;top:44px;left:88px;width:44px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.28);background:rgba(15,23,42,0.52);color:#fff;font-size:16px;">▶</button>' +
-        '<button data-dir="down" style="position:absolute;top:88px;left:44px;width:44px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.28);background:rgba(15,23,42,0.52);color:#fff;font-size:16px;">▼</button>' +
-      '</div>' +
-      '<div style="display:flex;flex-direction:column;gap:8px;pointer-events:auto;">' +
-        '<button id="btn-roam-act" style="padding:12px 16px;border-radius:10px;border:1px solid #facc15;background:rgba(15,23,42,0.75);color:#fef08a;font-weight:700;">Periksa</button>' +
-      '</div>';
+      '<button id="btn-roam-act" style="padding:12px 16px;border-radius:10px;border:1px solid #facc15;background:rgba(15,23,42,0.75);color:#fef08a;font-weight:700;">Periksa</button>';
     document.body.appendChild(wrap);
   }
 
@@ -5914,10 +6000,7 @@
     state.dom.ctx = canvas.getContext('2d');
     state.dom.dangerFill = document.getElementById('danger-fill');
     state.dom.btnAct = document.getElementById('btn-roam-act');
-    state.dom.dpad = document.getElementById('dpad');
     state.dom.screen = document.getElementById('screen-roaming') || document;
-
-    if (state.dom.dpad) state.dom.dpad.style.touchAction = 'none';
 
     const mmEl = document.getElementById('minimap');
     if (mmEl) {
@@ -5941,71 +6024,59 @@
     if (state.listenersBound) return true;
     state.listenersBound = true;
 
-    const dpadRoot = state.dom.dpad || state.dom.screen;
+    let swallowPointerId = null; // sentuhan yang hanya menghentikan jalan otomatis
+    let swallowClick = false;
+    let actByPointerAt = -1e9;
 
-    function clearAllDirs() {
-      state.inputDirs.UP = false;
-      state.inputDirs.DOWN = false;
-      state.inputDirs.LEFT = false;
-      state.inputDirs.RIGHT = false;
-      state.dpadPointerId = null;
-      const pressedBtns = dpadRoot.querySelectorAll('[data-dir].pressed');
-      pressedBtns.forEach(function (b) { b.classList.remove('pressed'); });
-    }
-
-    function applyDirFromElement(el) {
-      const btn = el && el.closest ? el.closest('[data-dir]') : null;
-      if (!btn) return false;
-      const dir = (btn.getAttribute('data-dir') || '').toUpperCase();
-      if (!(dir in state.inputDirs)) return false;
-
-      if (!state.inputDirs[dir]) tiered.queuedDir = dir; // ketukan singkat tetap jadi satu langkah
-      state.inputDirs.UP = dir === 'UP';
-      state.inputDirs.DOWN = dir === 'DOWN';
-      state.inputDirs.LEFT = dir === 'LEFT';
-      state.inputDirs.RIGHT = dir === 'RIGHT';
-
-      dpadRoot.querySelectorAll('[data-dir]').forEach(function (b) {
-        b.classList.toggle('pressed', b === btn);
-      });
-      return true;
-    }
-
-    dpadRoot.addEventListener('pointerdown', function (e) {
-      if (!state.active || state.paused) return;
-      if (applyDirFromElement(e.target)) {
-        state.dpadPointerId = e.pointerId;
-        e.preventDefault();
-      }
-    });
-
-    global.addEventListener('pointermove', function (e) {
-      if (!state.active || state.paused) return;
-      if (state.dpadPointerId === null || e.pointerId !== state.dpadPointerId) return;
-      const elUnder = document.elementFromPoint(e.clientX, e.clientY);
-      if (elUnder && dpadRoot.contains(elUnder)) {
-        applyDirFromElement(elUnder);
-      }
-    });
-
-    dpadRoot.addEventListener('contextmenu', function (e) {
-      if (e.target && e.target.closest && e.target.closest('[data-dir]')) {
-        e.preventDefault();
-      }
-    });
-
-    global.addEventListener('pointerup', function (e) {
-      if (state.dpadPointerId === null || e.pointerId === state.dpadPointerId) {
-        clearAllDirs();
-      }
-    });
-    global.addEventListener('pointercancel', clearAllDirs);
+    // Mode ketuk: menyentuh layar saat berjalan otomatis menghentikannya, tanpa aksi lain.
+    global.addEventListener('pointerdown', function (e) {
+      swallowPointerId = null;
+      swallowClick = false;
+      if (!state.active || state.paused || getMoveControl() !== 'TAP' || !isTapWalking()) return;
+      stopAllTapWalk();
+      swallowPointerId = e.pointerId;
+      swallowClick = Boolean(state.dom.btnAct && state.dom.btnAct.contains(e.target));
+    }, true);
 
     canvas.addEventListener('pointerdown', function (e) {
       if (!state.active || state.paused || uiBlocking()) return;
-      if (e.button && e.button !== 0) return;
+      if ((e.button && e.button !== 0) || e.pointerId === swallowPointerId) return;
+      if (getMoveControl() === 'TAP') {
+        tapMap(e, false);
+        return;
+      }
+      // Jari kedua di peta diabaikan; sentuhan utama baru berarti yang lama sudah lepas.
+      if (joy.id !== null && !e.isPrimary) return;
+      releaseJoystick();
+      joy.id = e.pointerId;
+      joy.x = e.clientX;
+      joy.y = e.clientY;
+      joy.dragged = false;
+    });
+
+    global.addEventListener('pointermove', function (e) {
+      if (e.pointerId === joy.id) moveJoystick(e);
+    });
+
+    global.addEventListener('pointerup', function (e) {
+      if (e.pointerId !== joy.id) return;
+      moveJoystick(e);
+      const dragged = joy.dragged, from = joy.from;
+      releaseJoystick();
+      if (!state.active || state.paused || uiBlocking()) return;
+      if (!dragged) tapMap(e, true);
+      else if (state.engine !== 'TIERED') finishLegacyStep(from);
+    });
+    global.addEventListener('pointercancel', function (e) {
+      if (e.pointerId === joy.id) releaseJoystick();
+    });
+
+    state.dom.screen.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    // useOnly (mode joystick): hanya memakai benda atau orang di sel tetangga, tanpa berjalan otomatis.
+    function tapMap(e, useOnly) {
       if (state.engine === 'TIERED' && tiered.map) {
-        tieredTap(e);
+        tieredTap(e, useOnly);
         return;
       }
 
@@ -6028,20 +6099,40 @@
         executeContextAction();
         return;
       }
+      if (useOnly) return;
 
-      const dest = findNearestWalkableAround(goalC, goalR, startC, startR);
-      if (!dest) return;
-
-      const path = computeTilePath(startC, startR, dest.c, dest.r);
+      let dest = null, path = [];
+      if (tappedObj && tappedObj.type !== 'TRAP') {
+        // Benda: berhenti di tetangga terdekat menurut panjang jalur.
+        [[0, 1], [0, -1], [-1, 0], [1, 0]].forEach(function (v) {
+          const c = goalC + v[0], r = goalR + v[1];
+          if (!isWalkableTile(c, r) || legacyTrapShownAt(c, r, ins)) return;
+          const p = computeTilePath(startC, startR, c, r);
+          if (p.length && (!dest || p.length < path.length)) { dest = { c: c, r: r }; path = p; }
+        });
+      } else {
+        dest = findNearestWalkableAround(goalC, goalR, startC, startR);
+        if (dest) path = computeTilePath(startC, startR, dest.c, dest.r);
+      }
       if (path.length > 0) {
         state.movePath = path;
         state.autoInteractTarget = tappedObj || null;
         state.tapMarker = { x: (dest.c + 0.5) * TILE_W, y: (dest.r + 0.5) * TILE_H, life: 0.9 };
       }
-    });
+    }
 
     if (state.dom.btnAct) {
+      // Jari kedua (saat joystick ditahan) tidak menghasilkan "click": ditangani dari pointerup.
+      state.dom.btnAct.addEventListener('pointerup', function (e) {
+        if (e.isPrimary || e.pointerId === swallowPointerId) return;
+        const b = state.dom.btnAct.getBoundingClientRect();
+        if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) return;
+        actByPointerAt = nowMs();
+        executeContextAction();
+      });
       state.dom.btnAct.addEventListener('click', function () {
+        if (swallowClick) { swallowClick = false; return; }
+        if (nowMs() - actByPointerAt < 500) return;
         executeContextAction();
       });
     }
@@ -6086,7 +6177,7 @@
 
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
-        clearAllDirs();
+        dropInputs();
         state.lastTime = 0;
       }
     });
@@ -6159,6 +6250,7 @@
     queuedDir: null,
     path: [],
     autoTarget: null,
+    tapWalking: false, // sedang berjalan karena ketukan (termasuk langkah terakhirnya)
     tapMarker: null,
     lastBump: -10,
     cam: { x: 0, y: 0 },
@@ -7433,7 +7525,6 @@
 
   function tieredPathAvoiding(goalC, goalR, obj, monGap) {
     const tm = tiered.map;
-    const p = tiered.player;
     const n = tm.w * tm.h;
     const goal = new Uint8Array(n);
     // Jebakan yang tampil dihindari, kecuali selnya sendiri yang diketuk.
@@ -7455,7 +7546,8 @@
       if (gi < 0) return null;
       goal[gi] = 1;
     }
-    const start = tIdx(tm, p.c, p.r);
+    const at = playerCell(); // sedang melangkah: jalur dari sel tujuan langkahnya
+    const start = tIdx(tm, at.c, at.r);
     if (goal[start]) return [];
     const from = new Int32Array(n).fill(-1);
     const q = new Int32Array(n);
@@ -7541,6 +7633,7 @@
       if (input) {
         tiered.path = [];
         tiered.autoTarget = null;
+        tiered.tapWalking = false;
         tieredTryStep(input);
       } else if (tiered.path.length) {
         const next = tiered.path.shift();
@@ -7558,6 +7651,8 @@
           executeContextAction();
           return;
         }
+      } else {
+        tiered.tapWalking = false;
       }
     }
 
@@ -7639,6 +7734,7 @@
     tiered.path = [];
     tiered.autoTarget = null;
     tiered.tapMarker = null;
+    tiered.tapWalking = false;
   }
 
   // Tempur mulai di tengah langkah: pemain langsung berada di sel tujuannya.
@@ -9214,7 +9310,7 @@
     }) || null;
   }
 
-  function tieredTap(e) {
+  function tieredTap(e, useOnly) {
     const tm = tiered.map;
     const p = tiered.player;
     const hit = tieredScreenToCell(e.clientX, e.clientY);
@@ -9235,10 +9331,12 @@
       executeContextAction();
       return;
     }
+    if (useOnly) return;
     const path = tappable ? tieredPathTo(0, 0, tappable) : tieredPathTo(hit.c, hit.r, null);
     if (!path) return;
     tiered.path = path;
     tiered.autoTarget = tappable;
+    tiered.tapWalking = true;
     const hi = tIdx(tm, hit.c, hit.r);
     tiered.tapMarker = { x: hit.c * TT + TT / 2, y: (hit.r + 1) * TT - tm.height[hi] * TL, life: 0.9 };
   }
@@ -9345,7 +9443,6 @@
     exploreAround(p.c, p.r); // sebelum recordPosition: ikut tersimpan
 
     state.inputDirs = { UP: false, DOWN: false, LEFT: false, RIGHT: false };
-    state.dpadPointerId = null;
     state.movePath = [];
     state.tapMarker = null;
     state.autoInteractTarget = null;
@@ -10241,7 +10338,6 @@
       syncPartyCompanions();
 
       state.inputDirs = { UP: false, DOWN: false, LEFT: false, RIGHT: false };
-      state.dpadPointerId = null;
       state.movePath = [];
       state.tapMarker = null;
       state.autoInteractTarget = null;

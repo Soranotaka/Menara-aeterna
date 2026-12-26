@@ -13,7 +13,7 @@
 <!--
   Menara Aeterna PWA v3.0 - index.html (kerangka UI, patuh P0 v3.0)
   Hook DOM untuk modul lain:
-  Roaming: #roaming-canvas, #minimap, #danger-fill, [data-dir], #btn-roam-act
+  Roaming: #roaming-canvas, #minimap, #danger-fill, #btn-roam-act
   Tempur : #battle-canvas, #battle-timeline, #battle-log, #battle-actions, #battle-parry
   Cerita : #story-bg, #story-portrait, #story-speaker, #story-text, #story-choices, #story-next
   Atribut: [data-go="TOWN"] pindah layar, [data-open="party"] buka panel, [data-close] tutup panel
@@ -78,12 +78,6 @@
         <div class="bar danger" title="Danger Gauge"><i id="danger-fill"></i></div>
       </div>
       <div id="roaming-controls">
-        <div id="dpad" role="group" aria-label="D-Pad">
-          <button data-dir="up" aria-label="Atas">&#9650;</button>
-          <button data-dir="left" aria-label="Kiri">&#9664;</button>
-          <button data-dir="right" aria-label="Kanan">&#9654;</button>
-          <button data-dir="down" aria-label="Bawah">&#9660;</button>
-        </div>
         <div class="actions">
           <button id="btn-roam-act" class="btn primary">Periksa</button>
         </div>
@@ -208,6 +202,14 @@
               <button type="button" data-fx="LITE">Ringan</button>
             </div>
             <small>Ringan mematikan tilt-shift dan cahaya tambahan di peta (untuk HP lemah).</small>
+          </div>
+          <div class="switch" id="opt-move-row" style="grid-template-columns:1fr;row-gap:8px">
+            <span>Cara gerak</span>
+            <div id="opt-move" class="seg" role="group" aria-label="Cara gerak">
+              <button type="button" data-move="JOYSTICK">Joystick</button>
+              <button type="button" data-move="TAP">Ketuk tujuan</button>
+            </div>
+            <small>Joystick: tahan dan geser di peta. Ketuk tujuan: ketuk tempat atau benda untuk berjalan ke sana.</small>
           </div>
           <div class="stack">
             <button id="btn-save" class="btn">Simpan sekarang</button>
