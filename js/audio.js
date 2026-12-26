@@ -30,7 +30,9 @@
 
     missingSfx: new Set(),
     sfxBufferCache: new Map(),
-    sfxLoading: new Set()
+    sfxLoading: new Map(), // id -> janji yang selesai saat berkasnya siap atau gagal
+    sfxIds: null,          // semua SFX di assets/daftar.json (tanpa jingle dan suara suasana)
+    sfxWarming: null       // SFX sedang disiapkan untuk pertama kali
   };
 
   function clamp(val, min, max) {
@@ -112,7 +114,10 @@
       ctx.resume().catch(() => {});
     }
     state.unlocked = true;
-    preloadJingles();
+    if (!isDownloading()) {
+      preloadSFX();
+      preloadJingles();
+    }
     applyAmbience(AMB_FADE_MS);
 
     if (state.pendingTrack) {
@@ -146,7 +151,10 @@
     if (typeof global.addEventListener === "function") {
       global.addEventListener("online", () => {
         reviveBGM();
-        if (state.unlocked) preloadJingles();
+        if (state.unlocked && !isDownloading()) {
+          preloadSFX();
+          preloadJingles();
+        }
       });
     }
     const doc = global.document;
@@ -443,11 +451,53 @@
         return Number(buffer.duration) || 0;
       } catch (_) { /* nada sintetis di bawah */ }
     } else {
-      loadSFX(sfxId);
+      const loading = loadSFX(sfxId);
+      if (state.sfxWarming && !voice) {
+        playWhenLoaded(sfxId, loading);
+        return 0;
+      }
     }
     if (voice && JINGLE_TONES[sfxId]) synthJingle(ctx, sfxId, voice.out);
     else synthProceduralSFX(sfxId, voice && voice.out);
     return 0;
+  }
+
+  // Bunyi yang diminta selama SFX baru disiapkan (ketukan pertama): menyusul begitu berkasnya siap. Nada sintetis hanya
+  // bila berkasnya memang gagal. Lewat SFX_LATE_MS = tidak dibunyikan.
+  const SFX_LATE_MS = 1000;
+
+  function playWhenLoaded(sfxId, loading) {
+    const asked = Date.now();
+    loading.then(() => {
+      if (state.muted || Date.now() - asked > SFX_LATE_MS) return;
+      if (state.sfxBufferCache.has(sfxId)) emitSFX(sfxId, null);
+      else synthProceduralSFX(sfxId);
+    });
+  }
+
+  // Unduhan awal (P0 5.10 A) sedang tampil: SFX disiapkan ui.js sesudah selesai, bukan diminta berebut dengan unduhannya.
+  function isDownloading() {
+    const title = global.document && global.document.getElementById && global.document.getElementById("screen-title");
+    return Boolean(title && title.classList && title.classList.contains("gated"));
+  }
+
+  // Semua SFX dibuka sebelum permainan dimulai (P0 5.10 A butir 7). Selesai = semuanya siap atau gagal. Aman diulang.
+  function preloadSFX() {
+    if (!ensureContext() || typeof global.fetch !== "function") return Promise.resolve();
+    const ids = state.sfxIds ? Promise.resolve(state.sfxIds) : Promise.resolve()
+      .then(() => global.fetch("assets/daftar.json")) // galat apa pun di sini tidak boleh menggagalkan unlockAudio
+      .then((res) => (res.ok ? res.json() : { files: [] }))
+      .then((list) => {
+        const found = list.files.map((f) => (/^assets\/sfx\/([^/]+)\.ogg$/.exec(f.path) || [])[1])
+          .filter((id) => id && !JINGLE_TONES[id] && !AMB_IDS.includes(id));
+        if (found.length) state.sfxIds = found;
+        return found;
+      });
+    const work = ids.then((list) => Promise.all(list.map((id) => loadSFX(id)))).catch(() => {}).then(() => {
+      if (state.sfxWarming === work) state.sfxWarming = null;
+    });
+    state.sfxWarming = work;
+    return work;
   }
 
   // Jingle dan suara suasana boleh belum ada. Permintaan 404 dari halaman selalu menulis galat di konsol, dari worker tidak, jadi
@@ -475,11 +525,12 @@
     });
   }
 
+  // Janji yang selesai saat berkasnya siap dipakai atau gagal (tidak pernah ditolak).
   function loadSFX(sfxId) {
-    if (state.sfxBufferCache.has(sfxId) || state.missingSfx.has(sfxId) || state.sfxLoading.has(sfxId)) return;
+    if (state.sfxLoading.has(sfxId)) return state.sfxLoading.get(sfxId);
+    if (state.sfxBufferCache.has(sfxId) || state.missingSfx.has(sfxId)) return Promise.resolve();
     const ctx = ensureContext();
-    if (!ctx || typeof global.fetch !== "function") return;
-    state.sfxLoading.add(sfxId);
+    if (!ctx || typeof global.fetch !== "function") return Promise.resolve();
 
     const ambient = AMB_IDS.includes(sfxId);
     let gone = !JINGLE_TONES[sfxId] && !ambient;
@@ -487,7 +538,7 @@
     const request = JINGLE_TONES[sfxId] || ambient
       ? probeFile(url).then((answer) => (answer && !answer.ok && (answer.status || ambient) ? answer : global.fetch(url)))
       : global.fetch(url);
-    request
+    const loading = request
       .then((res) => {
         if (!res.ok) {
           // Jingle dan suara suasana hanya dicatat hilang bila server menjawab 404. 404 buatan sw.js (tanpa jaringan) dicoba lagi nanti.
@@ -510,6 +561,8 @@
       .finally(() => {
         state.sfxLoading.delete(sfxId);
       });
+    state.sfxLoading.set(sfxId, loading);
+    return loading;
   }
 
   /* --------------------------------------------------------------------------
@@ -709,7 +762,7 @@
   }
 
   function preloadJingles() {
-    Object.keys(JINGLE_TONES).forEach(loadSFX);
+    return Promise.all(Object.keys(JINGLE_TONES).map((id) => loadSFX(id)));
   }
 
   /* --------------------------------------------------------------------------
@@ -1197,6 +1250,7 @@
     playSFX,
     playJingle,
     stopJingle,
+    preloadSFX,
     preloadJingles,
     setAmbience,
     stopAmbience,

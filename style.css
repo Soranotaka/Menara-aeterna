@@ -116,6 +116,14 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 .title-low .btn{font-size:15px;padding:4px}
 .btn.mode{min-height:60px;line-height:1.35}
 #title-ver{color:var(--text);font-size:14px;min-height:44px;min-width:92px;display:grid;place-items:center;touch-action:manipulation;text-shadow:0 0 4px #04101c}
+/* Unduhan awal (P0 5.10 A): menggantikan tombol layar judul sampai semua aset ada */
+#screen-title.gated .title-menu{display:none}
+#download{position:relative;flex:none;display:flex;flex-direction:column;gap:8px;margin-bottom:calc(var(--sb) + 16px);padding:14px 16px 16px;
+  border:1px solid var(--line-soft);border-radius:var(--r);background:var(--panel);box-shadow:var(--glow)}
+#download h2{font-family:var(--serif);font-weight:400;font-size:24px;line-height:1.25;letter-spacing:.04em}
+#download p{margin:0;text-wrap:balance}
+#download .bar i{width:0;background:var(--accent);transition:none}
+#download .btn{margin-top:4px}
 
 /* Eksplorasi */
 #roaming-canvas,#battle-canvas{display:block;width:100%;background:#050407}
