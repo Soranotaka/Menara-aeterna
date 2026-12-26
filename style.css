@@ -525,6 +525,29 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 @keyframes lvOut{from{opacity:1}to{transform:translateY(-30%);opacity:0}}
 @keyframes toastIn{from{transform:translateY(-10px);opacity:0}}
 
+/* Tutorial (P0 5.9g): layar digelapkan oleh kanvas berlubang; bingkai dan teks langsung di atasnya */
+#tutorial{position:absolute;inset:0;z-index:65;padding:var(--st) 0 var(--sb);overflow:hidden;cursor:pointer;touch-action:none;animation:fadeIn .2s}
+#tutorial canvas{position:absolute;inset:0;width:100%;height:100%}
+#tutorial.run{pointer-events:none}
+.tut-frames i{position:absolute;border:2px solid var(--accent);box-shadow:0 0 16px 2px rgba(127,212,245,.65),inset 0 0 10px rgba(127,212,245,.3)}
+#tutorial.still .tut-frames i{box-shadow:none}
+.tut-text{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 40px);text-align:center;text-shadow:0 1px 6px #04101c}
+.tut-text>:not(i){width:fit-content;margin-inline:auto!important}
+.tut-text.side h2{margin-left:0!important}.tut-text.side .tut-rule{margin-left:16px!important}
+#app:has(#tutorial) #toast-root{visibility:hidden}
+.tut-text h2{font-family:var(--serif);font-weight:400;font-size:34px;line-height:1.15}
+.tut-rule{position:relative;display:block;width:200px;height:1px;margin:14px auto;background:linear-gradient(90deg,transparent,var(--accent) 20%,var(--accent) 80%,transparent)}
+.tut-rule::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;transform:rotate(45deg);background:var(--accent)}
+.tut-text p{margin:0;font-size:17px;line-height:1.5;text-wrap:balance}
+.tut-text p b{color:var(--accent);font-weight:600}
+.tut-text small{display:block;min-height:24px;margin-top:10px;font-size:16px;line-height:24px;color:var(--muted)}
+.tut-text small[data-fail]{color:var(--warn);font-weight:700}
+.tut-text.tight h2{font-size:28px}.tut-text.tight .tut-rule{margin:8px auto}
+.tut-text.tight p{font-size:16px;line-height:1.35}.tut-text.tight small{min-height:18px;margin-top:2px;line-height:18px}
+.tut-skip{position:absolute;top:calc(var(--st) + 6px);right:8px;pointer-events:auto;min-width:88px;min-height:48px;padding:4px 12px;opacity:.8}
+.tut-skip.hot{opacity:1;background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tut-under{visibility:hidden!important}
+
 /* Panel TES (mode pengembang) */
 #dev-toggle{position:absolute;top:0;left:50%;transform:translateX(-50%);z-index:60;height:20px;padding:0 14px;border:1px solid var(--line-soft);
   border-top:0;border-radius:0 0 var(--r) var(--r);background:#000;color:var(--accent);font-size:10px;opacity:.7}
