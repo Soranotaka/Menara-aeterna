@@ -113,6 +113,7 @@
     }
     state.unlocked = true;
     preloadJingles();
+    applyAmbience(AMB_FADE_MS);
 
     if (state.pendingTrack) {
       const trackToStart = state.pendingTrack;
@@ -150,7 +151,10 @@
     }
     const doc = global.document;
     if (doc && typeof doc.addEventListener === "function") {
-      doc.addEventListener("visibilitychange", () => { if (!doc.hidden) reviveBGM(); });
+      doc.addEventListener("visibilitychange", () => {
+        if (!doc.hidden) reviveBGM();
+        applyAmbience(AMB_FADE_MS);
+      });
     }
   }
 
@@ -446,8 +450,9 @@
     return 0;
   }
 
-  // Jingle boleh belum ada. Permintaan 404 dari halaman selalu menulis galat di konsol, dari worker tidak, jadi
+  // Jingle dan suara suasana boleh belum ada. Permintaan 404 dari halaman selalu menulis galat di konsol, dari worker tidak, jadi
   // keberadaannya ditanyakan lewat worker sekali pakai. null = tidak bisa ditanyakan (langsung diambil saja).
+  // status 0 = jaringan putus.
   function probeFile(url) {
     return new Promise((resolve) => {
       let worker = null, blobUrl = null;
@@ -458,7 +463,7 @@
         resolve(answer);
       };
       try {
-        const code = "onmessage=(e)=>fetch(e.data).then((r)=>postMessage({ok:r.ok,status:r.status,statusText:r.statusText}),()=>postMessage(null))";
+        const code = "onmessage=(e)=>fetch(e.data).then((r)=>postMessage({ok:r.ok,status:r.status,statusText:r.statusText}),()=>postMessage({ok:false,status:0,statusText:''}))";
         blobUrl = global.URL.createObjectURL(new global.Blob([code], { type: "text/javascript" }));
         worker = new global.Worker(blobUrl);
         worker.onmessage = (e) => done(e.data);
@@ -476,23 +481,28 @@
     if (!ctx || typeof global.fetch !== "function") return;
     state.sfxLoading.add(sfxId);
 
-    let gone = !JINGLE_TONES[sfxId];
+    const ambient = AMB_IDS.includes(sfxId);
+    let gone = !JINGLE_TONES[sfxId] && !ambient;
     const url = "assets/sfx/" + encodeURIComponent(sfxId) + ".ogg";
-    const request = JINGLE_TONES[sfxId]
-      ? probeFile(url).then((answer) => (answer && !answer.ok ? answer : global.fetch(url)))
+    const request = JINGLE_TONES[sfxId] || ambient
+      ? probeFile(url).then((answer) => (answer && !answer.ok && (answer.status || ambient) ? answer : global.fetch(url)))
       : global.fetch(url);
     request
       .then((res) => {
         if (!res.ok) {
-          // Jingle hanya dicatat hilang bila server menjawab 404. 404 buatan sw.js (tanpa jaringan) dicoba lagi nanti.
+          // Jingle dan suara suasana hanya dicatat hilang bila server menjawab 404. 404 buatan sw.js (tanpa jaringan) dicoba lagi nanti.
           if (res.status === 404 && res.statusText !== "Offline Asset Missing") gone = true;
           throw new Error("SFX " + res.status);
         }
         return res.arrayBuffer();
       })
-      .then((arrBuf) => ctx.decodeAudioData(arrBuf))
+      .then((arrBuf) => {
+        if (ambient) gone = true; // sudah terunduh utuh: gagal dibaca = berkas rusak, tidak dicoba lagi
+        return ctx.decodeAudioData(arrBuf);
+      })
       .then((decoded) => {
         state.sfxBufferCache.set(sfxId, decoded);
+        if (ambient) applyAmbience(AMB_FADE_MS, true);
       })
       .catch(() => {
         if (gone) state.missingSfx.add(sfxId);
@@ -571,6 +581,7 @@
   // Volume BGM menuju 30% (quest_done berbunyi) atau 100%.
   function rampBgmLevel(ms) {
     stopBgmRamp();
+    duckAmbience(ms);
     if (bgmFadeInDue) return; // belum berbunyi; startBgmFadeIn menghitung tujuannya nanti
     const from = state.bgmLevel;
     const to = jingle && jingle.id === QUEST_DONE ? JINGLE_DUCK_LEVEL : 1;
@@ -598,6 +609,8 @@
     bgmFadeInDue = Boolean(fadeIn && track);
     setBgmLevel(bgmFadeInDue ? 0 : 1);
     if (track) playBGM(track);
+    duckAmbience(JINGLE_BGM_IN_MS);
+    applyAmbience(AMB_FADE_MS);
   }
 
   function silenceJingle() {
@@ -691,10 +704,142 @@
     bgmFadeInDue = false;
     if (bgmHold) releaseBgmHold(false);
     else if (state.bgmLevel !== 1) setBgmLevel(1);
+    duckAmbience(JINGLE_DUCK_MS);
+    applyAmbience(AMB_FADE_MS);
   }
 
   function preloadJingles() {
     Object.keys(JINGLE_TONES).forEach(loadSFX);
+  }
+
+  /* --------------------------------------------------------------------------
+   * Suara suasana (D130): angin, burung, jangkrik. Hiasan saja; berkas tidak ada = hening.
+   *  - Roaming menentukan tingkatnya (setAmbience); hanya bagian ini yang mengatur volume dan pemudaran.
+   *  - Satu berkas = satu sumber berulang: sumber -> naik turun (angin saja) -> tingkat -> bus -> sfxGain.
+   *  - Selama victory / defeat menahan BGM, suara baru menunggu. Selama quest_done, bus ikut dikecilkan.
+   * -------------------------------------------------------------------------- */
+  const AMB_IDS = ["amb_wind", "amb_birds", "amb_crickets"];
+  const AMB_FADE_MS = 1500;
+  const AMB_STOP_MS = 500;
+  const AMB_SWAY = 0.25;                 // angin: naik turun sebesar ini dari tingkatnya
+  const AMB_SWAY_MS = [8000, 14000];     // lama satu kali naik turun
+  const amb = { want: {}, voices: new Map(), bus: null };
+
+  // Gain yang nilainya dihitung sendiri, supaya pemudaran bisa berbalik arah di tengah jalan tanpa loncat.
+  function openFader(ctx, dest, value) {
+    const node = ctx.createGain();
+    node.gain.value = value;
+    node.connect(dest);
+    return { ctx: ctx, node: node, from: value, to: value, start: 0, end: 0 };
+  }
+
+  function fadeTo(f, to, ms) {
+    const now = f.ctx.currentTime;
+    const value = now >= f.end ? f.to : f.from + (f.to - f.from) * (now - f.start) / (f.end - f.start);
+    Object.assign(f, { from: value, to: to, start: now, end: now + ms / 1000 });
+    f.node.gain.cancelScheduledValues(now);
+    f.node.gain.setValueAtTime(value, now);
+    f.node.gain.linearRampToValueAtTime(to, f.end);
+  }
+
+  function ambienceBusLevel() {
+    const A = (global.AeternaData && global.AeternaData.AMBIENCE) || {};
+    return clamp(Number(A.master) || 0, 0, 1) * (jingle && jingle.id === QUEST_DONE ? JINGLE_DUCK_LEVEL : 1);
+  }
+
+  function duckAmbience(ms) {
+    if (amb.bus && amb.bus.to !== ambienceBusLevel()) fadeTo(amb.bus, ambienceBusLevel(), ms);
+  }
+
+  function swayWind(voice) {
+    const ms = AMB_SWAY_MS[0] + Math.random() * (AMB_SWAY_MS[1] - AMB_SWAY_MS[0]);
+    const now = voice.fade.ctx.currentTime;
+    if (voice.swayEnd < now + 1) { // jam audio terhenti: putaran yang sudah dijadwalkan belum terpakai
+      const t0 = Math.max(voice.swayEnd, now), sec = ms / 1000, g = voice.sway.gain;
+      g.setValueAtTime(1, t0);
+      g.linearRampToValueAtTime(1 + AMB_SWAY, t0 + sec * 0.25);
+      g.linearRampToValueAtTime(1 - AMB_SWAY, t0 + sec * 0.75);
+      g.linearRampToValueAtTime(1, t0 + sec);
+      voice.swayEnd = t0 + sec;
+    }
+    voice.swayTimer = global.setTimeout(() => swayWind(voice), ms);
+  }
+
+  function startAmbience(id, level, ms) {
+    const ctx = state.ctx;
+    if (!amb.bus) amb.bus = openFader(ctx, state.sfxGain, ambienceBusLevel());
+    const voice = { src: ctx.createBufferSource(), fade: openFader(ctx, amb.bus.node, 0), sway: null, swayEnd: 0, swayTimer: null, endTimer: null };
+    voice.src.buffer = state.sfxBufferCache.get(id);
+    voice.src.loop = true;
+    if (id === "amb_wind") {
+      voice.sway = ctx.createGain();
+      voice.sway.connect(voice.fade.node);
+      swayWind(voice);
+    }
+    voice.src.connect(voice.sway || voice.fade.node);
+    voice.src.start(0);
+    amb.voices.set(id, voice);
+    fadeTo(voice.fade, level, ms);
+  }
+
+  function endAmbience(id) {
+    const voice = amb.voices.get(id);
+    amb.voices.delete(id);
+    global.clearTimeout(voice.endTimer);
+    global.clearTimeout(voice.swayTimer);
+    try { voice.src.stop(); } catch (_) {}
+    voice.fade.node.disconnect();
+  }
+
+  // Samakan yang berbunyi dengan amb.want. Aman dipanggil berulang: yang sudah sesuai tidak disentuh.
+  function applyAmbience(ms, noLoad) {
+    if (!state.unlocked) return;
+    const hidden = Boolean(global.document && global.document.hidden);
+    let sounding = false;
+    AMB_IDS.forEach((id) => {
+      const level = (!hidden && amb.want[id]) || 0;
+      const voice = amb.voices.get(id);
+      if (level > 0) {
+        if (!voice && !state.sfxBufferCache.has(id)) {
+          if (!noLoad) loadSFX(id);
+          return;
+        }
+        if (bgmHold) return; // menunggu releaseBgmHold
+        sounding = true;
+        if (!voice) {
+          startAmbience(id, level, ms);
+          return;
+        }
+        global.clearTimeout(voice.endTimer);
+        voice.endTimer = null;
+        if (voice.fade.to !== level) fadeTo(voice.fade, level, ms);
+      } else if (voice && hidden) {
+        endAmbience(id);
+      } else if (voice && (voice.fade.to !== 0 || voice.fade.end - voice.fade.ctx.currentTime > ms / 1000)) {
+        fadeTo(voice.fade, 0, ms);
+        global.clearTimeout(voice.endTimer);
+        voice.endTimer = global.setTimeout(() => endAmbience(id), ms + 50);
+      }
+    });
+    if (sounding && state.ctx.state !== "running") {
+      state.ctx.resume().catch(() => {});
+      armUnlock(); // peramban menolak melanjutkan sendiri: sentuhan berikutnya
+    }
+  }
+
+  // levels = { <id>: tingkat 0..1 }. Yang tidak disebut berhenti memudar; ID lain diabaikan.
+  function setAmbience(levels) {
+    amb.want = {};
+    AMB_IDS.forEach((id) => {
+      const level = clamp(Number(levels && levels[id]) || 0, 0, 1);
+      if (level > 0) amb.want[id] = level;
+    });
+    applyAmbience(AMB_FADE_MS);
+  }
+
+  function stopAmbience() {
+    amb.want = {};
+    applyAmbience(AMB_STOP_MS);
   }
 
   const PROCEDURAL_TRACKS = {
@@ -1053,6 +1198,8 @@
     playJingle,
     stopJingle,
     preloadJingles,
+    setAmbience,
+    stopAmbience,
     setVolume,
     toggleMute,
     setMute,

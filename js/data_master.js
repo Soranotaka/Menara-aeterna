@@ -118,6 +118,18 @@
     "LABYRINTH_STAIRS": "Aku siuman tepat di depan tangga Labirin. Angin dataran terasa dingin.",
     "RECOVERY": "HP dan FP pulih 50%"
   },
+  // Suara suasana (P0 5.5c, D130): tingkat 0..1 menurut suasana yang digambar. master = pengali semua suara.
+  // windyMaps = peta berangin; tingkatnya dikali windyMult (paling besar 1).
+  "AMBIENCE": {
+    "master": 0.40,
+    "levels": {
+      "DAY": { "amb_wind": 0.35, "amb_birds": 0.60 },
+      "DUSK": { "amb_wind": 0.45, "amb_birds": 0.20, "amb_crickets": 0.35 },
+      "NIGHT": { "amb_wind": 0.40, "amb_crickets": 0.70 }
+    },
+    "windyMaps": ["floor_4", "floor_7", "floor_8", "village_4", "village_8"],
+    "windyMult": { "amb_wind": 1.8, "amb_birds": 0.5 }
+  },
   // Tutorial (P0 5.9g), berurutan: nomor kecil lebih dulu. lines = satu teks per kalimat; linesTap = Cara gerak
   // "Ketuk tujuan"; linesNoAid = Bantuan tangkis mati. keys = kata kunci berwarna. targets = elemen yang disorot (tokoh di
   // kanvas dikirim pemanggil). tap, skip, fails: hanya latihan menangkis.
