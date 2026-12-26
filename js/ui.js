@@ -690,55 +690,87 @@
     return H && H.getGearNameByBaseId ? H.getGearNameByBaseId(baseId) : "";
   }
 
-  function questRewardTexts(def) {
+  // Hadiah quest sebagai baris: { icon, name, qty, cls }.
+  function questRewardRows(def) {
     const r = (def && def.rewards) || {};
-    const list = [];
+    const rows = [];
     const entries = (spec) => {
       if (Array.isArray(spec)) {
         return spec.map((it) => typeof it === "string" ? { id: it, qty: 1 } : { id: it.id, qty: it.qty || it.count || 1 });
       }
       return Object.keys(spec || {}).map((k) => ({ id: k, qty: spec[k] }));
     };
-    if (r.coins) list.push(r.coins + " Koin");
-    if (r.exp) list.push(r.exp + " EXP");
-    if (r.sp) list.push(r.sp + " SP");
-    entries(r.items).forEach((it) => list.push(consumableName(it.id) + " x" + it.qty));
-    entries(r.materials).forEach((it) => list.push(materialLabel(it.id) + " x" + it.qty));
+    if (r.coins) rows.push({ icon: "ui_koin", name: "Koin", qty: "+" + r.coins });
+    entries(r.items).forEach((it) => rows.push({ icon: it.id, name: consumableName(it.id), qty: it.qty }));
+    entries(r.materials).forEach((it) => rows.push({ icon: it.id, name: materialLabel(it.id), qty: it.qty }));
     (r.gear ? [].concat(r.gear) : []).forEach((g) => {
       const label = typeof g === "string" ? gearLabel(g) : (g && g.name);
-      list.push(label || "Perlengkapan baru");
+      rows.push({ icon: gearIconId(g), name: label || "Perlengkapan baru", qty: 1 });
     });
-    if (r.trust) list.push("Kepercayaan +" + r.trust);
-    return list;
+    if (r.trust) rows.push({ icon: "", name: "Kepercayaan", qty: "+" + r.trust });
+    return rows;
+  }
+
+  // Jenis senjata/zirah dari ID dasar, untuk ikon; kosong bila tidak dikenal.
+  function gearIconId(g) {
+    if (g && typeof g === "object") return g.subtype || "";
+    const D = global.AeternaData || {};
+    const known = (D.STARTER_GEAR || {})[g] || (D.NAMED_GEAR || {})[g];
+    if (known) return known.subtype || "";
+    const m = /^[a-z]{3}_z\d+_[a-z]_([a-z_]+)$/i.exec(String(g || ""));
+    return m ? m[1].toLowerCase() : "";
+  }
+
+  // Pita quest selebar layar (P0 5.9f), dipakai kotak quest dan notice ber-questId di Cerita. Quest utama: garis
+  // emas dan lambang di tepi atas; sampingan: garis biru, rata kiri.
+  function questBand(kind, questId) {
+    const def = questCatalog()[questId];
+    const active = ((Sis.state && Sis.state.quests && Sis.state.quests.active) || []).find((q) => q.id === questId);
+    const main = String((def && def.type) || (active && active.type) || "").toUpperCase() === "MAIN";
+    const done = kind === "done";
+    const card = make("div", "quest-card" + (main ? " main" : ""));
+    if (main) {
+      const gem = make("div", "quest-gem");
+      gem.appendChild(iconEl("ui_quest", "Quest"));
+      card.appendChild(gem);
+    }
+    const body = make("div", "quest-in");
+    body.appendChild(make("h3", "", (main ? "Quest utama " : "Quest ") + (done ? "selesai" : "baru")));
+    body.appendChild(make("h2", "", (def && def.title) || (active && active.title) || questId));
+    if (done) {
+      const rows = questRewardRows(def);
+      if (rows.length) {
+        const ul = make("ul", "spoils");
+        rows.forEach((x) => ul.appendChild(spoilRow(x.icon ? iconEl(x.icon, x.name) : make("span", "ico"), x.name, x.qty)));
+        body.appendChild(ul);
+      }
+      const r = (def && def.rewards) || {};
+      const gain = make("p", "quest-exp");
+      [[r.exp, " EXP"], [r.sp, " SP"]].forEach((x) => {
+        if (!x[0]) return;
+        const el = make("span");
+        el.appendChild(make("b", "", "+" + x[0]));
+        el.appendChild(document.createTextNode(x[1]));
+        gain.appendChild(el);
+      });
+      if (gain.children.length) body.appendChild(gain);
+    } else if (def && def.desc) {
+      body.appendChild(make("p", "", def.desc));
+    }
+    card.appendChild(body);
+    return card;
   }
 
   function showQuestBox(entry) {
-    const def = questCatalog()[entry.id];
-    const active = ((Sis.state.quests && Sis.state.quests.active) || []).find((q) => q.id === entry.id);
-    const root = make("div");
+    const root = make("div", motionOff() ? "still" : "");
     root.id = "quest-box";
     root.dataset.kind = entry.kind;
     root.dataset.quest = entry.id;
     root.setAttribute("role", "dialog");
     root.setAttribute("aria-modal", "true");
-    const card = make("div", "quest-card");
-    card.appendChild(make("h3", "", entry.kind === "done" ? "Quest selesai" : "Quest baru"));
-    card.appendChild(make("h2", "", (def && def.title) || (active && active.title) || entry.id));
-    if (entry.kind === "done") {
-      const rewards = questRewardTexts(def);
-      if (rewards.length) {
-        card.appendChild(make("small", "", "Hadiah"));
-        const ul = make("ul");
-        rewards.forEach((t) => ul.appendChild(make("li", "", t)));
-        card.appendChild(ul);
-      }
-    } else if (def && def.desc) {
-      card.appendChild(make("small", "", "Tujuan"));
-      card.appendChild(make("p", "", def.desc));
-    }
-    const btn = make("button", "btn primary", "Lanjut");
-    card.appendChild(btn);
-    root.appendChild(card);
+    root.appendChild(questBand(entry.kind, entry.id));
+    const btn = make("button", "btn primary big", "Lanjut");
+    root.appendChild(btn);
     mountQuestBox(root, btn);
     if (entry.kind === "done" && !entry.jingled && global.AudioFX && typeof global.AudioFX.playJingle === "function") {
       entry.jingled = true;
@@ -960,7 +992,7 @@
       }
       box.appendChild(line);
     }
-    const list = make("ul");
+    const list = make("ul", "spoils");
     if (sum.coins > 0) list.appendChild(spoilRow(iconEl("ui_koin", "Koin"), "Koin", "+" + sum.coins));
     (sum.items || []).forEach((it) => list.appendChild(spoilRow(iconEl(it.icon, it.name), it.name, it.qty, it.grade ? gradeClass(it) : "")));
     if (list.children.length) box.appendChild(list);
@@ -3697,6 +3729,7 @@
     registerDevAction: registerDevAction,
     questNotice: questNotice,
     levelUpNotice: levelUpNotice,
+    questBand: questBand,
     questTarget: questTarget,
     skipQuestBox: skipQuestBox,
     isQuestBoxBlocking: isQuestBoxBlocking

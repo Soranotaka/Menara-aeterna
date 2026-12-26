@@ -952,41 +952,6 @@
     return cat && Object.prototype.hasOwnProperty.call(cat, questId) ? cat[questId] : null;
   }
 
-  function consumableName(id) {
-    const D = global.AeternaData;
-    const c = D && D.CONSUMABLES && D.CONSUMABLES[id];
-    return (c && c.name) || id;
-  }
-
-  function materialName(id) {
-    const H = global.AeternaData && global.AeternaData.helpers;
-    return H && H.getMaterialName ? H.getMaterialName(id) : id;
-  }
-
-  function gearName(baseId) {
-    const H = global.AeternaData && global.AeternaData.helpers;
-    return (H && H.getGearNameByBaseId && H.getGearNameByBaseId(baseId)) || baseId;
-  }
-
-  // Baris hadiah quest untuk notice (hanya teks).
-  function questRewardLines(def) {
-    const r = (def && def.rewards) || {};
-    const lines = [];
-    if (r.coins) lines.push(r.coins + " Koin");
-    if (r.exp) lines.push(r.exp + " EXP");
-    if (r.sp) lines.push(r.sp + " SP");
-    qtyEntries(r.items).forEach((it) => lines.push(consumableName(it.id) + " x" + it.qty));
-    qtyEntries(r.materials).forEach((it) => lines.push(materialName(it.id) + " x" + it.qty));
-    if (r.gear) {
-      (Array.isArray(r.gear) ? r.gear : [r.gear]).forEach((g) => {
-        const label = typeof g === "string" ? gearName(g) : (g && (g.name || gearName(g.baseId)));
-        if (label) lines.push(label);
-      });
-    }
-    if (r.trust) lines.push("Kepercayaan +" + r.trust);
-    return lines;
-  }
-
   function noticeLine(tag, text, css) {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -1016,16 +981,11 @@
       if (global.UI && typeof global.UI.skipQuestBox === "function") global.UI.skipQuestBox("done", cmd.questId);
       const def = getQuestDef(cmd.questId);
       if (!def) console.warn("[Cerita] notice: quest tidak ada di QUEST_CATALOG:", cmd.questId);
-      el.appendChild(noticeLine("p", "Main Quest selesai: " + ((def && def.title) || cmd.questId), "font-size:1.05rem;font-weight:700;color:#e3c98a"));
-      const lines = questRewardLines(def);
-      if (lines.length) {
-        const ul = document.createElement("ul");
-        ul.style.cssText = "list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px";
-        lines.forEach((t) => ul.appendChild(noticeLine("li", t, "font-size:.95rem")));
-        el.appendChild(ul);
-      }
+      // Pita yang sama dengan kotak quest (P0 5.9f).
+      if (global.UI && typeof global.UI.questBand === "function") el.appendChild(global.UI.questBand("done", cmd.questId));
+      else el.appendChild(noticeLine("p", "Quest utama selesai: " + ((def && def.title) || cmd.questId), ""));
     }
-    el.appendChild(noticeLine("small", "Ketuk untuk lanjut", "opacity:.55;margin-top:10px"));
+    el.appendChild(noticeLine("small", "Ketuk untuk lanjut", "font-size:.95rem;color:var(--muted);margin-top:10px"));
 
     el.addEventListener("click", function (ev) {
       ev.stopPropagation();
