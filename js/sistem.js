@@ -4424,18 +4424,22 @@
 
     const limits = getBagLimits();
     const granted = { coins: 0, exp: 0, items: [], materials: [], gear: [] };
+    const labels = []; // untuk label barang di peta (P0 5.9f): { kind, name, qty, icon, grade? }
 
     if (n.coins) {
       st.world.coins = Math.max(0, (Number(st.world.coins) || 0) + n.coins);
       granted.coins = n.coins;
+      labels.push({ kind: "coins", name: "Koin", qty: n.coins, icon: "ui_koin" });
     }
     n.items.forEach((it) => {
       st.inventory.bag[it.id] = Math.max(0, Math.floor(Number(st.inventory.bag[it.id]) || 0)) + it.qty;
       granted.items.push({ id: it.id, qty: it.qty });
+      labels.push({ kind: "item", name: itemLabel(it.id), qty: it.qty, icon: it.id });
     });
     n.materials.forEach((m) => {
       st.inventory.materials[m.id] = Math.max(0, Math.floor(Number(st.inventory.materials[m.id]) || 0)) + m.qty;
       granted.materials.push({ id: m.id, qty: m.qty });
+      labels.push({ kind: "material", name: getData().helpers.getMaterialName(m.id), qty: m.qty, icon: m.id });
       // MATERIAL_GATHERED hanya untuk titik material dan peti; hadiah QUEST/SCRIPT/BOSS tidak dihitung.
       if (src === "MATERIAL" || src === "CHEST") emitEvent("MATERIAL_GATHERED", { id: m.id, qty: m.qty });
     });
@@ -4444,6 +4448,7 @@
       if (!g) { n.skipped.push(baseId); return; }
       st.inventory.gearBag.push(g);
       granted.gear.push(g.uid);
+      labels.push({ kind: "gear", name: cleanGearName(g.name) || "Perlengkapan", qty: 1, icon: g.subtype, grade: g.grade });
     });
     if (n.skipped.length && global.console) {
       console.warn("[Sistem.grantLoot] Isian loot tidak dikenal, dilewati:", n.skipped);
@@ -4456,12 +4461,13 @@
     if (n.exp > 0) {
       addExp(n.exp, (st.world.activeParty || []).length > 1, st.world.zone); // addExp ikut menyimpan
       granted.exp = n.exp;
+      labels.push({ kind: "exp", name: "EXP", qty: n.exp, icon: "" });
     }
     if (!o.silentSave) {
       save();
       refreshHUD();
     }
-    return { ok: true, source: src, granted, overLimit, skipped: n.skipped };
+    return { ok: true, source: src, granted, labels, overLimit, skipped: n.skipped };
   }
 
   // grantLoot(loot, source) — satu pintu hadiah. source: CHEST | MATERIAL | SCRIPT | QUEST | BOSS.

@@ -681,6 +681,7 @@
     const cur = { id: getMapKey(), mapType: state.mapType };
     leaveMapCleanup(prevMap, cur);
     state.lastMap = cur;
+    if (global.UI && typeof global.UI.clearLootLabels === 'function') global.UI.clearLootLabels();
     refreshObjects();
     updateDangerUI();
     updatePlaceUI();
@@ -3362,8 +3363,8 @@
 
   // Tas diperiksa dulu, lalu konfirmasi. Batal = tidak terjadi apa-apa. Ya = gelombang; petinya dibuka sesudah menang.
   function askChestTrap(chest, trap) {
-    if (callSistem('canCarry', chestContents(chest).loot) === false) {
-      uiToast('Tas penuh', 'warn');
+    if (callSistem('canCarry', chestLoot(chest)) === false) {
+      showBagFull();
       return;
     }
     const session = state.sessionId;
@@ -3782,41 +3783,37 @@
     return HANDOFF;
   }
 
-  // ---------- Isi peti & titik material ----------
-  function materialText(id) {
-    const H = global.AeternaData && global.AeternaData.helpers;
-    return H && H.getMaterialName ? H.getMaterialName(id) : String(id || 'Material');
+  // Label barang di atas kepala Sora (P0 5.9f). Nama, jumlah, dan ikon dari Sistem.grantLoot; UI yang menyusun.
+  function showLoot(labels, chest) {
+    if (labels && labels.length && global.UI && typeof global.UI.lootLabels === 'function') global.UI.lootLabels(labels, { chest: chest });
   }
 
-  // Daftar teks dari isian granted Sistem.grantLoot (gear = uid di tas).
-  function grantedTexts(g) {
-    const S = getSistem();
-    const items = (global.AeternaData && global.AeternaData.CONSUMABLES) || {};
-    const bag = (S.state && S.state.inventory && S.state.inventory.gearBag) || [];
-    const out = [];
-    if (g.coins) out.push('+' + g.coins + ' Koin');
-    if (g.exp) out.push('+' + g.exp + ' EXP');
-    (g.items || []).forEach(function (it) { out.push('+' + it.qty + ' ' + ((items[it.id] && items[it.id].name) || it.id)); });
-    (g.materials || []).forEach(function (it) { out.push('+' + it.qty + ' ' + materialText(it.id)); });
-    (g.gear || []).forEach(function (uid) {
-      const found = bag.find(function (x) { return x.uid === uid; });
-      out.push('+ ' + ((found && found.name) || uid));
-    });
-    return out;
+  function showBagFull() {
+    if (global.UI && typeof global.UI.bagFullLabel === 'function') global.UI.bagFullLabel();
+  }
+
+  // Tiap bingkai: label mengikuti Sora, di dalam batas yang tidak menutupi minimap dan tujuan quest.
+  function placeLootLabels() {
+    if (!global.UI || typeof global.UI.placeLootLabels !== 'function' || !global.UI.hasLootLabels()) return;
+    const isTiered = state.engine === 'TIERED' && tiered.map;
+    const foot = isTiered ? tieredPlayerFoot() : null;
+    const at = isTiered ? screenPointOf({ x: foot.x, footY: foot.y })
+      : { x: state.player.x - state.camera.x, head: state.player.y - state.camera.y - 44 };
+    global.UI.placeLootLabels({ x: at.x, y: at.head }, talkBounds(state.dom.canvas));
   }
 
   // Peti ber-isian loot (format Sistem.grantLoot). Tas penuh = tetap tertutup, tidak ada yang diambil.
   function openLootChest(obj) {
-    const got = callSistem('grantLoot', obj.loot, 'CHEST');
+    const got = callSistem('grantLoot', chestLoot(obj), 'CHEST');
     if (!got || !got.ok) {
-      uiToast((got && got.message) || 'Peti tidak bisa dibuka.', 'warn');
+      if (got && got.bagFull) showBagFull();
+      else uiToast((got && got.message) || 'Peti tidak bisa dibuka.', 'warn');
       return;
     }
     obj.opened = true;
     callSistem('markObjectUsed', getMapKey(), obj.id);
-    const texts = grantedTexts(got.granted);
-    addFloatingText(obj.c, obj.r, texts[0] || 'Kosong', '#facc15');
-    uiToast(texts.length ? 'Peti dibuka: ' + texts.join(', ') : 'Peti ini kosong.', 'success');
+    if (got.labels && got.labels.length) showLoot(got.labels, true);
+    else uiToast('Peti ini kosong.', 'info');
     callSistem('save');
     uiUpdateHUD();
   }
@@ -3865,23 +3862,16 @@
     });
   }
 
-  // Isi peti: { loot, extraMsg }. Peti ber-isian loot memakai isian itu; selain itu menurut rarity.
-  function chestContents(obj) {
-    if (obj.loot && typeof obj.loot === 'object') return { loot: obj.loot, extraMsg: '' };
+  // Isi peti: isian loot, selain itu menurut rarity.
+  function chestLoot(obj) {
+    if (obj.loot && typeof obj.loot === 'object') return obj.loot;
     const z = state.zone;
     const loot = { coins: (obj.rarity === 'LEGEND_MAT' ? 140 : (obj.rarity === 'RARE' ? 85 : 45)) * z };
-    if (obj.rarity === 'LEGEND_MAT') {
-      loot.materials = [{ id: 'mat_z' + z + '_l', qty: 1 }];
-      return { loot: loot, extraMsg: ' + 1 ' + materialText(loot.materials[0].id) };
-    }
-    if (obj.rarity === 'MATERIAL_E' || obj.rarity === 'RARE') {
-      loot.materials = [{ id: 'mat_z' + z + '_e', qty: 1 }];
-      return { loot: loot, extraMsg: ' + 1 ' + materialText(loot.materials[0].id) };
-    }
+    if (obj.rarity === 'LEGEND_MAT') loot.materials = [{ id: 'mat_z' + z + '_l', qty: 1 }];
+    else if (obj.rarity === 'MATERIAL_E' || obj.rarity === 'RARE') loot.materials = [{ id: 'mat_z' + z + '_e', qty: 1 }];
     // Isi peti masuk tas (bukan pouch): pouch hanya terisi dari tas di zona aman (D34).
-    loot.items = [{ id: 'potion', qty: 1 }];
-    const potion = global.AeternaData && global.AeternaData.CONSUMABLES && global.AeternaData.CONSUMABLES.potion;
-    return { loot: loot, extraMsg: ' + 1 ' + ((potion && potion.name) || 'potion') };
+    else loot.items = [{ id: 'potion', qty: 1 }];
+    return loot;
   }
 
   const OBJECT_BEHAVIORS = {
@@ -3938,28 +3928,11 @@
     },
 
     CHEST: function (obj) {
-      const sistem = getSistem();
       if (obj.locked) {
         uiToast('Peti ini masih dijaga musuh kuat!', 'warn');
         return;
       }
-      if (obj.loot && typeof obj.loot === 'object') return openLootChest(obj);
-      const contents = chestContents(obj);
-      const loot = contents.loot, coins = loot.coins, extraMsg = contents.extraMsg;
-
-      // Peti lewat Sistem.grantLoot sumber CHEST: tas tidak muat = peti tetap tertutup, tidak ada yang hilang.
-      const got = callSistem('grantLoot', loot, 'CHEST');
-      if (got && !got.ok) {
-        uiToast(got.message || 'Tas penuh', 'warn');
-        return;
-      }
-      obj.opened = true;
-      callSistem('markObjectUsed', getMapKey(), obj.id);
-
-      addFloatingText(obj.c, obj.r, '+' + coins + ' Koin' + extraMsg, '#facc15');
-      uiToast('Peti dibuka: +' + coins + ' Koin' + extraMsg, 'success');
-      if (typeof sistem.save === 'function') sistem.save();
-      uiUpdateHUD();
+      return openLootChest(obj);
     },
 
     // Kilauan: isian loot (format Sistem.grantLoot), materialId + qty, atau titik lama bertingkat "u"/"e".
@@ -3974,7 +3947,7 @@
         loot = { materials: [{ id: 'mat_z' + state.zone + '_' + tier, qty: tier === 'e' ? 1 : 2 }] };
       }
       if (callSistem('canCarry', loot) === false) {
-        uiToast('Tas penuh', 'warn');
+        showBagFull();
         return;
       }
       const got = callSistem('grantLoot', loot, 'MATERIAL');
@@ -3984,9 +3957,8 @@
       }
       obj.gathered = true;
       callSistem('markObjectUsed', getMapKey(), obj.id);
-      const texts = grantedTexts(got.granted);
-      addFloatingText(obj.c, obj.r, texts[0] || 'Kosong', '#38bdf8');
-      uiToast(texts.length ? 'Mendapat ' + texts.join(', ') : 'Tidak ada yang bisa diambil.', 'info');
+      if (got.labels && got.labels.length) showLoot(got.labels, false);
+      else uiToast('Tidak ada yang bisa diambil.', 'info');
       callSistem('save');
       uiUpdateHUD();
     },
@@ -5925,6 +5897,7 @@
 
     if (!state.paused && state.active) {
       renderFrame();
+      placeLootLabels();
       if (stress.loadMs === null && onStressMap()) {
         stress.loadMs = nowMs() - stress.t0 - stress.genMs;
         drawStressHud();

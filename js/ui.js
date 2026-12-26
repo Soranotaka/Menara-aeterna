@@ -1018,6 +1018,88 @@
     if (!big) resultBox.timer = setTimeout(finish, RESULT_MS);
   }
 
+  // --- Label barang di peta (P0 5.9f) ---
+  // labels dari Sistem.grantLoot: { kind, name, qty, icon, grade? }. Roaming memanggil placeLootLabels tiap bingkai
+  // dengan titik kepala Sora; jam label hanya maju di situ, jadi berhenti selama kotak quest atau adegan.
+  const LOOT_MS = { glint: 1200, chest: 2000, gear: 3000, step: 260, bye: 250 };
+  const LOOT_ROWS = 4;
+  const loot = { el: null, wait: [], live: [], last: 0, next: 0 };
+
+  function pushLootRow(icon, text, life, cls, gap) {
+    const el = make("div", "loot-row" + (cls ? " " + cls : ""));
+    if (icon) el.appendChild(iconEl(icon, text));
+    el.appendChild(make("span", "", text));
+    loot.wait.push({ el: el, life: life, gap: gap });
+  }
+
+  function lootText(l) {
+    if (l.kind === "coins" || l.kind === "exp") return "+" + l.qty + " " + l.name;
+    return l.name + (l.qty > 1 ? " x" + l.qty : "");
+  }
+
+  function lootLabels(labels, opts) {
+    const chest = Boolean(opts && opts.chest);
+    const base = chest ? LOOT_MS.chest : LOOT_MS.glint;
+    // Lebih dari empat baris: gear didahulukan supaya tidak tersembunyi di "lainnya".
+    if (labels.length > LOOT_ROWS) labels = labels.filter((l) => l.kind === "gear").concat(labels.filter((l) => l.kind !== "gear"));
+    labels.slice(0, LOOT_ROWS).forEach((l, i) => {
+      const gear = l.kind === "gear";
+      pushLootRow(l.icon, lootText(l), gear ? LOOT_MS.gear : base, gear ? gradeClass(l) : "", chest && i ? LOOT_MS.step : 0);
+    });
+    if (labels.length > LOOT_ROWS) pushLootRow("", "+" + (labels.length - LOOT_ROWS) + " lainnya", base, "more", chest ? LOOT_MS.step : 0);
+  }
+
+  function bagFullLabel() {
+    if (loot.wait.concat(loot.live).some((r) => r.el.classList.contains("full"))) return;
+    pushLootRow("ui_tas", "Tas penuh", LOOT_MS.glint, "full", 0);
+  }
+
+  function hasLootLabels() { return loot.wait.length + loot.live.length > 0; }
+
+  function clearLootLabels() {
+    loot.wait.length = 0;
+    loot.live.length = 0;
+    if (loot.el) loot.el.textContent = "";
+  }
+
+  // at = { x, y } titik di atas kepala Sora; area = { w, top, bottom } batas yang boleh dipakai (piksel layar peta).
+  function placeLootLabels(at, area) {
+    const now = performance.now();
+    const dt = Math.min(100, now - loot.last);
+    loot.last = now;
+    if (!loot.el) {
+      loot.el = make("div");
+      loot.el.id = "loot-labels";
+      loot.el.setAttribute("aria-live", "polite");
+      $("screen-roaming").appendChild(loot.el);
+    }
+    loot.el.classList.toggle("still", motionOff());
+    loot.el.hidden = isQuestBoxBlocking();
+    if (loot.el.hidden) return;
+    loot.live = loot.live.filter((r) => {
+      r.life -= dt;
+      r.el.classList.toggle("bye", r.life <= LOOT_MS.bye);
+      if (r.life <= 0) r.el.remove();
+      return r.life > 0;
+    });
+    loot.next -= dt;
+    while (loot.wait.length && (!loot.wait[0].gap || loot.next <= 0)) {
+      const r = loot.wait.shift();
+      loot.el.appendChild(r.el);
+      loot.live.push(r);
+      loot.next = LOOT_MS.step;
+      // Diambil beruntun: paling banyak empat baris ditambah "lainnya"; yang paling lama mengalah.
+      if (loot.live.length > LOOT_ROWS + 1) loot.live.shift().el.remove();
+    }
+    const w = loot.el.offsetWidth, h = loot.el.offsetHeight;
+    const y = Math.max(area.top, at.y - h - 4);
+    // Sejajar kolom kanan (minimap, nama tempat, tombol menu): tumpukan digeser ke kirinya.
+    const col = $("roaming-overlay");
+    const right = col && y < col.offsetTop + col.offsetHeight ? col.offsetLeft : area.w;
+    const x = Math.max(6, Math.min(right - w - 6, at.x - w / 2));
+    loot.el.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
+  }
+
   // --- Layar Mundur (P0 3.1, 8.10) ---
   // Layar hitam dengan kalimat menurut point.messageKey, lalu peta terbuka perlahan. Total ±3 detik, ketuk =
   // lewati. onDone tepat sekali; messageKey kosong = langsung onDone.
@@ -3730,6 +3812,11 @@
     questNotice: questNotice,
     levelUpNotice: levelUpNotice,
     questBand: questBand,
+    lootLabels: lootLabels,
+    bagFullLabel: bagFullLabel,
+    hasLootLabels: hasLootLabels,
+    clearLootLabels: clearLootLabels,
+    placeLootLabels: placeLootLabels,
     questTarget: questTarget,
     skipQuestBox: skipQuestBox,
     isQuestBoxBlocking: isQuestBoxBlocking

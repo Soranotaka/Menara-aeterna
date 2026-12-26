@@ -452,6 +452,16 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 #talk-balloon.below::after{bottom:auto;top:-7px;transform:rotate(225deg)}
 #quest-box{position:absolute;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;padding:22px;
   background:var(--veil-hi);touch-action:manipulation}
+/* Label barang di atas kepala Sora (P0 5.9f) */
+#loot-labels{position:absolute;left:0;top:0;z-index:12;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none}
+.loot-row{display:flex;align-items:center;gap:6px;min-height:30px;padding:2px 9px 2px 5px;background:rgba(9,29,50,.86);border:1px solid var(--g,transparent);
+  color:var(--text);font-size:14px;white-space:nowrap;animation:lootIn .25s ease-out;transition:opacity .25s,translate .25s}
+.loot-row .ico{width:26px;height:26px;border:0;background:none}
+.loot-row>span:only-child{padding-left:6px}
+.loot-row.bye{opacity:0;translate:0 -8px}
+.loot-row.full{background:rgba(98,20,38,.92)}
+.still .loot-row{transition:none}
+@keyframes lootIn{from{opacity:0;translate:0 12px}}
 /* Kotak quest (P0 5.9f): pita lurus selebar layar; --q = warna garis */
 #quest-box:not(.level){flex-direction:column;align-items:stretch;gap:20px;padding:0 0 var(--sb)}
 #quest-box:not(.level)>.btn{flex:none;margin:0 36px}
