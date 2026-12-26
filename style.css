@@ -89,16 +89,26 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 #hud>#btn-hud-menu{position:absolute;top:calc(var(--st) + 6px);right:8px}
 #hud[data-screen=MENU]>#btn-hud-menu{display:none}
 
-/* Layar judul */
-#screen-title{justify-content:flex-end;align-items:center;gap:14px;padding:24px 24px calc(var(--sb) + 24px);text-align:center;
-  background:radial-gradient(ellipse at 50% 20%,var(--p1) 0,transparent 60%)}
-.title-art{position:absolute;top:0;left:50%;width:150px;height:56%;transform:translateX(-50%);
-  background:linear-gradient(var(--line),transparent);opacity:.22;
-  clip-path:polygon(44% 0,56% 0,100% 100%,0 100%);pointer-events:none}
-#screen-title h1{font-family:var(--serif);font-size:42px;letter-spacing:.06em;color:var(--text);text-shadow:0 0 24px rgba(127,212,245,.55);
-  padding-bottom:12px;border-bottom:1px solid var(--line-soft);width:100%}
-.tagline{margin:0 0 10px;color:var(--muted);font-family:var(--serif);font-size:16px;max-width:30ch}
-#title-ver{color:var(--muted);font-size:14px;min-height:44px;min-width:120px;display:grid;place-items:center;touch-action:manipulation}
+/* Layar judul (P0 5.9d): gambar utuh; 30% atas untuk logo, 28% bawah untuk tombol */
+#screen-title{justify-content:space-between;padding:0 16px;overflow:hidden;text-align:center;
+  background:linear-gradient(var(--p1),var(--bg))}
+.title-art{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.title-art :is(img,video){position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.title-art video{opacity:0;transition:opacity .6s}.title-art video.on{opacity:1}
+.title-art::after{content:"";position:absolute;inset:auto 0 0;height:28%;background:linear-gradient(transparent,rgba(5,14,26,.75))}
+#title-logo{position:relative;flex:none;height:30%;padding:calc(var(--st) + 8px) 0 4px}
+#title-logo img{display:block;width:100%;height:100%;object-fit:contain}
+#title-logo>span{display:grid;align-content:center;height:100%;font-family:var(--serif);font-size:20px;line-height:1.2;letter-spacing:.1em;
+  text-shadow:0 0 3px #04101c,0 0 10px #04101c,0 0 18px #04101c}
+#title-logo b{font-size:46px;line-height:1.05;letter-spacing:.04em}#title-logo small{font-size:14px}
+.title-menu{position:relative;flex:none;display:flex;flex-direction:column;gap:7px;padding-bottom:calc(var(--sb) + 8px)}
+.title-menu .btn{min-height:46px;padding:4px 10px}
+.title-menu .btn.big{min-height:56px;line-height:1.25}
+.title-menu .btn small,.btn.mode small{display:block;font-size:14px;font-weight:400;letter-spacing:0}
+.title-low{display:grid;grid-template-columns:1fr 1fr auto;gap:7px}
+.title-low .btn{font-size:15px;padding:4px}
+.btn.mode{min-height:60px;line-height:1.35}
+#title-ver{color:var(--text);font-size:14px;min-height:44px;min-width:92px;display:grid;place-items:center;touch-action:manipulation;text-shadow:0 0 4px #04101c}
 
 /* Eksplorasi */
 #roaming-canvas,#battle-canvas{display:block;width:100%;background:#050407}
@@ -525,4 +535,4 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 #dev-panel button{min-height:44px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--cell);font-size:12px;cursor:pointer}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media (max-width:359px){#screen-title h1{font-size:34px}}
+@media (max-width:359px){#title-logo b{font-size:38px}}
