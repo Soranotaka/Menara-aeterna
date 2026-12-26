@@ -1263,7 +1263,8 @@
       return;
     }
 
-    if (applied && applied.message && res.outcome !== "DEFEAT") {
+    // Menang: isinya sudah ada di panel hasil. Duel dan kabur tanpa panel, jadi pesannya tetap toast.
+    if (applied && applied.message && !applied.summary && res.outcome !== "DEFEAT") {
       toast(applied.message, res.outcome === "WIN" ? "success" : "warn");
     }
     updateHUD();

@@ -3108,7 +3108,7 @@
         }
         // Objek BOSS (PE-6b) memakai afterObjectBattle (BATTLE_END), bukan fungsi ini.
       } else if (applied && applied.message) {
-        uiToast(applied.message, 'success');
+        if (!applied.summary) uiToast(applied.message, 'success'); // isinya sudah di panel hasil
       } else if (result && (result.expTotal || result.coinsTotal)) {
         uiToast('Menang! +' + (result.expTotal || 0) + ' EXP, +' + (result.coinsTotal || 0) + ' Koin', 'success');
       }
@@ -4373,7 +4373,7 @@
     if (outcome === 'WIN') {
       markBossDefeated(obj);
       const name = obj.customName || obj.bossName || (getSpeciesDef(obj.speciesId) || {}).name || 'Penjaga';
-      uiToast((applied && applied.message) || (name + ' dikalahkan!'), 'success');
+      if (!applied || !applied.summary) uiToast((applied && applied.message) || (name + ' dikalahkan!'), 'success');
     } else {
       uiToast('Pertempuran dibatalkan.', 'warn');
     }
@@ -4434,7 +4434,25 @@
   // Satu percobaan Trap Zone dari gelombang pertama. snap = keadaan party saat jebakan dipicu; held = hasil gelombang
   // yang sudah menang, baru diterapkan (berurutan) setelah semua gelombang menang.
   function startTrapWaves(obj, waves, session, snap) {
-    runTrapWave(obj, waves, 0, session, { snap: snap, held: [] });
+    runTrapWave(obj, waves, 0, session, { snap: snap, held: [], settled: null });
+  }
+
+  // Semua gelombang menang: hasilnya diterapkan berurutan, jebakan ditandai terpakai dan save ditulis sebelum
+  // panel hasil tampil. Mengembalikan { summary } gabungan semua gelombang. Aman dipanggil dua kali.
+  function settleTrap(obj, run, last) {
+    if (run.settled) return run.settled;
+    if (last && last.held) run.held.push(last);
+    const list = [];
+    run.held.forEach(function (r) {
+      const done = callSistem('applyBattleResult', r);
+      if (done && done.summary) list.push(done.summary);
+    });
+    obj.triggered = true;
+    callSistem('markObjectUsed', getMapKey(), obj.id);
+    if (obj.setFlag) callSistem('setFlag', obj.setFlag, true);
+    callSistem('save');
+    run.settled = { ok: true, summary: list.length ? callSistem('mergeBattleSummaries', list) : null };
+    return run.settled;
   }
 
   // Gelombang berurutan: satu Tempur.start per gelombang; HP, FP, dan pouch terbawa (tanpa pemulihan).
@@ -4450,6 +4468,10 @@
       enemies: waves[idx].map(trapWaveEnemy)
     };
     attachAssists(enc);
+    if (idx + 1 === waves.length) {
+      enc.settle = function (last) { return settleTrap(obj, run, last); };
+      enc.bigWin = waves.some(function (w) { return w.some(function (e) { return e && /BOSS/.test(String(e.tier || '')); }); });
+    }
     holdControl();
     logControl('BATTLE', { objectId: obj.id, wave: idx + 1, waves: waves.length, enc: encounterSummary(enc) });
     startBattleWithFallback(enc, function (result, applied) {
@@ -4465,21 +4487,15 @@
         startTrapWaves(obj, waves, session, run.snap);
         return;
       }
-      if (outcome === 'WIN' && result && result.held) run.held.push(result);
       if (outcome === 'WIN' && idx + 1 < waves.length) {
+        if (result && result.held) run.held.push(result);
         uiToast('Gelombang ' + (idx + 2) + '/' + waves.length + '!', 'warn');
         runTrapWave(obj, waves, idx + 1, session, run);
         return;
       }
       let chest = null;
       if (outcome === 'WIN') {
-        run.held.forEach(function (r) {
-          const done = callSistem('applyBattleResult', r);
-          if (done && done.message) uiToast(done.message, 'success');
-        });
-        obj.triggered = true;
-        callSistem('markObjectUsed', getMapKey(), obj.id);
-        if (obj.setFlag) callSistem('setFlag', obj.setFlag, true);
+        settleTrap(obj, run, result); // biasanya sudah dikerjakan Tempur sebelum panel hasil
         uiToast('Trap Zone ditaklukkan!', 'success');
         if (isChestTrap(obj)) chest = state.objects.find(function (o) { return o.type === 'CHEST' && o.id === obj.chestId; }) || null;
       } else if (outcome === 'DEFEAT') {
@@ -9064,14 +9080,6 @@
       ctx.fillRect(0, 0, v.vw, v.vh);
       ctx.globalAlpha = 1;
     }
-
-    // Nama peta (kanan atas, di bawah bar Danger).
-    ctx.font = '600 20px system-ui, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillText(tm.name, v.vw - 14, 92);
-    ctx.fillStyle = '#f1f5f9';
-    ctx.fillText(tm.name, v.vw - 16, 90);
 
     // (7) Tilt-shift: pita 15% atas & bawah dikaburkan bertahap (perkecil-perbesar, tanpa filter blur).
     if (full && !indoor) applyTiltShift(ctx, canvas);

@@ -298,7 +298,7 @@
         note.textContent = "Sedang bertarung: panel hanya untuk melihat.";
         body.insertBefore(note, body.firstChild);
       }
-      note.hidden = !locked;
+      note.hidden = !locked || currentPanel === "confirm"; // pertanyaan (Mundur) bukan panel lihat-lihat
     }
     BATTLE_LOCKED_IDS.forEach(function (id) {
       const b = $(id);
@@ -422,6 +422,8 @@
     // Tempur: di bawah urutan giliran dan log.
     if (currentScreen === "BATTLE" && $("battle-log") && $("battle-log").offsetHeight) {
       top = $("battle-log").offsetTop + $("battle-log").offsetHeight + 6 + "px";
+    } else if (resultBox.el) {
+      top = "8px"; // panel hasil: di atas pita
     }
     root.style.top = top;
     root.style.right = right;
@@ -779,6 +781,110 @@
     }, "primary");
     pendingConfirm = done;
     refreshBattleLock();
+  }
+
+  // --- Panel hasil laga (P0 5.9f) ---
+  // Efek visual Ringan atau reduced motion: semua langsung tampil tanpa gerak.
+  function motionOff() {
+    return readVisualFx() === "LITE" || Boolean(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  // Dipanggil Tempur sesudah hasil diterapkan dan disimpan. summary dari Sistem.applyBattleResult; UI hanya
+  // menampilkan. opts.big = bos (menunggu ketukan); selain itu tertutup sendiri. onDone tepat sekali.
+  const RESULT_MS = 3000;
+  const RESULT_TAP_GUARD_MS = 400;
+  const resultBox = { el: null, timer: 0 };
+
+  function closeBattleResult() {
+    if (resultBox.timer) clearTimeout(resultBox.timer);
+    resultBox.timer = 0;
+    if (resultBox.el) resultBox.el.remove();
+    resultBox.el = null;
+    if ($("screen-battle")) $("screen-battle").classList.remove("won");
+  }
+
+  function spoilRow(icon, name, qty, cls) {
+    const row = make("li", cls || "");
+    row.appendChild(icon);
+    row.appendChild(make("span", "", name));
+    row.appendChild(make("b", "", String(qty)));
+    return row;
+  }
+
+  function battleResult(summary, opts, onDone) {
+    closeBattleResult();
+    const host = $("screen-battle") || document.body;
+    const big = Boolean(opts && opts.big);
+    const sum = summary || {};
+    const root = make("div", (big ? "big" : "thin") + (motionOff() ? " still" : ""));
+    root.id = "battle-result";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-label", "Menang");
+    const exp = function () {
+      const e = make("span", "win-exp");
+      e.appendChild(make("b", "", "+" + sum.exp));
+      e.appendChild(document.createTextNode(" EXP"));
+      return e;
+    };
+
+    const hero = make("div", "win-hero");
+    hero.appendChild(make("div", "win-band"));
+    if (big) {
+      const img = make("img", "win-face");
+      img.alt = "";
+      img.src = "assets/portraits/sora_senyum.webp";
+      hero.appendChild(img);
+    }
+    const head = make("div", "win-head");
+    head.appendChild(make("h2", "", "Menang"));
+    if (!big && sum.exp > 0) head.appendChild(exp());
+    hero.appendChild(head);
+    root.appendChild(hero);
+
+    const box = make("div", "win-box");
+    const s = sum.sora;
+    if (s) {
+      const line = make("div", "win-sora");
+      const who = make("span", "", "Sora ");
+      who.appendChild(make("small", "", "Lv " + s.lv));
+      line.appendChild(who);
+      if (big && sum.exp > 0) line.appendChild(exp());
+      if (s.expNext > 0) {
+        const bar = make("div", "bar win-bar");
+        const old = make("i"), gain = make("i", "gain");
+        const pct = (v) => Math.max(0, Math.min(100, (v / s.expNext) * 100)) + "%";
+        old.style.width = pct(s.exp - sum.exp);
+        gain.style.width = pct(s.exp);
+        bar.appendChild(gain);
+        bar.appendChild(old);
+        line.appendChild(bar);
+      }
+      box.appendChild(line);
+    }
+    const list = make("ul");
+    if (sum.coins > 0) list.appendChild(spoilRow(iconEl("ui_koin", "Koin"), "Koin", "+" + sum.coins));
+    (sum.items || []).forEach((it) => list.appendChild(spoilRow(iconEl(it.icon, it.name), it.name, it.qty, it.grade ? gradeClass(it) : "")));
+    if (list.children.length) box.appendChild(list);
+    if ((sum.leftBehind || []).length) {
+      box.appendChild(make("p", "win-left", "Tertinggal, tas penuh: " + sum.leftBehind.map((e) => e.name + (e.qty > 1 ? " x" + e.qty : "")).join(", ")));
+    }
+    root.appendChild(box);
+    if (big) root.appendChild(make("p", "win-tap", "Ketuk untuk lanjut"));
+
+    const shownAt = performance.now();
+    const finish = function () {
+      if (resultBox.el !== root) return;
+      closeBattleResult();
+      if (typeof onDone === "function") onDone();
+    };
+    root.addEventListener("click", function () {
+      if (performance.now() - shownAt >= RESULT_TAP_GUARD_MS) finish();
+    });
+    host.appendChild(root);
+    host.classList.add("won");
+    resultBox.el = root;
+    placeToasts();
+    if (!big) resultBox.timer = setTimeout(finish, RESULT_MS);
   }
 
   // --- Pilih Party (P0 v3.6 Bab 9.1) ---
@@ -3438,6 +3544,9 @@
     getScreen: function () { return currentScreen; },
     pickParty: pickParty,
     confirm: confirmSheet,
+    battleResult: battleResult,
+    closeBattleResult: closeBattleResult,
+    motionOff: motionOff,
     faceEl: faceEl, // potret kecil berbingkai wajah: { id, name }
     hasPanel: hasPanel,
     registerDevAction: registerDevAction,

@@ -4010,6 +4010,37 @@
     return { ok: true };
   }
 
+  // Isi panel hasil (P0 3.2): { exp, coins, items:[{id,name,qty,icon,grade}], leftBehind:[{name,qty}],
+  // sora:{lv,exp,expNext} }. exp = yang benar-benar diterima Sora. Barang yang sama dijumlahkan.
+  function newBattleSummary() {
+    return { exp: 0, coins: 0, items: [], leftBehind: [], sora: null };
+  }
+
+  function addToSummary(list, entry, key) {
+    const same = list.find((e) => e[key] === entry[key] && !e.grade && !entry.grade);
+    if (same) same.qty += entry.qty;
+    else list.push(Object.assign({}, entry));
+  }
+
+  function soraExpState(st) {
+    const s = st.roster.sora;
+    return { lv: s.lv, exp: s.exp, expNext: s.lv >= MAX_LEVEL ? 0 : expToNextLevel(s.lv) };
+  }
+
+  // Satu ringkasan untuk beberapa laga (gelombang Trap Zone), menurut urutan.
+  function mergeBattleSummaries(list) {
+    const out = newBattleSummary();
+    (Array.isArray(list) ? list : []).forEach((s) => {
+      if (!s) return;
+      out.exp += s.exp;
+      out.coins += s.coins;
+      s.items.forEach((e) => addToSummary(out.items, e, "id"));
+      s.leftBehind.forEach((e) => addToSummary(out.leftBehind, e, "name"));
+      out.sora = s.sora;
+    });
+    return out;
+  }
+
   function applyBattleResult(result) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -4080,6 +4111,13 @@
       let materialCount = 0;
       let bossJustCleared = null;
       const leftBehind = [];
+      const summary = newBattleSummary();
+      summary.exp = (expResult.gains.sora && expResult.gains.sora.expGained) || 0;
+      summary.coins = coinsEarned;
+      const leave = (name, qty) => {
+        leftBehind.push(name + (qty ? " x" + qty : ""));
+        addToSummary(summary.leftBehind, { name, qty: qty || 1 }, "name");
+      };
 
       // Proses Drops: yang muat di tas masuk, sisanya tertinggal (material selalu muat).
       if (Array.isArray(res.drops)) {
@@ -4090,19 +4128,23 @@
             const q = Math.max(1, Math.floor(Number(drop.qty) || 1));
             st.inventory.materials[drop.id] = (Number(st.inventory.materials[drop.id]) || 0) + q;
             materialCount += q;
+            addToSummary(summary.items, { id: drop.id, name: D.helpers.getMaterialName(drop.id), qty: q, icon: drop.id }, "id");
             emitEvent("MATERIAL_GATHERED", { id: drop.id, qty: q });
           } else if (drop.type === "unappraised") {
             if (getGearSlotsUsed(st) < limits.gearSlots) {
               addUnappraised(drop.zone || st.world.zone, drop.minGrade || "RARE", drop.name);
+              const u = st.inventory.unappraised[st.inventory.unappraised.length - 1];
+              if (u) summary.items.push({ id: u.uid, name: u.name, qty: 1, icon: "" });
             } else {
-              leftBehind.push(drop.name || "Relik [Belum Dinilai]");
+              leave(drop.name || "Relik [Belum Dinilai]");
             }
           } else if (drop.type === "gear") {
             const g = drop.item || createGearItem(drop);
             if (getGearSlotsUsed(st) < limits.gearSlots) {
               st.inventory.gearBag.push(g);
+              summary.items.push({ id: g.uid, name: cleanGearName(g.name) || "Perlengkapan", qty: 1, icon: g.subtype, grade: g.grade });
             } else {
-              leftBehind.push(g.name || g.baseId || "Gear");
+              leave(cleanGearName(g.name) || "Perlengkapan");
             }
           } else if (drop.type === "consumable" && drop.id) {
             const q = Math.max(1, Math.floor(Number(drop.qty) || 1));
@@ -4110,8 +4152,9 @@
             const fit = Math.max(0, Math.min(q, limits.perConsumable - have));
             if (fit > 0) {
               st.inventory.bag[drop.id] = have + fit;
+              addToSummary(summary.items, { id: drop.id, name: itemLabel(drop.id), qty: fit, icon: drop.id }, "id");
             }
-            if (fit < q) leftBehind.push(itemLabel(drop.id) + " x" + (q - fit));
+            if (fit < q) leave(itemLabel(drop.id), q - fit);
           }
         });
       }
@@ -4151,9 +4194,9 @@
         (materialCount > 0 ? ", +" + materialCount + " Material" : "");
       if (leftBehind.length) {
         winMsg += ". Tas penuh, tertinggal: " + leftBehind.join(", ");
-        notifyUI("Tas penuh, tertinggal: " + leftBehind.join(", "), "warn");
       }
-      return { ok: true, message: winMsg, coinsEarned, expResult, leftBehind };
+      summary.sora = soraExpState(st);
+      return { ok: true, message: winMsg, coinsEarned, expResult, leftBehind, summary };
     }
 
     // FLEE
@@ -5030,6 +5073,7 @@
     undoCompanionFallen,
     adjustStress,
     applyBattleResult,
+    mergeBattleSummaries,
     takeBattleSnapshot,
     restoreBattleSnapshot,
     getDateString,

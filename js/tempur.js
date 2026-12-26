@@ -773,6 +773,9 @@
     devPouch: null,
     retrySnapshot: null, // Sistem.takeBattleSnapshot sebelum laga (encounter.retry SELF)
     retryChoice: null,   // { mode, payload, shown }: menunggu Ulangi / Mundur
+    losing: false,       // layar kalah (P0 5.9f): arena kelabu, sorot ke Sora
+    loseT: 0,
+    resultShown: false,  // panel menang sedang tampil
     submenu: "ROOT", // ROOT | SKILL | ITEM | TARGET_ENEMY | TARGET_ALLY | STANCE | ASSIST
     pendingAction: null,
 
@@ -909,6 +912,9 @@
     B.devPouch = null;
     B.retrySnapshot = null;
     B.retryChoice = null;
+    B.losing = false;
+    B.loseT = 0;
+    B.resultShown = false;
     B.submenu = "ROOT";
     B.pendingAction = null;
     B.parry = null;
@@ -4311,7 +4317,10 @@
     if (!B.elActions) return;
     B.elActions.innerHTML = "";
     B.elActions.scrollTop = 0;
-    if (B.elPanel) B.elPanel.classList.remove("sub");
+    if (B.elPanel) {
+      B.elPanel.classList.remove("sub");
+      B.elPanel.classList.toggle("lose", B.losing);
+    }
 
     if (B.retryChoice) {
       renderRetryChoice();
@@ -5363,6 +5372,44 @@
     }
   }
 
+  function findSora() {
+    return B.allies.concat(B.downed).find(function (u) { return u.id === "sora"; }) || null;
+  }
+
+  // Layar kalah (P0 5.9f): seluruh arena kelabu gelap, satu sorot dari atas ke Sora (satu-satunya yang berwarna).
+  function drawLoseLight(ctx, sora, w, h) {
+    const still = global.UI && typeof global.UI.motionOff === "function" && global.UI.motionOff();
+    const k = still || B.manualClock ? 1 : clamp((B.time - B.loseT) / 0.6, 0, 1);
+    const p = worldToScreen(sora.x, sora.y);
+    const v = B.view;
+    const rad = unitHeight(sora) * v.s * 0.72;
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.globalCompositeOperation = "saturation";
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "rgba(4,9,18,0.66)";
+    ctx.fillRect(0, 0, w, h);
+    const beam = ctx.createLinearGradient(0, 0, 0, p.y);
+    beam.addColorStop(0, "rgba(190,224,245,0.05)");
+    beam.addColorStop(1, "rgba(190,224,245,0.30)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(p.x - rad * 0.35, 0);
+    ctx.lineTo(p.x + rad * 0.35, 0);
+    ctx.lineTo(p.x + rad, p.y);
+    ctx.ellipse(p.x, p.y, rad, rad * 0.26, 0, 0, Math.PI);
+    ctx.closePath();
+    ctx.fill();
+    ctx.scale(v.s, v.s);
+    ctx.translate(-v.left, -v.top);
+    const po = playOffset();
+    ctx.translate(po.x, po.y);
+    drawUnitBody(ctx, sora);
+    ctx.restore();
+  }
+
   function renderFrame() {
     renderParty();
     if (!B.canvas || !B.ctx) return;
@@ -5378,6 +5425,8 @@
       if (br.height > 0 && br.top > cr.top && br.top < cr.bottom) effH = Math.max(200, br.top - cr.top - 6);
     }
     const target = computeView(w, effH);
+    const sora = B.losing ? findSora() : null;
+    if (sora && target.vw < WORLD_W) target.left = clamp(sora.homeX - target.vw / 2, 0, WORLD_W - target.vw);
     // Perubahan ukuran kanvas antar fase dihaluskan (tanpa lompatan).
     const prev = B.view;
     let v = target;
@@ -5388,6 +5437,7 @@
     } else {
       v = { s: target.s, top: target.top, vw: w / target.s, vh: h / target.s, left: (WORLD_W - w / target.s) / 2 };
     }
+    if (sora) v.left = target.left;
     B.view = v;
 
     ctx.save();
@@ -5417,6 +5467,14 @@
     ctx.restore();
     if (layers) drawArenaLayer(ctx, layers[3]);
     ctx.restore();
+
+    if (sora) drawLoseLight(ctx, sora, w, h);
+    // Layar kalah dan panel hasil: arena saja, tanpa bilah, angka, dan banner.
+    if (sora || B.resultShown) {
+      B.hudRects = [];
+      ctx.restore();
+      return;
+    }
 
     // --- Lapis layar: HUD unit, efek, Bantuan parry, angka, banner ---
     B.hudRects = [];
@@ -5612,7 +5670,7 @@
 
     const msg = B.duel ? (outcome === "WIN" ? "Duel dimenangkan!" : outcome === "DEFEAT" ? "Duel berakhir: Sora mencapai batas." : "Duel berakhir.")
       : outcome === "WIN"
-      ? "MENANG! EXP +" + B.expTotal + " · Koin +" + B.coinsTotal
+      ? "MENANG!"
       : outcome === "FLEE" ? "Berhasil melarikan diri."
       : B.soraFellIronman ? "KALAH! Sora gugur. Perjalanan Mode Aeterna berakhir." : "KALAH! Seluruh regu tumbang.";
     const fallenMsg = announceFallen();
@@ -5660,8 +5718,11 @@
     // Kalah biasa: tawarkan Ulangi / Mundur. Sampai pemain memilih Mundur, tidak ada hasil yang diterapkan.
     const retry = outcome === "DEFEAT" ? getRetryMode() : "NONE";
     if (retry !== "NONE") {
-      setLog("KALAH! Seluruh party tumbang. Ulangi pertarungan, atau mundur ke tempat aman?");
       B.retryChoice = { mode: retry, payload: payload, shown: false };
+      B.losing = true;
+      B.loseT = B.time;
+      B.banner = null;
+      renderActions();
       B.finishTimerId = setTimeout(function () {
         B.finishTimerId = 0;
         if (!B.retryChoice) return;
@@ -5687,16 +5748,38 @@
     return mode === "SELF" && (isDevTest() || B.retrySnapshot) ? "SELF" : "NONE";
   }
 
+  // Layar kalah (P0 5.9f), di atas arena kelabu. Tombolnya redup dulu, baru aktif saat shown (±1 detik).
   function renderRetryChoice() {
-    if (!B.retryChoice.shown) return;
     B.elActions.hidden = false;
     B.elActions.style.display = "";
-    const again = makeBtn("Ulangi pertarungan", "primary", retryBattle);
-    const leave = makeBtn("Mundur", "ghost", withdrawBattle);
-    again.id = "battle-retry";
-    leave.id = "battle-withdraw";
+    const add = function (tag, cls, text) {
+      const el = document.createElement(tag);
+      el.className = cls;
+      el.textContent = text;
+      B.elActions.appendChild(el);
+    };
+    add("h2", "lose-title", "Kalah");
+    add("p", "lose-sub", "Seluruh regu tumbang");
+    const ready = B.retryChoice.shown;
+    const again = makeBtn("Ulangi pertarungan", "primary big", retryBattle, !ready);
+    const leave = makeBtn("Mundur", "", askWithdraw, !ready);
+    if (ready) {
+      again.id = "battle-retry";
+      leave.id = "battle-withdraw";
+    }
     B.elActions.appendChild(again);
     B.elActions.appendChild(leave);
+    add("p", "lose-note", "Mundur: kembali ke tempat aman, HP dan FP pulih 50%");
+  }
+
+  // Mundur ditanya sekali lagi; batal = tetap di layar kalah.
+  function askWithdraw() {
+    const choice = B.retryChoice;
+    if (!choice || !choice.shown) return;
+    if (!global.UI || typeof global.UI.confirm !== "function") { withdrawBattle(); return; }
+    global.UI.confirm("Mundur ke tempat aman? HP dan FP pulih 50%, tanpa kehilangan barang.", function (yes) {
+      if (yes && B.retryChoice === choice) withdrawBattle();
+    });
   }
 
   // Ulangi: keadaan party sebelum laga dikembalikan, laga yang sama dibangun ulang dari awal. Percobaan yang gagal
@@ -5723,12 +5806,15 @@
     completeBattle(choice.payload, 0);
   }
 
-  // Terapkan hasil ke Sistem TEPAT SATU KALI (finishBattle dijaga phase ENDED), lalu beri tahu pemanggil.
-  // encounter.holdResult (Trap Zone): hasil WIN tidak diterapkan di sini; pemanggil yang menerapkannya nanti.
+  // Terapkan hasil ke Sistem TEPAT SATU KALI (finishBattle dijaga phase ENDED), tampilkan panel hasil bila menang
+  // (P0 3.4), lalu beri tahu pemanggil.
+  // encounter.holdResult (Trap Zone): hasil WIN tidak diterapkan di sini. Gelombang terakhir membawa
+  // encounter.settle(payload): pemanggil menerapkan semua gelombang dan mengembalikan { summary } gabungannya.
   function completeBattle(payload, delayMs) {
     let applied = null;
     if (payload.outcome === "WIN" && B.encounter && B.encounter.holdResult) {
       payload.held = true;
+      if (typeof B.encounter.settle === "function") applied = B.encounter.settle(payload) || null;
     } else if (isDevTest()) {
       applied = { ok: true, devTest: true, message: "Tempur uji: hasil tidak disimpan." };
     } else if (global.Sistem && global.Sistem.state && typeof global.Sistem.applyBattleResult === "function") {
@@ -5742,11 +5828,23 @@
 
     const cb = B.onFinish;
     const capturedSession = B.sessionId;
-    B.finishTimerId = setTimeout(function () {
-      B.finishTimerId = 0;
+    const enc = B.encounter || {};
+    const big = !!enc.bigWin || B.enemies.some(function (e) { return !!BOSS_TIERS[e.tier]; });
+    const close = function () {
       if (B.sessionId !== capturedSession) return;
       Tempur.stop();
       if (typeof cb === "function") cb(payload, applied);
+    };
+    B.finishTimerId = setTimeout(function () {
+      B.finishTimerId = 0;
+      if (B.sessionId !== capturedSession) return;
+      const summary = payload.outcome === "WIN" && !payload.duel && applied ? applied.summary : null;
+      if (summary && global.UI && typeof global.UI.battleResult === "function") {
+        B.resultShown = true;
+        global.UI.battleResult(summary, { big: big }, close);
+      } else {
+        close();
+      }
     }, delayMs);
   }
 
@@ -5927,6 +6025,8 @@
       resetBattleState();
       B.partySig = "";
       B.hudRects = [];
+      if (B.elPanel) B.elPanel.classList.remove("sub", "lose");
+      if (global.UI && typeof global.UI.closeBattleResult === "function") global.UI.closeBattleResult();
       if (B.elActions) B.elActions.innerHTML = "";
       if (B.elParry) {
         B.elParry.hidden = true;
@@ -5987,6 +6087,10 @@
       nextTurn: function () { B.manualPendingTurn = 0; advanceTurn(); },
       killEnemies: function () {
         B.enemies.forEach(function (e) { if (e.alive) dealDamageToUnit(e, e.hp + (e.shield || 0) + 1, { ignoreArmor: true }); });
+        return checkBattleEnd();
+      },
+      killAllies: function () {
+        B.allies.forEach(function (a) { if (a.alive) dealDamageToUnit(a, a.hp + (a.shield || 0) + 1, { ignoreArmor: true }); });
         return checkBattleEnd();
       },
       buildBeatSchedule: buildBeatSchedule,

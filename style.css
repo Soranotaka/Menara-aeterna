@@ -174,6 +174,55 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 #battle-parry{position:absolute;inset:0;z-index:5;width:100%;min-height:0;border-width:1px 0 0;border-radius:0;font-size:34px;letter-spacing:.08em;
   background:var(--hp);color:#fff;border-color:var(--down)}
 
+/* Layar kalah (P0 5.9f): panel perintah menjadi lapis tulisan dan tombol di atas arena kelabu */
+#battle-panel.lose{position:absolute;inset:0;z-index:7;height:auto!important;padding:calc(var(--st) + 11vh) 28px calc(var(--sb) + 22px);border:0;
+  background:linear-gradient(transparent 55%,rgba(4,10,20,.85))}
+#battle-panel.lose #battle-party{display:none}
+#battle-panel.lose #battle-actions{display:flex;flex-direction:column;gap:10px;text-align:center}
+#battle-panel.lose #battle-actions .btn{flex:none;min-height:52px;font-size:17px}
+.lose-title{font-family:var(--serif);font-weight:400;font-size:56px;line-height:1;text-shadow:0 2px 18px #000}
+.lose-sub{margin:0 0 auto;color:var(--muted);font-size:16px;text-shadow:0 1px 6px #000}
+.lose-note{margin:2px 0 0;color:var(--muted);font-size:14px}
+#screen-battle:has(.lose) :is(#battle-timeline,#battle-log),#screen-battle.won :is(#battle-panel,#battle-timeline,#battle-log),
+#app:has(.lose,.won) #btn-hud-menu{display:none}
+
+/* Panel menang (P0 5.9f): tanpa kotak, pita miring 7 derajat. cqw = lebar layar permainan */
+#battle-result{position:absolute;inset:0;z-index:8;container-type:size;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;
+  background:linear-gradient(rgba(4,10,20,.42),rgba(4,10,20,.72));animation:fadeIn .2s}
+.win-hero{position:relative;flex:none}
+.win-band{position:absolute;left:-12%;right:-12%;transform:rotate(-7deg);border-top:3px solid #EAF6FF;border-bottom:2px solid var(--line);
+  background:linear-gradient(90deg,#174a72,#2f81ad 62%,#63b4da);box-shadow:0 6px 30px rgba(0,0,0,.45);animation:bandIn .25s ease-out}
+.win-head{position:absolute;left:28px;right:24px;display:flex;align-items:center;justify-content:space-between;transform:rotate(-7deg);text-shadow:0 2px 6px rgba(4,12,24,.6)}
+.win-head h2{font-family:var(--serif);font-weight:400;font-size:48px;line-height:1}
+.win-exp{color:var(--text);font-size:15px;white-space:nowrap}
+.win-exp b{font-family:var(--serif);font-weight:400;font-size:30px;color:#FFE3A3}
+.thin .win-hero{height:92px;margin-top:29cqh}
+.thin .win-band{top:0;height:88px}
+.thin .win-head{top:18px;height:52px}
+.big .win-hero{height:52cqh;max-height:400px;clip-path:polygon(0 0,100% 0,100% calc(100% - 12.3cqw),0 100%)}
+.big .win-band{top:auto;bottom:-46cqw;height:calc(46cqw + 30cqh + 40px);max-height:none}
+.big .win-face{position:absolute;right:-16cqw;bottom:-4cqw;height:min(46cqh,84cqw);aspect-ratio:1;object-fit:cover;object-position:50% 0}
+.big .win-head{left:24px;bottom:9cqw}
+.big .win-head h2{font-size:60px}
+.win-box{position:relative;margin:0 28px;padding:10px 14px;background:rgba(4,12,24,.62);animation:fadeIn .25s .15s backwards}
+.thin .win-box{margin-top:26px}
+.big .win-box{flex:0 1 auto;min-height:0;margin:10px 0 0;padding:4px 28px;background:none;overflow-y:auto}
+.win-sora{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:16px}
+.win-sora small{font-size:15px;color:var(--muted)}
+.win-bar{flex:1;height:10px;min-width:120px}.big .win-bar{flex:1 1 100%}
+.win-bar i{position:absolute;left:0;top:0;background:var(--exp)}
+.win-bar .gain{background:#FFE9B8;animation:grow .7s .3s ease-out backwards}
+.win-box ul{list-style:none;margin:6px 0 0;padding:0}
+.win-box li{display:flex;align-items:center;gap:14px;min-height:46px;font-size:16px;color:var(--g,var(--text))}
+.win-box li span:nth-child(2){flex:1}
+.win-box li b{font-family:var(--serif);font-weight:400;font-size:20px;color:var(--text)}
+.win-left{margin:6px 0 0;color:var(--warn);font-size:14px}
+.win-tap{margin:auto 0 calc(var(--sb) + 22px);text-align:center;color:var(--muted);font-size:15px}
+.still,.still *{animation:none!important}
+@keyframes fadeIn{from{opacity:0}}
+@keyframes bandIn{from{transform:translateX(-100%) rotate(-7deg)}}
+@keyframes grow{from{width:0}}
+
 /* Cerita: potret berdiri di belakang tepi atas kotak dialog dan memudar ke dalamnya (P0 3.5) */
 #screen-story{overflow:hidden;justify-content:flex-end}
 #story-bg{position:absolute;inset:0;background:linear-gradient(var(--p2),var(--bg)) center/cover}
