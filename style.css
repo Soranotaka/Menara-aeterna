@@ -73,14 +73,21 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 .bar.exp i{background:var(--exp)}
 .bar.tall{height:22px}.bar.tall span{display:flex;justify-content:space-between;align-items:center;padding:0 8px;font-size:14px}
 .bar.danger{height:10px}.bar.danger i{background:linear-gradient(var(--warn),var(--hp));width:0}
-#hud{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:10px;
-  padding:calc(var(--st) + 6px) 10px 6px;background:var(--panel-solid);border-bottom:1px solid var(--line-soft)}
-.hud-loc{font-size:12px;color:var(--muted);line-height:1.3}
-.hud-loc span{display:block}.hud-loc b{color:var(--text);font-size:15px}
-.hud-bars{display:flex;flex-direction:column;gap:4px}
-.hud-meta{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;color:var(--muted);line-height:1.3}
-#hud-coins{color:var(--text);font-weight:700;font-size:14px}
-#hud-coins::before{content:"\25C6\00a0";color:var(--exp)}
+/* HUD (P0 5.9c): panel hanya di sudut, peta sampai tepi atas. #hud setinggi 0; isinya mengambang. */
+#hud{position:absolute;top:0;left:0;right:0;height:0;z-index:6;pointer-events:none}
+.hud-me{position:absolute;top:calc(var(--st) + 8px);left:8px;display:none;gap:8px;width:calc(100% - 128px);max-width:260px;padding:6px;
+  border:1px solid var(--line-soft);border-radius:var(--r);background:var(--panel)}
+#hud[data-screen=ROAMING] .hud-me{display:flex}
+#hud-face{flex:none;width:58px;height:58px}#hud-face .face{width:100%;height:100%}
+.hud-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#hud-lv{font-size:14px;line-height:18px}
+.hud-info .bar{height:17px}.hud-info .bar span{font-size:14px;line-height:1}
+.hud-info .bar::after{position:absolute;left:5px;top:0;font-size:14px;line-height:15px;font-weight:700;opacity:.85;text-shadow:0 1px 2px #000}
+.hud-info .bar.hp::after{content:"HP"}.hud-info .bar.fp::after{content:"FP"}
+.hud-info .bar span{padding-left:20px}
+#btn-hud-menu{pointer-events:auto;background:var(--panel)}
+#hud>#btn-hud-menu{position:absolute;top:calc(var(--st) + 6px);right:8px}
+#hud[data-screen=MENU]>#btn-hud-menu{display:none}
 
 /* Layar judul */
 #screen-title{justify-content:flex-end;align-items:center;gap:14px;padding:24px 24px calc(var(--sb) + 24px);text-align:center;
@@ -96,14 +103,25 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 /* Eksplorasi */
 #roaming-canvas,#battle-canvas{display:block;width:100%;background:#050407}
 #roaming-canvas{position:absolute;inset:0;height:100%}
-#roaming-overlay{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:10px;pointer-events:none}
-#minimap{width:96px;height:96px;border:1px solid var(--line-soft);background:rgba(0,0,0,.6)}
-#roaming-overlay .bar{flex:1;margin-top:4px}
+/* Kolom kanan atas: minimap, Danger Gauge, nama tempat dan waktu, tombol menu */
+#roaming-overlay{position:absolute;top:calc(var(--st) + 8px);right:8px;z-index:4;width:104px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
+#minimap{width:104px;height:104px;border:1px solid var(--line-soft);background:rgba(0,0,0,.6)}
+#roaming-overlay .bar{width:100%}
+#roam-place{width:100%;margin:0;padding:3px 4px;border:1px solid var(--line-soft);border-radius:var(--r);background:rgba(8,26,48,.82);
+  font-size:14px;line-height:1.2;text-align:center}
+#roam-place b{display:block;font-weight:600}#roam-place span{color:var(--muted)}
 #screen-roaming{overflow:hidden;touch-action:none}
-#roaming-controls{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:flex-end;
-  padding:12px 14px calc(var(--sb) + 14px);pointer-events:none}
-#roaming-controls .actions{display:flex;flex-direction:column;gap:10px;width:116px;pointer-events:auto}
-#btn-roam-act{touch-action:none}
+#roaming-controls{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;
+  padding:12px 14px calc(var(--sb) + 18px);pointer-events:none}
+#roaming-controls .actions{margin-left:auto;pointer-events:auto}
+/* Tombol Periksa bulat: tulisannya mengikuti benda di depan pemain, redup bila tidak ada */
+#btn-roam-act{display:grid;place-items:center;width:98px;height:98px;padding:7px;border-radius:50%;font-size:14px;line-height:1.12;
+  letter-spacing:0;text-align:center;text-wrap:balance;touch-action:none}
+#btn-roam-act:disabled{opacity:.5;border:1px solid var(--line-soft);background:rgba(8,26,48,.6);color:var(--muted)}
+/* Tempat istirahat joystick (hanya gambar). Hilang selama joystick mengambang dipakai. */
+#joy-rest{position:relative;width:98px;height:98px;border:2px solid var(--line-soft);border-radius:50%;background:rgba(8,26,48,.35);opacity:.6}
+#joy-rest i{position:absolute;left:27px;top:27px;width:40px;height:40px;border:1px solid var(--line-soft);border-radius:50%;background:var(--cell-on)}
+#screen-roaming:has(#joystick:not([hidden])) #joy-rest{visibility:hidden}
 /* Joystick mengambang: hanya gambar, sentuhan tetap milik peta */
 #joystick{position:absolute;z-index:3;width:104px;height:104px;margin:-52px 0 0 -52px;border:2px solid var(--line-soft);
   border-radius:50%;background:rgba(8,26,48,.45);pointer-events:none}
@@ -148,7 +166,7 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
   max-height:calc(100% - var(--st) - var(--sb) - 16px);
   background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--glow);animation:sheetUp .2s ease-out}
 /* Peta tetap tampak di belakang panel, tetapi tulisan dan tombolnya tidak menembus isi panel */
-#app:has(#modal-root:not([hidden])) :is(#roaming-overlay,#roaming-controls,#quest-line,#screen-menu>*,#screen-title>:not(.title-art)){visibility:hidden}
+#app:has(#modal-root:not([hidden])) :is(#hud,#roaming-overlay,#roaming-controls,#quest-line,#screen-menu>*,#screen-title>:not(.title-art)){visibility:hidden}
 /* Karakter dan Tas: tinggi tetap agar tidak melompat saat ganti tab */
 #sheet[data-panel=character],#sheet[data-panel=gear]{height:calc(100% - var(--st) - var(--sb) - 16px)}
 @keyframes sheetUp{from{transform:translateY(24px);opacity:0}}
@@ -316,16 +334,16 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 .who-card .option{width:100%;min-height:68px;cursor:pointer}
 
 /* Toast */
-#toast-root{position:absolute;top:calc(var(--st) + 66px);left:12px;right:12px;z-index:50;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#toast-root{position:absolute;top:calc(var(--st) + 60px);left:8px;right:8px;z-index:50;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 .toast{padding:10px 14px;border:1px solid var(--line-soft);border-left:4px solid var(--accent);border-radius:var(--r);
   background:var(--panel-solid);font-size:14px;animation:toastIn .2s ease-out;transition:opacity .3s}
 .toast.warn{border-left-color:var(--warn)}.toast.success{border-left-color:var(--up)}.toast.danger{border-left-color:var(--hp)}
 .toast.out{opacity:0}
 
 /* FIX-3: baris tujuan quest (di bawah minimap), balon obrolan NPC, kotak quest */
-#quest-line{position:absolute;top:112px;left:8px;right:8px;z-index:4;display:-webkit-box;margin:0;padding:3px 8px;
+#quest-line{position:absolute;top:calc(var(--st) + 86px);left:8px;z-index:4;display:-webkit-box;width:calc(100% - 128px);max-width:260px;min-height:44px;margin:0;padding:3px 8px;
   border:1px solid var(--line-soft);border-left:3px solid var(--accent);border-radius:var(--r);background:rgba(8,26,48,.82);
-  color:var(--text);font:inherit;font-size:12px;line-height:1.35;text-align:left;
+  color:var(--text);font:inherit;font-size:14px;line-height:18px;text-align:left;
   -webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;cursor:pointer}
 #quest-line.open{-webkit-line-clamp:unset}
 #quest-line[hidden]{display:none}
@@ -360,4 +378,4 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 #dev-panel button{min-height:44px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--cell);font-size:12px;cursor:pointer}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media (max-width:359px){#screen-title h1{font-size:34px}.hud-bars{min-width:96px}}
+@media (max-width:359px){#screen-title h1{font-size:34px}}

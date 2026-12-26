@@ -668,6 +668,7 @@
     state.lastMap = cur;
     refreshObjects();
     updateDangerUI();
+    updatePlaceUI();
     if (isTestMapId(cur.id)) {
       returnControl();
       return;
@@ -2844,6 +2845,26 @@
     el.style.backgroundColor = color;
     el.style.background = color;
     el.style.boxShadow = pct >= 80 ? '0 0 10px rgba(239,68,68,0.85)' : 'none';
+  }
+
+  // P0 5.9c: nama tempat dan waktu di bawah minimap (hanya menampilkan).
+  const TIME_LABEL = { DAY: 'Siang', DUSK: 'Senja', NIGHT: 'Malam' };
+  function placeName() {
+    if (state.engine === 'TIERED' && tiered.map && tiered.map.name) return tiered.map.name;
+    const info = getSafeMapInfo(state.customMapId);
+    if (info && info.name) return info.name;
+    const md = state.mdMapId ? getMiniDungeon(state.zone, state.floor, state.customMapId) : null;
+    if (md && md.name) return md.name;
+    if (state.mapType === 'LABYRINTH') return 'Labirin Lantai ' + state.floor;
+    if (state.mapType === 'DUNGEON_L5') return 'Dungeon Lantai ' + state.floor;
+    return 'Lantai ' + state.floor;
+  }
+
+  function updatePlaceUI() {
+    const el = document.getElementById('roam-place');
+    if (!el || !el.firstElementChild) return;
+    el.firstElementChild.textContent = placeName().replace(' · ', ' ');
+    el.lastElementChild.textContent = TIME_LABEL[state.timeOfDay] || '';
   }
 
   // PE-8a: kumpulan musuh Danger Gauge = spesies MOB zona (helpers.getZoneSpecies). Zona tanpa spesies:
@@ -9672,6 +9693,7 @@
     const t = S.state && S.state.world ? S.state.world.timeOfDay : null;
     state.timeOfDay = t === 'DUSK' || t === 'NIGHT' ? t : 'DAY';
     state.mood = LIGHT_MOOD[currentMapLight()][state.timeOfDay];
+    updatePlaceUI();
   }
 
   // Malam: satu isian rata selebar layar (tanpa kabut, lentera, atau pengurangan jarak pandang).

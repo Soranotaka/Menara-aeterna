@@ -366,7 +366,7 @@
 
   // State null (belum ada permainan / run Ironman berakhir): kosongkan tampilan HUD tanpa membaca state.
   function clearHUD() {
-    ["hud-floor", "hud-zone", "hud-hp-text", "hud-fp-text", "hud-coins", "hud-date"].forEach(function (id) {
+    ["hud-lv", "hud-hp-text", "hud-fp-text"].forEach(function (id) {
       if ($(id)) $(id).textContent = "-";
     });
     if ($("hud-hp-fill")) $("hud-hp-fill").style.width = "0%";
@@ -402,12 +402,13 @@
     }, ms || TOAST_MS);
   }
 
-  // P0 3.1: selama notif target quest tampil di peta, tumpukan toast turun ke bawah minimap dan baris tujuan.
+  // P0 3.1: di peta, tumpukan toast selalu di bawah minimap dan baris tujuan, dan tidak masuk kolom kanan
+  // (nama tempat, tombol menu).
   function placeToasts() {
     const root = $("toast-root");
     if (!root) return;
-    let top = "";
-    if (currentScreen === "ROAMING" && root.offsetParent && root.querySelector(".toast.quest-target")) {
+    let top = "", right = "";
+    if (currentScreen === "ROAMING" && root.offsetParent) {
       const base = root.offsetParent.getBoundingClientRect().top;
       let bottom = 0;
       ["minimap", "quest-line"].forEach(function (id) {
@@ -415,8 +416,11 @@
         if (el && !el.hidden && el.offsetParent) bottom = Math.max(bottom, el.getBoundingClientRect().bottom - base);
       });
       if (bottom) top = Math.ceil(bottom + 6) + "px";
+      const side = $("roaming-overlay");
+      if (side && side.offsetParent) right = side.offsetWidth + 16 + "px";
     }
     root.style.top = top;
+    root.style.right = right;
   }
 
   // --- Notif target quest papan: antre sampai pemain ada di peta (bukan di tempur, adegan, atau kotak). ---
@@ -666,6 +670,7 @@
       el.addEventListener("click", function () {
         playClick();
         el.setAttribute("aria-expanded", el.classList.toggle("open") ? "true" : "false");
+        placeToasts();
       });
       screen.appendChild(el);
     }
@@ -676,6 +681,7 @@
       el.setAttribute("aria-expanded", "false");
     }
     el.hidden = false;
+    placeToasts();
   }
 
   function updateHUD() {
@@ -696,14 +702,12 @@
     const hp = Math.min(maxHp, Math.max(0, sora.hp != null ? sora.hp : maxHp));
     const fp = Math.min(maxFp, Math.max(0, sora.fp != null ? sora.fp : maxFp));
 
-    if ($("hud-floor")) $("hud-floor").textContent = String(st.world.floor || 1);
-    if ($("hud-zone")) $("hud-zone").textContent = String(st.world.zone || 1);
+    if ($("hud-lv")) $("hud-lv").textContent = "Lv " + sora.lv;
+    if ($("hud-face") && !$("hud-face").firstChild) $("hud-face").appendChild(faceEl(sora));
     if ($("hud-hp-fill")) $("hud-hp-fill").style.width = Math.round((hp / maxHp) * 100) + "%";
     if ($("hud-hp-text")) $("hud-hp-text").textContent = hp + "/" + maxHp;
     if ($("hud-fp-fill")) $("hud-fp-fill").style.width = Math.round((fp / maxFp) * 100) + "%";
     if ($("hud-fp-text")) $("hud-fp-text").textContent = fp + "/" + maxFp;
-    if ($("hud-coins")) $("hud-coins").textContent = String(st.world.coins || 0);
-    if ($("hud-date")) $("hud-date").textContent = formatDateFromDay(st.world.day || 1);
 
     refreshContinueButton();
   }
@@ -900,7 +904,14 @@
     });
 
     const hud = $("hud");
-    if (hud) hud.hidden = (key === "TITLE");
+    if (hud) {
+      hud.hidden = (key === "TITLE");
+      hud.dataset.screen = key;
+    }
+    // Di peta tombol menu berada di kolom kanan (di bawah nama tempat); di layar lain di sudut kanan atas.
+    const menuHome = key === "ROAMING" ? $("roaming-overlay") : hud;
+    if (menuHome && $("btn-hud-menu")) menuHome.appendChild($("btn-hud-menu"));
+    refreshJoyRest();
 
     if (key === "ROAMING" && global.Roaming && typeof global.Roaming.resume === "function") {
       try { global.Roaming.resume(); } catch (_) { /* ignore */ }
@@ -2856,6 +2867,11 @@
     return value;
   }
 
+  // Gambar tempat istirahat joystick hanya ada di mode Joystick.
+  function refreshJoyRest() {
+    if ($("joy-rest")) $("joy-rest").hidden = readPwaSettings().moveControl === "TAP";
+  }
+
   function renderMoveOption() {
     const box = $("opt-move");
     if (!box) return;
@@ -3208,6 +3224,7 @@
         playClick();
         const v = writePwaSetting("moveControl", b.dataset.move === "TAP" ? "TAP" : "JOYSTICK");
         renderMoveOption();
+        refreshJoyRest();
         toast("Cara gerak: " + (v === "TAP" ? "Ketuk tujuan" : "Joystick"), "info");
       });
     }
