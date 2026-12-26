@@ -480,6 +480,7 @@
 
   function questEntryIsValid(entry) {
     const st = Sis.state;
+    if (entry.kind === "level") return Boolean(st);
     if (!st || !st.quests) return false;
     const done = (st.quests.completed || []).indexOf(entry.id) !== -1;
     if (entry.kind === "done") return done;
@@ -517,6 +518,20 @@
     } else {
       questBox.queue.push(entry);
     }
+    if (!questBox.timer) questBox.timer = setInterval(pumpQuestBox, QUEST_POLL_MS);
+  }
+
+  // P0 3.1: layar naik level. Antreannya sama dengan kotak quest dan selalu lebih dulu. Hanya dipanggil Sistem.
+  function levelUpNotice(levelUps) {
+    const st = Sis.state;
+    if (!st || !Array.isArray(levelUps) || !levelUps.length) return;
+    if (questBox.state !== st) { clearQuestBox(); questBox.state = st; }
+    // Yang sempat tersela adegan kembali ke antrean, di belakang layar naik level.
+    if (questBox.current && !questBox.el) { questBox.queue.unshift(questBox.current); questBox.current = null; }
+    const wait = questBox.queue.find((e) => e.kind === "level");
+    // Langsung ke Sistem: Sis menolak selama laga, padahal beberapa hasil laga bisa datang sebelum layar tempur ditutup.
+    if (wait) wait.list = global.Sistem.mergeLevelUps(wait.list, levelUps);
+    else questBox.queue.unshift({ kind: "level", id: "", list: levelUps });
     if (!questBox.timer) questBox.timer = setInterval(pumpQuestBox, QUEST_POLL_MS);
   }
 
@@ -562,7 +577,110 @@
     questBox.calm += 1;
     if (questBox.calm < 2) return;
     if (!questBox.current) questBox.current = questBox.queue.shift();
-    showQuestBox(questBox.current);
+    if (questBox.current.kind === "level") showLevelBox(questBox.current);
+    else showQuestBox(questBox.current);
+  }
+
+  // Pasang kotak antrean ke layar; hanya tombol "Lanjut" yang menutupnya.
+  function mountQuestBox(root, btn) {
+    btn.type = "button";
+    btn.id = "btn-quest-ok";
+    btn.addEventListener("click", function () {
+      if (performance.now() - questBox.shownAt < QUEST_TAP_GUARD_MS) return;
+      playClick();
+      questBox.current = null;
+      hideQuestBox();
+      // Kotak berikutnya langsung tampil (tanpa jeda yang membiarkan pemain bergerak).
+      questBox.calm = 2;
+      pumpQuestBox();
+    });
+    ($("app") || document.body).appendChild(root);
+    questBox.el = root;
+    questBox.shownAt = performance.now();
+  }
+
+  // Layar naik level (P0 5.9f): satu layar untuk semua. Sora rinci; rekan satu baris. Angka dari Sistem.
+  function showLevelBox(entry) {
+    const sora = entry.list.find((u) => u.charId === "sora");
+    const mates = entry.list.filter((u) => u.charId !== "sora");
+    const root = make("div", "level" + (motionOff() ? " still" : ""));
+    root.id = "quest-box";
+    root.dataset.kind = "level";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.setAttribute("aria-label", "Level up");
+    const change = function (from, to) {
+      const el = make("span", "lv-change");
+      el.appendChild(make("span", "", String(from)));
+      el.appendChild(make("i", "", "\u25B8"));
+      el.appendChild(make("b", "", String(to)));
+      return el;
+    };
+    if (sora) {
+      const hero = make("div", "lv-hero");
+      const img = make("img");
+      img.alt = "";
+      img.src = "assets/portraits/sora_serius.webp";
+      hero.appendChild(img);
+      const num = make("div", "lv-num");
+      num.dataset.len = String(sora.toLv).length;
+      const old = make("span", "old", String(sora.fromLv));
+      old.setAttribute("aria-hidden", "true");
+      num.appendChild(old);
+      num.appendChild(make("b", "", String(sora.toLv)));
+      hero.appendChild(num);
+      root.appendChild(hero);
+    }
+    const body = make("div", "lv-body");
+    const title = make("div", "lv-title");
+    title.appendChild(make("h2", "", "Level up"));
+    if (sora) {
+      const lv = change(sora.fromLv, sora.toLv);
+      lv.insertBefore(make("small", "", "Lv"), lv.firstChild);
+      title.appendChild(lv);
+    }
+    body.appendChild(title);
+    if (sora && sora.before && sora.after) {
+      [["HP maks", "hp"], ["ATK", "atk"], ["DEF", "def"]].forEach((r) => {
+        const row = make("div", "lv-row");
+        row.appendChild(make("span", "", r[0]));
+        row.appendChild(change(sora.before[r[1]], sora.after[r[1]]));
+        body.appendChild(row);
+      });
+    }
+    if (sora) {
+      const pts = make("p", "lv-points");
+      [[sora.statPoints, " poin stat"], [sora.sp, " SP"]].forEach((x) => {
+        const el = make("span");
+        el.appendChild(make("b", "", "+" + x[0]));
+        el.appendChild(document.createTextNode(x[1]));
+        pts.appendChild(el);
+      });
+      body.appendChild(pts);
+    }
+    if (mates.length) {
+      const wrap = make("div", "lv-mates");
+      mates.forEach((u) => {
+        const cell = make("div");
+        cell.dataset.char = u.charId;
+        cell.appendChild(faceEl({ id: u.charId, name: u.name }));
+        const info = make("div", "", u.name);
+        const lv = change(u.fromLv, u.toLv);
+        lv.insertBefore(make("small", "", "Lv"), lv.firstChild);
+        info.appendChild(lv);
+        cell.appendChild(info);
+        wrap.appendChild(cell);
+      });
+      body.appendChild(wrap);
+    }
+    root.appendChild(body);
+    const btn = make("button", "btn primary big", "Lanjut");
+    root.appendChild(btn);
+    mountQuestBox(root, btn);
+    if (!entry.sounded && global.AudioFX && typeof global.AudioFX.playSFX === "function") {
+      entry.sounded = true;
+      try { global.AudioFX.playSFX("levelup"); } catch (_) { /* ignore */ }
+    }
   }
 
   // Nama gear dari ID dasar ("wpn_z1_r_sword" -> "Pedang Taring Lembah"). Tak dikenal = "".
@@ -594,15 +712,8 @@
   }
 
   function showQuestBox(entry) {
-    const app = $("app") || document.body;
     const def = questCatalog()[entry.id];
     const active = ((Sis.state.quests && Sis.state.quests.active) || []).find((q) => q.id === entry.id);
-    const make = (tag, cls, text) => {
-      const el = document.createElement(tag);
-      if (cls) el.className = cls;
-      if (text) el.textContent = text;
-      return el;
-    };
     const root = make("div");
     root.id = "quest-box";
     root.dataset.kind = entry.kind;
@@ -625,22 +736,9 @@
       card.appendChild(make("p", "", def.desc));
     }
     const btn = make("button", "btn primary", "Lanjut");
-    btn.type = "button";
-    btn.id = "btn-quest-ok";
-    btn.addEventListener("click", function () {
-      if (performance.now() - questBox.shownAt < QUEST_TAP_GUARD_MS) return;
-      playClick();
-      questBox.current = null;
-      hideQuestBox();
-      // Kotak berikutnya langsung tampil (tanpa jeda yang membiarkan pemain bergerak).
-      questBox.calm = 2;
-      pumpQuestBox();
-    });
     card.appendChild(btn);
     root.appendChild(card);
-    app.appendChild(root);
-    questBox.el = root;
-    questBox.shownAt = performance.now();
+    mountQuestBox(root, btn);
     if (entry.kind === "done" && !entry.jingled && global.AudioFX && typeof global.AudioFX.playJingle === "function") {
       entry.jingled = true;
       try { questBox.cancelJingle = global.AudioFX.playJingle("quest_done"); } catch (_) { /* ignore */ }
@@ -3551,6 +3649,7 @@
     hasPanel: hasPanel,
     registerDevAction: registerDevAction,
     questNotice: questNotice,
+    levelUpNotice: levelUpNotice,
     questTarget: questTarget,
     skipQuestBox: skipQuestBox,
     isQuestBoxBlocking: isQuestBoxBlocking

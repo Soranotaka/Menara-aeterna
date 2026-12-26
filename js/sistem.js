@@ -89,6 +89,13 @@
     }
   }
 
+  // P0 3.1: layar naik level (antrean yang sama dengan kotak quest). Hanya dipanggil dari sini.
+  function notifyLevelUps(levelUps) {
+    if (levelUps.length && global.UI && typeof global.UI.levelUpNotice === "function") {
+      global.UI.levelUpNotice(levelUps);
+    }
+  }
+
   // FIX-3: nama gear tampil tanpa akhiran zona (" Z1" dst.). ID tidak berubah.
   function cleanGearName(name) {
     return typeof name === "string" ? name.replace(/\s+Z(?:10|[1-9])$/, "") : name;
@@ -1484,19 +1491,60 @@
     return { expGained: gain, levelsGained, newLv: charObj.lv };
   }
 
+  // Pencatat naik level (P0 5.9f): add(charObj, hasil applyExpToChar) lalu done() = levelUps:
+  // [{ charId, name, fromLv, toLv, statPoints, sp, before?, after? }]; before/after = { hp, atk, def } Sora.
+  function trackLevelUps() {
+    const stats = () => {
+      const d = getDerivedStats("sora") || {};
+      return { hp: d.maxHp, atk: d.atk, def: d.def };
+    };
+    const before = stats();
+    const list = [];
+    return {
+      add: (c, res) => {
+        if (!(res.levelsGained > 0)) return;
+        list.push({
+          charId: c.id, name: c.name, fromLv: c.lv - res.levelsGained, toLv: c.lv,
+          statPoints: res.levelsGained * STAT_POINTS_PER_LEVEL, sp: res.levelsGained
+        });
+      },
+      done: () => {
+        const sora = list.find((u) => u.charId === "sora");
+        if (sora) { sora.before = before; sora.after = stats(); }
+        return list;
+      }
+    };
+  }
+
+  // Naik beberapa kali sebelum layarnya sempat tampil: digabung per karakter (level awal lama, level akhir baru).
+  function mergeLevelUps(older, newer) {
+    const out = (older || []).map((u) => Object.assign({}, u));
+    (newer || []).forEach((u) => {
+      const same = out.find((x) => x.charId === u.charId);
+      if (!same) { out.push(Object.assign({}, u)); return; }
+      same.toLv = u.toLv;
+      same.statPoints += u.statPoints;
+      same.sp += u.sp;
+      if (u.after) same.after = u.after;
+    });
+    return out;
+  }
+
   // Khusus panel TES: tepat +1 level untuk Sora dan semua companion yang sudah direkrut dan hidup.
   function devLevelUpParty() {
     const st = ensureState();
     if (!st) return noActiveRun();
     const names = [];
+    const ups = trackLevelUps();
     Object.keys(st.roster).forEach((cid) => {
       const c = st.roster[cid];
       if (!c || !c.recruited || !c.alive || c.lv >= MAX_LEVEL) return;
-      applyExpToChar(c, expToNextLevel(c.lv) - c.exp);
+      ups.add(c, applyExpToChar(c, expToNextLevel(c.lv) - c.exp));
       names.push(c.name);
     });
     save();
     refreshHUD();
+    notifyLevelUps(ups.done());
     return { ok: true, names };
   }
 
@@ -1511,6 +1559,7 @@
     const activeSet = new Set(st.world.activeParty || ["sora"]);
     const gains = {};
     let anyLevelUp = false;
+    const ups = trackLevelUps();
 
     Object.keys(st.roster).forEach((cid) => {
       const c = st.roster[cid];
@@ -1525,17 +1574,15 @@
       res.isReserve = !isActive;
       res.softMult = softMult;
       gains[cid] = res;
+      ups.add(c, res);
       if (res.levelsGained > 0) anyLevelUp = true;
     });
 
-    if (anyLevelUp) {
-      playSfx("levelup");
-      notifyUI("Level Up! Stat Point & SP bertambah.", "success");
-    }
-
+    const levelUps = ups.done();
     save();
     refreshHUD();
-    return { gains, anyLevelUp, isPartyBattle: Boolean(isPartyBattle) };
+    notifyLevelUps(levelUps);
+    return { gains, anyLevelUp, levelUps, isPartyBattle: Boolean(isPartyBattle) };
   }
 
   /* --------------------------------------------------------------------------
@@ -5074,6 +5121,7 @@
     adjustStress,
     applyBattleResult,
     mergeBattleSummaries,
+    mergeLevelUps,
     takeBattleSnapshot,
     restoreBattleSnapshot,
     getDateString,

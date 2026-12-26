@@ -450,6 +450,36 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 .quest-card p{margin:4px 0 0;font-size:15px;line-height:1.5}
 .quest-card ul{list-style:none;margin:4px 0 0;padding:0;font-size:15px;line-height:1.6}
 .quest-card .btn{width:100%;margin-top:16px}
+/* Layar naik level (P0 5.9f) */
+#quest-box.level{container-type:size;flex-direction:column;align-items:stretch;justify-content:flex-end;gap:0;padding:0 28px calc(var(--sb) + 22px);
+  background:linear-gradient(rgba(4,10,20,.66),#040D1A 52%)}
+.lv-hero{position:relative;flex:0 1000 54cqh;min-height:30cqh;margin:0 -28px;overflow:hidden}
+.lv-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(127,212,245,.5),rgba(127,212,245,.12));
+  clip-path:polygon(52% 0,84% 0,96% 100%,44% 100%)}
+.lv-hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:34%;background:linear-gradient(transparent,#040D1A)}
+.lv-hero img{position:absolute;right:-15cqw;bottom:0;height:88%;max-width:none;animation:fadeIn .3s}
+.lv-num{position:absolute;left:28px;top:12%;height:70%;z-index:1;display:grid;align-items:center;font-family:var(--serif);font-size:min(56cqw,33cqh);line-height:1;color:#F6FBFF;
+  text-shadow:0 6px 30px rgba(4,12,24,.75)}
+.lv-num>*{grid-area:1/1;font-weight:400;animation:lvIn .45s .45s ease-out backwards}
+.lv-num .old{opacity:0;animation:lvOut .45s ease-in}
+.lv-num[data-len="2"]{font-size:min(42cqw,27cqh);left:18px;letter-spacing:-.05em}.lv-num[data-len="3"]{font-size:min(30cqw,20cqh);left:14px;letter-spacing:-.06em}
+.lv-body{flex:0 1 auto;min-height:0;overflow-y:auto}
+.lv-title{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.lv-title h2{font-family:var(--serif);font-weight:400;font-size:38px;line-height:1.2}
+.lv-change{display:inline-flex;align-items:baseline;gap:6px;font-family:var(--serif);font-size:20px;color:var(--muted)}
+.lv-change small{font-family:var(--sans);font-size:14px}.lv-change i{font-style:normal;font-size:14px;color:var(--accent)}
+.lv-change b{font-weight:400;color:var(--up)}
+.lv-row{display:flex;justify-content:space-between;align-items:center;min-height:38px;border-bottom:1px solid var(--line-soft);font-size:16px}
+.lv-row>span:first-child{color:var(--muted)}
+.lv-points{display:flex;gap:18px;margin:10px 0 0;color:var(--muted);font-size:15px}
+.lv-points b{color:var(--up);font-size:18px}
+.lv-mates{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.lv-mates>div{display:flex;align-items:center;gap:10px;font-size:15px}
+.lv-mates .face{width:48px;height:48px;border-color:var(--accent-dim)}
+.lv-mates .lv-change{display:flex}
+#quest-box.level .btn{flex:none;margin-top:18px}
+@keyframes lvIn{from{transform:translateY(30%);opacity:0}}
+@keyframes lvOut{from{opacity:1}to{transform:translateY(-30%);opacity:0}}
 @keyframes toastIn{from{transform:translateY(-10px);opacity:0}}
 
 /* Panel TES (mode pengembang) */
