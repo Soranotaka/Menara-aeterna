@@ -234,6 +234,10 @@ function partD1() {
 
 // ---------------------------------------------------------------------------- Rangkaian langkah pemain
 const W = (id) => new Function("return (async () => { await __p.walk(" + J(id) + "); })()");
+// Kensei berada di dalam aula (ruangan village_9_hall): masuk lewat pintunya bila masih di halaman desa.
+const kenseiInHall = async () => { await __p.settle(); if (Roaming.getState().mapId === "village_9") await __p.walk("obj_room_hall"); await __p.walk("kensei"); };
+const intoHall = async (id) => { if (id !== "kensei") return; await __p.settle(); if (Roaming.getState().mapId === "village_9") await __p.walk("obj_room_hall"); };
+const leaveVillage9 = async () => { await __p.settle(); if (Roaming.getState().mapId === "village_9_hall") await __p.walk("obj_room_out"); await __p.walk("obj_vexit_9"); };
 const STEPS = [
   ["tangga ke Lantai 6", W("obj_stairs_5"), ["z1_f6_entry"], "DUSK"],
   ["gerbang Desa Lantai 6", W("obj_vgate_6"), ["z1_f6_village_warp"], "NIGHT"],
@@ -253,11 +257,11 @@ const STEPS = [
   ["keluar desa L8", W("obj_vexit_8"), []],
   ["tangga ke Lantai 9", W("obj_stairs_8"), ["z1_f9_entry"], "DAY"],
   ["gerbang Desa Lantai 9", W("obj_vgate_9"), []],
-  ["Kensei di aula", W("kensei"), ["z1_f9_village_crisis"], "DAY"],
-  ["keluar desa L9", W("obj_vexit_9"), []],
+  ["Kensei di aula", kenseiInHall, ["z1_f9_village_crisis"], "DAY"],
+  ["keluar desa L9", leaveVillage9, []],
   ["penghadang Lantai 9", W("obj_block_f9"), ["z1_f9_crisis_battle"], "DUSK"],
   ["kembali ke desa L9", W("obj_vgate_9"), []],
-  ["lapor lalu rapat besar", W("kensei"), ["z1_f9_crisis_report"], "DAY"],
+  ["lapor lalu rapat besar", kenseiInHall, ["z1_f9_crisis_report"], "DAY"],
   ["tangga ke Labirin", W("obj_stairs_9"), ["z1_f10_labyrinth_entry"]],
   ["prasasti barat", W("obj_insc_l10_west"), ["z1_f10_clue_west"]],
   ["tuas lorong timur", W("obj_switch_l10_1"), []],
@@ -386,7 +390,10 @@ async function partD2(browser, base, save) {
   const out = await g.snap(), replay = (await g.scenes()).filter((x) => ROOTS.has(x)).length;
   check("Portal keluar: kembali ke floor_9, party solo, tidak ada adegan terulang", out.map === "floor_9" && J(out.party) === '["sora"]' && replay === roots.length, out);
   await g.ev(async () => { await __p.walk("obj_vgate_9"); });
-  check("Kensei tidak lagi di Desa Lantai 9", await g.ev(() => { const o = __p.find("kensei"); return Roaming.getState().mapId === "village_9" && (!o || o.visible === false); }));
+  const noKensei = (map) => g.ev((m) => { const o = __p.find("kensei"); return Roaming.getState().mapId === m && (!o || o.visible === false); }, map);
+  const yard = await noKensei("village_9");
+  await g.ev(async () => { await __p.walk("obj_room_hall"); });
+  check("Kensei tidak lagi di Desa Lantai 9 (halaman dan aula)", yard && await noKensei("village_9_hall"));
   check("Tidak ada error atau warning konsol selama alur penuh", !errors.length, errors.slice(0, 8));
   console.log("    laga: " + log.battles.length + ", adegan Arc 2 diputar: " + new Set(log.scenes.filter((x) => ARC[x])).size);
   await g.close();
@@ -447,7 +454,7 @@ async function partD3(browser, base, save) {
   await g.ev(() => { __p.pickMain = __p.pick; __p.pick = (b) => b.find((x) => x.textContent === "Tunggu sebentar dulu") || __p.pickMain(b); });
   await g.go("lapor lalu rapat besar");
   s = await g.snap();
-  const wait = s.map === "village_9" && !s.flags.includes("F9_BRIEFING_STARTED") && (await count("z1_f9_briefing_wait")) === 1;
+  const wait = s.map === "village_9_hall" && !s.flags.includes("F9_BRIEFING_STARTED") && (await count("z1_f9_briefing_wait")) === 1;
   await g.ev(() => { __p.pick = __p.pickMain; });
   await g.go("lapor lalu rapat besar", "prasasti gerbang utama");
   check("Rapat besar bisa ditunda lalu dimulai lagi dengan bicara ke Kensei", wait && (await g.snap()).map === "labyrinth_l10", s);
@@ -480,7 +487,7 @@ async function partD4(browser, base, save) {
   console.log("D4. Tutup dan muat ulang di tengah cerita");
   const errors = [], g = await openAt(browser, base, errors, save);
   const tools = () => g.ev(() => { __p.pick = (b) => b.find((x) => x.textContent.startsWith("Taring → Perisai")) || null; });
-  const cut = async (step, id, scene) => { await g.ev(async ([a, b]) => { await __p.walk(a, { stopAt: b }); }, [id, scene]); await g.reload(); await tools(); return g.snap(); };
+  const cut = async (step, id, scene) => { await g.ev(intoHall, id); await g.ev(async ([a, b]) => { await __p.walk(a, { stopAt: b }); }, [id, scene]); await g.reload(); await tools(); return g.snap(); };
   await tools();
   let s;
   // [langkah, objek yang disentuh, adegan tempat aplikasi ditutup, adegan yang wajib tercatat sesudah langkah diulang]
@@ -525,6 +532,7 @@ async function partD4(browser, base, save) {
   const lateErrors = [];
   const from = async (step, id, scene) => {
     const h = await openAt(browser, base, lateErrors, saves[step]);
+    await h.ev(intoHall, id);
     await h.ev(async ([a, b]) => { await __p.walk(a, { stopAt: b }); }, [id, scene]);
     return h;
   };
@@ -549,7 +557,7 @@ async function partD4(browser, base, save) {
     h = await from("lapor lalu rapat besar", "kensei", scene);
     await h.reload();
     const cutAt = await h.snap(), kensei = await h.ev(() => { const o = __p.find("kensei"); return !!o && o.visible !== false; });
-    const mid = cutAt.map === "village_9" && kensei && cutAt.flags.includes("F9_BRIEFING_STARTED") && !cutAt.flags.includes("F9_READY_L10");
+    const mid = cutAt.map === "village_9_hall" && kensei && cutAt.flags.includes("F9_BRIEFING_STARTED") && !cutAt.flags.includes("F9_READY_L10");
     await h.go("lapor lalu rapat besar");
     s = await h.snap();
     const done = (q) => s.done.filter((x) => x === q).length;
@@ -561,7 +569,10 @@ async function partD4(browser, base, save) {
     } else if (scene === "z1_f9_dawn_march") {
       console.log("    catatan: ditutup sesudah tidur, hari = " + s.day + " (lurus = 8)");
       await h.ev(async () => { await __p.walk("obj_vgate_9"); });
-      check("Sesudah rapat selesai Kensei tidak lagi di desa", await h.ev(() => { const o = __p.find("kensei"); return Roaming.getState().mapId === "village_9" && (!o || o.visible === false); }));
+      const gone = (map) => h.ev((m) => { const o = __p.find("kensei"); return Roaming.getState().mapId === m && (!o || o.visible === false); }, map);
+      const yard = await gone("village_9");
+      await h.ev(async () => { await __p.walk("obj_room_hall"); });
+      check("Sesudah rapat selesai Kensei tidak lagi di desa (halaman dan aula)", yard && await gone("village_9_hall"));
     }
     await h.close();
   }
