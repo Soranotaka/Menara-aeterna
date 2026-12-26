@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b090d">
+<meta name="theme-color" content="#081A30">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Menara Aeterna</title>
 <link rel="manifest" href="manifest.json">
@@ -16,7 +16,7 @@
   Roaming: #roaming-canvas, #minimap, #danger-fill, #btn-roam-act
   Tempur : #battle-canvas, #battle-timeline, #battle-log, #battle-actions, #battle-parry
   Cerita : #story-bg, #story-portrait, #story-speaker, #story-text, #story-choices, #story-next
-  Atribut: [data-go="TOWN"] pindah layar, [data-open="party"] buka panel, [data-close] tutup panel
+  Atribut: [data-go="TOWN"] pindah layar, [data-open="character"] buka panel, [data-close] tutup panel
 -->
 <div id="app">
 
@@ -49,26 +49,6 @@
         <button class="btn ghost" data-open="settings">Pengaturan</button>
       </div>
       <small id="title-ver">v3.0</small>
-    </section>
-
-    <section id="screen-town" class="screen" aria-label="Kota">
-      <div class="scene">
-        <h2 id="town-name">Firstbell</h2>
-        <p id="town-desc">Kota aman. Tidak ada monster dan tidak ada PK.</p>
-      </div>
-      <dl class="status-strip">
-        <div><dt>Stres</dt><dd><div class="bar stress"><i id="town-stress-fill"></i></div></dd></div>
-        <div><dt>Populasi</dt><dd id="town-pop">10.000</dd></div>
-        <div><dt>Mode</dt><dd id="town-mode">Standar</dd></div>
-      </dl>
-      <button id="btn-explore" class="btn primary big" data-open="explore">Jelajahi lantai</button>
-      <nav id="town-nav" aria-label="Navigasi kota">
-        <button data-open="quest">Quest</button>
-        <button data-open="market">Pasar</button>
-        <button data-open="party">Party</button>
-        <button data-open="skills">Skill</button>
-        <button data-open="gear">Tas</button>
-      </nav>
     </section>
 
     <section id="screen-roaming" class="screen" aria-label="Eksplorasi">
@@ -106,10 +86,9 @@
     <section id="screen-menu" class="screen" aria-label="Menu">
       <h2>Menu</h2>
       <div class="stack">
-        <button class="btn" data-open="party">Status party dan stat point</button>
-        <button class="btn" data-open="skills">Skill tree</button>
-        <button class="btn" data-open="gear">Equipment dan pouch</button>
-        <button class="btn" data-open="quest">Terminal quest</button>
+        <button class="btn" data-open="character">Karakter</button>
+        <button class="btn" data-open="gear">Tas</button>
+        <button class="btn" data-open="quest">Quest</button>
         <button class="btn" data-open="settings">Pengaturan</button>
         <button id="btn-menu-save" class="btn">Simpan permainan</button>
         <button id="btn-menu-title" class="btn ghost">Kembali ke layar judul</button>
@@ -158,35 +137,51 @@
           <div id="market-body"></div>
         </div>
 
-        <div class="panel" id="panel-party" data-title="Status party" hidden>
-          <div id="party-list" class="chips"></div>
-          <div id="party-detail"></div>
-          <section id="stat-alloc">
-            <p>Sisa stat point <b id="stat-left">0</b></p>
-            <ul id="stat-rows" class="list"></ul>
-            <div class="row">
-              <button id="btn-stat-reset" class="btn ghost">Batalkan</button>
-              <button id="btn-stat-apply" class="btn primary">Terapkan</button>
-            </div>
+        <!-- RU-1: layar Karakter (tab STATUS, GEAR, SKILL) untuk Sora dan companion; isinya dibuat ui.js -->
+        <div class="panel" id="panel-character" data-title="Karakter" hidden>
+          <div id="char-picker" aria-label="Pilih tokoh"></div>
+          <div id="char-head"></div>
+          <div class="tabs even" id="char-tabs">
+            <button data-tab="STATUS" class="on">Status</button>
+            <button data-tab="GEAR">Gear</button>
+            <button data-tab="SKILL">Skill</button>
+          </div>
+          <section class="char-tab" data-char-tab="STATUS">
+            <div id="char-status"></div>
+            <section id="stat-alloc">
+              <h3>Poin stat <b id="stat-left" class="count">0</b></h3>
+              <ul id="stat-rows" class="list"></ul>
+              <div class="row">
+                <button id="btn-stat-reset" class="btn ghost">Batalkan</button>
+                <button id="btn-stat-apply" class="btn primary">Terapkan</button>
+              </div>
+            </section>
+          </section>
+          <section class="char-tab" data-char-tab="GEAR" id="char-gear" hidden></section>
+          <section class="char-tab" data-char-tab="SKILL" hidden>
+            <h3>Poin skill <b id="skill-sp" class="count">0</b></h3>
+            <div id="skill-branches" class="tabs"></div>
+            <div id="skill-tree"></div>
+            <div id="skill-detail">Pilih teknik untuk melihat rinciannya.</div>
+            <button id="btn-skill-learn" class="btn primary big" disabled>Pelajari</button>
+            <button id="btn-skill-respec" class="btn ghost">Respec</button>
           </section>
         </div>
 
-        <div class="panel" id="panel-skills" data-title="Skill tree" hidden>
-          <div id="skill-chars" class="chips"></div>
-          <div id="skill-branches" class="tabs"></div>
-          <p>Sisa skill point <b id="skill-sp">0</b></p>
-          <div id="skill-tree"></div>
-          <div id="skill-detail" class="muted">Pilih node untuk melihat detailnya.</div>
-          <button id="btn-skill-learn" class="btn primary big" disabled>Pelajari node</button>
-        </div>
-
-        <div class="panel" id="panel-gear" data-title="Equipment dan pouch" hidden>
-          <ul id="equip-slots" class="list"></ul>
-          <h3>Pouch lapangan</h3>
-          <div id="pouch-list"></div>
-          <button id="btn-auto-refill" class="btn primary big">Isi ulang pouch dari storage</button>
-          <h3>Tas gear</h3>
-          <ul id="gear-bag" class="list"></ul>
+        <div class="panel" id="panel-gear" data-title="Tas" hidden>
+          <section id="pouch-box">
+            <div id="pouch-list"></div>
+            <button id="btn-auto-refill" class="btn">Isi ulang pouch dari Tas</button>
+          </section>
+          <div id="bag-filter" class="seg" role="group" aria-label="Saringan isi tas">
+            <button type="button" data-bag="ALL" class="on">Semua</button>
+            <button type="button" data-bag="ITEM">Barang</button>
+            <button type="button" data-bag="GEAR">Gear</button>
+            <button type="button" data-bag="MATERIAL">Material</button>
+          </div>
+          <div id="bag-info" class="muted"></div>
+          <div id="gear-bag" class="bag-grid"></div>
+          <div id="bag-detail"></div>
         </div>
 
         <div class="panel" id="panel-settings" data-title="Pengaturan" hidden>
@@ -195,7 +190,12 @@
             <span>Auto-timing QTE</span>
             <small>Ketukan ritme jurus aktif berjalan otomatis (aksesibilitas).</small>
           </label>
-          <div class="switch" id="opt-visualfx-row" style="grid-template-columns:1fr;row-gap:8px">
+          <label class="switch">
+            <input type="checkbox" id="opt-parryaid">
+            <span>Bantuan tangkis</span>
+            <small>Segitiga kecil di atas target menyala tepat saat serangan kena.</small>
+          </label>
+          <div class="switch wide" id="opt-visualfx-row">
             <span>Efek visual</span>
             <div id="opt-visualfx" class="seg" role="group" aria-label="Efek visual">
               <button type="button" data-fx="FULL">Penuh</button>
@@ -203,7 +203,7 @@
             </div>
             <small>Ringan mematikan tilt-shift dan cahaya tambahan di peta (untuk HP lemah).</small>
           </div>
-          <div class="switch" id="opt-move-row" style="grid-template-columns:1fr;row-gap:8px">
+          <div class="switch wide" id="opt-move-row">
             <span>Cara gerak</span>
             <div id="opt-move" class="seg" role="group" aria-label="Cara gerak">
               <button type="button" data-move="JOYSTICK">Joystick</button>
@@ -217,6 +217,7 @@
             <textarea id="save-code" rows="4" placeholder="Kode cadangan muncul di sini. Tempel kode untuk impor."></textarea>
             <button id="btn-copy-code" class="btn ghost">Salin kode</button>
             <button id="btn-import" class="btn">Impor kode</button>
+            <button id="btn-settings-title" class="btn ghost" hidden>Simpan &amp; ke layar judul</button>
           </div>
         </div>
 
@@ -231,7 +232,8 @@
 
   <div id="toast-root" aria-live="polite"></div>
 
-  <button id="dev-toggle" aria-label="Panel uji standalone">TES</button>
+  <!-- Hanya mode pengembang: ketuk tulisan versi di layar judul 5 kali (ui.js) -->
+  <button id="dev-toggle" hidden aria-label="Panel uji standalone">TES</button>
   <div id="dev-panel" hidden></div>
 
 </div>

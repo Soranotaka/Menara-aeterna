@@ -5538,6 +5538,7 @@
       "zone": 1,
       "floor": 10,
       "name": "Alpha Padang",
+      "recommendedLv": 10,
       "archetypeId": "arch_beast",
       "weak": [
         "SLASH"
@@ -5788,6 +5789,7 @@
       "zone": 1,
       "floor": 5,
       "name": "Raja Serigala Lembah",
+      "recommendedLv": 6,
       "archetypeId": "arch_beast",
       "weak": [
         "SLASH"
