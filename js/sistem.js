@@ -2573,9 +2573,17 @@
     return Boolean(st.flags.AKANE_ACTIVE || getAkaneForgeLv() > 0);
   }
 
+  // D82: Tempa dan Reinforce hanya di kota (desa punya Pasar tanpa Tempa).
+  const FORGE_TOWN_ONLY = "Tempa hanya bisa dilakukan di kota.";
+  function isForgeLocation() {
+    const st = ensureState();
+    return Boolean(st && st.world && st.world.locationType === "TOWN");
+  }
+
   function canForgeGear(grade, zone, useAkane) {
     const st = ensureState();
     if (!st) return { ok: false, reason: "Tidak ada permainan aktif." };
+    if (!isForgeLocation()) return { ok: false, reason: FORGE_TOWN_ONLY };
     const D = getData();
     const z = D.helpers.clampZone(zone || st.world.zone);
     const gInfo = D.GEAR_GRADES[String(grade || "").toUpperCase()];
@@ -2723,6 +2731,10 @@
   function reinforceGear(gearRef) {
     const st = ensureState();
     if (!st) return noActiveRun();
+    if (!isForgeLocation()) {
+      playSfx("fail");
+      return { ok: false, message: FORGE_TOWN_ONLY };
+    }
     const info = getReinforceCost(gearRef);
     if (!info.ok) {
       playSfx("fail");
@@ -4794,6 +4806,7 @@
     getMaterialCount,
     addUnappraised,
     appraiseItem,
+    isForgeLocation,
     canForgeGear,
     forgeGear,
     getReinforceCost,

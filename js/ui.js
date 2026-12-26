@@ -1229,7 +1229,7 @@
     };
 
     if (uiState.questMode === "BOARD" && !boardMode) noteLi("Papan Quest belum tersedia.");
-    if (!boardMode) noteLi("Hanya melihat. Ambil dan klaim quest di Papan Quest kota.");
+    if (!boardMode) noteLi("Hanya melihat. Ambil dan klaim quest di Papan Quest.");
 
     if (!active.length) {
       noteLi("Belum ada quest aktif di jalur ini.");
@@ -1243,6 +1243,11 @@
         const sub = ["Progres: " + progress + "/" + target];
         if (meta.desc) sub.push(meta.desc);
         if (isMain && ready) sub.push("Siap dilapor lewat cerita.");
+        // Menu > Quest (hanya melihat): quest papan menyebut tempat klaimnya.
+        if (!boardMode && meta.board && questTypeOf(q) === "BOARD") {
+          const place = typeof Sis.getSafeMapInfo === "function" ? Sis.getSafeMapInfo(meta.board) : null;
+          sub.push("Klaim di Papan Quest " + (place ? place.name : meta.board) + ".");
+        }
         const btn = (boardMode && ready && !isMain) ? {
           label: "Klaim",
           onClick: function () {
@@ -1619,7 +1624,9 @@
 
   function renderMarketTabs() {
     const wrap = $("market-tabs");
-    const visible = MARKET_TABS.filter((t) => isServiceOn(t.service));
+    // Tempa hanya di kota (D82): tempatnya ditanyakan ke Sistem.
+    const visible = MARKET_TABS.filter((t) => isServiceOn(t.service) &&
+      (t.id !== "TEMPA" || Boolean(sisCall("isForgeLocation"))));
     if (!visible.some((t) => t.id === uiState.marketTab) && visible.length) uiState.marketTab = visible[0].id;
     if (!wrap) return visible;
     wrap.innerHTML = "";

@@ -1850,8 +1850,8 @@
   }
 
   // ---------- SKALA 1b: VILLAGE (DESA AMAN, ID resmi village_<F> — 24x24) ----------
-  // Desa (danger false) hanya berisi penginapan, pintu keluar ke lantai, Tetua (Zona 1: Sesepuh), pemilik
-  // penginapan, satu warga (bukan Zona 1), dan (lantai warp saja) kristal warp.
+  // Desa (danger false) hanya berisi penginapan, Pasar, Papan Quest, pintu keluar ke lantai, Tetua (Zona 1:
+  // Sesepuh), pemilik penginapan, satu warga (bukan Zona 1), dan (lantai warp saja) kristal warp. Tanpa Tempa.
   function generateVillageMap(zone, floor, hasWarp, rng) {
     const cols = 24, rows = 24;
     const data = createEmptyMapData(cols, rows, TILE.FLOOR, rng);
@@ -1884,6 +1884,15 @@
       {
         id: 'obj_fac_inn_v' + floor, type: 'FACILITY', facility: 'inn',
         c: 6, r: 7, label: 'Menginap di Penginapan Desa', markerColor: '#facc15'
+      },
+      // D82: Pasar dan Papan Quest di sisi kanan lapangan, di luar jalan.
+      {
+        id: 'obj_fac_market_v' + floor, type: 'FACILITY', panel: 'market', tab: 'PASAR',
+        c: 15, r: 11, label: 'Masuk Pasar', markerColor: '#38bdf8'
+      },
+      {
+        id: 'obj_fac_quest_v' + floor, type: 'FACILITY', panel: 'quest', tab: null,
+        c: 15, r: 13, label: 'Buka Papan Quest', markerColor: '#22c55e'
       },
       {
         id: 'obj_vexit_' + floor, type: 'VILLAGE_EXIT', targetFloor: floor,

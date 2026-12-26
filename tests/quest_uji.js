@@ -133,7 +133,7 @@ q = load([{ id: "brd_z1_hunt", type: "BOARD", progress: 5, target: 5 }], []);
 check("progres dibatasi target", q.active[0].progress === 4, q.active[0]);
 q = load([], ["brd_z1_hunt"]);
 check("yang sudah selesai tetap selesai", J(q.completed) === J(["brd_z1_hunt"]) && !ids("town_z1").includes("brd_z1_hunt"));
-check("BUILD v3.13-78", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-78";'));
+check("BUILD v3.13-79", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-79";'));
 
 function startServer() {
   return new Promise((resolve) => {
