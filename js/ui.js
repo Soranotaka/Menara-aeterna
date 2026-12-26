@@ -728,6 +728,7 @@
     btn.addEventListener("click", function () {
       if (performance.now() - questBox.shownAt < QUEST_TAP_GUARD_MS) return;
       playClick();
+      if (questBox.current.kind === "level" && isTutorialDue("stats")) tut.stats = Sis.state;
       questBox.current = null;
       hideQuestBox();
       // Kotak berikutnya langsung tampil (tanpa jeda yang membiarkan pemain bergerak).
@@ -1384,6 +1385,13 @@
     if (tut.el) closeTutorial({ shown: false });
   }
 
+  // Panel yang baru dibuka (atau tab Tempa yang baru dipilih).
+  function showPanelTutorial() {
+    if (currentPanel === "warp") showTutorial("warp");
+    else if (currentPanel === "quest" && isQuestBoardMode()) showTutorial("quest_board");
+    else if (currentPanel === "market") showTutorial(uiState.marketTab === "TEMPA" ? "forge" : "market");
+  }
+
   // Pelajaran peta milik UI (Naik Level & Stat, sesudah kotak Level up dan kotak quest ditutup). Dipanggil Roaming saat
   // kendali kembali dan tidak ada pelajaran bernomor lebih kecil. true = tampil.
   function showMapTutorial() {
@@ -1919,6 +1927,7 @@
     else if (name === "newgame") renderNewGamePanel();
     else if (name === "guide") renderGuidePanel();
     refreshBattleLock();
+    showPanelTutorial();
   }
 
   // --- 1. Panel Explore ---
@@ -4049,6 +4058,7 @@
         playClick();
         uiState.marketTab = b.dataset.tab;
         renderMarketPanel();
+        showPanelTutorial();
       });
     }
 
