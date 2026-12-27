@@ -395,6 +395,8 @@ function installTools() {
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const P = window.__p = { scenes: [], toasts: [], sleep, wins: 0 };
   const toast = UI.toast; UI.toast = (m, t) => { P.toasts.push(String(m)); toast(m, t); };
+  // Barang dari peta tampil sebagai label (P0 5.9f), bukan toast "Mendapat ...": P.loot = isi tiap kemunculan.
+  P.loot = []; const loot = UI.lootLabels; UI.lootLabels = (l, o) => { P.loot.push(l.map((x) => x.name).join()); loot(l, o); };
   const start = Tempur.start; Tempur.start = function () { P.wins++; return start.apply(this, arguments); };
   Cerita.trigger = (e, done) => setTimeout(() => done && done({ played: false }), 0); // peta saja; alur cerita diuji tu5
   P.screen = () => UI.getScreen();
@@ -424,6 +426,9 @@ function installTools() {
         if (btns.length) btns[0].click(); else document.getElementById("story-box").click();
         continue;
       }
+      // Panel hasil menang (P0 5.9f) diketuk seperti pemain; laga besar (mini bos, bos) menunggu ketukan.
+      const won = document.getElementById("battle-result");
+      if (won) { calm = 0; await sleep(120); won.click(); continue; }
       if (scr === "BATTLE") { calm = 0; await fight(); continue; }
       if (scr === "ROAMING") {
         const s = Roaming.getState(), still = s.engine !== "TIERED" || !Roaming.getRenderStats().player.moving;
@@ -476,6 +481,7 @@ async function partPage() {
   const { chromium } = require("playwright");
   const srv = await startServer(), browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" }), errors = [];
+  await require("./bantu_uji_umum.js").kendaliKetuk(page);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Service Worker/.test(m.text())) errors.push(m.text()); });
   await page.goto("http://127.0.0.1:" + srv.address().port + "/");
@@ -561,8 +567,8 @@ async function partPage() {
     for (const [map, camp, glints] of maps) {
       P.fresh(["F2_PASS_CLEARED"]); await P.go(map);
       if (camp) { const s = P.spot(P.find(camp)); await P.go(map, { col: s[0], row: s[1] }); Sistem.state.world.coins = 9999; Sistem.state.roster.sora.hp = 5; Roaming._test.useObject(camp); await P.until(() => P.modalBtn("Lanjutkan"), 3000); const b = P.modalBtn("Lanjutkan"); if (b) b.click(); await P.sleep(400); out.camp[map] = [Boolean(b), Sistem.state.roster.sora.hp > 5, Sistem.state.world.coins < 9999, Roaming.getState().hold]; await P.settle(); }
-      out.glint[map] = []; for (const id of glints) { const g = P.find(id), s = P.spot(g); await P.go(map, { col: s[0], row: s[1] }); P.toasts.length = 0; Roaming._test.useObject(id); await P.settle(); out.glint[map].push([id, Sistem.isObjectUsed(map, id), P.toasts.filter((t) => /^Mendapat /.test(t)).length]); }
-      await P.go(map); P.toasts.length = 0; for (const x of out.glint[map]) { const g = P.find(x[0]), s = g && P.spot(g); if (s) await P.go(map, { col: s[0], row: s[1] }); document.getElementById("btn-roam-act").click(); await P.settle(); } out.glint[map].push(["ulang", P.toasts.filter((t) => /^Mendapat /.test(t)).length === 0, 1]);
+      out.glint[map] = []; for (const id of glints) { const g = P.find(id), s = P.spot(g); await P.go(map, { col: s[0], row: s[1] }); P.loot.length = 0; Roaming._test.useObject(id); await P.settle(); out.glint[map].push([id, Sistem.isObjectUsed(map, id), P.loot.length]); }
+      await P.go(map); P.loot.length = 0; for (const x of out.glint[map]) { const g = P.find(x[0]), s = g && P.spot(g); if (s) await P.go(map, { col: s[0], row: s[1] }); document.getElementById("btn-roam-act").click(); await P.settle(); } out.glint[map].push(["ulang", P.loot.length === 0, 1]);
     }
     return out;
   }, ids.map((id) => [id, (list(id, "CAMP")[0] || {}).id || null, list(id, "MATERIAL").map((o) => o.id)]));

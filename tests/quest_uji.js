@@ -133,7 +133,7 @@ q = load([{ id: "brd_z1_hunt", type: "BOARD", progress: 5, target: 5 }], []);
 check("progres dibatasi target", q.active[0].progress === 4, q.active[0]);
 q = load([], ["brd_z1_hunt"]);
 check("yang sudah selesai tetap selesai", J(q.completed) === J(["brd_z1_hunt"]) && !ids("town_z1").includes("brd_z1_hunt"));
-check("BUILD v3.13-81", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-81";'));
+check("BUILD sah, minimal v3.13-81", require("./bantu_uji_umum.js").buildMin(81));
 
 function startServer() {
   return new Promise((resolve) => {
@@ -249,7 +249,13 @@ function startServer() {
   check("masih tampil mendekati detik ke-6", (await notes()).length === 1);
   await sleep(1600);
   check("hilang sendiri setelah 6 detik", !(await notes()).length);
-  check("posisi toast kembali normal", await page.evaluate(() => document.getElementById("toast-root").style.top === ""));
+  // P0 3.1 (RU-1): di peta SEMUA toast di bawah minimap dan baris tujuan; di layar lain kembali ke tempat bawaan.
+  check("posisi toast di peta: tepat di bawah minimap dan baris tujuan", await page.evaluate(() => {
+    const root = document.getElementById("toast-root"), base = root.offsetParent.getBoundingClientRect().top;
+    const b = ["minimap", "quest-line"].map((id) => document.getElementById(id)).filter((e) => e && !e.hidden && e.offsetParent).map((e) => e.getBoundingClientRect().bottom - base);
+    return b.length > 0 && root.style.top === Math.ceil(Math.max(...b) + 6) + "px";
+  }));
+  check("posisi toast kembali normal di luar peta", await page.evaluate(() => { UI.switchScreen("MENU"); UI.toast("uji"); const t = document.getElementById("toast-root"), ok = t.style.top === ""; t.innerHTML = ""; UI.switchScreen("ROAMING"); return ok; }));
   await clearToasts();
   await page.evaluate(() => UI.toast("biasa", "info"));
   await sleep(4600);

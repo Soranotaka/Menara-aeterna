@@ -212,8 +212,17 @@ function startServer() {
   });
   check("Pasar: baris senjata menampilkan jenis", ["Pedang", "Rapier", "Katana"].every((t) => rows.includes("COMMON · " + t)) && !rows.some((t) => / · weapon$/.test(t)), rows);
   await page.evaluate(() => { UI.openPanel("gear"); });
-  await page.locator("#gear-bag li", { hasText: "Katana" }).locator("button", { hasText: "Pasang" }).click();
-  check("Tas: pesan tolak tampil lewat toast", (await page.evaluate(() => document.body.innerText)).includes("Sora hanya memakai pedang."));
+  // Sejak RU-1: pilih barang di petak Tas, tekan Pakai. Ada companion = kotak "Dipakai siapa?" (alasan tolak di tombolnya); hanya Sora = toast.
+  const wear = async () => {
+    await page.evaluate(() => { const g = Sistem.state.inventory.gearBag.find((x) => x.subtype === "katana"); document.querySelector('#gear-bag .slot[data-key*="' + g.uid + '"]').click(); });
+    await page.locator("#bag-detail button", { hasText: "Pakai" }).click();
+  };
+  await wear();
+  eq("Tas: alasan tolak tampil di pilihan Sora, tombolnya mati", await page.evaluate(() => { const b = document.querySelector("#who-box [data-char=sora]"); return [b.disabled, b.innerText.includes("Sora hanya memakai pedang.")]; }), [true, true]);
+  await page.locator("#who-box button", { hasText: "Batal" }).click();
+  await page.evaluate(() => { ["toma", "shiori"].forEach((id) => { Sistem.state.roster[id].recruited = false; }); document.getElementById("toast-root").innerHTML = ""; UI.openPanel("gear"); });
+  await wear();
+  check("Tas: pesan tolak tampil lewat toast", (await page.locator("#toast-root").innerText()).includes("Sora hanya memakai pedang."), await page.evaluate(() => [document.getElementById("toast-root").textContent, !!document.getElementById("who-box"), Sistem.getPartyCandidates(), document.getElementById("bag-detail").textContent]));
   eq("tanpa error konsol", errors, []);
 
   await browser.close();

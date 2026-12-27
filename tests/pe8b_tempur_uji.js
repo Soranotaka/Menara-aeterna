@@ -48,7 +48,7 @@ function check(name, cond, info) {
 
   await page.goto(base + "index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
-  await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
   await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
 
   // Pembantu di halaman: tempur uji (devTest) dengan jam manual; RNG bisa dipaku untuk hasil pasti.
@@ -401,7 +401,7 @@ function check(name, cond, info) {
   check("Duel: tanpa Support Gauge & assist walau encounter mengisinya", duel.shape.on === false && duel.shape.assists === 0, duel.shape);
   check("Duel: sprite = DUELISTS[id].sprite (char_toma, 192 px)", JSON.stringify(duel.shape.sheet) === '["char_toma"]' && duel.shape.size === 192, duel.shape);
   const itemBtn = duel.buttons.find((b) => /^Item/.test(b.t));
-  const fleeBtn = duel.buttons.find((b) => /^Flee/.test(b.t));
+  const fleeBtn = duel.buttons.find((b) => /^Kabur/.test(b.t));
   check("Duel: pouch dikunci (tombol nonaktif, pemakaian ditolak)", itemBtn && itemBtn.d && duel.pouch.hpSame && duel.pouch.pouchSame, { itemBtn, pouch: duel.pouch });
   check("Duel: tidak bisa kabur, tanpa tombol Raid Assist", fleeBtn && fleeBtn.d && duel.fleeBlocked && !duel.buttons.some((b) => /RAID/.test(b.t)), duel.buttons);
   check("Duel: pose lawan baris 5 dibalik (diam 1, serangan 2 dari ancang-ancang sampai kena, tangkis 3, terkena 4)",
@@ -463,7 +463,7 @@ function check(name, cond, info) {
   check("Mini bos: statMod spesies ikut dikalikan", mb.mod.hp === mb.mod.expHp && mb.mod.atk === mb.mod.expAtk, mb.mod);
   check("Mini bos: jurus = jurus spesies + elite.addMoves", JSON.stringify(mb.wolf.moves) === JSON.stringify(mb.expectedMoves), mb.wolf.moves);
   check("Mini bos: nama = elite.name bila customName kosong; customName menang", mb.wolf.name === mb.eliteName && mb.custom === "Serigala Penjaga", [mb.wolf.name, mb.custom]);
-  check("Mini bos: lembar 96 px digambar 192 px (x1,33 dari mob 144), aura, level apa adanya", mb.wolf.size === 192 && mb.mobSize === 144 && Math.abs(mb.wolf.size / mb.mobSize - 4 / 3) < 1e-9 && mb.wolf.mini && mb.wolf.lv === 4, mb.wolf);
+  check("Mini bos: lembar 96 px digambar 288 px (x2 dari mob 144, P0 5.2b), aura, level apa adanya", mb.wolf.size === 288 && mb.mobSize === 144 && Math.abs(mb.wolf.size / mb.mobSize - 2) < 1e-9 && mb.wolf.mini && mb.wolf.lv === 4, mb.wolf);
   check("Mini bos: tanpa Support Gauge & assist", mb.wolf.on === false && mb.wolf.assists === 0, mb.wolf);
   check("Tier bawaan: boss_ = LABYRINTH_BOSS, eboss_ = EXTRA_BOSS, duelistId = MINI_BOSS, lainnya MOB",
     mb.tiers.boss === "LABYRINTH_BOSS" && mb.tiers.eboss === "EXTRA_BOSS" && mb.tiers.duel === "MINI_BOSS" && mb.tiers.mob === "MOB" && mb.tiers.given === "ELITE", mb.tiers);
@@ -509,12 +509,12 @@ function check(name, cond, info) {
     Tempur.stop();
     // Companion KO tetap HP 0 setelah menang (Sistem asli) dan tidak ikut tempur berikutnya
     const st = Sistem.state;
-    __pe8b.lastApplied = null;
+    __pe8b.lastApplied = null; __pe8b.lastPayload = null;
     __pe8b.start([{ speciesId: "mon_z1_wolf", level: 1 }], ["sora", "toma"], { devTest: false });
     B = Tempur._test.B;
     T.damage(B.allies[1], 99999);
     T.killEnemies();
-    await __pe8b.wait(1200);
+    for (let i = 0; i < 80 && !__pe8b.lastPayload; i++) await __pe8b.wait(100); // panel hasil (P0 5.9f) menutup sendiri sesudah 3 detik
     out.ko = { tomaHp: st.roster.toma.hp, tomaAlive: st.roster.toma.alive, outcome: __pe8b.lastPayload && __pe8b.lastPayload.outcome };
     __pe8b.start([{ speciesId: "mon_z1_wolf", level: 1 }], ["sora", "toma"], {}, true);
     out.ko.nextAllies = Tempur._test.B.allies.map((a) => a.id);

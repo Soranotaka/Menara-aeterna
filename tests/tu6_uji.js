@@ -134,14 +134,18 @@ function partD1() {
   check("Tidak ada adegan yatim: semua " + ids.length + " adegan terjangkau dari pemicu", seen.size === ids.length, ids.filter((k) => !seen.has(k)));
   check("Tidak ada sceneId yang sama dengan Arc 1", !ids.some((k) => window.AeternaStory.arc1[k]));
 
-  const got = TRIGGERS.map((t) => [t.arc, t.sceneId, t.event, J(Object.entries(t.match).sort()), t.reqFlag || null, t.once !== false]);
+  // Delapan adegan permintaan Sesepuh (side quest, ditambah sesudah TU-6) diperiksa isinya di sesepuh_uji.js.
+  const SQ = /^z1_f\d+_sq_\w+_(ambil|lapor)$/;
+  check("Pemicu tambahan hanya 8 adegan permintaan Sesepuh", J(TRIGGERS.map((t) => t.sceneId).filter((k) => SQ.test(k))) === J(["f6_sq_raider", "f7_sq_sentinel", "f8_sq_slime", "f9_sq_clear"].flatMap((k) => ["z1_" + k + "_ambil", "z1_" + k + "_lapor"])) &&
+    ids.filter((k) => SQ.test(k)).length === 8, TRIGGERS.map((t) => t.sceneId).filter((k) => SQ.test(k)));
+  const got = TRIGGERS.filter((t) => !SQ.test(t.sceneId)).map((t) => [t.arc, t.sceneId, t.event, J(Object.entries(t.match).sort()), t.reqFlag || null, t.once !== false]);
   const want = SPEC.map(([s, e, m, r, o]) => ["arc2", s, e, J(Object.entries(m).sort()), r || null, o !== false]);
-  check("Tepat 32 pemicu, urutan dan isinya sama dengan AR-2b; daftar Arc 1 (36) tidak tertimpa", want.length === 32 && ARC1_TRIGGERS === 36 && J(got) === J(want), got.filter((g, i) => J(g) !== J(want[i])));
+  check("Selain itu tepat 32 pemicu, urutan dan isinya sama dengan AR-2b; daftar Arc 1 (36 + 8 Sesepuh) tidak tertimpa", want.length === 32 && ARC1_TRIGGERS === 44 && J(got) === J(want), got.filter((g, i) => J(g) !== J(want[i])));
 
   // ID peta, objek, quest, flag, bos yang dipakai pemicu dan naskah.
   const roaming = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8"), lostId = [];
   const objs = (m) => [].concat(MAPS[m].objects || [], MAPS[m].npcs || []).map((o) => o.id);
-  const villageIds = (f) => ["npc_innkeeper_f" + f].concat(f === 8 ? ["masaru"] : f === 9 ? ["kensei"] : []);
+  const villageIds = (f) => ["npc_innkeeper_f" + f, "npc_elder_f" + f].filter((id) => MAPS["village_" + f].npcs.some((n) => n.id === id)).concat(f === 8 ? ["masaru"] : f === 9 ? ["kensei"] : []);
   TRIGGERS.forEach((t) => {
     const m = t.match, map = m.floor === 10 ? "labyrinth_l10" : "floor_" + m.floor;
     if (m.mapId && !/^village_/.test(m.mapId) && !(MAPS[m.mapId] && MAPS[m.mapId].floor === m.floor && (MAPS[m.mapId].mapType || "FLOOR") === m.mapType)) lostId.push("peta " + m.mapId);
@@ -204,7 +208,7 @@ function partD1() {
   const b7 = battles.z1_f7_mboss_intro, b8 = battles.z1_f8_duel_match, b9 = battles.z1_f9_crisis_battle;
   check("Isian 3 laga adegan sesuai kartu (Kepala Penjarah L7 dan L9A, duel L8)", Object.keys(battles).length === 3 &&
     J(b7.encounter.enemies) === J([chief("Kepala Penjarah Bukit")]) && b7.nextWin === "z1_f7_mboss_win" && !b7.nextLose && b7.encounter.canFlee === false &&
-    J(b9.encounter.enemies) === J([chief("Kepala Penjarah"), mob, mob]) && b9.nextWin === "z1_f9_crisis_win" && !b9.nextLose && b9.encounter.canFlee === false &&
+    J(b9.encounter.enemies) === J([Object.assign(chief("Kepala Penjarah"), { hpMult: 1 }), mob, mob]) && b9.nextWin === "z1_f9_crisis_win" && !b9.nextLose && b9.encounter.canFlee === false &&
     J(b8.encounter.enemies) === J([{ duelistId: "duel_masaru", level: 10 }]) && b8.encounter.duel.limitPct === 40 && b8.encounter.arenaId === "z1_plains" &&
     b8.nextWin === "z1_f8_duel_aftermath" && b8.nextLose === "z1_f8_duel_lose", battles);
   check("Adegan fase bos tanpa battle dan goto", !ARC.z1_f10_boss_phase2.some((c) => ["battle", "goto", "jump", "choice"].includes(c.type)));
@@ -225,8 +229,8 @@ function partD1() {
     J(last("z1_f10_interlude_chime")) === J({ type: "notice", title: "Akhir Zona 1 — Dataran Mula" }) && !inter.some((c) => ["setFlag", "goto", "setTime"].includes(c.type)));
 
   const counts = {}; ids.forEach((k) => { counts[k] = ARC[k].filter((c) => c.type === "narasi" || c.type === "dialog").length; });
-  const diff = [...new Set(ids.concat(Object.keys(LINES)))].filter((k) => counts[k] !== LINES[k]);
-  check("Urutan adegan dan jumlah baris narasi/dialog sama dengan naskah (total " + ids.reduce((n, k) => n + counts[k], 0) + ")", !diff.length && J(ids) === J(Object.keys(LINES)), diff.map((k) => [k, counts[k], LINES[k]]));
+  const diff = [...new Set(ids.concat(Object.keys(LINES)))].filter((k) => counts[k] !== (SQ.test(k) ? 6 : LINES[k]));
+  check("Urutan adegan dan jumlah baris narasi/dialog sama dengan naskah (total " + ids.reduce((n, k) => n + counts[k], 0) + ")", !diff.length && J(ids.filter((k) => !SQ.test(k))) === J(Object.keys(LINES)), diff.map((k) => [k, counts[k], LINES[k]]));
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const at = ["cerita_arc1", "cerita_arc2", "cerita_engine"].map((f) => html.indexOf("js/" + f + ".js"));
   check("Terdaftar di index.html (sesudah arc1, sebelum engine) dan SHELL_FILES", at[0] > 0 && at[0] < at[1] && at[1] < at[2] && sw.includes('"./js/cerita_arc2.js"'));
@@ -379,7 +383,7 @@ async function partD2(browser, base, save) {
   const days = ["tangga ke Lantai 6", "Pemilik Penginapan L6", "Pemilik Penginapan L7", "Pemilik Penginapan L8", "lapor lalu rapat besar", "Alpha Padang"].map((n) => at[n].day);
   check("Hari cerita 4, 5, 6, 7, 8, lalu 12 sesudah Interlude; populasi 9812", J(days) === "[4,5,6,7,8,12]" && end.pop === 9812, [days, end.pop]);
   const title = QUESTS.mq_z1_labyrinth_l10.title;
-  const nt = log.notices.filter((x) => x.includes("Main Quest selesai: " + title));
+  const nt = log.notices.filter((x) => x.includes("Quest utama selesai" + title));
   check("L10D: quest Labirin diberitakan satu kali (notice), tanpa kotak \"Quest selesai\" untuk quest yang sama", nt.length === 1 && !log.boxes.some((b) => b.kind === "done" && b.quest === "mq_z1_labyrinth_l10") && !log.toasts.some((t) => t.includes(title) && /selesai/i.test(t)), [log.notices, log.boxes.slice(-4), log.toasts.filter((t) => t.includes(title))]);
   const boxes = QUEST17.slice(0, 16).filter((x) => log.boxes.filter((b) => b.kind === "done" && b.quest === x).length !== 1);
   check("16 quest lain diberitakan lewat satu kotak \"Quest selesai\"", !boxes.length, boxes);

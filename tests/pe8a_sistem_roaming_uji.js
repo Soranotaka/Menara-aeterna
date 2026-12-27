@@ -48,7 +48,7 @@ function check(name, cond, info) {
 
   await page.goto(base + "index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.Roaming && window.AeternaData);
-  await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
   await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
   await page.waitForTimeout(1500);
   const newGameErrors = consoleErrors.length;
@@ -400,15 +400,20 @@ function check(name, cond, info) {
   });
   check("Gelombang Trap Zone (Labirin uji): false/false/true/false/true, assists [assist_squad], speciesId terisi",
     JSON.stringify(trap.f) === "[false,false,true,false,true]" && JSON.stringify(trap.assists) === "[\"assist_squad\"]" && trap.species.every(Boolean) && trap.arenaId === "z1_dungeon", trap);
-  check("Kalah di peta test_*: tetap di peta uji itu, Trap Zone tetap aktif, toast sementara", trap.mapId === "test_obj" && !trap.triggered && !trap.used &&
-    trap.toasts.indexOf("Kau tersadar di tempat yang aman.") !== -1, trap);
+  check("Kalah di peta test_*: tetap di peta uji itu, Trap Zone tetap aktif, tanpa toast lama (P0 8.10)", trap.mapId === "test_obj" && !trap.triggered && !trap.used &&
+    trap.toasts.indexOf("Kau tersadar di tempat yang aman.") === -1, trap);
 
   // ---------------------------------------------------------------- 7. Pemindahan setelah kalah (Roaming)
   console.log("7. Roaming: pindah ke titik aman setelah kalah");
   // Danger Gauge di Lantai 3 -> village_3 lewat enterSafeMap, posisi tersimpan, ENTER_MAP dikirim.
+  await page.evaluate(() => {
+    // Kalimat layar hitam Mundur (#defeat-notice) yang terakhir tampil.
+    new MutationObserver(() => { const p = document.querySelector("#defeat-notice p"); if (p) __pe8.notice = p.textContent; }).observe(document.body, { childList: true, subtree: true });
+  });
   await goMap({ mapType: "FLOOR", floor: 3 });
   await page.evaluate(() => {
     const st = Sistem.state;
+    __pe8.notice = null;
     st.inventory.bag.potion = 5; st.inventory.pouch.potion = 0;
     __pe8.coins = st.world.coins; __pe8.day = st.world.day;
     __pe8.encs.length = 0; __pe8.toasts.length = 0; __pe8.events.length = 0; __pe8.outcome = "DEFEAT";
@@ -419,13 +424,13 @@ function check(name, cond, info) {
   const d1 = await page.evaluate(() => {
     const st = Sistem.state;
     const saved = JSON.parse(localStorage.getItem("aeterna_pwa_save_v3"));
-    return { loc: st.world.locationType, pos: st.world.position && st.world.position.mapId, savedPos: saved.world.position && saved.world.position.mapId,
+    return { notice: __pe8.notice, noticeWant: AeternaData.DEFEAT_TEXTS.VILLAGE, loc: st.world.locationType, pos: st.world.position && st.world.position.mapId, savedPos: saved.world.position && saved.world.position.mapId,
       pouch: st.inventory.pouch.potion, coins: st.world.coins === __pe8.coins, day: st.world.day === __pe8.day, events: __pe8.events.slice(), toasts: __pe8.toasts.slice(),
       hp: st.roster.sora.hp, half: Math.ceil(Sistem.getDerivedStats("sora").maxHp * 0.5), screen: UI.getScreen() };
   });
   check("Gauge kalah di Lantai 3 -> village_3 (VILLAGE), posisi tersimpan otomatis", d1.loc === "VILLAGE" && d1.pos === "village_3" && d1.savedPos === "village_3" && d1.screen === "ROAMING", d1);
   check("Masuk desa lewat enterSafeMap: pouch diisi dari tas", d1.pouch > 0, d1.pouch);
-  check("ENTER_MAP dikirim di peta tujuan; toast \"Kau tersadar di tempat yang aman.\"", d1.events.indexOf("ENTER_MAP:village_3") !== -1 && d1.toasts.indexOf("Kau tersadar di tempat yang aman.") !== -1, d1);
+  check("ENTER_MAP dikirim di peta tujuan; kalimat layar hitam dari DEFEAT_TEXTS, tanpa toast lama (P0 8.10)", d1.events.indexOf("ENTER_MAP:village_3") !== -1 && d1.toasts.indexOf("Kau tersadar di tempat yang aman.") === -1 && d1.notice === d1.noticeWant && Boolean(d1.notice), d1);
   check("Tanpa denda (koin & hari tetap), HP 50%", d1.coins && d1.day && d1.hp === d1.half, d1);
 
   // Lantai 5 (FLOOR) -> town_z1.
@@ -486,7 +491,7 @@ function check(name, cond, info) {
 
   // ---------------------------------------------------------------- 8. Ujung ke ujung dengan Tempur asli
   console.log("8. Ujung ke ujung: Tempur asli, kalah di Lantai 2 -> village_2");
-  await page.evaluate(() => { Tempur.start = __pe8.realTempurStart; Sistem.resetParty(); });
+  await page.evaluate(() => { __pe8.notice = null; Tempur.start = __pe8.realTempurStart; Sistem.resetParty(); });
   await goMap({ mapType: "FLOOR", floor: 2 });
   await page.evaluate(() => { __pe8.toasts.length = 0; Roaming._test.triggerEncounter(); });
   await page.waitForFunction(() => Tempur._test.B.active && Tempur._test.B.allies.length > 0, null, { timeout: 8000 });
@@ -507,20 +512,22 @@ function check(name, cond, info) {
   // PE-10a bagian B: kalah menawarkan Ulangi / Mundur; Mundur yang memindahkan pemain.
   await page.waitForFunction(() => document.getElementById("battle-withdraw"), null, { timeout: 8000 });
   await page.evaluate(() => document.getElementById("battle-withdraw").click());
+  await page.click('#panel-confirm button:has-text("Lanjutkan")'); // Mundur ditanya sekali lagi (D121)
   await page.waitForFunction(() => Roaming.getState().mapId === "village_2", null, { timeout: 10000 }).catch(async (e) => {
     console.log("  (debug)", JSON.stringify(await page.evaluate(() => ({ st: Roaming.getState(), phase: Tempur._test.B.phase, allies: Tempur._test.B.allies.map((a) => [a.id, a.hp, a.alive]), screen: UI.getScreen(), log: Roaming.getControlLog().events.slice(-6) }))));
     throw e;
   });
   await waitFree();
-  const e2e = await page.evaluate(() => ({ loc: Sistem.state.world.locationType, hp: Sistem.state.roster.sora.hp, half: Math.ceil(Sistem.getDerivedStats("sora").maxHp * 0.5), toasts: __pe8.toasts.slice() }));
+  const e2e = await page.evaluate(() => ({ notice: __pe8.notice, noticeWant: AeternaData.DEFEAT_TEXTS.VILLAGE, loc: Sistem.state.world.locationType, hp: Sistem.state.roster.sora.hp, half: Math.ceil(Sistem.getDerivedStats("sora").maxHp * 0.5), toasts: __pe8.toasts.slice() }));
   check("Tempur asli membaca arenaId encounter (z1_forest) dan speciesId", realEnc.arenaId === "z1_forest" && realEnc.arena === "z1_forest" && realEnc.species.every(Boolean) &&
     JSON.stringify(realEnc.species) === JSON.stringify(realEnc.unitSpecies), realEnc);
-  check("Kalah nyata di Lantai 2 -> village_2, HP 50%, toast sementara", e2e.loc === "VILLAGE" && e2e.hp === e2e.half && e2e.toasts.indexOf("Kau tersadar di tempat yang aman.") !== -1, e2e);
+  check("Kalah nyata di Lantai 2 -> village_2, HP 50%, kalimat layar hitam, tanpa toast lama", e2e.loc === "VILLAGE" && e2e.hp === e2e.half && e2e.toasts.indexOf("Kau tersadar di tempat yang aman.") === -1 && e2e.notice === e2e.noticeWant && Boolean(e2e.notice), e2e);
 
   // ---------------------------------------------------------------- 9. Konsol & 404
   console.log("9. Konsol dan 404");
   check("Tidak ada galat konsol / pageerror", consoleErrors.length === 0, consoleErrors);
-  const nonAudio = bad.filter((b) => !/assets\/(sfx|bgm)\//.test(b));
+  // zone1_tiles.png dihapus di TU-8 (P0 1.1); hanya diminta mesin lama yang di bagian 6 sengaja dipaksa di md_z1_2.
+  const nonAudio = bad.filter((b) => !/assets\/(sfx|bgm)\//.test(b) && !/assets\/tilesets\/zone1_tiles\.png/.test(b));
   check("Tidak ada 404 di luar audio (assets/sfx, assets/bgm belum ada di repo)", nonAudio.length === 0, nonAudio);
   const audio = Array.from(new Set(bad.filter((b) => /assets\/(sfx|bgm)\//.test(b)).map((b) => b.replace(/^\S+ /, "").replace(/\?.*$/, ""))));
   console.log("  404 audio (berkas audio belum ada di repo): " + (audio.join(", ") || "(tidak ada)"));

@@ -15,7 +15,7 @@ function check(name, cond, info) {
 const J = JSON.stringify;
 
 function helpers() {
-  const T = Tempur._test, KEY = "aeterna_pwa_save_v3", READ = /^(get|has|is|can|expTo)[A-Z]/;
+  const T = Tempur._test, KEY = "aeterna_pwa_save_v3", READ = /^(get|has|is|can|expTo|preview)[A-Z]/;
   const K = window.__k = { calls: [], maps: 0, saves: 0, stub: false, T };
   const set = Storage.prototype.setItem;
   Storage.prototype.setItem = function (k) { if (k === KEY) K.saves++; return set.apply(this, arguments); };
@@ -48,16 +48,20 @@ function helpers() {
   K.choice = async function () {
     T.B.allies.slice().forEach((a) => { if (a.alive) T.damage(a, 9999999); });
     if (T.B.phase !== "ENDED") T.nextTurn();
-    await K.wait(() => document.getElementById("battle-retry"), "pilihan");
+    await K.wait(() => document.getElementById("battle-retry"), "pilihan"); // id baru ada sesudah tombolnya aktif
   };
   const VIEWS = [["MENU"], ["explore"], ["quickmenu"], ["warp"], ["inn"], ["quest", "BOARD"], ["quest", "VIEW"],
     ["market", "PASAR"], ["market", "JUAL"], ["market", "APPRAISER"], ["market", "TEMPA"], ["market", "LEDGER"],
-    ["party"], ["party", "SORA"], ["skills"], ["gear"], ["settings"], ["PICK"]];
+    ["party"], ["party", "SORA"], ["skills"], ["gear"], ["settings"], ["PICK"],
+    // Sejak RU-1: barang dipilih dulu, tombolnya ada di rincian; gear juga lewat tab Gear di layar Karakter.
+    ["character", "GEAR", () => { const b = document.querySelector('#sheet-body .panel:not([hidden]) button[aria-expanded="false"]'); if (b) b.click(); }]]
+    .concat([0, 1, 2, 3, 4, 5, 6, 7].map((i) => ["gear", undefined, () => { const s = document.querySelectorAll("#gear-bag .slot")[i]; if (s) s.click(); }]));
   const open = function (v) {
     UI.switchScreen("MENU");
     if (v[0] === "MENU") return document.getElementById("screen-menu");
     if (v[0] === "PICK") UI.pickParty({ context: "DUNGEON" }, function (r) { K.pick = r; });
     else UI.openPanel(v[0], v[1]);
+    if (v[2]) v[2]();
     return document.getElementById("sheet-body");
   };
   const controls = (root) => [...root.querySelectorAll("button, input")].filter((b) => b.offsetParent && !b.hasAttribute("data-open") && b.id !== "btn-menu-back");
@@ -77,9 +81,17 @@ function helpers() {
         if (!b) continue;
         if (id === "btn-import") document.getElementById("save-code").value = K.code;
         b.disabled = false; b.click(); pressed++;
+        const who = document.querySelector("#who-box [data-char=sora]"); // "Dipakai siapa?"
+        if (who) { who.disabled = false; who.click(); pressed++; }
       }
     });
     return pressed;
+  };
+  // Tas: pilih gear pertama, Pakai, Sora.
+  K.wear = function () {
+    document.querySelector('#gear-bag .slot[data-key*="' + Sistem.state.inventory.gearBag[0].uid + '"]').click();
+    [...document.querySelectorAll("#bag-detail button")].find((b) => b.textContent === "Pakai").click();
+    document.querySelector("#who-box [data-char=sora]").click();
   };
   K.dev = function () { // panel TES
     const t = document.getElementById("dev-toggle"), p = document.getElementById("dev-panel"); if (!t || !p) return -1;
@@ -105,24 +117,24 @@ function helpers() {
     out.battle = K.run(K.sweep); out.battleDev = K.run(K.dev); out.active1 = B().active && B().phase !== "ENDED";
     // Panel tetap terbuka untuk melihat, dengan catatan
     UI.switchScreen("MENU"); UI.openPanel("gear");
-    out.view = [document.getElementById("modal-root").hidden, document.getElementById("battle-lock-note").offsetParent !== null, document.querySelectorAll("#gear-bag li").length >= 3];
-    [...document.querySelectorAll("#gear-bag button")].find((b) => b.textContent === "Pasang").click();
+    out.view = [document.getElementById("modal-root").hidden, document.getElementById("battle-lock-note").offsetParent !== null, document.querySelectorAll("#gear-bag .slot").length >= 3];
+    K.wear();
     out.msg = document.body.textContent.indexOf("Tidak bisa dilakukan saat bertarung") !== -1;
     // Perintah layar tempur
     UI.switchScreen("BATTLE");
     for (let i = 0; i < 40 && B().phase !== "PLAYER_INPUT"; i++) { if (B().parry) T.finishParry(); else T.nextTurn(); }
     const press = (re) => { const b = [...document.querySelectorAll("#battle-actions button")].find((x) => re.test(x.textContent)); if (!b) throw new Error("tombol " + re + " tidak ada: " + document.getElementById("battle-actions").textContent); b.click(); };
-    out.phase = B().phase; press(/^Stance/); press(/^VANGUARD/); out.stance = B().allies[0].stance;
+    out.phase = B().phase; press(/^Kuda-kuda/); press(/\(Vanguard\)/); out.stance = B().allies[0].stance;
     B().allies[0].hp = 20; const pot = Sistem.state.inventory.pouch.potion; press(/^Item/); press(/ x[1-9]/);
     out.item = [pot - Sistem.state.inventory.pouch.potion, B().allies[0].hp > 20];
     // Layar Ulangi / Mundur
     await K.choice();
     out.choice = K.run(K.sweep); out.choiceDev = K.run(K.dev); out.still = !!document.getElementById("battle-retry");
-    UI.switchScreen("BATTLE"); K.finished = false; document.getElementById("battle-withdraw").click(); await K.wait(() => K.finished, "Mundur");
+    UI.switchScreen("BATTLE"); K.finished = false; document.getElementById("battle-withdraw").click(); [...document.querySelectorAll("#panel-confirm button")].find((b) => b.textContent === "Lanjutkan").click(); await K.wait(() => K.finished, "Mundur");
     // Sesudah laga: aksi asli jalan lagi
     const st = Sistem.state, uid = st.inventory.gearBag[0].uid;
     UI.switchScreen("MENU"); UI.openPanel("gear"); out.noteAfter = document.getElementById("battle-lock-note").offsetParent !== null;
-    [...document.querySelectorAll("#gear-bag button")].find((b) => b.textContent === "Pasang").click();
+    K.wear();
     out.equipped = st.roster.sora.equip.weapon && st.roster.sora.equip.weapon.uid === uid;
     return out;
   });

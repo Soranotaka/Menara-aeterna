@@ -258,7 +258,7 @@ async function open(browser, srv, errors) {
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto("http://127.0.0.1:" + srv.address().port + "/index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
-  await page.click("#btn-new-standard");
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard");
   await page.waitForFunction(() => window.Sistem.state);
   return page;
 }
@@ -273,7 +273,9 @@ async function partB(browser) {
   r = await ev(async () => {
     const H = __j, out = {};
     H.fresh(); H.fight(); out.begin = H.begin; Sistem.state.roster.sora.exp = 0; H.T.B.expTotal = 5000; H.win();
-    out.win = [H.J(), H.log, H.calls.slice()]; await H.done(); out.winEnd = H.J();
+    // Bunyi naik level = saat kotak "Level up" tampil di peta, sesudah panel hasil (P0 5.9f).
+    out.win = [H.J(), H.log]; await H.done(); UI.switchScreen("ROAMING"); await H.wait(() => H.calls.some((c) => c === "S:levelup"), "kotak naik level");
+    out.win.push(H.calls.slice()); out.winEnd = H.J(); while (H.box()) { await H.sleep(330); document.getElementById("btn-quest-ok").click(); }
     H.fight({ silentWin: true }); H.win(); await H.done(); out.silent = H.J();
     H.fight(); H.T.flee(); for (let i = 0; i < 60 && H.T.B.phase !== "ENDED"; i++) { H.T.B.phase = "PLAYER_INPUT"; H.T.flee(); } await H.done(); out.flee = [H.fin[0][0], H.J()];
     return out;
@@ -287,7 +289,7 @@ async function partB(browser) {
     const H = __j, out = {};
     H.fresh(); H.fight(); H.lose(); out.lose = [H.J(), /^KALAH/.test(H.log)];
     await H.wait(() => H.btn("battle-retry"), "pilihan"); out.choice = H.J(); H.calls.length = 0; H.btn("battle-retry").click(); H.T.manual(true); out.retry = H.calls.slice();
-    H.calls.length = 0; H.lose(); await H.wait(() => H.btn("battle-withdraw"), "pilihan"); H.btn("battle-withdraw").click(); await H.done(); out.leave = H.J();
+    H.calls.length = 0; H.lose(); await H.wait(() => H.btn("battle-withdraw"), "pilihan"); H.btn("battle-withdraw").click(); [...document.querySelectorAll("#panel-confirm button")].find((b) => b.textContent === "Lanjutkan").click(); await H.done(); out.leave = H.J();
     H.fresh(); H.fight({ softLose: true }); H.lose(); await H.done(); out.soft = [H.fin[0][0], H.J()];
     H.fight({ softLose: true }); H.win(); await H.done(); out.softWin = H.J();
     const duelist = Object.keys(AeternaData.DUELISTS || {})[0], duel = { duel: { limitPct: 50 }, enemies: [{ duelistId: duelist, level: 1 }] };
@@ -349,7 +351,7 @@ async function partB(browser) {
     const H = __j, out = {};
     AeternaStory._tj = { a: [{ type: "notice", title: "Tiga Hari Kemudian", text: "x" }, { type: "notice", questId: "mq_z1_labyrinth_l10" }, { type: "narasi", text: "y" }] };
     H.calls.length = 0; Cerita.play("_tj", "a", () => {}); await H.wait(() => document.getElementById("story-notice"), "notice"); out.plain = H.J();
-    document.getElementById("story-notice").click(); await H.wait(() => /Main Quest selesai/.test((document.getElementById("story-notice") || {}).textContent || ""), "notice quest"); out.quest = H.J();
+    document.getElementById("story-notice").click(); await H.wait(() => /Quest utama selesai/.test((document.getElementById("story-notice") || {}).textContent || ""), "notice quest"); out.quest = H.J();
     H.waiting = true; H.cancelled = 0; document.getElementById("story-notice").click(); await H.sleep(50); out.cancel = H.cancelled; H.waiting = false; Cerita.stop(); delete AeternaStory._tj;
     return out;
   });
@@ -368,9 +370,12 @@ async function partB(browser) {
     // Catat panggilan dan teruskan ke AudioFX asli.
     const H = __j, A = H.real;
     window.AudioFX = Object.assign({}, A, {
-      playSFX: (id) => { if (id === "levelup") H.calls.push("S:levelup"); return A.playSFX(id); },
+      playSFX: (id) => { if (id !== "levelup") return A.playSFX(id); H.calls.push("S:levelup"); H.inLevel = true; try { return A.playSFX(id); } finally { H.inLevel = false; } },
       playJingle: (id) => { H.calls.push("J:" + id); return A.playJingle(id); }
     });
+    // levelup.ogg sudah ada: waktu mulainya = saat berkasnya dibunyikan dari dalam playSFX("levelup").
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function () { if (H.inLevel && !H.tones.levelup) H.tones.levelup = { at: this.context.currentTime, asked: performance.now() }; return start.apply(this, arguments); };
     // Waktu mulai nada cadangan: 554,37 = levelup, 830,61 = quest_done.
     const set = AudioParam.prototype.setValueAtTime;
     H.tones = {};
@@ -389,6 +394,7 @@ async function partB(browser) {
       c.lv = up ? 1 : 30; c.exp = up ? Sistem.expToNextLevel(1) - 1 : 0;
       const lv = c.lv; H.calls.length = 0; H.tones = {};
       const res = Sistem.completeQuest("mq_z1_reach_f2_village", { source: "SCRIPT" });
+      if (up) { await H.wait(() => /^level:/.test(H.box() || ""), "kotak naik level"); await ok(); } // kotak "Level up" mendahului kotak quest (P0 5.9f)
       await H.wait(() => H.box() === "done:mq_z1_reach_f2_village", "kotak selesai");
       const shown = performance.now();
       await H.wait(() => H.tones.quest_done, "nada quest_done");
@@ -420,7 +426,7 @@ async function partC(browser) {
   await page.goto("http://127.0.0.1:" + srv.address().port + "/index.html");
   await page.waitForFunction(() => window.Sistem && window.AudioFX);
   const got = page.waitForResponse((r) => /victory\.ogg/.test(r.url()));
-  await page.click("#btn-new-standard"); await got; await page.waitForTimeout(500);
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard"); await got; await page.waitForTimeout(500);
   const r = await page.evaluate(async () => {
     Cerita.stop(); window.__src.length = 0; AudioFX.playJingle("victory"); AudioFX.playBGM("town");
     const src = window.__src.slice(), t0 = performance.now(), held = AudioFX.getCurrentTrack();

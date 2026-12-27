@@ -54,7 +54,7 @@ function helpers() {
       const d0 = H.hit(e, s), w0 = T.getParryWindowBonus(s);
       B.activeUnit = s; B.phase = "PLAYER_INPUT"; B.submenu = "ROOT"; T.renderActions();
       B.floats && (B.floats.length = 0);
-      r.btn = H.press(/^Guard/); r.fp = s.fp - 2; r.log = H.log(); r.mult = H.ratio(H.hit(e, s), d0); r.win = T.getParryWindowBonus(s) - w0;
+      r.btn = H.press(/^Bertahan/); r.fp = s.fp - 2; r.log = H.log(); r.mult = H.ratio(H.hit(e, s), d0); r.win = T.getParryWindowBonus(s) - w0;
       T.startTurn(s); r.after = [H.ratio(H.hit(e, s), d0), T.getParryWindowBonus(s) - w0];
       Tempur.stop(); return r;
     };
@@ -102,7 +102,7 @@ function helpers() {
     ["ASSAULT", "VANGUARD"].forEach((st) => { const r = real(st); out.real[st] = Object.keys(b).map((x) => H.ratio(r[x], b[x])); });
     out.raw = b;
     // Ganti kuda-kuda bebas giliran.
-    const B2 = H.start(); const s2 = H.a(); B2.activeUnit = s2; B2.phase = "PLAYER_INPUT"; B2.submenu = "ROOT"; T.renderActions(); H.press(/^Stance/); H.press(/^ASSAULT/);
+    const B2 = H.start(); const s2 = H.a(); B2.activeUnit = s2; B2.phase = "PLAYER_INPUT"; B2.submenu = "ROOT"; T.renderActions(); H.press(/^Kuda-kuda/); H.press(/^Menyerang \(Assault\)/);
     out.bebas = [s2.stance, B2.phase, B2.activeUnit === s2]; Tempur.stop();
     return out;
   });

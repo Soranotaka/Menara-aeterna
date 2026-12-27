@@ -6,7 +6,8 @@
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), crypto = require("crypto");
 const { chromium } = require("playwright");
-const daftar = require("./buat_daftar.js");
+const daftar = require("./buat_daftar.js"), V = require("./bantu_uji_umum.js");
+const NEXT = "aeterna-assets-v" + (V.ASSET_VERSION + 1); // cache sesudah ASSET_VERSION dinaikkan di bagian pembaruan
 
 const ROOT = path.resolve(__dirname, "..");
 const SHOTS = process.env.SHOT_DIR || path.join(os.tmpdir(), "unduhan_uji");
@@ -121,7 +122,7 @@ async function install(ctx, S) { const t = await open(ctx, S); await t.offer(); 
   await run("1. Berkas", async () => {
     const saved = JSON.parse(real("assets/daftar.json")), sw = String(real("sw.js"));
     check("daftar.json cocok dengan isi assets/ (path, bytes, hash): " + FILES.length + " berkas, " + TOTAL + " byte", J(saved.files) === J(FILES) && J(Object.keys(saved)) === '["files"]', FILES.filter((f, i) => J(f) !== J(saved.files[i])).slice(0, 3));
-    check("BUILD v3.13-94, ASSET_VERSION tetap 11", /BUILD = "v3\.13-94"/.test(sw) && /ASSET_VERSION = 11;/.test(sw));
+    check("BUILD dan ASSET_VERSION sah, minimal v3.13-94 dan 11", V.buildMin(94) && V.assetMin(11), [V.BUILD, V.ASSET_VERSION]);
     check("SHELL_FILES tanpa assets/ dan tests/", !/assets|tests/.test(sw.split("SHELL_FILES = [")[1].split("]")[0]));
   });
 
@@ -147,7 +148,7 @@ async function install(ctx, S) { const t = await open(ctx, S); await t.offer(); 
     s = await t.last(); check(tag + "selesai: tombol judul muncul (Lanjutkan ada), layar unduhan hilang", !s.on && s.menu && await t.ev(() => !document.getElementById("btn-continue").hidden), s);
     check(tag + "paling banyak 6 unduhan bersamaan (puncak " + S.peak + ")", S.peak <= 6 && S.peak >= 4, S.peak);
     check(tag + "setiap berkas diunduh tepat sekali", S.got.length === FRESH.length && !twice(S.asked).length, [S.got.length, twice(S.asked)]);
-    const c = await cached(t); check(tag + "isi cache sama dengan daftar", !same(c, FILES).length && Object.keys(c.files).length === FILES.length && J(c.names) === '["aeterna-assets-v11"]', [same(c, FILES), c.names]);
+    const c = await cached(t); check(tag + "isi cache sama dengan daftar", !same(c, FILES).length && Object.keys(c.files).length === FILES.length && J(c.names) === J([V.ASSET_CACHE]), [same(c, FILES), c.names]);
     check(tag + "penyimpanan tetap diminta", await t.ev(() => __u.persist) === 1);
     check(tag + "save lama utuh", await saveText(t) === old);
 
@@ -241,17 +242,17 @@ async function install(ctx, S) { const t = await open(ctx, S); await t.offer(); 
     const ctx = await make(); let t = await install(ctx, S);
     // Seperti pemain build -93: aset tersimpan sambil bermain, tanpa hash, sebagian belum ada, satu versi lama
     const miss = FILES.filter((f, i) => i % 100 === 7).map((f) => f.path), old = "assets/sfx/coin.ogg";
-    await t.ev(async ([miss, old]) => { const c = await caches.open("aeterna-assets-v11"); for (const q of await c.keys()) { const u = new URL(q.url), p = u.pathname.slice(1); if (u.search || /daftar/.test(p) || miss.includes(p)) { await c.delete(q); continue; } const r = await c.match(q); await c.put(q.url, new Response(p === old ? "lama" : await r.blob(), { headers: { "Content-Type": r.headers.get("Content-Type") } })); } }, [miss, old]);
+    await t.ev(async ([miss, old, cache]) => { const c = await caches.open(cache); for (const q of await c.keys()) { const u = new URL(q.url), p = u.pathname.slice(1); if (u.search || /daftar/.test(p) || miss.includes(p)) { await c.delete(q); continue; } const r = await c.match(q); await c.put(q.url, new Response(p === old ? "lama" : await r.blob(), { headers: { "Content-Type": r.headers.get("Content-Type") } })); } }, [miss, old, V.ASSET_CACHE]);
     await t.page.close(); S.reset(); t = await open(ctx, S); await t.offer(); const s = await t.last(); await t.tap(); await t.menu();
     check("Pemain lama: hanya yang belum ada dan yang usang diunduh (" + s.text + ")", J(S.got.slice().sort()) === J(miss.concat(old).sort()) && /^Sisa /.test(s.text) && !same(await cached(t), FILES).length, [S.got, miss]);
     // ASSET_VERSION naik, satu berkas berubah
-    S.over["sw.js"] = Buffer.from(String(real("sw.js")).replace("ASSET_VERSION = 11", "ASSET_VERSION = 12").replace("v3.13-94", "v3.13-uji")); S.over[old] = real("assets/sfx/hit.ogg");
+    S.over["sw.js"] = Buffer.from(String(real("sw.js")).replace("ASSET_VERSION = " + V.ASSET_VERSION, "ASSET_VERSION = " + (V.ASSET_VERSION + 1)).replace(V.BUILD, "v3.13-uji")); S.over[old] = real("assets/sfx/hit.ogg");
     const next = FILES.map((f) => (f.path === old ? { path: old, bytes: S.over[old].length, hash: hash(S.over[old]) } : f)); S.list(next);
     await t.page.close(); S.reset(); t = await open(ctx, S);
     // Build baru aktif dan halaman dimuat ulang sendiri; cache lama baru boleh hilang sesudah isinya dipindah.
-    for (let i = 0; i < 100 && J(await t.ev(() => caches.keys()).catch(() => 0)) !== '["aeterna-shell-v3.13-uji","aeterna-assets-v12"]'; i++) await t.page.waitForTimeout(100);
+    for (let i = 0; i < 100 && J(await t.ev(() => caches.keys()).catch(() => 0)) !== J(["aeterna-shell-v3.13-uji", NEXT]); i++) await t.page.waitForTimeout(100);
     await t.until("tombol", () => window.UI && !document.getElementById("btn-download").hidden); await t.tap(); await t.menu(); const c = await cached(t);
-    check("ASSET_VERSION naik: berkas yang sama dipindah, hanya yang berubah diunduh", J(S.got) === J([old]) && J(c.names) === '["aeterna-assets-v12"]' && !same(c, next).length && !S.plain.filter((p) => !/daftar|fonts/.test(p)).length, [S.got, c.names, same(c, next), S.plain]);
+    check("ASSET_VERSION naik: berkas yang sama dipindah, hanya yang berubah diunduh", J(S.got) === J([old]) && J(c.names) === J([NEXT]) && !same(c, next).length && !S.plain.filter((p) => !/daftar|fonts/.test(p)).length, [S.got, c.names, same(c, next), S.plain]);
     // Build baru terpasang, lalu dibuka tanpa jaringan: berkas pindahan tetap cukup
     await t.page.close(); await ctx.setOffline(true); t = await open(ctx, S); await t.menu(10000); check("Sesudah itu offline tetap jalan", (await t.log()).every((x) => !x.on));
     check("Tanpa galat konsol", !ctx.errors.length, ctx.errors);

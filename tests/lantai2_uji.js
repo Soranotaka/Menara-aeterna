@@ -96,7 +96,7 @@ const expOf = (list) => list.reduce((a, o) => a + o.enemies.reduce((b, e) => b +
 const plan = {}; // jalur memutar untuk bagian 9
 function partData() {
   console.log("1. Ukuran dan keterjangkauan");
-  check("BUILD v3.13-81, versi save tetap 3.12", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-81";') && /3\.12/.test(fs.readFileSync(path.join(ROOT, "js/sistem.js"), "utf8")));
+  check("BUILD sah, minimal v3.13-81, versi save tetap 3.12", require("./bantu_uji_umum.js").buildMin(81) && /3\.12/.test(fs.readFileSync(path.join(ROOT, "js/sistem.js"), "utf8")));
   check("96 x 96, semua baris lengkap, danger false", M.w === 96 && M.h === 96 && M.tiles.length === 96 && M.heights.length === 96 && M.tiles.concat(M.heights).every((l) => l.length === 96) && M.danger === false);
   check("Nama, arena, bgm, backdrop, light tetap", J([M.name, M.arenaId, M.bgm, M.backdrop, M.light]) === J(["Lantai 2 · Bukit Gersang", "z1_forest", "explore", { sky: "z1_sky", far: "z1_far", fg: ["z1_fg_branch_l", "z1_fg_branch_r", "z1_fg_grass"] }, "DAY"]));
   const all = field(spawn("default"), ["BLOCKER", "DOOR"]), closed = field(spawn("default"), GATE); let open = 0, lost = [], lostClosed = [];
@@ -416,6 +416,7 @@ function installTools() {
 async function partPage() {
   const srv = await startServer(), browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  await require("./bantu_uji_umum.js").kendaliKetuk(page);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Service Worker/.test(m.text())) errors.push(m.text()); });

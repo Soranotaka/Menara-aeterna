@@ -12,7 +12,8 @@ const SHOTS = process.env.SHOT_DIR || path.join(os.tmpdir(), "font_uji");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".png": "image/png", ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".woff2": "font/woff2" };
 const J = JSON.stringify, SIZES = [[360, 640], [360, 760]], NAME24 = "Zirah Penjaga Perbatasan";
 let fails = 0, total = 0, browser;
-const check = (name, ok, info) => { total++; if (!ok) fails++; console.log((ok ? "  LULUS " : "  GAGAL ") + name + (ok ? "" : "  -> " + J(info).slice(0, 1500))); };
+const V = require("./bantu_uji_umum.js");
+const check = (name, ok, info) => { total++; if (!ok) fails++; console.log((ok ? "  LULUS " : "  GAGAL ") + name + (ok ? "" : "  -> " + J(info === undefined ? null : info).slice(0, 1500))); };
 
 function serve() {
   const srv = http.createServer((q, r) => {
@@ -235,7 +236,7 @@ async function tour(t) {
       check("Lisensi " + f + " lengkap", /^Copyright/.test(l) && /SIL OPEN FONT LICENSE Version 1\.1/.test(l) && /TERMINATION/.test(l));
     }
     const src = (f) => fs.readFileSync(path.join(ROOT, f), "utf8"), sw = src("sw.js"), css = src("style.css"), credits = src("assets/CREDITS.md");
-    check("BUILD dan ASSET_VERSION", /BUILD = "v3\.13-93"/.test(sw) && /ASSET_VERSION = 11;/.test(sw));
+    check("BUILD dan ASSET_VERSION sah, minimal v3.13-93 dan 11", V.buildMin(93) && V.assetMin(11), [V.BUILD, V.ASSET_VERSION]);
     check("Font bukan SHELL_FILES", !/fonts/.test(sw.split("SHELL_FILES = [")[1].split("]")[0]));
     check("CREDITS.md mencatat kedua font", /marcellus\.woff2/.test(credits) && /nunito_sans\.woff2/.test(credits));
     check("Nama font ditulis sekali; kanvas tidak menulis font sendiri", (css.match(/--serif:/g) || []).length === 1 && (css.match(/--sans:/g) || []).length === 1 && ["js/roaming.js", "js/tempur.js", "js/ui.js"].every((f) => !/system-ui|sans-serif|monospace|Nunito Sans"?,/.test(src(f))));
@@ -272,7 +273,7 @@ async function tour(t) {
   await run("5. Offline sesudah dibuka sekali", async () => {
     const t = await open({ w: 360, h: 640, base, sw: true });
     await t.ev(() => navigator.serviceWorker.ready);
-    await t.page.waitForFunction(async () => { const c = await caches.open("aeterna-assets-v11"); return (await c.keys()).filter((r) => /woff2/.test(r.url)).length === 2 && navigator.serviceWorker.controller; }, null, { timeout: 15000 });
+    await t.page.waitForFunction(async (cache) => { const c = await caches.open(cache); return (await c.keys()).filter((r) => /woff2/.test(r.url)).length === 2 && navigator.serviceWorker.controller; }, V.ASSET_CACHE, { timeout: 15000 });
     const cdp = await t.ctx.newCDPSession(t.page); await cdp.send("Network.clearBrowserCache");
     srv.closeAllConnections(); await new Promise((ok) => srv.close(ok)); await t.ctx.setOffline(true);
     await t.page.reload(); await t.page.waitForFunction(() => window.UI);

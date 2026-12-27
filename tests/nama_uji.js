@@ -145,7 +145,7 @@ eq("Save lama: tas pakai dan material tetap", [after.inventory.pouch, after.inve
   check("Perban tetap memulihkan 10%", r.bandage[1] === r.bandage[2], r.bandage);
   check("Log perban", /membalut luka/.test(r.bandage[3]), r.bandage[3]);
   check("Log ramuan memakai nama data", /memakai Ramuan Embun Padang pada Sora/.test(r.potion), r.potion);
-  check("Log jeda: \"Ramuan masih cooldown\"", /Ramuan masih cooldown/.test(r.cdLog), r.cdLog);
+  check("Log jeda: \"Ramuan masih jeda N giliran\"", /Ramuan masih jeda [1-9]\d* giliran/.test(r.cdLog), r.cdLog);
   check("CONSUMABLES.bandage.cures", J(D.CONSUMABLES.bandage.cures) === J(["BLEED", "WOUNDED"]));
   eq("Tanpa galat konsol", await pool.errors(), []);
   await pool.close();

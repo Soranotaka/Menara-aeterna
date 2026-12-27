@@ -61,7 +61,7 @@ function helpers() {
   const src = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 
   console.log("1. Data dan batas pouch");
-  check("BUILD v3.13-81, versi save tetap 3.12", src("sw.js").includes('const BUILD = "v3.13-81";') && /SAVE_VERSION = "3\.12"/.test(src("js/sistem.js")));
+  check("BUILD sah, minimal v3.13-81, versi save tetap 3.12", require("./bantu_uji_umum.js").buildMin(81) && /SAVE_VERSION = "3\.12"/.test(src("js/sistem.js")));
   const s1 = await ev(() => {
     const H = __k, D = AeternaData, out = { limits: D.BAG_LIMITS, item: Object.assign({}, D.CONSUMABLES.revive_item), belt: [] };
     out.text = [typeof out.item.name, typeof out.item.desc]; delete out.item.name; delete out.item.desc;
@@ -216,9 +216,9 @@ function helpers() {
   console.log("6. Ulangi, Mundur, duel, gelombang jebakan");
   const s6 = await ev(async () => {
     const H = __k, T = H.T, B = T.B, out = {};
-    const lose = async () => { H.fresh(); H.st().inventory.pouch.revive_item = 2; H.fight(); H.kill("toma"); H.turn("sora"); H.use("Toma"); const used = H.inv()[0]; H.kill("sora", "toma", "nata"); T.nextTurn(); await H.wait(() => H.btn(/^Ulangi/), "pilihan"); return used; };
+    const lose = async () => { H.fresh(); H.st().inventory.pouch.revive_item = 2; H.fight(); H.kill("toma"); H.turn("sora"); H.use("Toma"); const used = H.inv()[0]; H.kill("sora", "toma", "nata"); T.nextTurn(); await H.wait(() => H.btn(/^Ulangi/) && !H.btn(/^Ulangi/).disabled, "pilihan"); return used; };
     out.retry = [await lose()]; H.press(/^Ulangi/); T.manual(true); out.retry.push(H.inv()[0], H.a("toma").hp === H.a("toma").maxHp);
-    out.leave = [await lose()]; H.press(/^Mundur/); await H.done(); out.leave.push(H.inv()[0], H.finished[0].outcome);
+    out.leave = [await lose()]; H.press(/^Mundur/); [...document.querySelectorAll("#panel-confirm button")].find((b) => b.textContent === "Lanjutkan").click(); await H.done(); out.leave.push(H.inv()[0], H.finished[0].outcome);
     H.fresh(); H.fight({ duel: { limitPct: 10 }, enemies: [{ speciesId: "mon_z1_raider", tier: "MINI_BOSS", level: 3 }] }); H.turn("sora"); const b = H.btn(/^Item/); T.useItem("sora", "revive_item", "sora"); out.duel = [b.disabled, b.textContent, H.inv()[0]];
     // Gelombang jebakan: yang tumbang di gelombang 1 tidak ikut dan tidak bisa ditolong di gelombang 2.
     const free = () => H.wait(() => { const s = Roaming.getState(); return s.active && !s.hold && !B.active; }, "kendali peta");
@@ -231,7 +231,7 @@ function helpers() {
   });
   eq("Ulangi: stok dan rekan kembali seperti awal laga", s6.retry, [1, 2, true]);
   eq("Mundur: yang terpakai tetap habis", s6.leave, [1, 1, "DEFEAT"]);
-  eq("Duel: pouch terkunci", s6.duel, [true, "Item (terkunci)", 1]);
+  eq("Duel: pouch terkunci", s6.duel, [true, "Item terkunci", 1]);
   eq("Gelombang 2 = laga baru: yang tumbang di gelombang 1 bukan sasaran", s6.wave, [["sora", "nata"], 0, true]);
 
   console.log("7. Gugur permanen dan undoCompanionFallen");

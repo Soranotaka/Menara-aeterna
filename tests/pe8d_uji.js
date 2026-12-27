@@ -44,6 +44,8 @@ function check(name, cond, info) {
   console.log((cond ? "  LULUS " : "  GAGAL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info)));
 }
 
+// Potret Aoi, Kite, dan Akane memang belum ada: ketiganya tidak bisa bergabung di Zona 1; kotak wajah memakai huruf pertama.
+const POTRET_NANTI = /assets\/portraits\/(aoi|kite|akane)_normal\.webp$/;
 (async () => {
   const srv = await startServer();
   const base = "http://127.0.0.1:" + srv.address().port + "/";
@@ -58,7 +60,7 @@ function check(name, cond, info) {
 
   await page.goto(base + "index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
-  await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
   await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
 
   const tempurSrc = fs.readFileSync(path.join(ROOT, "js", "tempur.js"), "utf8");
@@ -551,7 +553,7 @@ function check(name, cond, info) {
 
   // ---------------------------------------------------------------- 11. Konsol
   console.log("11. Konsol dan 404");
-  const unexpected = bad.filter((u) => !/assets\/(sfx|bgm)\//.test(u));
+  const unexpected = bad.filter((u) => !/assets\/(sfx|bgm)\//.test(u) && !POTRET_NANTI.test(u));
   const audio = Array.from(new Set(bad.filter((u) => /assets\/(sfx|bgm)\//.test(u)).map((u) => u.replace(/^\d+ /, ""))));
   check("Tanpa galat konsol / pageerror", consoleErrors.length === 0, consoleErrors.slice(0, 5));
   check("Tidak ada 404 di luar audio (assets/sfx, assets/bgm belum ada di repo)", unexpected.length === 0, unexpected);

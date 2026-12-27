@@ -33,6 +33,8 @@ function check(name, cond, info) {
   console.log((cond ? "  LULUS " : "  GAGAL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info)));
 }
 
+// Potret Aoi, Kite, dan Akane memang belum ada: ketiganya tidak bisa bergabung di Zona 1; kotak wajah memakai huruf pertama.
+const POTRET_NANTI = /assets\/portraits\/(aoi|kite|akane)_normal\.webp$/;
 (async () => {
   const srv = await startServer();
   const base = "http://127.0.0.1:" + srv.address().port + "/";
@@ -47,7 +49,7 @@ function check(name, cond, info) {
 
   await page.goto(base + "index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
-  await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
   await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
 
   // Pembantu di halaman: mulai tempur uji dalam jam manual.
@@ -316,12 +318,12 @@ function check(name, cond, info) {
   check("Arena: dungeon/labirin (Ksatria L10) = z1_dungeon; eboss_l5/boss_l10 = z1_boss", a.dungeon === "z1_dungeon" && a.labKnight === "z1_dungeon" && a.eboss === "z1_boss" && a.boss === "z1_boss", a);
   check("Arena tidak ada -> z1_plains; zona tanpa arena -> gradien", JSON.stringify(a.unknown) === '["z1_plains"]' && a.z3.length === 0 && fb.z3Arena === null && fb.arenaUsed === "z1_plains", { u: a.unknown, z3: a.z3, used: fb.arenaUsed, z3a: fb.z3Arena });
   check("Sprite spesies: wolf 144 px, strikePoint 2/68", fb.sh[0].keys[0] === "mon_z1_wolf" && fb.sh[0].size === 144 && fb.sh[0].sp.xPct === 2 && fb.sh[0].sp.yPct === 68, fb.sh[0]);
-  check("Mini bos (keluarga skirmisher) = raider_chief 192 px", fb.sh[1].species === "mon_z1_raider_chief" && fb.sh[1].keys[0] === "mon_z1_raider_chief" && fb.sh[1].size === 192, fb.sh[1]);
+  check("Mini bos (keluarga skirmisher) = raider_chief 288 px (P0 5.2b)", fb.sh[1].species === "mon_z1_raider_chief" && fb.sh[1].keys[0] === "mon_z1_raider_chief" && fb.sh[1].size === 288, fb.sh[1]);
   check("Elite 1,15x (166 px)", fb.sh[2].species === "mon_z1_wolf" && fb.sh[2].size === 166, fb.sh[2]);
   check("Tanpa spesies & tanpa lembar -> prosedural (tanpa permintaan file)", fb.sh[3].species === null && fb.sh[3].keys.length === 0, fb.sh[3]);
   check("Zona tanpa spesies: arch_beast -> mon_arch_beast (cadangan terakhir); ooze -> prosedural", fb.z3[0].species === null && JSON.stringify(fb.z3[0].keys) === '["mon_arch_beast"]' && fb.z3[1].keys.length === 0, fb.z3);
   check("Karakter: Sora lembar char_sora dimuat; Aoi tanpa lembar -> cadangan", fb.chars[0].keys[0] === "char_sora" && fb.chars[0].sheet && fb.chars[1].keys.length === 0 && !fb.chars[1].sheet, fb.chars);
-  check("Bos L10: mon_boss_l10 192 px, strikePoint 0/73, arena z1_boss", fb.boss.keys[0] === "mon_boss_l10" && fb.boss.size === 192 && fb.boss.sp.xPct === 0 && fb.boss.sp.yPct === 73 && fb.boss.arena === "z1_boss", fb.boss);
+  check("Bos L10: mon_boss_l10 480 px, strikePoint 0/73, arena z1_boss", fb.boss.keys[0] === "mon_boss_l10" && fb.boss.size === 480 && fb.boss.sp.xPct === 0 && fb.boss.sp.yPct === 73 && fb.boss.arena === "z1_boss", fb.boss);
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(process.env.PE7_SHOT_DIR || require("os").tmpdir(), "pe7_boss.png") }).catch(() => {});
 
@@ -352,7 +354,7 @@ function check(name, cond, info) {
     __pe7.lastPayload = null;
     __pe7.start([{ archetypeId: "arch_beast", level: 1 }], ["sora"], { devTest: false });
     T.killEnemies();
-    await wait(1100);
+    for (let i = 0; i < 80 && !__pe7.lastPayload; i++) await wait(100); // panel hasil (P0 5.9f) menutup sendiri sesudah 3 detik
     const p3 = __pe7.lastPayload;
     const pWolf = prog();
     __pe7.restore();
@@ -386,7 +388,7 @@ function check(name, cond, info) {
   await page.screenshot({ path: path.join(process.env.PE7_SHOT_DIR || require("os").tmpdir(), "pe7_battle.png") }).catch(() => {});
   await page.evaluate(() => { Tempur.stop(); __pe7.restore(); });
 
-  const unexpected = bad.filter((u) => !/assets\/(sfx|bgm)\//.test(u));
+  const unexpected = bad.filter((u) => !/assets\/(sfx|bgm)\//.test(u) && !POTRET_NANTI.test(u));
   const audio = Array.from(new Set(bad.filter((u) => /assets\/(sfx|bgm)\//.test(u)).map((u) => u.replace(/^\d+ /, ""))));
   check("Tidak ada galat konsol / pageerror", consoleErrors.length === 0, consoleErrors);
   check("Tidak ada 404 di luar audio (assets/sfx, assets/bgm belum ada di repo)", unexpected.length === 0, unexpected);

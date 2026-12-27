@@ -47,7 +47,7 @@ function check(name, cond, info) {
 
   await page.goto(base + "index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
-  await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
   await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
 
   // Sumber tempur.js & data (untuk cek sisa istilah lama)
@@ -561,7 +561,7 @@ function check(name, cond, info) {
   check("Gerbang [33, 66] diurutkan: 66 = fase 1, 33 = fase 2, masing-masing sekali, HP ditahan di tiap ambang",
     JSON.stringify(pg.two.calls) === '[{"n":1,"pct":66},{"n":2,"pct":33}]' && pg.two.at66 && pg.two.at33 && JSON.stringify(pg.two.gates) === "[0.66,0.33]", pg.two);
   check("Gerbang saat Broken: Broken tidak batal, Break tidak terisi", pg.broken.broken && pg.broken.gauge === 0 && pg.broken.phases === 1, pg.broken);
-  check("Tanpa onPhaseGate: banner saja, langsung lanjut", !pg.noCb.paused && pg.noCb.phase !== "PHASE_PAUSE" && /PHASE 2/.test(pg.noCb.banner || "") &&
+  check("Tanpa onPhaseGate: banner saja, langsung lanjut", !pg.noCb.paused && pg.noCb.phase !== "PHASE_PAUSE" && /BABAK 2/.test(pg.noCb.banner || "") &&
     JSON.stringify(pg.noCb.log) === '[{"n":1,"called":false}]' && pg.noCb.advanced, pg.noCb);
 
   // ---------------------------------------------------------------- 4. Aturan bos (data uji)

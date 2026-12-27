@@ -78,7 +78,7 @@ const DOWN = (id) => ["char_" + id + "_battle.webp", 3, 2, 1];
     const H = __t, B = H.T.B, out = {};
     H.fresh(); await H.fight();
     const t = H.u("toma"), place = [t.homeX, t.homeY];
-    let log = await H.frame(); out.before = [H.drawn(log, "toma")[0], H.hpBars(log)];
+    let log = await H.frame(); const up = H.drawn(log, "toma"); out.before = [up[0], H.hpBars(log), up[1], up[3]];
     H.kill("toma"); H.T.step(2000, 10); log = await H.frame();
     out.down = H.drawn(log, "toma"); out.place = J([t.homeX, t.homeY]) === J(place) && Math.abs(t.x - place[0]) < 1; out.hp = H.hpBars(log);
     // Yang tergeletak digambar sebelum semua unit yang berdiri (termasuk yang posisinya lebih di belakang).
@@ -87,7 +87,8 @@ const DOWN = (id) => ["char_" + id + "_battle.webp", 3, 2, 1];
     out.wipe = [B.phase, H.drawn(log, "sora"), H.drawn(log, "toma"), H.drawn(log, "nata"), H.hpBars(log)];
     return out;
   });
-  eq("Sebelum tumbang: lembar biasa, bilah HP tergambar", [s1.before[0], s1.before[1] > 0], ["char_toma.png", true]);
+  // Berdiri = baris siaga (0) di lembar tempur, tidak pudar (P0 5.2).
+  eq("Sebelum tumbang: pose siaga, bilah HP tergambar", [s1.before[0], s1.before[1] > 0, s1.before[2], s1.before[3]], ["char_toma_battle.webp", true, 0, 1]);
   eq("Tumbang: lembar tempur baris 4 kolom 3", s1.down, DOWN("toma"));
   check("Tetap di tempatnya", s1.place);
   check("Tanpa bilah HP", s1.hp < s1.before[1], [s1.hp, s1.before[1]]);
@@ -127,12 +128,13 @@ const DOWN = (id) => ["char_" + id + "_battle.webp", 3, 2, 1];
     H.fresh(); Sistem.state.roster.nata.hp = 0; await H.fight(); H.kill("sora", "toma"); T.nextTurn();
     await H.wait(() => btn(/^Ulangi/), "pilihan"); let log = await H.frame();
     out.choice = [H.drawn(log, "sora"), H.drawn(log, "toma"), H.drawn(log, "nata"), !!btn(/^Mundur/)];
+    await H.wait(() => !btn(/^Ulangi/).disabled, "tombol aktif"); // tombol baru aktif ±1 detik sesudah layar kalah (P0 5.9f)
     btn(/^Ulangi/).click(); T.manual(true); await H.sheets(); log = await H.frame();
-    out.retry = [H.drawn(log, "sora")[0], H.drawn(log, "toma")[0], H.drawn(log, "nata"), B.allies.map((a) => a.alive), B.downed.length];
+    out.retry = [H.drawn(log, "sora").slice(0, 2), H.drawn(log, "toma").slice(0, 2), H.drawn(log, "nata"), B.allies.map((a) => a.alive), B.downed.length];
     return out;
   });
   eq("Layar Ulangi/Mundur: ketiganya tergeletak", s3.choice, [DOWN("sora"), DOWN("toma"), DOWN("nata"), true]);
-  eq("Sesudah Ulangi: kembali seperti awal laga", s3.retry, ["char_sora.png", "char_toma.png", DOWN("nata"), [true, true], 1]);
+  eq("Sesudah Ulangi: kembali seperti awal laga", s3.retry, [["char_sora_battle.webp", 0], ["char_toma_battle.webp", 0], DOWN("nata"), [true, true], 1]);
 
   console.log("4. Tanpa lembar tempur; tanpa penanda, aura, kilau");
   const s4 = await ev(async () => {
@@ -160,11 +162,11 @@ const DOWN = (id) => ["char_" + id + "_battle.webp", 3, 2, 1];
     H.fresh(); Sistem.state.inventory.pouch.revive_item = 1; await H.fight(); H.kill("toma");
     B.ctbTokens.forEach((k) => { k.av = k.unit.id === "sora" ? 0 : 500; }); T.nextTurn(); T.useItem("sora", "revive_item", "toma");
     let log = await H.frame(); out.rise = H.drawn(log, "toma");
-    T.step(2000, 10); log = await H.frame(); out.after = H.drawn(log, "toma")[0]; out.turn = B.ctbTokens.filter((k) => k.unit.id === "toma").length;
+    T.step(2000, 10); log = await H.frame(); out.after = H.drawn(log, "toma").slice(0, 2); out.turn = B.ctbTokens.filter((k) => k.unit.id === "toma").length;
     return out;
   });
   eq("Pose bangkit tetap jalan", s5.rise, ["char_toma_battle.webp", 3, 3, 1]);
-  eq("Lalu pose biasa dan mendapat giliran", [s5.after, s5.turn], ["char_toma.png", 1]);
+  eq("Lalu pose siaga dan mendapat giliran", [s5.after, s5.turn], [["char_toma_battle.webp", 0], 1]);
 
   console.log("6. Musuh tidak berubah");
   const s6 = await ev(async () => {

@@ -39,7 +39,7 @@ function partData() {
   check("Koin per zona tidak berubah (MOB 30, ELITE 65)", M.MOB.coinPerZone === 30 && M.ELITE.coinPerZone === 65);
   const roam = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
   check("Danger Gauge (FIX-4): 0,032 / 0,041 / 0,055", roam.includes("? 0.032 : (state.mapType === 'FLOOR' ? 0.041 : 0.055)"));
-  check("BUILD v3.13-81 (Kartu Jelajah)", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-81";'));
+  check("BUILD sah, minimal v3.13-81 (Kartu Jelajah)", require("./bantu_uji_umum.js").buildMin(81));
   check("index.html dan roaming.js tanpa tombol btn-roam-exit", !/btn-roam-exit/.test(roam + fs.readFileSync(path.join(ROOT, "index.html"), "utf8")));
 }
 
@@ -186,6 +186,7 @@ function startServer() {
 
 async function openGame(browser, base, size, errors) {
   const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: SHOTS ? 2 : 1, serviceWorkers: "block" });
+  await require("./bantu_uji_umum.js").kendaliKetuk(ctx);
   const page = await ctx.newPage();
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Failed to load resource|ERR_|AudioContext|Service Worker registration blocked/.test(m.text())) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
@@ -213,7 +214,7 @@ async function partFlow(browser, base, size) {
   const errors = [], g = await openGame(browser, base, size, errors);
 
   // ---- kotak quest pertama ----
-  await g.ev(async () => { document.getElementById("btn-new-standard").click(); await __p.settle({ stopOnBox: true }); });
+  await g.ev(async () => { document.getElementById("btn-new-game").click(); document.querySelector('#new-tutorial [data-tutorial="OFF"]').click(); document.getElementById("btn-new-standard").click(); await __p.settle({ stopOnBox: true }); });
   let r = await g.ev(async () => {
     const box = __p.box();
     if (!box) return null;
@@ -224,7 +225,7 @@ async function partFlow(browser, base, size) {
     out.stays = __p.box() === box;
     return out;
   });
-  check("Kotak quest muncul sesudah adegan pembuka, di dalam layar, berjudul dan bertujuan", r && r.kind === "new" && /Quest baru/.test(r.text) && /Tujuan/.test(r.text) && r.inView && !r.playing && r.screen === "ROAMING", r);
+  check("Kotak quest muncul sesudah adegan pembuka, di dalam layar, berjudul dan bertujuan", r && r.kind === "new" && /Quest utama baru/.test(r.text) && /Pemanasan di Padang/.test(r.text) && /Kalahkan seekor Serigala Padang/.test(r.text) && r.inView && !r.playing && r.screen === "ROAMING", r);
   check("Selama kotak terbuka: gerak, aksi, dan Danger Gauge ditahan", r && r.frozen.same, r && r.frozen);
   check("Kotak hanya tertutup lewat tombol", r && r.stays);
   await g.shot("kotak_quest_baru");
@@ -245,11 +246,13 @@ async function partFlow(browser, base, size) {
     const q = document.getElementById("quest-line"), main = Sistem.state.quests.active.filter((x) => AeternaData.QUEST_CATALOG[x.id].type === "MAIN").pop();
     const def = AeternaData.QUEST_CATALOG[main.id];
     const out = { text: q.textContent, want: def.desc || def.title, inView: __p.inView("#quest-line"), over: __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud"]), h: q.offsetHeight };
+    // Tinggi minimal 44 px (target sentuh), jadi yang dihitung barisnya.
+    const cs = getComputedStyle(q); out.lines = (q.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / parseFloat(cs.lineHeight);
     q.click(); out.open = [q.classList.contains("open"), q.scrollWidth <= q.clientWidth + 1, q.offsetHeight];
     out.overOpen = __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud"]);
     return out;
   });
-  check("Baris tujuan: hanya tujuan quest MAIN aktif (FIX-4), maksimal 2 baris", r.text === r.want && r.inView && r.h <= 42, r);
+  check("Baris tujuan: hanya tujuan quest MAIN aktif (FIX-4), maksimal 2 baris", r.text === r.want && r.inView && r.h <= 44 && r.lines > 0 && r.lines <= 2.2, r);
   check("Baris tujuan tidak menutupi Danger Gauge, minimap, HUD, (juga saat dibuka)", !r.over.length && !r.overOpen.length, r);
   check("Ketuk baris tujuan: teks lengkap terbaca", r.open[0] && r.open[1], r.open);
   await g.shot("baris_tujuan_terbuka");
@@ -310,7 +313,7 @@ async function partFlow(browser, base, size) {
 
   // ---- urutan dan antrean kotak quest ----
   r = await g.ev(() => ({ boxes: __p.boxes, notices: __p.notices, toasts: __p.toasts, done: Sistem.state.quests.completed, active: Sistem.state.quests.active.map((q) => q.id) }));
-  const keys = r.boxes.map((b) => b.kind + ":" + b.id);
+  const keys = r.boxes.map((b) => b.kind + ":" + (b.kind === "level" ? b.text : b.id)); // kotak Level up (RU-2) tanpa id: dibedakan angkanya
   check("Tidak ada kotak quest dobel", new Set(keys).size === keys.length, keys);
   check("Setiap quest selesai (termasuk autoComplete) punya kotak \"Quest selesai\"", r.done.every((id) => keys.includes("done:" + id)) && r.done.includes("mq_z1_intro_hunt"), { done: r.done, keys });
   check("Setiap quest aktif punya kotak \"Quest baru\"", r.active.every((id) => keys.includes("new:" + id)), { active: r.active, keys });
@@ -318,7 +321,7 @@ async function partFlow(browser, base, size) {
   check("Kotak tidak pernah tampil di tengah adegan atau tempur", r.boxes.every((b) => !b.playing && b.screen !== "STORY" && b.screen !== "BATTLE"), r.boxes.filter((b) => b.playing));
   check("Quest yang diambil di tengah adegan ditampilkan sesudahnya", r.notices.some((n) => n.playing), r.notices);
   const hunt = r.boxes.find((b) => b.kind === "done" && b.id === "mq_z1_reach_f2_village");
-  check("Kotak \"Quest selesai\" berisi judul dan hadiah", hunt && /Desa Sebelum Malam/.test(hunt.text) && /40 Koin/.test(hunt.text) && /60 EXP/.test(hunt.text), hunt);
+  check("Kotak \"Quest selesai\" berisi judul dan hadiah", hunt && /Desa Sebelum Malam/.test(hunt.text) && /Koin\s*\+40/.test(hunt.text) && /\+60 EXP/.test(hunt.text), hunt);
 
   r = await g.ev(async () => {
     Sistem.newGame("STANDARD");

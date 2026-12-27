@@ -128,7 +128,7 @@ function installHarness() {
 
   // ---------------------------------------------------------------- 0. Permainan baru + Arc 1 lama
   console.log("0. Permainan baru, adegan pembuka Arc 1 sampai Lantai 1");
-  await page.click("#btn-new-standard");
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard");
   await page.waitForFunction(() => window.Sistem.state && window.Cerita.isPlaying());
   // Ketuk sampai adegan pembuka habis (tanpa pilihan di adegan pembuka; bila ada, pilih yang pertama).
   for (let i = 0; i < 400; i++) {
@@ -304,8 +304,8 @@ function installHarness() {
     const el = document.getElementById("story-notice");
     return { text: el && el.textContent, coins: Sistem.state.world.coins, items: JSON.stringify(Sistem.state.inventory) };
   });
-  check("notice questId: \"Main Quest selesai: <judul>\" + daftar hadiah dari QUEST_CATALOG",
-    /Main Quest selesai: Menembus Labirin Lantai 10/.test(n2.text || "") && /500 Koin/.test(n2.text || "") && /Ramuan Embun Padang x3/.test(n2.text || ""), n2);
+  check("notice questId: \"Quest utama selesai\", judul, dan daftar hadiah dari QUEST_CATALOG",
+    /Quest utama selesai\s*Menembus Labirin Lantai 10/.test(n2.text || "") && /Koin\s*\+500/.test(n2.text || "") && /Ramuan Embun Padang\s*3/.test(n2.text || ""), n2);
   await page.click("#story-notice");
   await page.waitForTimeout(200);
   const n3 = await H(() => ({ gone: !document.getElementById("story-notice"), boxShown: getComputedStyle(document.getElementById("story-box")).display !== "none",
@@ -391,7 +391,7 @@ function installHarness() {
   const t6b = await H(async () => {
     const r = { n: 0, info: null };
     Cerita.play("_t4c", "defeat", (info) => { r.n += 1; r.info = info; });
-    await new Promise((ok) => setTimeout(ok, 500));
+    for (let i = 0; i < 80 && !r.n; i++) await new Promise((ok) => setTimeout(ok, 100)); // layar hitam Mundur (P0 8.10) tampil 3 detik lebih dulu
     const soft = { n: 0, info: null };
     Cerita.play("_t4c", "defeat_soft", (info) => { soft.n += 1; soft.info = info; });
     await new Promise((ok) => setTimeout(ok, 400));

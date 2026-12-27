@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname, "..");
 const SHOTS = process.argv[2] ? path.resolve(process.argv[2]) : "";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".png": "image/png", ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".mp4": "video/mp4" };
 const J = JSON.stringify, KEY = "aeterna_pwa_save_v3", PWA = "aeterna_pwa_settings";
-const BUILD = "v3.13-88";
+const V = require("./bantu_uji_umum.js"), BUILD = V.BUILD; // yang harus tampil di judul dan Tentang
 let fails = 0, total = 0, browser, base, goodSave;
 
 function serve() {
@@ -235,7 +235,7 @@ const sections = {
     check("Tanpa save = title_1; flag menyala = entri terakhir; file tidak ada = title_1", /title_1/.test(a) && /plains_road/.test(b) && /title_1/.test(c), [a, b, c]);
     t = await open(Object.assign({ mayFail: /title_logo/, route: (pg) => pg.route("**/title_logo.webp", (q) => q.fulfill({ status: 404 })) }, z));
     const txt = (await t.page.locator("#title-logo").innerText()).split(/\n+/).map((x) => x.trim()).filter(Boolean), bad = await t.ev(layout);
-    check("Logo tidak ada: tulisan biasa", J(txt) === J(["MENARA", "AETERNA", "SERATUS LANTAI", "SATU KALI KESEMPATAN"]) && !bad.length, [txt, bad]);
+    check("Logo tidak ada: tulisan biasa", J(txt) === J(["MENARA", "AETERNA", "Seratus lantai. Satu kali kesempatan."]) && !bad.length, [txt, bad]);
     return t;
   },
 
@@ -281,7 +281,7 @@ const sections = {
       } catch (e) { check(name + " selesai", false, String(e).slice(0, 400)); }
     }
   }
-  check("BUILD " + BUILD, fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "' + BUILD + '";'));
+  check("BUILD sah, minimal v3.13-88", V.buildMin(88));
   console.log("\nHasil: " + (total - fails) + "/" + total + " lulus.");
   await browser.close(); srv.close();
   process.exit(fails ? 1 : 0);
