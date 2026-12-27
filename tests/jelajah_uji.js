@@ -36,10 +36,14 @@ function startServer() {
 
 // ---------------------------------------------------------------------------- Alat di halaman (window.__p)
 function installTools() {
-  const P = window.__p = { toasts: [] };
+  const P = window.__p = { toasts: [], labels: [] };
   const sleep = P.sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const toast = UI.toast;
   UI.toast = (m, t) => { P.toasts.push(String(m)); toast(m, t); };
+  // Label barang di atas kepala Sora (P0 5.9f) menggantikan toast kilauan dan peti.
+  const loot = UI.lootLabels, full = UI.bagFullLabel;
+  UI.lootLabels = (list, o) => { list.forEach((l) => P.labels.push(l.name + " x" + l.qty)); loot(list, o); };
+  UI.bagFullLabel = () => { P.labels.push("Tas penuh"); full(); };
   Cerita.trigger = (e, done) => { if (done) done({ played: false }); };
   P.W = () => Sistem.state.world;
   P.fresh = () => { Sistem.newGame("STANDARD"); Sistem.save(); };
@@ -122,7 +126,7 @@ async function openGame(browser, base, size, errors, scale) {
 // ---------------------------------------------------------------------------- 1. Penyimpanan
 async function partSave(g) {
   console.log("1. Penyimpanan (world.exploredMaps)");
-  check("BUILD v3.13-81", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-81";'));
+  check("BUILD sah, minimal v3.13-81", require("./bantu_uji_umum.js").buildMin(81));
   let r = await g.ev(() => {
     __p.fresh();
     const out = { ver: Sistem.state.meta.version, fresh: JSON.stringify(__p.W().exploredMaps), time: __p.W().timeOfDay, empty: Sistem.getExplored("floor_1") };
@@ -345,34 +349,34 @@ async function partMinimap(g) {
 async function partGlint(g) {
   console.log("3. Kilauan (objek MATERIAL)");
   let r = await g.ev(async () => {
-    __p.fresh(); const out = {}, inv = () => Sistem.state.inventory, use = async (id) => { __p.toasts.length = 0; Roaming._test.useObject(id); await __p.free(); };
+    __p.fresh(); const out = {}, inv = () => Sistem.state.inventory, use = async (id) => { __p.toasts.length = __p.labels.length = 0; Roaming._test.useObject(id); await __p.free(); };
     const count = () => ({ coins: __p.W().coins, potion: inv().bag.potion || 0, u: inv().materials.mat_z1_u || 0, gear: inv().gearBag.length });
     // materialId + qty di Lantai 1 (ID lama tetap).
     await __p.go({ mapId: "floor_1", spawn: { col: 14, row: 60, dir: "UP" } }); await __p.sleep(120);
     out.label = document.getElementById("btn-roam-act").textContent; out.seen = __p.obj("obj_mat_f1_1").visible;
-    let a = count(); document.getElementById("btn-roam-act").click(); await __p.free(); let b = count();
-    out.mat = [b.u - a.u, __p.toasts.slice(-1)[0], __p.obj("obj_mat_f1_1").visible, Sistem.isObjectUsed("floor_1", "obj_mat_f1_1")];
+    let a = count(); __p.labels.length = 0; document.getElementById("btn-roam-act").click(); await __p.free(); let b = count();
+    out.mat = [b.u - a.u, __p.labels.slice(), __p.obj("obj_mat_f1_1").visible, Sistem.isObjectUsed("floor_1", "obj_mat_f1_1")];
     await use("obj_mat_f1_1").catch(() => 0); await __p.go({ mapId: "floor_1" }); out.once = __p.obj("obj_mat_f1_1").visible;
     // Isian loot di peta uji: koin + potion.
     const T = AeternaMaps.test_obj.objects.find((o) => o.id === "mat_test_obj_loot"), keep = T.loot;
     inv().bag.potion = 10; await __p.go({ mapId: "test_obj" }); a = count(); await use("mat_test_obj_loot"); b = count();
-    out.fullItem = [JSON.stringify(a) === JSON.stringify(b), __p.toasts.slice(), __p.obj("mat_test_obj_loot").visible, __p.obj("mat_test_obj_loot").solid, Sistem.isObjectUsed("test_obj", "mat_test_obj_loot")];
+    out.fullItem = [JSON.stringify(a) === JSON.stringify(b), __p.labels.slice(), __p.obj("mat_test_obj_loot").visible, __p.obj("mat_test_obj_loot").solid, Sistem.isObjectUsed("test_obj", "mat_test_obj_loot")];
     inv().bag.potion = 9; a = count(); await use("mat_test_obj_loot"); b = count();
-    out.loot = [b.coins - a.coins, b.potion - a.potion, __p.toasts.slice(), __p.obj("mat_test_obj_loot").visible, Sistem.isObjectUsed("test_obj", "mat_test_obj_loot")];
+    out.loot = [b.coins - a.coins, b.potion - a.potion, __p.labels.slice(), __p.obj("mat_test_obj_loot").visible, Sistem.isObjectUsed("test_obj", "mat_test_obj_loot")];
     // Gear dengan 12 slot terisi, lalu koin + material dengan tas penuh.
     while (inv().gearBag.length < 12) Sistem.grantLoot({ gear: ["wpn_z1_c_sword"] }, "SCRIPT");
     out.slots = inv().gearBag.length;
     T.loot = { gear: ["wpn_z1_c_sword"], coins: 5 }; await __p.go({ mapId: "floor_1" }); await __p.go({ mapId: "test_obj" }); a = count(); await use("mat_test_obj_loot"); b = count();
-    out.fullGear = [JSON.stringify(a) === JSON.stringify(b), __p.toasts.slice(), __p.obj("mat_test_obj_loot").visible];
+    out.fullGear = [JSON.stringify(a) === JSON.stringify(b), __p.labels.slice(), __p.obj("mat_test_obj_loot").visible];
     T.loot = { coins: 40, materials: [{ id: "mat_z1_u", qty: 2 }] }; await __p.go({ mapId: "floor_1" }); await __p.go({ mapId: "test_obj" }); a = count(); await use("mat_test_obj_loot"); b = count();
     out.always = [b.coins - a.coins, b.u - a.u, __p.obj("mat_test_obj_loot").visible];
     T.loot = keep;
     return out;
   });
   check("Tombol aksi berlabel \"Ambil\"", r.label === "Ambil" && r.seen, r);
-  check("materialId + qty: masuk, tercatat, tidak muncul lagi sesudah peta dimulai ulang", r.mat[0] === 1 && /^Mendapat .*Bijih Besi Padang/.test(r.mat[1]) && r.mat[2] === false && r.mat[3] && r.once === false, r);
+  check("materialId + qty: masuk, tercatat, tidak muncul lagi sesudah peta dimulai ulang", r.mat[0] === 1 && J(r.mat[1]) === '["Bijih Besi Padang x1"]' && r.mat[2] === false && r.mat[3] && r.once === false, r);
   check("Loot tidak muat (potion 10): \"Tas penuh\", kilauan tetap, tidak ada yang masuk", r.fullItem[0] && J(r.fullItem[1]) === '["Tas penuh"]' && r.fullItem[2] && r.fullItem[3] && !r.fullItem[4], r.fullItem);
-  check("Loot sesudah ada tempat: koin dan potion masuk, kilauan hilang dan tercatat", r.loot[0] === 35 && r.loot[1] === 1 && r.loot[2].length === 1 && r.loot[3] === false && r.loot[4], r.loot);
+  check("Loot sesudah ada tempat: koin dan potion masuk, kilauan hilang dan tercatat", r.loot[0] === 35 && r.loot[1] === 1 && J(r.loot[2]) === '["Koin x35","Ramuan Embun Padang x1"]' && r.loot[3] === false && r.loot[4], r.loot);
   check("Loot gear dengan 12 slot terisi: \"Tas penuh\", koinnya pun tidak diambil", r.slots === 12 && r.fullGear[0] && J(r.fullGear[1]) === '["Tas penuh"]' && r.fullGear[2], r.fullGear);
   check("Koin dan material selalu muat walau tas penuh", J(r.always) === "[40,2,false]", r.always);
 

@@ -109,6 +109,7 @@ function installTools() {
   const base = "http://127.0.0.1:" + srv.address().port + "/";
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await require("./bantu_uji_umum.js").kendaliKetuk(page);
   const errors = [];
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   const missing = new Set();
@@ -439,7 +440,7 @@ function installTools() {
   check("Pemandu lantai lama Zona 1 tidak menyebut pintu dungeon", f9.length > 0 && f9.every((t) => /Jalur utara menuju tangga naik\.$/.test(t)), f9);
 
   // zone2_tiles.png (desa Zona 2, hanya dibuka untuk pembanding di bagian G) memang belum ada di repo.
-  const lost = [...missing].filter((x) => !/zone2_tiles/.test(x));
+  const lost = [...missing].filter((x) => !/zone2_tiles/.test(x) && !/zone1_tiles/.test(x)); // zone1_tiles dihapus di TU-8 (P0 1.1), hanya diminta generator lama yang di atas sengaja dipaksa
   check("Semua gambar yang diminta ada (tanpa 404)", !lost.length, lost);
   check("Tanpa galat atau peringatan konsol", !errors.length, errors.slice(0, 5));
   await browser.close();

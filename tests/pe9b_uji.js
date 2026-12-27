@@ -409,6 +409,7 @@ async function partPage(ids) {
   const { chromium } = require("playwright");
   const srv = await startServer(), browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" }), errors = [];
+  await require("./bantu_uji_umum.js").kendaliKetuk(page);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Service Worker/.test(m.text())) errors.push(m.text()); });
   await page.goto("http://127.0.0.1:" + srv.address().port + "/");
@@ -478,7 +479,7 @@ async function partPage(ids) {
 
   console.log("\nH6. Kilauan dan bahan");
   for (const id of ids) {
-    r = await ev(async ([map, flags, l]) => { const P = __p, out = []; await P.open(map, flags); for (const id of l) { await P.near(map, id); P.toasts.length = 0; Roaming._test.useObject(id); await P.settle(); out.push([id, Sistem.isObjectUsed(map, id), P.toasts.filter((t) => /^Mendapat /.test(t)).length]); } return out; }, [id, flagsOf(id), listOf(id, "MATERIAL").map((o) => o.id)]);
+    r = await ev(async ([map, flags, l]) => { const P = __p, out = []; await P.open(map, flags); for (const id of l) { await P.near(map, id); P.loot.length = 0; Roaming._test.useObject(id); await P.settle(); out.push([id, Sistem.isObjectUsed(map, id), P.loot.length]); } return out; }, [id, flagsOf(id), listOf(id, "MATERIAL").map((o) => o.id)]);
     check(id + ": " + r.length + " titik diambil sekali", r.length === (FLOORS[id] ? 7 : 2) && r.every((x) => x[1] === true && x[2] === 1), r);
   }
 

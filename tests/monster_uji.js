@@ -73,6 +73,7 @@ function installTools() {
 async function openGame(b, scale, seed) {
   const srv = await startServer();
   const page = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: scale || 1, serviceWorkers: "block" });
+  await require("./bantu_uji_umum.js").kendaliKetuk(page);
   if (seed) await page.addInitScript((t) => { const real = Date.now; Date.now = () => t; window.addEventListener("load", () => { Date.now = real; }); }, seed);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -87,7 +88,7 @@ async function openGame(b, scale, seed) {
 // ---------------------------------------------------------------------------- 1. Gerak
 async function partMove(g) {
   console.log("1. Santai, mengejar, pulang");
-  check("BUILD v3.13-81", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-81";'));
+  check("BUILD sah, minimal v3.13-81", require("./bantu_uji_umum.js").buildMin(81));
   const r = await g.ev(async () => {
     const M = __m, out = {}; M.fresh();
     // Santai: pemain di sudut (jauh); kawanan di tengah kotak benda terlarang.
@@ -195,7 +196,7 @@ async function partBattle(g) {
     out.types = [await enc("FLOOR", 2), await enc("MINI_DUNGEON", 3), await enc("LABYRINTH", 10), await enc("FLOOR", 4, { arenaId: "z1_forest" }), await enc("FLOOR", 4, { arenaId: "z1_forest", objects: [M.wolf({ guard: true, arenaId: "z1_boss" })] })];
     // Labirin: checkpoint Safe Spot aktif = monster hilang di peta itu.
     M.map("test_mon", { mapType: "LABYRINTH", floor: 10, objects: [M.wolf({ guard: true }), { id: "s1", type: "SAFE_SPOT", col: 3, row: 3 }] });
-    await M.go({ mapId: "test_mon" }); out.lab = [M.mon().visible]; M.R.useObject("s1"); await M.sleep(200); await M.free(); out.lab.push(M.mon().visible, M.W().checkpoint.mapId);
+    await M.go({ mapId: "test_mon" }); out.lab = [M.mon().visible]; M.R.useObject("s1"); await M.sleep(200); UI.closeModal(); /* pilih ulang party: Batal */ await M.free(); out.lab.push(M.mon().visible, M.W().checkpoint.mapId);
     // Flag, isian tidak sah, lebih dari 3.
     M.map("test_mon", { objects: [M.wolf({ showFlag: "UJI_A" }), M.wolf({ id: "m2", hideFlag: "UJI_A" }), M.wolf({ id: "m3", enemies: [{ speciesId: "tidak_ada" }] }), M.wolf({ id: "m4", enemies: undefined })] });
     await M.go({ mapId: "test_mon" }); const vis = () => M.R.actors().map((a) => a.id + ":" + a.visible).join(); out.flag = [vis()]; Sistem.setFlag("UJI_A", true); Roaming.pause(); Roaming.resume(); out.flag.push(vis());

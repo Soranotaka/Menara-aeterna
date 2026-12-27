@@ -133,9 +133,13 @@ function partD1() {
   while (q.length) { const k = q.pop(); if (seen.has(k) || !ARC[k]) continue; seen.add(k); ARC[k].forEach((c) => q.push(...next(c))); }
   check("Semua " + ids.length + " adegan terjangkau dari intro atau pemicu", seen.size === ids.length, ids.filter((k) => !seen.has(k)));
 
-  const got = TRIGGERS.map((t) => [t.arc, t.sceneId, t.event, J(Object.entries(t.match).sort()), t.reqFlag || null, t.once !== false]);
+  // Delapan adegan permintaan Sesepuh (side quest, ditambah sesudah TU-5) diperiksa isinya di sesepuh_uji.js.
+  const SQ = /^z1_f\d+_sq_\w+_(ambil|lapor)$/;
+  check("Pemicu tambahan hanya 8 adegan permintaan Sesepuh", J(TRIGGERS.map((t) => t.sceneId).filter((k) => SQ.test(k))) === J(["f2_sq_slime", "f3_sq_sentinel", "f3_sq_lair", "f4_sq_wolf"].flatMap((k) => ["z1_" + k + "_ambil", "z1_" + k + "_lapor"])) &&
+    ids.filter((k) => SQ.test(k)).length === 8, TRIGGERS.map((t) => t.sceneId).filter((k) => SQ.test(k)));
+  const got = TRIGGERS.filter((t) => !SQ.test(t.sceneId)).map((t) => [t.arc, t.sceneId, t.event, J(Object.entries(t.match).sort()), t.reqFlag || null, t.once !== false]);
   const want = SPEC.map(([s, e, m, r, o]) => ["arc1", s, e, J(Object.entries(m).sort()), r || null, o !== false]);
-  check("Tepat 36 pemicu, urutan dan isinya sama dengan kartu", want.length === 36 && J(got) === J(want), got.filter((g, i) => J(g) !== J(want[i])));
+  check("Selain itu tepat 36 pemicu, urutan dan isinya sama dengan kartu", want.length === 36 && J(got) === J(want), got.filter((g, i) => J(g) !== J(want[i])));
 
   const raw = J(ARC);
   check("Tidak ada isian stress atau reward", !/"stress"|"reward"|"type":"reward"/.test(raw));
@@ -178,7 +182,7 @@ function partD1() {
   check("Setiap quest START punya COMPLETE atau autoComplete (kecuali mq_z1_ascend_f6)", !open.length && act("START").concat(act("COMPLETE")).every((q) => QUESTS[q]), open);
 
   const counts = {}; ids.forEach((k) => { counts[k] = ARC[k].filter((c) => c.type === "narasi" || c.type === "dialog").length; });
-  const diff = [...new Set(ids.concat(Object.keys(LINES)))].filter((k) => counts[k] !== LINES[k]);
+  const diff = [...new Set(ids.concat(Object.keys(LINES)))].filter((k) => counts[k] !== (SQ.test(k) ? 6 : LINES[k]));
   check("Jumlah baris narasi/dialog per adegan sama dengan naskah (total " + ids.reduce((n, k) => n + counts[k], 0) + ")", !diff.length, diff.map((k) => [k, counts[k], LINES[k]]));
 }
 
@@ -211,7 +215,7 @@ function installTools() {
     const btn = (id) => document.querySelector("#battle-actions #" + id);
     if (btn("battle-retry")) {
       if (P.plan.retry) { P.plan.retry--; b.retried = (b.retried || 0) + 1; btn("battle-retry").click(); }
-      else { b.outcome = "DEFEAT"; btn("battle-withdraw").click(); await sleep(150); }
+      else { b.outcome = "DEFEAT"; btn("battle-withdraw").click(); await sleep(150); const y = document.querySelector("#panel-confirm .btn.primary"); if (y) y.click(); }
       return;
     }
     if (!T.B || !T.B.active || T.B.phase === "ENDED") return;
@@ -273,6 +277,9 @@ function installTools() {
         document.getElementById("story-box").click();
         continue;
       }
+      // Panel hasil menang (P0 5.9f) diketuk seperti pemain; laga besar (mini bos, bos) menunggu ketukan.
+      const won = document.getElementById("battle-result");
+      if (won) { calm = 0; await sleep(120); won.click(); continue; }
       if (scr === "BATTLE") { calm = 0; await fight(); continue; }
       if (scr === "TOWN") { if (++calm > 12) return "town"; continue; }
       if (scr === "ROAMING") {
@@ -335,6 +342,7 @@ function installTools() {
     throw new Error("syarat buruan tidak tercapai");
   };
   P.newGame = async (mode, opts) => {
+    document.querySelector('#new-tutorial [data-tutorial="OFF"]').click();
     document.getElementById(mode === "IRONMAN" ? "btn-new-ironman" : "btn-new-standard").click();
     return P.settle(opts);
   };
@@ -405,6 +413,8 @@ function startServer() {
 async function openGame(browser, base, errors, steps) {
   const list = steps || STEPS;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: "block" });
+  // Uji ini berjalan dengan mengetuk peta: cara gerak TAP (bawaan sekarang JOYSTICK). Tutorial punya ujinya sendiri.
+  await ctx.addInitScript(() => { if (!localStorage.getItem("aeterna_pwa_settings")) localStorage.setItem("aeterna_pwa_settings", JSON.stringify({ moveControl: "TAP", tutorial: false })); });
   const page = await ctx.newPage();
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Failed to load resource|ERR_|AudioContext|Service Worker registration blocked/.test(m.text())) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
@@ -563,7 +573,7 @@ async function partD3(browser, base) {
   const e3 = [], r = await openGame(browser, base, e3);
   const rrun = (a, b) => r.run(stepIndex(a), stepIndex(b));
   // 1) di tengah intro (baris kedua).
-  await r.ev(() => { document.getElementById("btn-new-standard").click(); });
+  await r.ev(() => { document.querySelector('#new-tutorial [data-tutorial="OFF"]').click(); document.getElementById("btn-new-standard").click(); });
   await r.ev(async () => { await new Promise((ok) => setTimeout(ok, 300)); });
   await r.reload();
   s = await r.snap();

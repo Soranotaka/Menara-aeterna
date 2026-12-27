@@ -191,7 +191,7 @@ async function openGame() {
   page.on("requestfailed", (r) => bad.push("FAILED " + r.url().replace(base, "")));
   await page.goto(base + "index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
-  await page.click("#btn-new-standard");
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard");
   await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
   // Simulasi sinkron ribuan laga menumpuk simpul audio (belasan GB): suara dimatikan di halaman uji.
   await page.evaluate(() => { window.AudioFX = Object.assign({}, window.AudioFX, { playSFX() {}, playBGM() {} }); });

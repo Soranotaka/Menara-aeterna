@@ -42,13 +42,17 @@ function installTools() {
       if (f()) { clearInterval(t); ok(); } else if (Date.now() - t0 > 12000) { clearInterval(t); no(new Error("lama: " + what)); }
     }, 15);
   });
-  const P = window.__p = { wait, events: [], toasts: [], encs: [], quest: [], outcome: "WIN", played: null };
+  const P = window.__p = { wait, events: [], toasts: [], labels: [], encs: [], quest: [], outcome: "WIN", played: null };
   Cerita.trigger = (e, done) => { P.events.push(Object.assign({}, e)); setTimeout(() => done({ played: P.played === e.type }), 0); };
   Cerita.checkQuestTriggers = (done) => setTimeout(() => done({ played: false }), 0);
   Tempur.start = (enc, onFinish) => { P.encs.push(enc); const o = P.outcome; setTimeout(() => onFinish({ outcome: o, expTotal: 0, coinsTotal: 0, drops: [] }, null), 0); };
   const toast0 = UI.toast;
   UI.toast = (m, t) => { P.toasts.push(String(m)); toast0(m, t); };
-  P.clear = () => { P.events.length = 0; P.toasts.length = 0; P.encs.length = 0; };
+  // Label barang di peta (P0 5.9f) menggantikan toast "Peti dibuka" dan "Tas penuh".
+  const loot0 = UI.lootLabels, full0 = UI.bagFullLabel;
+  UI.lootLabels = (list, o) => { P.labels.push(...list.map((l) => l.name)); loot0(list, o); };
+  UI.bagFullLabel = () => { P.labels.push("Tas penuh"); full0(); };
+  P.clear = () => { P.events.length = 0; P.toasts.length = 0; P.labels.length = 0; P.encs.length = 0; };
   // FIX-3: kotak quest ditutup seperti pemain mengetuk "Lanjut".
   setInterval(() => { const b = document.getElementById("btn-quest-ok"); if (b) b.click(); }, 50);
   // FIX-3: balon obrolan diketuk sampai tertutup; kembalikan baris "Nama: teks".
@@ -99,6 +103,7 @@ function installTools() {
   const base = "http://127.0.0.1:" + srv.address().port + "/";
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await require("./bantu_uji_umum.js").kendaliKetuk(page);
   const errors = [];
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
@@ -175,10 +180,10 @@ function installTools() {
     ], { npcs: [{ id: "n1", col: 3, row: 9, name: "Warga", talk: ["Baris satu.", "Baris dua."] }, { id: "n2", col: 5, row: 9, name: "Lain", fallbackText: "Cadangan." }] });
     await P.go({ mapId: "floor_3" });
     st().inventory.bag.potion = 9; const c0 = st().world.coins;
-    await P.use("c1"); out.full = [P.obj("c1").opened, P.toasts.includes("Tas penuh"), st().world.coins - c0, Sistem.isObjectUsed("floor_3", "c1")];
+    await P.use("c1"); out.full = [P.obj("c1").opened, P.labels.includes("Tas penuh"), st().world.coins - c0, Sistem.isObjectUsed("floor_3", "c1")];
     st().inventory.bag.potion = 0; P.clear(); await P.use("c1");
     out.loot = [P.obj("c1").opened, st().world.coins - c0, st().inventory.bag.potion, st().inventory.materials.mat_z1_e, st().inventory.gearBag.map((g) => g.baseId), Sistem.isObjectUsed("floor_3", "c1")];
-    out.lootToast = P.toasts.find((t) => /^Peti dibuka/.test(t));
+    out.lootToast = P.labels.join(", ");
     const c1 = st().world.coins; await P.use("c2"); out.oldChest = [st().world.coins - c1, st().inventory.bag.potion];
     const m = Object.assign({}, st().inventory.materials); P.clear(); await P.use("m1");
     out.mat = [st().inventory.materials.mat_z1_l - m.mat_z1_l, P.obj("m1").visible, P.obj("m1").solid];
@@ -196,7 +201,7 @@ function installTools() {
     P.map("labyrinth_l10", "LABYRINTH", 10, [{ id: "down", type: "STAIRS_DOWN", col: 9, row: 2 }]); await P.go({ mapId: "labyrinth_l10" }); await P.use("down"); out.downLab = Roaming.getState().mapId;
     return out;
   });
-  check("CHEST loot, tas penuh: tetap tertutup, toast \"Tas penuh\", tidak ada yang diambil", J(b1.full) === J([false, true, 0, false]), b1.full);
+  check("CHEST loot, tas penuh: tetap tertutup, label \"Tas penuh\", tidak ada yang diambil", J(b1.full) === J([false, true, 0, false]), b1.full);
   check("CHEST loot: koin, barang, material, dan Jimat masuk; Rare biasa dibuang; tercatat terpakai", J(b1.loot) === J([true, 70, 2, 1, ["acc_z1_r_gema"], true]) && /Jimat Gema Sunyi/.test(b1.lootToast), b1);
   check("CHEST lama tanpa loot tetap seperti sebelumnya (45 koin + 1 potion)", J(b1.oldChest) === J([45, 3]), b1.oldChest);
   check("MATERIAL materialId + qty; titik habis hilang dan tidak solid", J(b1.mat) === J([4, false, false]), b1.mat);

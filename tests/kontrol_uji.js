@@ -133,7 +133,7 @@ async function main() {
   const src = ["index.html", "style.css", "js/roaming.js"].map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n");
   check("Tanpa sisa sebutan dpad / data-dir di kode", !/dpad|d-pad|data-dir/i.test(src));
   check("Area kosong bilah bawah tembus ke peta", await ev(() => document.elementFromPoint(60, innerHeight - 30).id === "roaming-canvas"));
-  check("BUILD v3.13-84", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-84";'));
+  check("BUILD sah, minimal v3.13-84", require("./bantu_uji_umum.js").buildMin(84));
 
   // ---------------------------------------------------------------- 2 dan 5
   for (const [name, cfg] of [["bertingkat", TOWN], ["lama", LEGACY]]) {

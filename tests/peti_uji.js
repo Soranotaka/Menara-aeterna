@@ -34,15 +34,19 @@ function serve() {
 // Alat uji di halaman (window.__u).
 function helpers() {
   const T = Tempur._test, wait = (f, what) => new Promise((ok, no) => { const t0 = Date.now(); const t = setInterval(() => { if (f()) { clearInterval(t); ok(); } else if (Date.now() - t0 > 12000) { clearInterval(t); no(new Error("lama: " + what)); } }, 15); });
-  const P = window.__u = { T, wait, events: [], toasts: [], sfx: 0, applied: [], drops: null };
+  const P = window.__u = { T, wait, events: [], toasts: [], labels: [], sfx: 0, applied: [], drops: null };
   P.sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   Cerita.trigger = (e, done) => { P.events.push(e.type + ":" + (e.objectId || e.mapId || "")); setTimeout(() => done({ played: false }), 0); };
   Cerita.checkQuestTriggers = (done) => setTimeout(() => done({ played: false }), 0);
   const toast = UI.toast; UI.toast = (m, t) => { P.toasts.push(String(m)); toast(m, t); };
+  // Label barang di peta (P0 5.9f) menggantikan toast "Peti dibuka" dan "Tas penuh". P.labels = satu isian per kemunculan.
+  const loot = UI.lootLabels, full = UI.bagFullLabel;
+  UI.lootLabels = (l, o) => { P.labels.push("isi:" + l.map((x) => x.kind).sort().join()); loot(l, o); };
+  UI.bagFullLabel = () => { P.labels.push("Tas penuh"); full(); };
   const apply = Sistem.applyBattleResult;
   Sistem.applyBattleResult = function (r) { P.applied.push(r.outcome); if (P.drops && r.outcome === "WIN") r.drops = (r.drops || []).concat(P.drops); return apply.apply(this, arguments); };
   setInterval(() => { const b = document.getElementById("btn-quest-ok"); if (b) b.click(); }, 50);
-  P.clear = () => { P.events.length = P.toasts.length = P.applied.length = 0; };
+  P.clear = () => { P.events.length = P.toasts.length = P.labels.length = P.applied.length = 0; };
   P.used = (id, m) => Sistem.isObjectUsed(m || Roaming.getState().mapId, id);
   P.obj = (id) => Roaming.getMapInfo().objects.find((o) => o.id === id);
   P.at = () => { const p = Roaming.getPosition(); return [p.col, p.row].join(); };
@@ -61,7 +65,7 @@ function helpers() {
   P.battle = async (sid) => { await wait(() => T.B.active && T.B.phase !== "ENDED" && T.B.sessionId !== sid, "laga mulai"); T.manual(true); return T.B.sessionId; };
   P.win = () => { for (let i = 0; i < 12 && T.B.active && T.B.phase !== "ENDED"; i++) { T.B.actionSeq++; T.killEnemies(); } };
   P.lose = async () => { T.B.allies.slice().forEach((a) => { if (a.alive) T.damage(a, 9999999); }); if (T.B.active && T.B.phase !== "ENDED") T.nextTurn(); await wait(() => document.querySelector("#battle-actions #battle-retry"), "pilihan Ulangi/Mundur"); };
-  P.pick = (id) => document.querySelector("#battle-actions #" + id).click();
+  P.pick = (id) => { document.querySelector("#battle-actions #" + id).click(); if (id === "battle-withdraw") P.answer("Lanjutkan"); }; // Mundur ditanya sekali lagi (D121)
   P.foes = () => T.B.enemies.length;
   P.inv = () => { const s = Sistem.state; return JSON.stringify([s.world.coins, s.inventory.bag, s.inventory.materials, s.inventory.gearBag.length, s.roster.sora.exp, s.world.usedObjects]); };
   // Gambar yang digambar satu bingkai: [nama berkas, x tengah, y bawah]; penanda gulungan = kanvas 68x64.
@@ -82,7 +86,7 @@ function helpers() {
 
   console.log("0. Data");
   const d = await ev(() => { const m = AeternaMaps.test_obj, f = (id) => m.objects.find((o) => o.id === id); return { reach: Roaming.checkReachability("test_obj"), trap: f(TRAP), chest: f(CHEST), gate: f(GATE), rock: f(ROCK), official: ["floor_1", "floor_2", "floor_3", "floor_4", "floor_5"].map((k) => AeternaMaps[k].objects.filter((o) => o.chestId || o.mark === false || o.cover).length).join("") }; });
-  check("BUILD v3.13-81", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-81";'));
+  check("BUILD sah, minimal v3.13-81", require("./bantu_uji_umum.js").buildMin(81));
   check("test_obj: semua sel, tangga, dan objek tercapai", d.reach.ok, d.reach);
   check("test_obj: peti ber-loot + TRAP dua gelombang, gerbang md_z1_2, batu kosong berteks sama; di lantai hanya peti jebakan dan batu kosong kartu PE-9c yang memakainya",
     d.chest.loot && d.trap.chestId === CHEST && d.trap.waves.length === 2 && d.trap.insightReq === undefined && d.gate.mdId === "md_z1_2" && d.rock.prop === "z1_rock_l" && d.rock.mark === false && d.rock.lockedText === PLAIN && d.official === "00221", d);
@@ -98,14 +102,14 @@ function helpers() {
     out.no = [P.at(), P.inv() === i0, P.events.length, P.toasts.length, P.T.B.active, P.obj(CHEST).opened];
     await P.act(); UI.closeModal(); await P.free(); out.closed = [P.inv() === i0, P.events.length, P.T.B.active];
     // Tas penuh sebelum laga
-    Sistem.state.inventory.bag.potion = 10; P.clear(); await P.act(); out.full = [P.sheet(), P.toasts.slice(), P.T.B.active, P.events.length, Roaming.getState().hold, P.obj(CHEST).opened];
+    Sistem.state.inventory.bag.potion = 10; P.clear(); await P.act(); out.full = [P.sheet(), P.labels.slice(), P.T.B.active, P.events.length, Roaming.getState().hold, P.obj(CHEST).opened];
     return out;
   });
   check("Balon diam di 4 sel, tampil dalam 3 sel; peti tampil sebagai peti biasa", !a1.far && J(a1.near) === J(["5,25", BARK]) && a1.draw && a1.label === "Buka Peti", a1);
   check("TRAP peti tidak pernah tampil dan tidak ditemukan walau Insight tinggi", !a1.trap && J(a1.reveal) === "[false,0]", a1);
   check("Membuka peti: konfirmasi dengan teks bawaan, kendali ditahan", J(a1.ask) === J([CONFIRM, true]), a1.ask);
   check("Batal atau lembar ditutup: tidak terjadi apa-apa (tanpa event, toast, laga; peti tertutup)", J(a1.no) === J(["3,25", true, 0, 0, false, false]) && J(a1.closed) === "[true,0,false]", a1);
-  check("Tas penuh sebelum laga: toast \"Tas penuh\", tanpa konfirmasi dan tanpa laga", J(a1.full) === J([null, ["Tas penuh"], false, 0, false, false]), a1.full);
+  check("Tas penuh sebelum laga: label \"Tas penuh\", tanpa konfirmasi dan tanpa laga", J(a1.full) === J([null, ["Tas penuh"], false, 0, false, false]), a1.full);
 
   const a2 = await ev(async () => {
     const P = __u, out = {}, st = () => Sistem.state; await P.fresh({ col: 3, row: 25, dir: "LEFT" });
@@ -116,7 +120,7 @@ function helpers() {
     await P.lose(); P.pick("battle-retry"); sid = await P.battle(sid); out.retry = [P.foes(), st().roster.sora.hp, P.applied.length, P.used(TRAP), P.obj(CHEST).opened]; out.hp2 = hp2;
     P.win(); sid = await P.battle(sid); P.win(); await P.free();
     out.win = [P.applied.join(), P.used(TRAP), P.used(CHEST), P.obj(CHEST).opened, bag.potion - pot >= 1, st().world.coins - coins >= 80, P.at()];
-    out.ev = P.events.slice(); out.toast = P.toasts.filter((t) => /^Peti dibuka/.test(t)).length;
+    out.ev = P.events.slice(); out.toast = P.labels.filter((t) => /^isi:/.test(t)).length;
     await P.go({ col: 11, row: 29 }); await P.go({ col: 5, row: 25, dir: "LEFT" }); await P.sleep(100); out.quiet = P.bark(CHEST);
     return out;
   });
@@ -135,7 +139,7 @@ function helpers() {
     // Tas menjadi penuh karena drop
     await P.fresh({ col: 3, row: 25, dir: "LEFT" }); st().inventory.bag.potion = 9; P.drops = [{ type: "consumable", id: "potion", qty: 1 }];
     await P.act(); P.answer("Lanjutkan"); sid = await P.battle(); P.win(); await P.battle(sid); P.win(); await P.free(); P.drops = null;
-    out.drop = [P.used(TRAP), P.used(CHEST), P.obj(CHEST).opened, st().inventory.bag.potion, P.toasts.includes("Tas penuh")];
+    out.drop = [P.used(TRAP), P.used(CHEST), P.obj(CHEST).opened, st().inventory.bag.potion, P.labels.includes("Tas penuh")];
     Sistem.save(); Sistem.load(); await P.go({ col: 3, row: 25, dir: "LEFT" }); await P.act(); await P.free(); out.still = [P.sheet(), P.obj(CHEST).opened];
     st().inventory.bag.potion = 2; P.clear(); await P.act(); await P.free(); out.later = [P.sheet(), P.applied.length, P.obj(CHEST).opened, st().inventory.bag.potion];
     // Save lama: TRAP sudah terpakai = peti biasa. Peti sudah terbuka, TRAP belum = tanpa balon dan laga.
@@ -144,7 +148,7 @@ function helpers() {
     return out;
   });
   check("Mundur: DEFEAT sekali, peti dan TRAP tetap, konfirmasi muncul lagi", J(a3.out) === J(["DEFEAT", false, false, false, 0]) && a3.again, a3);
-  check("Tas penuh karena drop: TRAP terpakai, peti tetap tertutup dengan toast", J(a3.drop) === "[true,false,false,10,true]", a3.drop);
+  check("Tas penuh karena drop: TRAP terpakai, peti tetap tertutup dengan label \"Tas penuh\"", J(a3.drop) === "[true,false,false,10,true]", a3.drop);
   check("Sesudah itu peti dibuka TANPA laga (juga sesudah save dimuat ulang)", J(a3.still) === "[null,false]" && J(a3.later) === "[null,0,true,3]", a3);
   check("Save lama: TRAP terpakai = peti biasa; peti sudah terbuka = diam", J(a3.old) === "[null,null,true]" && J(a3.open) === "[null,true,true]", a3);
 

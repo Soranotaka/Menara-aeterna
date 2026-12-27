@@ -42,8 +42,13 @@ function helpers() {
   // Bos berhenti di gerbang fase (HP ditahan, sisa damage aksi itu hangus), jadi pukulan diulang sampai laga selesai.
   H.win = function () { for (let i = 0; i < 12 && T.B.active && T.B.phase !== "ENDED"; i++) { T.B.actionSeq++; T.killEnemies(); } };
   H.btn = (id) => document.querySelector("#battle-actions #" + id);
+  // Mundur ditanya sekali lagi (D121): dijawab Lanjutkan.
+  H.yes = () => { const y = [...document.querySelectorAll("#panel-confirm button")].find((b) => b.textContent === "Lanjutkan"); if (y) y.click(); };
+  H.withdraw = () => { H.btn("battle-withdraw").click(); H.yes(); };
   H.choice = () => wait(() => H.btn("battle-retry") && H.btn("battle-withdraw"), "pilihan Ulangi/Mundur");
-  H.done = () => wait(() => H.finished.length, "onFinish");
+  // Panel hasil menang (P0 5.9f): laga bos menunggu ketukan.
+  const tapWon = () => { const w = document.getElementById("battle-result"); if (w) w.click(); };
+  H.done = () => wait(() => { tapWon(); return H.finished.length; }, "onFinish");
   H.sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   H.shape = () => { const B = T.B; return JSON.stringify({ e: B.enemies.map((e) => [e.name, e.hp, e.maxHp, e.breakGauge, e.maxBreak, e.slots, e.broken, e.brokenCount, e.phaseTriggered, e.pushLocked, e.actionStreak, e.telegraph, e.buffs.length]),
     a: B.allies.map((a) => [a.id, a.hp, a.fp, a.cooldowns, a.buffs.length, a.ailments.length]), tok: B.ctbTokens.map((t) => [t.unit.name, t.tokenIdx === undefined ? 0 : t.tokenIdx].join()).sort(), g: B.supportGauge, turn: B.turnCount, st: B.singleStreak }); };
@@ -110,7 +115,7 @@ function helpers() {
     H.fresh(); st().roster.toma.ailments = [{ type: "BLEED", turns: 3 }];
     const g0 = H.gains();
     H.fight(); H.lose(); await H.choice();
-    const b = H.btn("battle-withdraw"); b.click(); b.click(); await H.done(); await H.sleep(200);
+    const b = H.btn("battle-withdraw"); b.click(); b.click(); H.yes(); await H.done(); await H.sleep(200);
     const r = st().roster;
     Object.assign(out, { applied: H.applied.slice(), fin: H.finished.map((x) => x[0]), info: H.finished[0][1], gains: H.gains() === g0,
       half: ["sora", "toma"].every((id) => r[id].hp === Math.ceil(r[id].maxHp * 0.5) && r[id].fp === Math.ceil(r[id].maxFp * 0.5)), ail: r.toma.ailments.length, active: H.T.B.active });
@@ -122,13 +127,13 @@ function helpers() {
   console.log("4. Mode dan jenis laga");
   const s4 = await ev(async () => {
     const H = __r, out = {};
-    H.fresh("IRONMAN"); H.fight(); H.lose(); await H.choice(); out.before = true; H.btn("battle-withdraw").click(); await H.done(); out.beforeInfo = [H.finished[0][0], H.finished[0][1].gameOver, !!Sistem.state];
+    H.fresh("IRONMAN"); H.fight(); H.lose(); await H.choice(); out.before = true; H.withdraw(); await H.done(); out.beforeInfo = [H.finished[0][0], H.finished[0][1].gameOver, !!Sistem.state];
     const none = async (extra, prep) => { H.fresh(); if (prep) prep(); H.fight(extra); H.lose(); await H.done(); return [H.finished.length, H.finished[0][0], H.applied.length, !!H.btn("battle-retry")]; };
     out.none = await none({ retry: "NONE" }); out.soft = await none({ softLose: true });
     out.duel = await none({ isBoss: false, duel: { limitPct: 0 }, enemies: [{ speciesId: "mon_z1_raider", tier: "MINI_BOSS", level: 3 }] });
     H.fresh(); H.fight({ retry: "CALLER" }); H.lose(); await H.choice(); H.btn("battle-retry").click();
     out.caller = [J2(H.finished), H.applied.length, H.T.B.active]; function J2(x) { return JSON.stringify(x); }
-    H.fresh(); H.fight({ retry: "CALLER" }); H.lose(); await H.choice(); H.btn("battle-withdraw").click(); await H.done();
+    H.fresh(); H.fight({ retry: "CALLER" }); H.lose(); await H.choice(); H.withdraw(); await H.done();
     out.callerOut = [H.finished[0][0], H.applied.slice()];
     H.fresh("IRONMAN"); Sistem.setFlag("PERMADEATH_ANNOUNCED", true); H.fight(); H.lose(); await H.done();
     out.after = [H.finished[0][0], H.finished[0][1].gameOver, !!Sistem.state, !!H.btn("battle-retry")];
@@ -164,12 +169,12 @@ function helpers() {
     H.fresh(); UI.switchScreen("ROAMING"); Roaming.start({ zone: 1, mapId: "test_obj", spawn: "default" }); await free(); H.clear();
     const g1 = H.gains();
     Roaming._test.useObject("trap_test_obj_wave", { stepped: true }); await battle(); T.manual(true);
-    sid = T.B.sessionId; H.win(); await battle(sid); T.manual(true); H.lose(); await H.choice(); H.btn("battle-withdraw").click(); await free();
+    sid = T.B.sessionId; H.win(); await battle(sid); T.manual(true); H.lose(); await H.choice(); H.withdraw(); await free();
     out.out = { applied: H.applied.slice(), gains: H.gains() === g1, used: Sistem.isObjectUsed("test_obj", "trap_test_obj_wave"), map: Roaming.getState().mapId, hp: st().roster.sora.hp === Math.ceil(st().roster.sora.maxHp / 2) };
     // Laga biasa di peta: Mundur pindah ke titik aman (lantai 3 -> desa)
     Sistem.setActiveParty(["sora"], null); Roaming.start({ zone: 1, mapType: "FLOOR", floor: 3 }); await free(); H.clear();
     Roaming._test.triggerEncounter(); await battle(); T.manual(true); sid = T.B.sessionId; H.lose(); await H.choice(); H.btn("battle-retry").click(); T.manual(true);
-    out.floorRetry = [T.B.active, Roaming.getState().mapId]; H.lose(); await H.choice(); H.btn("battle-withdraw").click(); await free();
+    out.floorRetry = [T.B.active, Roaming.getState().mapId]; H.lose(); await H.choice(); H.withdraw(); await free();
     out.floorOut = [H.applied.slice(), Roaming.getState().mapId];
     return out;
   });
@@ -194,7 +199,7 @@ function helpers() {
     H.btn("battle-retry").click(); T.manual(true); out.again = [p.n, T.B.active];
     H.win(); await H.wait(() => p.n, "adegan selesai"); out.win = [p.n, Sistem.hasFlag("T10_AFTER"), H.applied.slice()];
     H.fresh(); H.clear(); Sistem.setFlag("T10_AFTER", false);
-    p = play("a"); await battle(); T.manual(true); H.lose(); await H.choice(); H.btn("battle-withdraw").click(); await H.wait(() => p.n, "adegan berhenti");
+    p = play("a"); await battle(); T.manual(true); H.lose(); await H.choice(); H.withdraw(); await H.wait(() => p.n, "adegan berhenti");
     out.quit = [p.n, !!p.info.defeated, !!p.info.relocated, Sistem.hasFlag("T10_AFTER"), H.applied.slice()];
     H.fresh(); H.clear();
     p = play("c"); await battle(); T.manual(true); H.lose(); await H.choice(); H.btn("battle-retry").click(); T.manual(true); out.caller = [p.n, T.B.active];
@@ -218,8 +223,11 @@ function helpers() {
     UI.switchScreen("BATTLE"); await H.choice(); out.choice = [buttons(), press()];
     // Menu cepat (biasanya hanya di peta): kedua tombol simpannya juga ditolak.
     UI.openPanel("quickmenu"); const q = [...document.querySelectorAll("#panel-quickmenu button")].filter((b) => /^Simpan/.test(b.textContent)), n = H.saves;
-    q.forEach((b) => b.click()); out.quick = [q.length, H.saves - n, UI.getScreen()];
-    UI.switchScreen("BATTLE"); H.btn("battle-withdraw").click(); await H.done();
+    q.forEach((b) => b.click());
+    // Sejak RU-1 "Simpan & ke layar judul" ada di Pengaturan yang dibuka dari menu peta; dipaksa tampil dan aktif.
+    UI.openPanel("settings"); const t = $("btn-settings-title"); if (/^Simpan/.test(t.textContent)) q.push(t); t.hidden = false; t.disabled = false; t.click(); t.hidden = true;
+    out.quick = [q.length, H.saves - n, UI.getScreen()];
+    UI.switchScreen("BATTLE"); H.withdraw(); await H.done();
     out.after = buttons(); out.labelAfter = $("btn-menu-save").textContent;
     const k = H.saves; $("btn-save").click(); UI.switchScreen("MENU"); $("btn-menu-save").click(); $("btn-menu-title").click(); out.afterSaves = [H.saves - k, UI.getScreen()];
     out.hp = JSON.parse(localStorage.getItem("aeterna_pwa_save_v3")).roster.sora.hp;
@@ -248,7 +256,7 @@ function helpers() {
     UI.switchScreen("BATTLE"); H.lose(); await H.choice(); out.choice = [settings(), press()];
     // Ulangi: tetap terkunci di percobaan berikutnya
     UI.switchScreen("BATTLE"); H.btn("battle-retry").click(); T.manual(true); out.again = [settings(), press()];
-    UI.switchScreen("BATTLE"); H.lose(); await H.choice(); H.btn("battle-withdraw").click(); await H.done();
+    UI.switchScreen("BATTLE"); H.lose(); await H.choice(); H.withdraw(); await H.done();
     out.after = settings(); out.labelAfter = label();
     $("opt-autotiming").click(); out.auto = Sistem.state.meta.autoTiming === !auto0; $("opt-autotiming").click();
     $("save-code").value = ""; $("btn-export").click(); out.exported = $("save-code").value.length > 100;

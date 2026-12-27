@@ -162,10 +162,10 @@ const sections = {
       const H = __u, T = H.T, out = {};
       await H.map("floor_3", 3, ["toma", "nata", "shiori"]);
       Roaming._test.triggerEncounter(); await H.wait(() => T.B.active && T.B.phase !== "ENDED", "laga"); T.manual(true);
-      T.killAllies(); T.manual(false);
+      const at = performance.now(); T.killAllies(); T.manual(false); // jeda dihitung sejak kalah, bukan sesudah sleep (molor saat mesin sibuk)
       await H.sleep(200); const early = document.querySelectorAll("#battle-actions button");
       out.early = [...early].map((b) => b.disabled); out.text = H.id("battle-actions").textContent;
-      const at = performance.now(); await H.wait(() => H.id("battle-retry"), "tombol kalah"); out.ms = performance.now() - at + 200;
+      await H.wait(() => H.id("battle-retry"), "tombol kalah"); out.ms = performance.now() - at;
       out.enabled = !H.id("battle-retry").disabled && !H.id("battle-withdraw").disabled; out.sizes = ["battle-retry", "battle-withdraw"].map((x) => H.box(H.id(x)).h);
       out.party = H.shown(H.id("battle-party"));
       return out;
@@ -419,8 +419,8 @@ async function battleLayout(t) {
   console.log("Umum");
   total++; if (errors.length) fails++;
   console.log((errors.length ? "  GAGAL " : "  LULUS ") + "Tanpa galat konsol" + (errors.length ? "  -> " + J(errors.slice(0, 5)) : ""));
-  const build = /v3\.13-87/.test(fs.readFileSync(path.join(ROOT, "sw.js"), "utf8")); total++; if (!build) fails++;
-  console.log((build ? "  LULUS " : "  GAGAL ") + "BUILD v3.13-87");
+  const build = require("./bantu_uji_umum.js").buildMin(87); total++; if (!build) fails++;
+  console.log((build ? "  LULUS " : "  GAGAL ") + "BUILD sah, minimal v3.13-87");
   console.log("\nHasil: " + (total - fails) + "/" + total + " lulus.");
   await browser.close(); srv.close();
   process.exit(fails ? 1 : 0);

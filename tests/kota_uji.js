@@ -590,11 +590,13 @@ async function partG(browser, base) {
   const marks = await g.ev(async () => {
     const K = __k, out = {}; K.quiet(true);
     for (const [k, f] of [["awal", []], ["krisis", ["SEEN_z1_f9_entry"]], ["celah", ["SEEN_z1_f9_entry", "SEEN_z1_f9_village_crisis"]]]) {
-      K.fresh(f); await K.go("village_9"); out[k] = K.find("obj_room_hall").story; await K.go("floor_9"); out[k + "9"] = K.find("obj_vgate_9").story;
+      // Tugas sampingan Sesepuh L9 juga menandai gerbang desa; dianggap selesai dulu supaya yang diukur hanya Kensei.
+      K.fresh(f.concat("SEEN_z1_f9_sq_clear_ambil", "SEEN_z1_f9_sq_clear_lapor")); await K.go("village_9"); out[k] = K.find("obj_room_hall").story; await K.go("floor_9"); out[k + "9"] = K.find("obj_vgate_9").story;
     }
+    K.fresh([]); await K.go("village_9"); out.tugas = [K.find("obj_room_hall").story, K.find("npc_elder_f9").story]; await K.go("floor_9"); out.tugas.push(K.find("obj_vgate_9").story);
     return out;
   });
-  check("Tanda cerita: pintu aula dan gerbang desa menunjuk Kensei hanya saat ia menunggu", J(marks) === J({ awal: false, awal9: false, krisis: true, krisis9: true, celah: false, celah9: false }), marks);
+  check("Tanda cerita: pintu aula dan gerbang desa menunjuk Kensei hanya saat ia menunggu; tugas Sesepuh menandai Sesepuh dan gerbang, bukan pintu aula", J(marks) === J({ awal: false, awal9: false, krisis: true, krisis9: true, celah: false, celah9: false, tugas: [false, true, true] }), marks);
 
   // Rapat besar: tunda, tutup aplikasi di tengah rapat, lalu ulang sampai selesai.
   await g.ev(async () => {

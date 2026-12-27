@@ -48,7 +48,7 @@ function check(name, cond, info) {
 
   await page.goto(base + "index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
-  await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
   await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
 
   await page.evaluate(() => {
@@ -154,10 +154,10 @@ function check(name, cond, info) {
     return out;
   });
   const eq = (r, brk, slots) => r.brk === brk && r.gauge === brk && r.slots === slots && r.tokens === slots;
-  check("ENEMY_TIER_DEFAULTS sesuai kartu PE-10a (Break, slotsByParty, hpMult, armorPct); hpMult MOB 2 dan ELITE 1,25 (FIX-6)", src.table === JSON.stringify({
+  check("ENEMY_TIER_DEFAULTS sesuai kartu PE-10a (Break, slotsByParty, hpMult, armorPct) dan displayPx (P0 5.2b); hpMult MOB 2 dan ELITE 1,25 (FIX-6)", src.table === JSON.stringify({
     MOB: { breakGauge: 2, slotsByParty: [1, 1, 1, 1], hpMult: 2, armorPct: 0 }, ELITE: { breakGauge: 3, slotsByParty: [1, 1, 1, 1], hpMult: 1.25, armorPct: 0 },
-    MINI_BOSS: { breakGauge: 4, slotsByParty: [2, 2, 3, 3], hpMult: 1.3, armorPct: 20 }, EXTRA_BOSS: { breakGauge: 5, slotsByParty: [2, 2, 3, 3], hpMult: 1.2, armorPct: 30 },
-    LABYRINTH_BOSS: { breakGauge: 7, slotsByParty: [2, 2, 3, 3], hpMult: 1.1, armorPct: 30 } }), src.table);
+    MINI_BOSS: { breakGauge: 4, slotsByParty: [2, 2, 3, 3], hpMult: 1.3, armorPct: 20, displayPx: 288 }, EXTRA_BOSS: { breakGauge: 5, slotsByParty: [2, 2, 3, 3], hpMult: 1.2, armorPct: 30, displayPx: 384 },
+    LABYRINTH_BOSS: { breakGauge: 7, slotsByParty: [2, 2, 3, 3], hpMult: 1.1, armorPct: 30, displayPx: 480 } }), src.table);
   check("Satu sumber: ENEMY_CLASS_MULTS tanpa Break/slot; slots:3 dihapus dari eboss_l5 dan boss_l10", src.multsClean && src.bossSlots.every((x) => x === undefined), src);
   check("Skala regu 1-4: Break bos round(dasar x 1/1,55/2,05/2,5), slot 2/2/3/3, MOB dan ELITE tetap", JSON.stringify(src.scale) === JSON.stringify([
     "2/1/0 3/1/0 4/2/20 5/2/30 7/2/30", "2/1/0 3/1/0 6/2/20 8/2/30 11/2/30", "2/1/0 3/1/0 8/3/20 10/3/30 14/3/30", "2/1/0 3/1/0 10/3/20 13/3/30 18/3/30"]), src.scale);

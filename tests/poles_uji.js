@@ -76,7 +76,9 @@ async function openGame(b, w, h) {
   const page = await b.newPage({ viewport: { width: w || 390, height: h || 844 }, deviceScaleFactor: SHOTS ? 2 : 1, serviceWorkers: "block" });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  // zone1_tiles.png dihapus di TU-8 (P0 1.1) dan hanya diminta mesin lama yang di bawah sengaja dipaksa; berkas lain tetap dihitung.
+  page.on("response", (x) => { if (x.status() >= 400 && !/zone1_tiles\.png/.test(x.url())) errors.push(x.status() + " " + x.url()); });
   await page.goto("http://127.0.0.1:" + srv.address().port + "/");
   await page.waitForFunction(() => window.Sistem && window.Roaming && window.UI && window.Cerita && window.AeternaStory);
   await page.waitForTimeout(300);
@@ -87,7 +89,7 @@ async function openGame(b, w, h) {
 // ---------------------------------------------------------------------------- 1. Waktu di Sistem
 async function partTime(g) {
   console.log("1. Waktu (Sistem)");
-  check("BUILD v3.13-81", fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").includes('const BUILD = "v3.13-81";'));
+  check("BUILD sah, minimal v3.13-81", require("./bantu_uji_umum.js").buildMin(81));
   const r = await g.ev(() => {
     const S = Sistem, out = {};
     __p.fresh(); out.fresh = [S.state.meta.version, __p.W().timeOfDay, __p.raw().world.timeOfDay];
@@ -193,7 +195,16 @@ async function partLight(g) {
       const log = await __p.spy(250), last = log.map(isNight).lastIndexOf(true), tail = log.slice(last);
       return { night: log.some(isNight), full: log.filter(isNight).every((x) => x[2] >= 380 && x[3] >= 500), textAfter: tail.some((x) => x[0] === "text"), lamp: log.some((x) => x[0] === "img" && x[1] === "96x96" && x[3] === "lighter") };
     };
-    out.f5 = await look({ mapId: "floor_5" }, "NIGHT", "FULL"); out.f5l = await look({ mapId: "floor_5" }, "NIGHT", "LITE");
+    // Teks di peta = label aksi. Titik masuk floor_5 tidak dekat objek apa pun, jadi berdiri di sebelah peti.
+    const M5 = AeternaMaps.floor_5, box5 = M5.objects.find((o) => o.type === "CHEST" && !o.hidden && !o.reqFlag && !o.showFlag);
+    let near5 = null;
+    for (const [dx, dy, dir] of [[-1, 0, "RIGHT"], [1, 0, "LEFT"], [0, 1, "UP"], [0, -1, "DOWN"]]) {
+      Roaming.start({ mapId: "floor_5", spawn: { col: box5.col + dx, row: box5.row + dy, dir } }); await __p.free(); await __p.sleep(80);
+      if (!document.getElementById("btn-roam-act").disabled) { near5 = { mapId: "floor_5", spawn: { col: box5.col + dx, row: box5.row + dy, dir } }; break; }
+    }
+    out.near5 = near5;
+    out.f5 = await look({ mapId: "floor_5" }, "NIGHT", "FULL"); out.f5l = await look({ mapId: "floor_5" }, "NIGHT", "LITE"); // lampu ada di titik masuk
+    out.f5t = await look(near5, "NIGHT", "FULL"); out.f5tl = await look(near5, "NIGHT", "LITE");
     out.town = await look({ mapId: "town_z1" }, "NIGHT", "FULL"); out.townl = await look({ mapId: "town_z1" }, "NIGHT", "LITE");
     out.day = await look({ mapId: "town_z1" }, "DAY", "FULL"); out.dun = await look({ mapId: "dungeon_l5" }, "NIGHT", "FULL"); out.lab = await look({ mapType: "MINI_DUNGEON", floor: 7, mapId: "md_z1_2" }, "NIGHT", "FULL");
     Roaming.setVisualFx("FULL");
@@ -208,7 +219,7 @@ async function partLight(g) {
   check("Tabel suasana: kota, desa, lantai (mesin baru dan lama), floor_5 bawaan senja, dungeon tetap", J(r.mood) === J({ town_z1: L, village_2: L, floor_1: L, floor_5: "DUSK DUSK NIGHT ", floor_9: L, md_z1_1: D, md_z1_2: D, dungeon_l5: D, labyrinth_l10: D }), r.mood);
   check("Zona 1: hanya floor_5 yang light DUSK", J(r.light) === J({ floor_1: "DAY", floor_2: "DAY", floor_3: "DAY", floor_4: "DAY", floor_5: "DUSK", md_z1_1: "DUNGEON", dungeon_l5: "DUNGEON", floor_6: "DAY", floor_7: "DAY", floor_8: "DAY", floor_9: "DAY", md_z1_2: "DUNGEON", labyrinth_l10: "DUNGEON",
     town_z1: "DAY", village_2: "DAY", village_3: "DAY", village_4: "DAY", village_6: "DAY", village_7: "DAY", village_8: "DAY", village_9: "DAY", village_9_hall: "INDOOR" }), r.light);
-  check("Malam: satu isian rata selebar layar; teks peta digambar sesudahnya", [r.f5, r.f5l, r.town, r.townl].every((x) => x.night && x.full && x.textAfter), r);
+  check("Malam: satu isian rata selebar layar; teks peta digambar sesudahnya", [r.f5, r.f5l, r.f5t, r.f5tl, r.town, r.townl].every((x) => x.night && x.full) && [r.f5t, r.f5tl, r.town, r.townl].every((x) => x.textAfter), r);
   check("Lampu: menyala di FULL, mati di LITE; warna malam tetap di LITE", r.f5.lamp && r.town.lamp && !r.f5l.lamp && !r.townl.lamp && r.f5l.night, r);
   check("Siang tanpa lapisan malam; dungeon tanpa lapisan malam, gambarnya sama siang dan malam", !r.day.night && !r.dun.night && !r.lab.night && r.same, r);
   check("Pindah peta dan warp tidak mengubah waktu", r.keep === "NIGHT", r.keep);

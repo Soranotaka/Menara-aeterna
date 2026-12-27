@@ -44,6 +44,8 @@ function check(name, cond, info) {
 }
 const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
 
+// Potret Aoi, Kite, dan Akane memang belum ada: ketiganya tidak bisa bergabung di Zona 1; kotak wajah memakai huruf pertama.
+const POTRET_NANTI = /assets\/portraits\/(aoi|kite|akane)_normal\.webp$/;
 (async () => {
   const srv = await startServer();
   const base = "http://127.0.0.1:" + srv.address().port + "/";
@@ -58,7 +60,7 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
 
   await page.goto(base + "index.html");
   await page.waitForFunction(() => window.Sistem && window.Tempur && window.AeternaData);
-  await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
+  await page.click("#btn-new-game"); await page.click('#new-tutorial [data-tutorial="OFF"]'); await page.click("#btn-new-standard"); // Permainan baru, Mode Standar
   await page.waitForFunction(() => window.Sistem.state && window.Sistem.state.world);
 
   const tempurSrc = fs.readFileSync(path.join(ROOT, "js", "tempur.js"), "utf8");
@@ -430,8 +432,8 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
     sc.kit2.uses.slice(0, 4).every((u) => u.used) && !sc.kit2.uses[4].used && !sc.kit0.uses[0].used, sc);
   check("Menu: skill ber-stimCost tanpa kuota nonaktif ('Stim 0/1'); skill tanpa stimCost aktif",
     sc.menu.some((b) => /Injeksi Stimulan/.test(b.t) && b.d && /Stim 0\/1/.test(b.t)) && sc.menu.some((b) => /Perban Darurat/.test(b.t) && !b.d), sc.menu);
-  check("oncePerBattle (Tebasan Badai): pakai kedua ditolak, menu '1x/laga'",
-    sc.storm[0].used && !sc.storm[1].used && sc.stormMenu.length === 1 && sc.stormMenu[0].d && /1x\/laga/.test(sc.stormMenu[0].t), { storm: sc.storm, menu: sc.stormMenu });
+  check("oncePerBattle (Tebasan Badai): pakai kedua ditolak, menu 'sudah dipakai'",
+    sc.storm[0].used && !sc.storm[1].used && sc.stormMenu.length === 1 && sc.stormMenu[0].d && /sudah dipakai/.test(sc.stormMenu[0].t), { storm: sc.storm, menu: sc.stormMenu });
 
   // ---------------------------------------------------------------- 7. EXPOSED
   console.log("7. Status EXPOSED");
@@ -498,8 +500,8 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
   });
   const allFloats = ex.floats.concat(ex.keyFloats);
   check("Tampilan EXPOSED tanpa 'undefined' (Pindai Titik Lemah & Keystone Kite)",
-    allFloats.some((t) => /^EXPOSED/.test(t)) && !allFloats.some((t) => /undefined|NaN/.test(t)), allFloats);
-  check("Teks EXPOSED memuat nilai data: CRIT +20%, 3t (tanpa BREAK sejak PE-10a)", ex.floats.indexOf("EXPOSED CRIT +20% (3t)") >= 0, ex.floats);
+    allFloats.some((t) => /^TERBUKA/.test(t)) && !allFloats.some((t) => /undefined|NaN/.test(t)), allFloats);
+  check("Teks EXPOSED memuat nilai data: CRIT +20%, 3t (tanpa BREAK sejak PE-10a)", ex.floats.indexOf("TERBUKA KRITIS +20% (3t)") >= 0, ex.floats);
   check("Status EXPOSED dari data: critBonusPct 20, 3 giliran", ex.info && ex.info.breakBonus === undefined && ex.info.critBonusPct === 20 &&
     JSON.stringify(ex.entry) === '[{"turns":3,"cc":20}]', ex);
   check("Durasi EXPOSED turun 1 tiap giliran musuh itu (3 -> 2 -> 1 -> habis)", JSON.stringify(ex.turns.slice(0, 3)) === "[2,1,0]", ex.turns);
@@ -623,7 +625,7 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
   check("Sebelum gerbang: tanpa Terjangan; 60% belum shift", !sh.before.charge && !sh.before.done && !sh.at60, sh);
   check("Saat adegan gerbang (onPhaseGate HOLLOW): Terjangan Alpha sudah masuk daftar jurus, tempo x0,9",
     sh.atCall && sh.atCall.n === 1 && sh.atCall.cut === "HOLLOW" && sh.atCall.charge && sh.atCall.done && Math.abs(sh.atCall.tempo - 0.9) < 1e-9, sh.atCall);
-  check("Banner fase tampil dulu, banner shift diantrekan sesudahnya", sh.atCall && /PHASE 2/.test(sh.atCall.banner || "") && sh.atCall.queue.some((t) => /BERUBAH POLA/.test(t)), sh.atCall);
+  check("Banner fase tampil dulu, banner shift diantrekan sesudahnya", sh.atCall && /BABAK 2/.test(sh.atCall.banner || "") && sh.atCall.queue.some((t) => /BERUBAH POLA/.test(t)), sh.atCall);
   check("HP tertahan di ambang; gerbang tidak mengisi Break; shift sekali", sh.after.hp === sh.after.gate && sh.after.gauge === 3 && sh.after.log === 1 && sh.after.log2 === 1, sh.after);
 
   // ---------------------------------------------------------------- 10. Good Guard (sistem.js)
@@ -681,7 +683,7 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-9);
   });
   await page.waitForTimeout(2500);
   await page.evaluate(() => { Tempur.stop(); __u.restore(); });
-  const unexpected = bad.filter((u) => !/assets\/(sfx|bgm)\//.test(u));
+  const unexpected = bad.filter((u) => !/assets\/(sfx|bgm)\//.test(u) && !POTRET_NANTI.test(u));
   const audio = Array.from(new Set(bad.filter((u) => /assets\/(sfx|bgm)\//.test(u)).map((u) => u.replace(/^\d+ /, ""))));
   check("Tidak ada galat konsol / pageerror", consoleErrors.length === 0, consoleErrors);
   check("Tidak ada 404 di luar audio (assets/sfx, assets/bgm belum ada di repo)", unexpected.length === 0, unexpected);
