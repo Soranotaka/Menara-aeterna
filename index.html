@@ -200,6 +200,17 @@
           <div id="bag-detail"></div>
         </div>
 
+        <!-- TU-9: isi Codex dibuat ui.js -->
+        <div class="panel" id="panel-codex" data-title="Codex" hidden>
+          <div class="tabs even" id="codex-tabs">
+            <button data-tab="MONSTER" class="on">Monster</button>
+            <button data-tab="ITEM">Barang</button>
+            <button data-tab="GEAR">Gear</button>
+          </div>
+          <div id="codex-body"></div>
+          <button id="btn-codex-back" class="btn ghost" data-open="quickmenu">Kembali ke Menu</button>
+        </div>
+
         <div class="panel" id="panel-settings" data-title="Pengaturan" hidden>
           <label class="switch" data-need-game>
             <input type="checkbox" id="opt-autotiming">

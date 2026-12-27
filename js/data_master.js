@@ -4475,7 +4475,7 @@
       "zone": 1,
       "role": "MOB",
       "name": "Serigala Padang",
-      "desc": "Serigala Padang — spesies Zona 1.",
+      "desc": "Pemburu lincah yang berkeliaran di padang rumput dan menyerang dengan gigitan serta cakaran ganda. Kulitnya cukup liat menahan benturan tumpul, tetapi mudah terbelah oleh tebasan tajam.",
       "weak": [
         "SLASH"
       ],
@@ -4504,7 +4504,7 @@
       "zone": 1,
       "role": "MOB",
       "name": "Penjarah Padang",
-      "desc": "Penjarah Padang — spesies Zona 1.",
+      "desc": "Bandit bersenjata karat yang gemar menipu lawan dengan tebasan tipuan dan bom asap. Pakaian lapisnya meredam tebasan lebar, namun celahnya terbuka lebar terhadap tusukan cepat.",
       "weak": [
         "PIERCE"
       ],
@@ -4532,7 +4532,7 @@
       "zone": 1,
       "role": "MOB",
       "name": "Lendir Embun",
-      "desc": "Lendir Embun — spesies Zona 1.",
+      "desc": "Makhluk kenyal yang melontarkan ludah asam dan melompat menghantam mangsanya. Tubuh gelnya menyerap tusukan dengan mudah, tetapi hancur seketika jika dihantam senjata tumpul.",
       "weak": [
         "BLUNT"
       ],
@@ -4565,7 +4565,7 @@
       "zone": 1,
       "role": "MOB",
       "name": "Penjaga Batu Lonceng",
-      "desc": "Penjaga Batu Lonceng — spesies Zona 1.",
+      "desc": "Konstruk batu kuno yang berjaga dengan perisai tebal dan tebasan dua arah. Cangkang batunya menangkis bilah tajam, sehingga hanya hantaman tumpul yang mampu meretakkannya.",
       "weak": [
         "BLUNT"
       ],
@@ -4595,7 +4595,7 @@
       "zone": 1,
       "role": "MINI_BOSS",
       "name": "Kepala Penjarah",
-      "desc": "Kepala Penjarah — spesies Zona 1.",
+      "desc": "Pemimpin gerombolan penjarah yang mengayunkan rangkaian kapak sambil menutup pandangan dengan bom asap. Pertahanannya tangguh menahan tebasan, tetapi rentan ditembus serangan tusuk.",
       "weak": [
         "PIERCE"
       ],
@@ -5833,7 +5833,7 @@
       "specialRules": [
         "PHASE_CUTSCENE_50_HOLLOW"
       ],
-      "desc": "Di 50% HP memicu PHASE_CUTSCENE (Titik Balik Wajib L10 — lahirnya julukan Hollow)."
+      "desc": "Penguasa puncak Zona 1 yang menerjang dengan kecepatan langkah hampa dan badai taring ganas. Ia tahan terhadap benturan tumpul, namun tebasan presisi dapat mematahkan dominasinya."
     },
     "boss_l20": {
       "id": "boss_l20",
@@ -6078,7 +6078,8 @@
       "sprite": "mon_eboss_l5",
       "strikePoint": {"xPct":0,"yPct":82},
       "moves": ["mv_eboss_l5_pounce","mv_eboss_l5_frenzy","mv_eboss_l5_pack","mv_eboss_l5_howl"],
-      "shift": {"on":"HP_BELOW","hpPct":50,"tempoMult":0.9,"addMoves":["mv_eboss_l5_hunt"]}
+      "shift": {"on":"HP_BELOW","hpPct":50,"tempoMult":0.9,"addMoves":["mv_eboss_l5_hunt"]},
+      "desc": "Pemimpin kawanan bertubuh besar yang memanggil serbuan lewat lolongan lembah dan amukan taringnya. Hantaman tumpul sulit menghentikannya, sehingga tebasan tajam menjadi kunci melumpuhkannya."
     },
     "eboss_l15": {
       "id": "eboss_l15",
@@ -6852,6 +6853,48 @@
       "baseCd": 0,
       "revivePct": 30,
       "desc": "Aroma tajam yang menyadarkan rekan tumbang selama laga berjalan, pulih dengan 30% HP."
+    }
+  },
+  // Codex (TU-9). monsters: urutan daftar; terbuka bila highestFloor >= floor, atau bila clearedDungeons memuat ID bos
+  // (cleared). Nama, kelemahan, dan deskripsi monster dibaca dari tabelnya masing-masing. gearTypes = jenis yang tampil.
+  "CODEX": {
+    "monsters": [
+      {"id":"mon_z1_wolf","floor":1},
+      {"id":"mon_z1_raider","floor":2},
+      {"id":"mon_z1_slime","floor":2},
+      {"id":"mon_z1_sentinel","floor":3},
+      {"id":"mon_z1_raider_chief","floor":7},
+      {"id":"eboss_l5","cleared":true},
+      {"id":"boss_l10","cleared":true}
+    ],
+    "materials": {
+      "mat_z1_u": "Material tempa dasar dari Zona 1 untuk memperkuat perlengkapan tingkat awal.",
+      "mat_z1_e": "Serpihan batu padat dari Zona 1 yang digunakan untuk menempa perlengkapan kelas menengah.",
+      "mat_z1_l": "Material langka yang dibutuhkan untuk tempaan tingkat tinggi."
+    },
+    "gearTypes": {
+      "sword": "Senjata seimbang untuk serangan tebasan yang andal di berbagai situasi pertarungan.",
+      "rapier": "Bilah ramping dan ringan yang dirancang khusus untuk tusukan presisi berkecepatan tinggi.",
+      "katana": "Bilah melengkung tajam yang mengutamakan daya tebas tinggi dan tarikan cepat.",
+      "shield": "Perlengkapan tangan kiri yang menambah daya tahan serta meredam serangan musuh.",
+      "armor": "Pelindung tubuh utama yang meningkatkan pertahanan fisik dan ketahanan pemakainya.",
+      "acc": "Perlengkapan pendukung yang memberikan berbagai efek khusus di luar stat senjata dan zirah."
+    },
+    "effects": {
+      "ue_wpn_crit": "Meningkatkan peluang serangan menghasilkan pukulan kritis.",
+      "ue_wpn_bleed": "Meningkatkan peluang serangan menimbulkan efek pendarahan pada musuh.",
+      "ue_wpn_break1": "Memberikan tambahan damage saat menyerang musuh yang sedang dalam kondisi Broken.",
+      "ue_wpn_riposte": "Memperkuat daya serang balasan Riposte setelah berhasil menangkis.",
+      "ue_wpn_ignoredef": "Membuat sebagian pertahanan DEF musuh terabaikan saat menyerang.",
+      "ue_arm_hp": "Meningkatkan batas maksimum HP pemakainya selama bertarung.",
+      "ue_arm_res": "Meningkatkan ketahanan pemakai terhadap berbagai efek status buruk.",
+      "ue_arm_regen": "Memulihkan sebagian kecil HP pemakai secara berkala setiap dua giliran.",
+      "ue_arm_immune1": "Menangkal efek Bleed atau Poison pertama yang mengenai pemakai dalam pertarungan.",
+      "ue_acc_spd": "Meningkatkan kecepatan pemakai agar giliran bertindak datang lebih awal.",
+      "ue_acc_parry": "Melebarkan jendela waktu untuk melakukan tangkisan penuh dengan lebih mudah.",
+      "ue_acc_fp": "Memberikan tambahan poin FP sejak awal pertarungan dimulai.",
+      "ue_acc_lantern": "Memperluas jangkauan cahaya lentera saat menjelajahi lorong dungeon.",
+      "ue_acc_coin": "Meningkatkan jumlah koin yang diperoleh setelah memenangkan pertarungan."
     }
   },
   "QUEST_CATALOG": {
