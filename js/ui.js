@@ -29,6 +29,7 @@
     quickmenu: "quickmenu",
     warp: "warp",
     inn: "inn",
+    codex: "codex", // TU-9
     // RU-3: dibuka dari layar judul
     newgame: "newgame",
     about: "about",
@@ -337,6 +338,7 @@
     pendingStats: { might: 0, agi: 0, end: 0, ins: 0, res: 0 },
     skillBranchId: null,
     selectedSkillId: null,
+    codexTab: "MONSTER",
     bagFilter: "ALL",
     bagSel: null // kunci barang terpilih di Tas (bagEntries)
   };
@@ -2737,6 +2739,7 @@
       uiState.charTab = CHAR_TABS.indexOf(want) !== -1 ? want : (raw.indexOf("skill") === 0 ? "SKILL" : "STATUS");
       uiState.gearSlotOpen = null;
     }
+    if (name === "codex") uiState.codexTab = "MONSTER";
     if (name === "gear") {
       watchBag();
       bagWatch.isNew = false;
@@ -2759,6 +2762,7 @@
     else if (name === "about") renderAboutPanel();
     else if (name === "newgame") renderNewGamePanel();
     else if (name === "guide") renderGuidePanel();
+    else if (name === "codex") renderCodexPanel();
     refreshBattleLock();
     showPanelTutorial();
   }
@@ -3026,7 +3030,7 @@
     return b;
   }
 
-  // RU-1: Menu. Ringkasan Sora, lima ikon, dan ringkasan companion.
+  // RU-1: Menu. Ringkasan Sora, enam ikon, dan ringkasan companion.
   function renderQuickMenuPanel() {
     const panel = $("panel-quickmenu");
     if (!panel) return;
@@ -3077,6 +3081,7 @@
     tile("ui_karakter", "Karakter", function () { openPanel("character"); }, points);
     tile("ui_tas", "Tas", function () { openPanel("gear"); }, bagWatch.isNew ? "!" : "");
     tile("ui_quest", "Quest", function () { openPanel("quest", "VIEW"); });
+    tile("ui_codex", "Codex", function () { openPanel("codex"); });
     tile("ui_simpan", "Simpan", function () {
       if (!Sis.state) { toast(NO_RUN_TEXT, "warn"); return; }
       if (savePlayerGame() === false) return;
@@ -3102,6 +3107,95 @@
       box.appendChild(barEl("hp", c.hp, sisCall("getDerivedStats", c.id).maxHp));
       b.appendChild(box);
     });
+  }
+
+  // --- TU-9: Codex. Hanya membaca state dan AeternaData; tidak menulis apa pun ke state. ---
+  const DMG_TYPE_LABEL = { SLASH: "Tebas", PIERCE: "Tusuk", BLUNT: "Tumpul" }; // sama dengan layar tempur (tempur.js)
+
+  function codexRow(list, art, name, lines, desc) {
+    const li = make("li");
+    if (art) li.appendChild(art);
+    const box = make("div");
+    box.appendChild(make("b", "", name));
+    lines.forEach((t) => box.appendChild(make("small", "", t)));
+    if (desc) box.appendChild(make("p", "", desc));
+    li.appendChild(box);
+    list.appendChild(li);
+  }
+
+  // Baris 1 bingkai 1 lembar tempur. Lembarnya tidak ada = tanpa gambar.
+  function codexArt(key) {
+    const sheet = (global.AeternaData.BATTLE_SHEETS || {})[key];
+    const file = sheet && sheet.battle ? sheet.battle.file : key + ".png";
+    return artEl("codex-art", "assets/sprites/" + file, function (box) { box.hidden = true; });
+  }
+
+  // Gear bernama dimiliki: ada di tas gear atau terpasang pada siapa pun.
+  function ownsGear(st, baseId) {
+    const worn = Object.values(st.roster || {}).flatMap((c) => Object.values((c && c.equip) || {}));
+    return ((st.inventory && st.inventory.gearBag) || []).concat(worn)
+      .some((g) => g && (g === baseId || g.baseId === baseId));
+  }
+
+  function renderCodexMonsters(body, st) {
+    const D = global.AeternaData;
+    const highest = Number(st.world.highestFloor) || 1;
+    const cleared = st.world.clearedDungeons || [];
+    const list = newList(body);
+    D.CODEX.monsters.forEach((m) => {
+      if (m.cleared ? cleared.indexOf(m.id) === -1 : highest < m.floor) {
+        codexRow(list, null, "???", []);
+        return;
+      }
+      const def = D.MONSTER_SPECIES[m.id] || D.EXTRA_BOSSES[m.id] || D.LABYRINTH_BOSSES[m.id];
+      const types = (ids) => (ids || []).map((t) => DMG_TYPE_LABEL[t] || t).join(", ") || "-";
+      codexRow(list, codexArt(def.sprite || def.id), def.name, ["Lemah: " + types(def.weak), "Tahan: " + types(def.resist)], def.desc);
+    });
+  }
+
+  function renderCodexItems(body) {
+    const D = global.AeternaData;
+    addHeading(body, "Item pakai");
+    const items = newList(body);
+    Object.values(D.CONSUMABLES).forEach((c) => codexRow(items, iconEl(c.id, c.name), c.name, [], c.desc));
+    addHeading(body, "Material");
+    const mats = newList(body);
+    Object.keys(D.CODEX.materials).forEach((id) => {
+      const name = D.helpers.getMaterialName(id);
+      codexRow(mats, iconEl(id, name), name, [], D.CODEX.materials[id]);
+    });
+  }
+
+  function renderCodexGear(body, st) {
+    const D = global.AeternaData;
+    addHeading(body, "Jenis");
+    const types = newList(body);
+    Object.keys(D.CODEX.gearTypes).forEach((id) =>
+      codexRow(types, iconEl(id, gearTypeName(id)), gearTypeName(id), [], D.CODEX.gearTypes[id]));
+    // Gear bernama yang belum dimiliki tidak disebut sama sekali.
+    const owned = Object.values(D.NAMED_GEAR).filter((g) => ownsGear(st, g.baseId));
+    if (owned.length) {
+      addHeading(body, "Gear khusus");
+      const named = newList(body);
+      owned.forEach((g) => codexRow(named, iconEl(g.subtype, g.name), g.name, [], g.desc));
+    }
+    addHeading(body, "Efek Unik");
+    const fx = newList(body);
+    Object.values(D.UNIQUE_EFFECTS).forEach((group) =>
+      group.forEach((e) => codexRow(fx, null, e.label, [], D.CODEX.effects[e.id])));
+  }
+
+  function renderCodexPanel() {
+    const body = $("codex-body");
+    if (!body) return;
+    const st = Sis.state;
+    body.textContent = "";
+    $("codex-tabs").hidden = !st;
+    if (!st) { addNote(body, NO_RUN_TEXT); return; }
+    document.querySelectorAll("#codex-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === uiState.codexTab));
+    if (uiState.codexTab === "ITEM") renderCodexItems(body);
+    else if (uiState.codexTab === "GEAR") renderCodexGear(body, st);
+    else renderCodexMonsters(body, st);
   }
 
   // --- RU-1: komponen bersama Menu, Karakter, Tas ---
@@ -4914,6 +5008,18 @@
     if ($("btn-stat-apply")) $("btn-stat-apply").addEventListener("click", () => { playClick(); applyPendingStats(); });
     if ($("btn-skill-learn")) $("btn-skill-learn").addEventListener("click", () => { playClick(); learnSelectedSkill(); });
     if ($("btn-skill-respec")) $("btn-skill-respec").addEventListener("click", () => { playClick(); respecSelected(); });
+
+    // Codex
+    if ($("codex-tabs")) {
+      $("codex-tabs").addEventListener("click", function (ev) {
+        const b = ev.target.closest("button[data-tab]");
+        if (!b) return;
+        playClick();
+        uiState.codexTab = b.dataset.tab;
+        renderCodexPanel();
+        if ($("sheet-body")) $("sheet-body").scrollTop = 0;
+      });
+    }
 
     // Tas
     if ($("bag-filter")) {
