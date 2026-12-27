@@ -439,7 +439,7 @@ async function partPage(ids) {
   for (const id of ids) {
     const l = listOf(id, "INSCRIPTION").filter((o) => o.lockedText);
     r = await ev(async ([map, insc]) => { const P = __p, out = {}; for (const id of insc) { await P.open(map, []); await P.near(map, id); const inv = () => JSON.stringify([Sistem.state.inventory, Sistem.state.world.coins]), before = inv(), lines = []; Roaming._test.useObject(id); await P.until(() => Roaming.getTalkBalloon());
-      while (Roaming.getTalkBalloon() && lines.length < 6) { lines.push(Roaming.getTalkBalloon().text); await P.sleep(300); document.getElementById("talk-layer").click(); await P.sleep(30); } out[id] = [lines.join("\n"), Roaming.getState().hold, before === inv()]; } return out; }, [id, l.map((o) => o.id)]);
+      while (Roaming.getTalkBalloon() && lines.length < 6) { lines.push(Roaming.getTalkBalloon().text); await P.sleep(300); document.getElementById("talk-layer").click(); await P.sleep(30); } for (let i = 0; i < 40 && Roaming.getState().hold; i++) await P.sleep(25); /* kendali wajib kembali dalam 1 detik */ out[id] = [lines.join("\n"), Roaming.getState().hold, before === inv()]; } return out; }, [id, l.map((o) => o.id)]);
     const bad = l.filter((o) => J(r[o.id]) !== J([o.lockedText, false, true])).map((o) => [o.id, r[o.id]]); check(id + ": " + l.length + " bacaan tampil utuh, kendali kembali, tidak memberi barang", !bad.length, bad);
   }
 

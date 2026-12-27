@@ -5,7 +5,7 @@
  * laga yang dipaksa lewat Tempur._test.
  * Jalankan dari akar repo:  node tests/tu5_uji.js   (Playwright + Chromium)
  * D4 (FIX-2): adegan menginap dari bangunan penginapan, Ke kota dari Dungeon L5 (FIX-3: lewat panel TES).
- *   TU5_BAGIAN=D1,D2,D3,D4   hanya bagian tertentu
+ *   TU5_BAGIAN=D1,D2,D3,D3B,D3C,D4   hanya bagian tertentu
  * Alat browser dan rangkaian langkahnya juga dipakai tests/tu6_uji.js (require).
  */
 "use strict";
@@ -18,7 +18,7 @@ const ROOT = path.resolve(__dirname, "..");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".webp": "image/webp", ".ogg": "audio/ogg", ".mp3": "audio/mpeg" };
 const J = JSON.stringify;
-const PARTS = (process.env.TU5_BAGIAN || "D1,D2,D3,D4").split(",");
+const PARTS = (process.env.TU5_BAGIAN || "D1,D2,D3,D3B,D3C,D4").split(",");
 
 const results = [];
 function check(name, cond, info) {
@@ -569,7 +569,12 @@ async function partD3(browser, base) {
   check("IRONMAN: tidak ada error konsol", !e2.length, e2.slice(0, 5));
   await h.close();
 
-  // Tutup dan muat ulang di tengah alur.
+}
+
+// D3 dipecah tiga (D3, D3B, D3C) supaya tiap bagian lebih pendek; isinya tetap.
+async function partD3B(browser, base) {
+  console.log("D3B. Tutup dan muat ulang di tengah alur");
+  let s;
   const e3 = [], r = await openGame(browser, base, e3);
   const rrun = (a, b) => r.run(stepIndex(a), stepIndex(b));
   // 1) di tengah intro (baris kedua).
@@ -629,6 +634,11 @@ async function partD3(browser, base) {
   check("Muat ulang: tidak ada error konsol", !e3.length, e3.slice(0, 5));
   await r.close();
 
+}
+
+async function partD3C(browser, base) {
+  console.log("D3C. Jendela sempit di bos L5");
+  let s;
   // 5) Jendela sempit: ditutup tepat sesudah hasil bos disimpan, sebelum BATTLE_END terkirim.
   const e4 = [], w = await openGame(browser, base, e4);
   await w.run(0, stepIndex("penjaga pintu"));
@@ -693,6 +703,8 @@ if (require.main === module) (async () => {
   try {
     if (PARTS.includes("D2")) await partD2(browser, base);
     if (PARTS.includes("D3")) await partD3(browser, base);
+    if (PARTS.includes("D3B")) await partD3B(browser, base);
+    if (PARTS.includes("D3C")) await partD3C(browser, base);
     if (PARTS.includes("D4")) await partD4(browser, base);
   } catch (e) {
     check("Uji berjalan sampai selesai", false, String(e.message).slice(0, 900));

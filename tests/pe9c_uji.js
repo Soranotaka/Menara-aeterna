@@ -426,6 +426,9 @@ function installTools() {
         if (btns.length) btns[0].click(); else document.getElementById("story-box").click();
         continue;
       }
+      // Panel hasil menang (P0 5.9f) diketuk seperti pemain; laga besar (mini bos, bos) menunggu ketukan.
+      const won = document.getElementById("battle-result");
+      if (won) { calm = 0; await sleep(120); won.click(); continue; }
       if (scr === "BATTLE") { calm = 0; await fight(); continue; }
       if (scr === "ROAMING") {
         const s = Roaming.getState(), still = s.engine !== "TIERED" || !Roaming.getRenderStats().player.moving;
