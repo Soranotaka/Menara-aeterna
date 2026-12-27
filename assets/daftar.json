@@ -58,7 +58,7 @@
   {"path":"assets/bg/z1_l5_entrance.webp","bytes":187558,"hash":"cf4fdd82dc6af976"},
   {"path":"assets/bg/z1_plains_dusk.webp","bytes":191162,"hash":"57caff9f2a7f0596"},
   {"path":"assets/bg/z1_plains_road.webp","bytes":179586,"hash":"e223bb3520559edf"},
-  {"path":"assets/bg/zone1_ruins.webp","bytes":383798,"hash":"a28cb57ec949e9fc"},
+  {"path":"assets/bg/zone1_ruins.webp","bytes":158392,"hash":"28f217478d87f1df"},
   {"path":"assets/bgm/battle.mp3","bytes":1793088,"hash":"9a8575a1d91a93e3"},
   {"path":"assets/bgm/boss.mp3","bytes":1819838,"hash":"5ea8ea8ca90230e3"},
   {"path":"assets/bgm/dungeon.mp3","bytes":1920148,"hash":"ba040439ec4c781a"},
@@ -306,7 +306,7 @@
   {"path":"assets/sprites/char_sora_skill.webp","bytes":157128,"hash":"ef21a3dff0e2a8b6"},
   {"path":"assets/sprites/char_toma.png","bytes":207148,"hash":"41288115fe1cb075"},
   {"path":"assets/sprites/char_toma_battle.webp","bytes":103352,"hash":"4b509db184283551"},
-  {"path":"assets/sprites/mon_arch_beast.png","bytes":6028089,"hash":"cbf225b393a8e413"},
+  {"path":"assets/sprites/mon_arch_beast.png","bytes":124191,"hash":"fd7297db8f0d8a7c"},
   {"path":"assets/sprites/mon_boss_l10.png","bytes":232413,"hash":"594b37ddb77fa4a2"},
   {"path":"assets/sprites/mon_boss_l10_battle.webp","bytes":122342,"hash":"84e6f0f4f9e363f4"},
   {"path":"assets/sprites/mon_boss_l10_skill.webp","bytes":328576,"hash":"c60cebe62553ff9c"},
@@ -339,6 +339,5 @@
   {"path":"assets/tilesets/z1_stairs.webp","bytes":12206,"hash":"10e7e3db9985df1c"},
   {"path":"assets/tilesets/z1_wall_dungeon.webp","bytes":1892,"hash":"684a7a8fc8daa4b0"},
   {"path":"assets/tilesets/z1_wall_dungeon_top.webp","bytes":1846,"hash":"2f64ee7aa5bea8b8"},
-  {"path":"assets/tilesets/z1_water.webp","bytes":1000,"hash":"58047798e8436cc7"},
-  {"path":"assets/tilesets/zone1_tiles.png","bytes":3323580,"hash":"b8f4ac225916268a"}
+  {"path":"assets/tilesets/z1_water.webp","bytes":1000,"hash":"58047798e8436cc7"}
 ] }
