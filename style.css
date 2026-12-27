@@ -364,6 +364,10 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 .switch.wide{grid-template-columns:1fr;row-gap:8px}
 .switch input{grid-row:span 2;width:28px;height:28px;accent-color:var(--accent)}
 .switch span{font-weight:600}.switch small{font-size:14px;color:var(--muted)}
+.vol{display:grid;grid-template-columns:1fr auto;font-size:14px}
+.switch .vol input{grid-column:1/-1;grid-row:auto;width:100%;height:44px;margin:0}
+.check{display:flex;align-items:center;gap:14px;min-height:44px;font-size:14px}
+.switch .check input{grid-row:auto;margin:0}
 textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--well);font:14px/1.4 var(--sans);resize:vertical;user-select:text;-webkit-user-select:text}
 
 /* Ikon, potret kecil, tanda angka, kelangkaan */

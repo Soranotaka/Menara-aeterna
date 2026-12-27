@@ -244,6 +244,16 @@
             </div>
             <small>Joystick: tahan dan geser di peta. Ketuk tujuan: ketuk tempat atau benda untuk berjalan ke sana.</small>
           </div>
+          <div class="switch wide" id="opt-sound-row" role="group" aria-label="Suara">
+            <span>Suara</span>
+            <label class="vol">Musik <output id="opt-bgm-val"></output>
+              <input type="range" id="opt-bgm" min="0" max="100" step="10">
+            </label>
+            <label class="vol">Efek suara <output id="opt-sfx-val"></output>
+              <input type="range" id="opt-sfx" min="0" max="100" step="10">
+            </label>
+            <label class="check"><input type="checkbox" id="opt-mute">Bisu</label>
+          </div>
           <div class="stack">
             <button id="btn-save" class="btn" data-need-game>Simpan sekarang</button>
             <button id="btn-export" class="btn" data-need-game>Ekspor kode cadangan</button>

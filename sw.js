@@ -23,10 +23,10 @@
  * Save di localStorage tidak disentuh service worker.
  * ============================================================================ */
 
-const BUILD = "v3.13-98";
+const BUILD = "v3.13-99";
 const SHELL_PREFIX = "aeterna-shell-";
 const SHELL_CACHE = SHELL_PREFIX + BUILD;
-const ASSET_VERSION = 11;
+const ASSET_VERSION = 12;
 const ASSET_PREFIX = "aeterna-assets-v";
 const ASSET_CACHE = ASSET_PREFIX + ASSET_VERSION;
 // Cache skema lama (sampai v3.6-17): satu cache campur kode + aset. Asetnya dipindah, lalu dihapus.

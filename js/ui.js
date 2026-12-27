@@ -4641,6 +4641,29 @@
     if ($("btn-settings-title")) $("btn-settings-title").hidden = !st || currentScreen === "TITLE";
     renderVisualFxOption();
     renderMoveOption();
+    renderSoundOption();
+  }
+
+  // TU-8: suara. Nilai dan penyimpanannya milik AudioFX (audio.js), bukan save permainan.
+  function soundApi() {
+    const A = global.AudioFX;
+    return A && ["getVolumes", "setVolume", "isMuted", "setMute"].every((k) => typeof A[k] === "function") ? A : null;
+  }
+
+  function renderSoundOption() {
+    const box = $("opt-sound-row");
+    if (!box) return;
+    const A = soundApi();
+    box.hidden = !A;
+    if (!A) return;
+    const v = A.getVolumes();
+    ["bgm", "sfx"].forEach(function (k) {
+      const pct = Math.round(v[k] * 100);
+      $("opt-" + k).value = pct;
+      // Angka = volume sebenarnya (bawaan 45% di luar langkah 10%, geserannya membulat).
+      $("opt-" + k + "-val").textContent = pct + "%";
+    });
+    $("opt-mute").checked = A.isMuted();
   }
 
   // PE-6a: pilihan Efek visual (Penuh/Ringan). Disimpan di localStorage "aeterna_pwa_settings"
@@ -5052,6 +5075,25 @@
         renderVisualFxOption();
         syncTitleVideo();
         toast("Efek visual: " + (v === "FULL" ? "Penuh" : "Ringan"), "info");
+      });
+    }
+
+    // Settings: Suara (berlaku selagi digeser). Hanya kanal yang digeser yang diubah.
+    ["bgm", "sfx"].forEach(function (k) {
+      const el = $("opt-" + k);
+      if (!el) return;
+      el.addEventListener("input", function () {
+        const A = soundApi();
+        if (!A) return;
+        const v = Number(el.value) / 100;
+        A.setVolume(k === "bgm" ? v : undefined, k === "sfx" ? v : undefined);
+        $("opt-" + k + "-val").textContent = el.value + "%";
+      });
+    });
+    if ($("opt-mute")) {
+      $("opt-mute").addEventListener("change", function (ev) {
+        const A = soundApi();
+        if (A) A.setMute(ev.target.checked);
       });
     }
 
