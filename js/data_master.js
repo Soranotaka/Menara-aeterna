@@ -4711,6 +4711,9 @@
       "target": "AOE",
       "power": 0.4,
       "dmgType": "BLUNT",
+      "stay": true,
+      "projectile": "bomb",
+      "fx": "smoke",
       "effects": [
         {
           "tag": "AILMENT",
@@ -4746,6 +4749,9 @@
       "target": "SINGLE",
       "power": 0.8,
       "dmgType": "BLUNT",
+      "stay": true,
+      "projectile": "spit",
+      "fx": "splash",
       "effects": [
         {
           "tag": "AILMENT",
@@ -4783,6 +4789,9 @@
       "target": "AOE",
       "power": 0.6,
       "dmgType": "BLUNT",
+      "stay": true,
+      "projectile": "spit",
+      "fx": "splash",
       "effects": [
         {
           "tag": "AILMENT",
@@ -4835,6 +4844,9 @@
       "target": "SINGLE",
       "power": 0.8,
       "dmgType": "BLUNT",
+      "stay": true,
+      "projectile": "blunt",
+      "fx": "blunt",
       "beats": [
         {
           "tempo": "NORMAL"
@@ -4905,6 +4917,7 @@
       "target": "SINGLE",
       "power": 0.85,
       "dmgType": "PIERCE",
+      "fx": "claw",
       "beats": [
         {
           "tempo": "CEPAT",
@@ -4924,6 +4937,7 @@
       "target": "SINGLE",
       "power": 0.6,
       "dmgType": "SLASH",
+      "fx": "bite",
       "effects": [
         {
           "tag": "AILMENT",
@@ -4954,6 +4968,7 @@
       "target": "RANDOM",
       "power": 0.8,
       "dmgType": "SLASH",
+      "fx": "dust",
       "beats": [
         {
           "tempo": "NORMAL"
@@ -4973,6 +4988,7 @@
       "target": "AOE",
       "power": 0.7,
       "dmgType": "BLUNT",
+      "fx": "dust",
       "effects": [
         {
           "tag": "DEBUFF",
@@ -4999,6 +5015,7 @@
       "targetRule": "LOWEST_HP",
       "power": 1.5,
       "dmgType": "PIERCE",
+      "fx": "bite",
       "beats": [
         {
           "tempo": "LAMBAT"
@@ -5013,6 +5030,7 @@
       "target": "SINGLE",
       "power": 0.8,
       "dmgType": "SLASH",
+      "fx": "claw",
       "effects": [
         {
           "tag": "AILMENT",
@@ -5039,6 +5057,7 @@
       "target": "SINGLE",
       "power": 1.5,
       "dmgType": "SLASH",
+      "fx": "bite",
       "beats": [
         {
           "tempo": "NORMAL",
@@ -5054,6 +5073,7 @@
       "target": "RANDOM",
       "power": 0.7,
       "dmgType": "SLASH",
+      "fx": "bite",
       "beats": [
         {
           "tempo": "CEPAT"
@@ -5073,6 +5093,7 @@
       "target": "AOE",
       "power": 1,
       "dmgType": "BLUNT",
+      "fx": "dust",
       "beats": [
         {
           "tempo": "LAMBAT"
@@ -5087,6 +5108,7 @@
       "target": "AOE",
       "power": 0.45,
       "dmgType": "BLUNT",
+      "fx": "dust",
       "beats": [
         {
           "tempo": "NORMAL"
@@ -5154,6 +5176,69 @@
       ]
     }
   },
+  // Lembar tempur (P0 5.2d), kunci = nama lembar dasar. battle: karakter 4 baris (siaga; serangan; siap, tangkis, balas,
+  // kembali; terkena, terhuyung, tumbang, bangkit), bos 3 baris (diam; terkena; Broken/tumbang). skill: moves = ID per
+  // baris dari atas, cols = jumlah frame serangan, strikePoints = titik kena (atau titik lepas) dalam persen sel.
+  "BATTLE_SHEETS": {
+    "char_sora": {
+      "battle": {"file":"char_sora_battle.webp","cell":128,"cols":4,"rows":4},
+      "skill": {"file":"char_sora_skill.webp","cell":128,"cols":4,"moves":["sora_heavy","sora_cleave","sora_thrust","sora_guardbreak","sora_parry_skill"]}
+    },
+    "char_toma": {"battle": {"file":"char_toma_battle.webp","cell":128,"cols":4,"rows":4}},
+    "char_shiori": {"battle": {"file":"char_shiori_battle.webp","cell":128,"cols":4,"rows":4}},
+    "char_nata": {"battle": {"file":"char_nata_battle.webp","cell":128,"cols":4,"rows":4}},
+    "char_kensei": {"battle": {"file":"char_kensei_battle.webp","cell":128,"cols":4,"rows":4}},
+    "char_npc_player": {"battle": {"file":"char_npc_player_battle.webp","cell":128,"cols":4,"rows":4}},
+    "mon_eboss_l5": {
+      "battle": {"file":"mon_eboss_l5_battle.webp","cell":256,"cols":4,"rows":3},
+      "skill": {
+        "file": "mon_eboss_l5_skill.webp", "cell": 256, "cols": 6,
+        "moves": ["mv_eboss_l5_pounce","mv_eboss_l5_frenzy","mv_eboss_l5_pack","mv_eboss_l5_howl","mv_eboss_l5_hunt"],
+        "strikePoints": {
+          "mv_eboss_l5_pounce": {"xPct":2,"yPct":70},
+          "mv_eboss_l5_frenzy": {"xPct":6,"yPct":63},
+          "mv_eboss_l5_pack": {"xPct":5,"yPct":74},
+          "mv_eboss_l5_howl": {"xPct":8,"yPct":42},
+          "mv_eboss_l5_hunt": {"xPct":8,"yPct":57}
+        }
+      }
+    },
+    "mon_boss_l10": {
+      "battle": {"file":"mon_boss_l10_battle.webp","cell":256,"cols":4,"rows":3},
+      "skill": {
+        "file": "mon_boss_l10_skill.webp", "cell": 256, "cols": 6,
+        "moves": ["mv_boss_l10_rend","mv_boss_l10_feint","mv_boss_l10_storm","mv_boss_l10_roar","mv_boss_l10_charge"],
+        "strikePoints": {
+          "mv_boss_l10_rend": {"xPct":6,"yPct":87},
+          "mv_boss_l10_feint": {"xPct":19,"yPct":66},
+          "mv_boss_l10_storm": {"xPct":19,"yPct":66},
+          "mv_boss_l10_roar": {"xPct":19,"yPct":66},
+          "mv_boss_l10_charge": {"xPct":7,"yPct":69}
+        }
+      }
+    },
+    "mon_z1_raider": {
+      "skill": {"file":"mon_z1_raider_skill.webp","cell":96,"cols":4,"moves":["mv_z1_raider_smoke"],"strikePoints":{"mv_z1_raider_smoke":{"xPct":35,"yPct":12}}}
+    },
+    "mon_z1_raider_chief": {
+      "skill": {"file":"mon_z1_raider_chief_skill.webp","cell":128,"cols":4,"moves":["mv_z1_raider_smoke"],"strikePoints":{"mv_z1_raider_smoke":{"xPct":29,"yPct":48}}}
+    },
+    "mon_z1_slime": {
+      "skill": {
+        "file": "mon_z1_slime_skill.webp", "cell": 96, "cols": 4,
+        "moves": ["mv_z1_slime_spit","mv_z1_slime_burst"],
+        "strikePoints": {"mv_z1_slime_spit":{"xPct":22,"yPct":67},"mv_z1_slime_burst":{"xPct":49,"yPct":56}}
+      }
+    },
+    "mon_z1_sentinel": {
+      "skill": {"file":"mon_z1_sentinel_skill.webp","cell":96,"cols":4,"moves":["mv_z1_sentinel_toll"],"strikePoints":{"mv_z1_sentinel_toll":{"xPct":55,"yPct":22}}}
+    }
+  },
+  // Lembar efek tempur (P0 5.2e): rows = nama efek dari baris atas ke bawah.
+  "BATTLE_FX": {
+    "file": "fx_battle.webp", "cell": 192, "cols": 4,
+    "rows": ["slash","thrust","blunt","hit","parry","claw","bite","dust","bomb","smoke","spit","splash"]
+  },
   "ENEMY_CLASS_MULTS": {
     "MOB": {
       "hp": 1.0,
@@ -5211,9 +5296,9 @@
   "ENEMY_TIER_DEFAULTS": {
     "MOB": {"breakGauge":2,"slotsByParty":[1,1,1,1],"hpMult":2.0,"armorPct":0},
     "ELITE": {"breakGauge":3,"slotsByParty":[1,1,1,1],"hpMult":1.25,"armorPct":0},
-    "MINI_BOSS": {"breakGauge":4,"slotsByParty":[2,2,3,3],"hpMult":1.3,"armorPct":20},
-    "EXTRA_BOSS": {"breakGauge":5,"slotsByParty":[2,2,3,3],"hpMult":1.2,"armorPct":30},
-    "LABYRINTH_BOSS": {"breakGauge":7,"slotsByParty":[2,2,3,3],"hpMult":1.1,"armorPct":30}
+    "MINI_BOSS": {"breakGauge":4,"slotsByParty":[2,2,3,3],"hpMult":1.3,"armorPct":20,"displayPx":288},
+    "EXTRA_BOSS": {"breakGauge":5,"slotsByParty":[2,2,3,3],"hpMult":1.2,"armorPct":30,"displayPx":384},
+    "LABYRINTH_BOSS": {"breakGauge":7,"slotsByParty":[2,2,3,3],"hpMult":1.1,"armorPct":30,"displayPx":480}
   },
   "BREAK_RULES": {"maxPerAction":2,"weakBonus":1,"maxBrokenPerBattle":2,"brokenPushPct":15,"brokenDamagePct":40,"maxEnemyStreak":3,"maxSingleTargetStreak":2},
   "ENCOUNTER_WEIGHTS": [
