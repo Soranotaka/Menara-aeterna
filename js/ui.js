@@ -288,11 +288,13 @@
   function askInPanel(text, yesLabel, act, reopen) {
     if (isBattleLocked()) { act(); return; }
     const top = $("sheet-body") ? $("sheet-body").scrollTop : 0;
+    const from = trail.slice();
     confirmSheet(text, function (yes) {
       if (yes) act();
       updateHUD();
       // Lembar konfirmasi menggantikan panel: buka lagi sesudah lembar itu selesai ditutup.
       Promise.resolve().then(function () {
+        trail = from; // Kembali tetap menuju panel sebelumnya
         reopen();
         if ($("sheet-body")) $("sheet-body").scrollTop = top;
       });
@@ -1315,6 +1317,7 @@
     if (root) root.hidden = true;
     document.querySelectorAll("#sheet-body .panel").forEach((p) => { p.hidden = true; });
     currentPanel = null;
+    trail = [];
     closeWhoBox();
     // Pemilihan party yang ditutup tanpa "Berangkat" = batal.
     if (pendingPartyPick) {
@@ -2884,6 +2887,139 @@
     pauseRoamingForPanel();
   }
 
+  // --- Riwayat panel dan tombol Kembali HP ---
+  // trail = panel yang dilewati sampai panel yang terbuka sekarang: { name, tab }. Tidak masuk save. closeModal
+  // mengosongkannya; membuka panel yang sudah ada di dalamnya = mundur ke titik itu.
+  let trail = [];
+
+  // Mode atau tab panel yang sedang terbuka, untuk membukanya lagi lewat openPanel(name, tab).
+  function panelTab(name) {
+    if (name === "quest") return uiState.questMode;
+    if (name === "market") return uiState.marketTab;
+    if (name === "character") return uiState.charTab;
+    if (name === "gear") return uiState.bagFilter;
+    return null;
+  }
+
+  function trackPanel(name) {
+    const last = trail[trail.length - 1];
+    if (last && last.name !== name) last.tab = panelTab(last.name);
+    const at = trail.findIndex((e) => e.name === name);
+    if (at === -1) trail.push({ name: name, tab: null });
+    else trail.length = at + 1;
+  }
+
+  // Tombol Kembali ditekan: mundur satu layar. false = tidak ada yang terbuka (tekan sekali lagi untuk keluar).
+  // Tidak pernah memajukan dialog atau memilihkan sesuatu untuk pemain.
+  function goBack() {
+    const T = global.Tempur;
+    const inBattle = currentScreen === "BATTLE";
+    if (isTransitionUp() || isDefeatNoticeUp() || isTutorialUp()) return true;
+    if (questBox.el || (inBattle && resultBox.el)) return true;
+    // Pertanyaan "Mundur?" di atas layar kalah tetap bisa dibatalkan (di bawah).
+    if (inBattle && !currentPanel && T && T.getState().retryUp) return true;
+    if ($("who-box")) {
+      playClick();
+      closeWhoBox();
+    } else if (currentPanel) {
+      playClick();
+      const asking = pendingConfirm || pendingPartyPick;
+      const prev = asking ? null : trail[trail.length - 2];
+      if (prev) openPanel(prev.name, prev.tab);
+      else closeModal();
+    } else if (currentScreen === "MENU") {
+      playClick();
+      switchScreen(prevScreen || "TOWN");
+    } else if (inBattle && T && typeof T.back === "function" && T.back()) {
+      playClick();
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  // Penangkap tombol Kembali. Riwayat peramban: satu entri dasar (0) dan BACK_GUARDS entri penjaga di atasnya, alamatnya
+  // sama; nomornya di history.state sehingga muat ulang tidak menumpuk. Turun dari nomor yang dikenal = Kembali ditekan.
+  // Chrome Android melewati entri yang ditambahkan tanpa sentuhan pemain, jadi:
+  //  - entri baru hanya ditambahkan saat ada sentuhan (selain pemasangan awal), dan hanya jika kurang;
+  //  - tanpa sentuhan, penjaga dipulihkan dengan maju lagi ke entri yang sudah ada, bukan menambah entri.
+  const BACK_GUARDS = 12;
+  const BACK_LOW = 3; // sisa penjaga yang sudah harus dipulihkan
+  const BACK_EXIT_MS = 2000;
+  const backKey = {
+    depth: 0,     // nomor entri sekarang
+    armed: false, // tekan pertama sudah: Kembali berikutnya ditangani peramban (keluar)
+    leaving: false, // sedang mundur ke entri dasar atas perintah game
+    timer: 0
+  };
+
+  function entryDepth() {
+    const n = history.state && history.state.aeternaBack;
+    return Number.isInteger(n) && n > 0 ? n : 0;
+  }
+
+  function addGuards() {
+    try {
+      for (let n = entryDepth() + 1; n <= BACK_GUARDS; n++) history.pushState({ aeternaBack: n }, "");
+      backKey.depth = entryDepth();
+    } catch (_) { /* tanpa penjaga: Kembali seperti bawaan peramban */ }
+  }
+
+  function moveHistory(n) {
+    try { history.go(n); } catch (_) { backKey.leaving = false; }
+  }
+
+  function restoreGuards() {
+    if (backKey.depth < BACK_GUARDS) moveHistory(BACK_GUARDS - backKey.depth);
+  }
+
+  function armExit() {
+    backKey.armed = true;
+    toast("Tekan sekali lagi untuk keluar", "info", BACK_EXIT_MS);
+    backKey.timer = setTimeout(function () {
+      backKey.armed = false;
+      if (!backKey.leaving) restoreGuards(); // masih mundur: dipulihkan begitu sampai di entri dasar
+    }, BACK_EXIT_MS);
+    if (!backKey.depth) return;
+    backKey.leaving = true;
+    moveHistory(-backKey.depth);
+  }
+
+  function onHistoryMove() {
+    const from = backKey.depth;
+    backKey.depth = entryDepth();
+    if (backKey.leaving) {
+      if (backKey.depth) { moveHistory(-backKey.depth); return; } // tersela Kembali: lanjutkan ke entri dasar
+      backKey.leaving = false;
+      if (!backKey.armed) restoreGuards();
+      return;
+    }
+    if (backKey.depth >= from) return; // maju: pemulihan penjaga
+    if (!goBack()) armExit();
+    else if (backKey.depth < BACK_LOW) restoreGuards();
+  }
+
+  // Sentuhan selesai (bukan pointerdown: usapan Kembali dari tepi layar juga memulainya, lalu membatalkannya).
+  function onPlayerTouch(ev) {
+    if (/^(Go|Browser)Back$/.test(ev.key || "")) return;
+    const wasArmed = backKey.armed;
+    clearTimeout(backKey.timer);
+    backKey.armed = false;
+    if (backKey.leaving) return;
+    const ua = navigator.userActivation;
+    if (backKey.depth < BACK_GUARDS && (!ua || ua.isActive)) addGuards();
+    else if (wasArmed) restoreGuards();
+  }
+
+  function bindBackKey() {
+    try {
+      if (!entryDepth()) history.replaceState({ aeternaBack: 0 }, "");
+    } catch (_) { return; }
+    addGuards();
+    global.addEventListener("popstate", onHistoryMove);
+    ["pointerup", "keydown"].forEach(function (ev) { global.addEventListener(ev, onPlayerTouch, true); });
+  }
+
   function hasPanel(rawName) {
     const name = PANEL_ALIAS[String(rawName || "").toLowerCase()];
     return Boolean(name && $("panel-" + name));
@@ -2895,7 +3031,7 @@
   // (Roaming memanggil UI.openPanel("quest", null)): ambil & klaim. openPanel("quest", "VIEW") = hanya
   // melihat (menu cepat, tombol [data-open] lama).
   // RU-1: openPanel("character", "STATUS" | "GEAR" | "SKILL"). Alias: "party" = tab Status ("SORA" = pilih Sora),
-  // "skills" = tab Skill.
+  // "skills" = tab Skill. openPanel("gear", saringan): "ALL" | "ITEM" | "GEAR" | "MATERIAL".
   function openPanel(rawName, tab) {
     ensureSistemFallback();
     const raw = String(rawName || "").toLowerCase();
@@ -2908,6 +3044,7 @@
     const panel = $("panel-" + name);
     if (!panel || !$("modal-root")) return;
 
+    trackPanel(name);
     showPanel(name, panel);
     if (name === "market") {
       if (tab) uiState.marketTab = String(tab).toUpperCase();
@@ -2928,7 +3065,7 @@
       watchBag();
       bagWatch.isNew = false;
       uiState.bagSel = null;
-      uiState.bagFilter = "ALL";
+      uiState.bagFilter = tab || "ALL";
     }
 
     const title = $("sheet-title");
@@ -5586,6 +5723,7 @@
   function init() {
     loadFonts();
     ensureSistemFallback();
+    bindBackKey(); // sebelum pendengar lain yang bisa menahan tombol dan ketukan
     bindGlobalEvents();
     refreshDevMode();
     bindTitle();
