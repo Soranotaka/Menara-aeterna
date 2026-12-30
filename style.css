@@ -20,7 +20,7 @@
   --text:#EAF6FF; --muted:#9CC0D8; --off:#6F8DA3;
   /* Bilah dan tanda */
   --hp:#C4485A; --fp:#4D87C4; --exp:#B98F3D; --up:#8DF0A8; --down:#FF9AA8;
-  --warn:#F0C36A; --danger-bg:rgba(196,72,90,.28);
+  --warn:#F0C36A; --weak:#FFB066; --danger-bg:rgba(196,72,90,.28);
   /* Kelangkaan: bingkai dan tulisan */
   --g-common:#C3D2DC; --g-uncommon:#7BDB9A; --g-rare:#6FA8FF; --g-epic:#C79BFF;
   --g-unique:#FFB870; --g-master:#FF8E8E; --g-legend:#FFD95A; --g-myth:#FF9BE6;
@@ -195,6 +195,30 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 #battle-panel.sub #battle-actions{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:minmax(48px,max-content);align-content:start;overflow-y:auto}
 #battle-panel.sub .btn small{display:block}
 #battle-panel.sub .a-back{position:sticky;bottom:0;grid-column:1/-1;background:var(--p1)}
+/* Kartu Skill, Item, Kuda-kuda, Bantuan: satu kolom. Tingginya menyisakan arena untuk kaki dan bilah HP regu 4 orang */
+#battle-panel.cards{height:min(calc(var(--sb) + 372px),calc(100dvh - 280px))}
+#battle-panel.cards #battle-actions{grid-template-columns:1fr;grid-auto-rows:max-content}
+#battle-actions .card{display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:8px 10px;text-align:left;font-weight:400;letter-spacing:0;line-height:1.3}
+.card-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.card-name{font-size:16px;font-weight:700}
+.card-cost{flex:none;font-size:14px;color:var(--accent)}
+.card-facts{font-size:15px}
+.card-desc{font-size:14px;color:var(--muted)}
+.card-why{font-size:14px;font-weight:700;color:var(--warn)}
+#battle-actions .card.on{border-color:var(--accent);background:var(--cell-on)}
+#battle-actions .card.off{opacity:1;border-style:dashed;border-color:var(--off);background:transparent}
+.card.off :is(.card-top,.card-facts,.card-desc){opacity:.5}
+.t-weak{color:var(--weak);font-weight:700}.t-resist{color:var(--muted)}
+/* Penanda jenis damage: sabit, panah, palu */
+.mark{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:4px;vertical-align:-1px;border:1px solid var(--weak);border-radius:50%;background:#0b1a30}
+.mark svg{width:12px;height:12px;fill:#ffe3c2}
+#battle-actions .with-ico{display:flex;align-items:center;justify-content:center;gap:6px}
+#battle-actions .with-ico .ico{width:28px;height:28px}
+#battle-actions .a-main.with-ico{flex-direction:column;gap:2px}
+#battle-actions .a-main .ico{width:42px;height:42px}
+#battle-actions .a-low{white-space:nowrap}
+#battle-actions .a-low.with-ico{gap:4px;padding:2px 4px;letter-spacing:0}
+#battle-actions .a-low .ico{width:22px;height:22px}
 /* Menangkis: panel diganti satu tombol selebar layar */
 #battle-parry{position:absolute;inset:0;z-index:5;width:100%;min-height:0;border-width:1px 0 0;border-radius:0;font-size:34px;letter-spacing:.08em;
   background:var(--hp);color:#fff;border-color:var(--down)}
@@ -370,6 +394,16 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 .switch .check input{grid-row:auto;margin:0}
 textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--well);font:14px/1.4 var(--sans);resize:vertical;user-select:text;-webkit-user-select:text}
 
+/* Pasar: hasil terakhir dan efek acak tempa */
+.market-got{margin-bottom:10px;background:var(--cell-on)}
+.list li.forge-item{flex-wrap:wrap}
+.forge-item>div:first-child{flex:1}
+.forge-item>small.fx{flex:1 1 100%}
+.list li .fx-toggle{flex:1 1 100%;padding:0 10px;border:1px dashed var(--line);background:transparent;color:var(--accent);font-size:14px;text-align:left}
+.fx-toggle::after{content:"+";float:right}.fx-toggle[aria-expanded=true]::after{content:"−"}
+.list .fx-pool{flex:1 1 100%;margin:0;padding:0 0 0 20px;font-size:14px}
+.list .fx-pool li{display:list-item;min-height:0;margin:0;padding:2px 0;border:0;background:none}
+
 /* Ikon, potret kecil, tanda angka, kelangkaan */
 .ico{display:inline-grid;place-items:center;flex:none;width:40px;height:40px}
 .ico img{width:100%;height:100%;object-fit:contain}
@@ -462,6 +496,8 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 .dots i.on{background:var(--accent)}
 #skill-detail,#bag-detail{padding:10px 12px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--well);font-size:15px;min-height:64px}
 #skill-detail>div+div{margin-top:4px}
+#skill-detail .next{color:var(--muted)}
+#stat-rows .stat-now{color:var(--text)}
 
 /* Tas */
 #pouch-box{display:flex;flex-direction:column;gap:8px}

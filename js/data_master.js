@@ -800,7 +800,7 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: Power 1.90 dan menurunkan DEF musuh 15% selama 2 giliran.",
+        "desc": "Tahap II: tebasan lebih kuat dan menurunkan DEF musuh.",
         "overridePower": 1.90,
         "extraEffects": [
           {
@@ -846,7 +846,7 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: Power 1.65 dan mengurangi Break semua musuh.",
+        "desc": "Tahap II: tebasan lebih kuat dan mengurangi Break semua musuh.",
         "overridePower": 1.65,
         "extraEffects": [
           {
@@ -897,7 +897,7 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: serangan balasan berkekuatan 1.85, mengurangi Break musuh, dan memulihkan 1 FP.",
+        "desc": "Tahap II: balasan lebih kuat, mengurangi Break musuh, dan memulihkan FP.",
         "overridePower": 1.85,
         "extraEffects": [
           {
@@ -957,7 +957,7 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: menembus 30% DEF musuh dengan peluang 70% menimbulkan Bleed selama 3 giliran.",
+        "desc": "Tahap II: menembus DEF lebih dalam dengan peluang menimbulkan Bleed.",
         "overrideIgnoreDefPct": 30,
         "extraEffects": [
           {
@@ -1072,7 +1072,7 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Tahap II: Power 2.75 dan damage +25% ke musuh yang sedang Broken.",
+        "desc": "Tahap II: tebasan lebih kuat, terutama ke musuh yang sedang Broken.",
         "overridePower": 2.75,
         "extraEffects": [
           {
@@ -1441,7 +1441,7 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Memajukan giliran Sora berikutnya 15%.",
+        "desc": "Memajukan giliran Sora berikutnya.",
         "extraEffects": [
           {
             "tag": "AV_SHIFT",
@@ -1489,7 +1489,7 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Menembus 25% DEF musuh.",
+        "desc": "Menembus sebagian DEF musuh.",
         "overrideIgnoreDefPct": 25
       },
       "qte": {
@@ -1540,7 +1540,7 @@
         }
       ],
       "milestoneLv5": {
-        "desc": "Menambah 2 Chain.",
+        "desc": "Menambah lebih banyak Chain.",
         "extraEffects": [
           {
             "tag": "RESOURCE",
@@ -5316,6 +5316,15 @@
     "LABYRINTH_BOSS": {"breakGauge":7,"slotsByParty":[2,2,3,3],"hpMult":1.1,"armorPct":30,"displayPx":384}
   },
   "BREAK_RULES": {"maxPerAction":2,"weakBonus":1,"maxBrokenPerBattle":2,"brokenPushPct":15,"brokenDamagePct":40,"maxEnemyStreak":3,"maxSingleTargetStreak":2},
+  // Perisai skill (SHIELD): power x DEF dasar pemakai x defMult (scale MAX_HP: power x Max HP target), minimal min.
+  "SHIELD_RULES": {"defMult":2.2,"min":10},
+  // Tiga jenis damage: nama tampilan dan gambar penandanya (jalur SVG 24 x 24, dipakai kanvas dan DOM).
+  // Sabit = Tebas, panah = Tusuk, palu = Tumpul.
+  "DMG_TYPES": {
+    "SLASH": {"name":"Tebas","mark":"M20.5 3.5C10.5 3.5 3.5 10.5 4 20.5C5.2 21 6.4 21 7.2 20.6C7.6 13.6 12.4 8.6 20.2 7C21.2 5.8 21.2 4.4 20.5 3.5Z"},
+    "PIERCE": {"name":"Tusuk","mark":"M4 10.2H12.4V6.2L20.4 12L12.4 17.8V13.8H4Z"},
+    "BLUNT": {"name":"Tumpul","mark":"M4.6 5H19.4V11.2H14.2V19.6H9.8V11.2H4.6Z"}
+  },
   "STAT_RULES": {
     "milestoneStep": 10,
     "endurance": {"dmgPctPerPoint":1,"minHpPct":40},
@@ -5323,7 +5332,7 @@
     "insight": {"baseCritDmgPct":50,"critDmgPctPerPoint":4,"critBase":5,"critPerAgi":0.5,"critPerStartInsight":0.7,"critPerMilestone":5}
   },
   "MELT_CONFIG": {
-    "material": {"from":"U","to":"E","needQty":8,"coinPerZone":150},
+    "material": {"from":"U","to":"E","needQty":8,"coinPerZone":250},
     "gear": {"COMMON":{"U":1},"UNCOMMON":{"U":2},"RARE":{"U":1,"E":1}}
   },
   "ENCOUNTER_WEIGHTS": [

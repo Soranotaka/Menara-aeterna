@@ -351,7 +351,8 @@ async function openPool(n) {
   const free = pages.slice(), queue = [];
   const pump = () => { while (free.length && queue.length) { const p = free.shift(), j = queue.shift(); p.evaluate(j.fn, j.arg).then((r) => { free.push(p); j.ok(r); pump(); }, (e) => { free.push(p); j.no(e); pump(); }); } };
   const run = (fn, arg) => new Promise((ok, no) => { queue.push({ fn, arg, ok, no }); pump(); });
-  return { run, consoleErrors, errors: async () => [].concat(...await Promise.all(pages.map((p) => p.evaluate(() => window.__pe10a.errors)))).concat(consoleErrors),
+  const setView = (w, h) => Promise.all(pages.map((p) => p.setViewportSize({ width: w, height: h })));
+  return { run, setView, consoleErrors, errors: async () => [].concat(...await Promise.all(pages.map((p) => p.evaluate(() => window.__pe10a.errors)))).concat(consoleErrors),
     close: async () => { await browser.close(); srv.close(); } };
 }
 

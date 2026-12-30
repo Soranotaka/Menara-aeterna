@@ -172,7 +172,7 @@ function helpers() {
     H.kill("toma"); H.turn("sora"); H.press(/^Item/); out.empty = [H.btn(/^Garam Sadar Firstbell/).disabled, H.btn(/^Garam Sadar Firstbell/).textContent];
     return out;
   });
-  check("Tidak ada yang tumbang: tombol mati, stok dan giliran tetap", s4.off[0] && s4.off[1] === "Garam Sadar Firstbell x3" && J(s4.offStock) === '[3,"PLAYER_INPUT"]', s4);
+  check("Tidak ada yang tumbang: tombol mati, stok dan giliran tetap", s4.off[0] && /^Garam Sadar Firstbell\s*x3/.test(s4.off[1]) && /Tidak ada rekan yang tumbang/.test(s4.off[1]) && J(s4.offStock) === '[3,"PLAYER_INPUT"]', s4);
   check("Tumbang: tulisan TUMBANG!, giliran hilang", s4.fallFloat === "TUMBANG!" && J(s4.dead) === "[false,false]", s4);
   check("Ada yang tumbang: tombol hidup, daftar hanya yang tumbang", s4.on[0] === false && J(s4.list) === '["Toma (Tumbang)","Batal"]', s4);
   check("HP 30% maksimal tanpa WOUNDED dan tanpa bonus Potion", s4.hp[0] && s4.hp[1] === s4.hp[2] && s4.hp[3], s4.hp);
@@ -188,7 +188,7 @@ function helpers() {
   eq("Dua yang tumbang: keduanya di daftar", s4.list2, ["Toma (Tumbang)", "Nata (Tumbang)", "Batal"]);
   eq("Batal: giliran dan stok tetap", s4.cancel, ["PLAYER_INPUT", 2]);
   eq("Tanpa jeda pakai: dua kali berturut-turut, jeda Potion dan obat tidak tersentuh", s4.again, [0, true, true, 0, 0]);
-  eq("Stok habis: tombol mati", s4.empty, [true, "Garam Sadar Firstbell x0"]);
+  check("Stok habis: tombol mati", s4.empty[0] === true && /^Garam Sadar Firstbell\s*x0/.test(s4.empty[1]) && /Habis/.test(s4.empty[1]), s4.empty);
 
   console.log("5. Sora tumbang, semua tumbang, KO sebelum laga");
   const s5 = await ev(async () => {
