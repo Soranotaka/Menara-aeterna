@@ -792,6 +792,8 @@
     ["Musik", "cynicmusic, Destin715, TAD, Paul Wortmann, Wolfgang_, HydroGene, Cethiel"],
     ["Efek suara", "Kenney, StarNinjas, qubodup, rubberduck, wobbleboxx, Someoneman, flarn2006"],
     ["Musik judul", "Fantasy Choir 1, 3dvalley.com"],
+    ["Musik adegan", "\"Death Is Just Another Path\", Otto Halmén, CC-BY 3.0 (creativecommons.org/licenses/by/3.0), " +
+      "dipangkas dan volume disamakan. Sumber: opengameart.org/content/death-is-just-another-path"],
     ["Jingle menang", "\"Won!\", spuispuin, CC-BY 4.0 (creativecommons.org/licenses/by/4.0), dipotong. " +
       "Sumber: opengameart.org/content/won-orchestral-winning-jingle"],
     ["Jingle lain", "gearfox98, Spring Spring"],
@@ -812,7 +814,7 @@
       p.appendChild(document.createTextNode(c[1] + "."));
       panel.appendChild(p);
     });
-    panel.appendChild(make("p", "muted", "Jingle menang berlisensi CC-BY 4.0. Audio lainnya CC0."));
+    panel.appendChild(make("p", "muted", "Musik adegan berlisensi CC-BY 3.0 dan jingle menang CC-BY 4.0. Audio lainnya CC0."));
     const fonts = make("p");
     fonts.appendChild(make("b", "", "Font: "));
     fonts.appendChild(document.createTextNode(FONT_CREDITS));

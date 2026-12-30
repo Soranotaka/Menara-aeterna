@@ -1,5 +1,5 @@
 { "files": [
-  {"path":"assets/CREDITS.md","bytes":5629,"hash":"3af7979e28bd25a3"},
+  {"path":"assets/CREDITS.md","bytes":5905,"hash":"227145af8a5a7411"},
   {"path":"assets/arenas/z1_boss_far.webp","bytes":59250,"hash":"67627022aee7b065"},
   {"path":"assets/arenas/z1_boss_fg.webp","bytes":41034,"hash":"d443ae4daaf53f8a"},
   {"path":"assets/arenas/z1_boss_mid.webp","bytes":48548,"hash":"bf41fd8e71cc3bc2"},
@@ -63,6 +63,7 @@
   {"path":"assets/bgm/boss.mp3","bytes":1819838,"hash":"5ea8ea8ca90230e3"},
   {"path":"assets/bgm/dungeon.mp3","bytes":1920148,"hash":"ba040439ec4c781a"},
   {"path":"assets/bgm/explore.mp3","bytes":1024879,"hash":"c7b044a676b3b339"},
+  {"path":"assets/bgm/sorrow.mp3","bytes":1530672,"hash":"4f79d4560837de45"},
   {"path":"assets/bgm/tension.mp3","bytes":1536879,"hash":"23b0cabb6a0eb852"},
   {"path":"assets/bgm/title.mp3","bytes":1205993,"hash":"7d59e64e6dbe5fde"},
   {"path":"assets/bgm/town.mp3","bytes":1511384,"hash":"aa84f372e3cf2d91"},
