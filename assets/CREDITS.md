@@ -4,7 +4,7 @@
 
 Berkas dalam tabel pertama berlisensi CC0, diunduh 22 Des 2026. SFX dikonversi ke Ogg Vorbis, BGM ke
 MP3 128 kbps (hening dipangkas; sebagian dipotong atau disesuaikan volumenya). Jingle dan musik judul
-dicatat di tabel kedua; lisensinya per baris (victory memakai CC-BY 4.0, wajib atribusi).
+dicatat di tabel kedua; lisensinya per baris (victory memakai CC-BY 4.0 dan sorrow CC-BY 3.0, wajib atribusi).
 
 | ID | Nama file asli | Paket | Pembuat | Lisensi | Sumber | Diunduh |
 |----|----------------|-------|---------|---------|--------|---------|
@@ -31,7 +31,7 @@ dicatat di tabel kedua; lisensinya per baris (victory memakai CC-BY 4.0, wajib a
 | boss | jrpg_battle_loop.mp3 | JRPG Epic Rock Battle Theme #1 | HydroGene | CC0 | https://opengameart.org/content/jrpg-epic-rock-battle-theme-1 | 22 Des 2026 |
 | tension | Lament of the War - MP3 Preview.mp3 | Lament of the War | Cethiel | CC0 | https://opengameart.org/content/laments-of-the-war | 22 Des 2026 |
 
-## Jingle dan musik judul
+## Jingle, musik judul, dan musik adegan
 
 | ID | Judul | Pembuat | Lisensi | Sumber | Perubahan |
 |----|-------|---------|---------|--------|-----------|
@@ -39,6 +39,7 @@ dicatat di tabel kedua; lisensinya per baris (victory memakai CC-BY 4.0, wajib a
 | defeat | Something sad | gearfox98 | CC0 | https://opengameart.org/content/something-sad | dipotong dan dikeraskan |
 | quest_done | Just a random fanfare | Spring Spring | CC0 | https://opengameart.org/content/just-a-random-fanfare | dipotong |
 | title | Fantasy Choir 1 | - | CC0 | https://3dvalley.com/music | - |
+| sorrow | Death Is Just Another Path | Otto Halmén | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://opengameart.org/content/death-is-just-another-path | WAV ke MP3 128 kbps, hening akhir dipangkas, volume disamakan |
 
 ## Suara suasana
 
