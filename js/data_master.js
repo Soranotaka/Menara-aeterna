@@ -879,7 +879,7 @@
       "maxLv": 5,
       "spCost": 1,
       "fpCost": 2,
-      "cd": 1,
+      "cd": 2,
       "powerPerLv": 0.1,
       "req": {},
       "effects": [
@@ -4713,6 +4713,7 @@
       "dmgType": "BLUNT",
       "stay": true,
       "projectile": "bomb",
+      "flight": ["EVEN","DART"],
       "fx": "smoke",
       "effects": [
         {
@@ -4725,7 +4726,8 @@
       ],
       "beats": [
         {
-          "tempo": "LAMBAT"
+          "tempo": "LAMBAT",
+          "swing": 900
         }
       ]
     },
@@ -4751,6 +4753,7 @@
       "dmgType": "BLUNT",
       "stay": true,
       "projectile": "spit",
+      "flight": ["EVEN","DART"],
       "fx": "splash",
       "effects": [
         {
@@ -4763,7 +4766,8 @@
       ],
       "beats": [
         {
-          "tempo": "NORMAL"
+          "tempo": "NORMAL",
+          "swing": 800
         }
       ]
     },
@@ -4791,6 +4795,7 @@
       "dmgType": "BLUNT",
       "stay": true,
       "projectile": "spit",
+      "flight": ["EVEN","DART"],
       "fx": "splash",
       "effects": [
         {
@@ -4803,7 +4808,8 @@
       ],
       "beats": [
         {
-          "tempo": "LAMBAT"
+          "tempo": "LAMBAT",
+          "swing": 900
         }
       ]
     },
@@ -4846,16 +4852,20 @@
       "dmgType": "BLUNT",
       "stay": true,
       "projectile": "blunt",
+      "flight": ["EVEN","DART"],
       "fx": "blunt",
       "beats": [
         {
-          "tempo": "NORMAL"
+          "tempo": "NORMAL",
+          "swing": 700
         },
         {
-          "tempo": "NORMAL"
+          "tempo": "NORMAL",
+          "swing": 700
         },
         {
-          "tempo": "LAMBAT"
+          "tempo": "LAMBAT",
+          "swing": 900
         }
       ],
       "telegraph": true
@@ -5248,7 +5258,8 @@
       "spdPerZone": 5,
       "spdPerIndex": 3,
       "expPerZone": 40,
-      "coinPerZone": 30
+      "coinPerZone": 30,
+      "relicDropPct": 0
     },
     "ELITE": {
       "hp": 2.1,
@@ -5259,7 +5270,8 @@
       "spdPerIndex": 3,
       "expPerZone": 95,
       "coinPerZone": 65,
-      "matEDropPct": 25
+      "matEDropPct": 25,
+      "relicDropPct": 35
     },
     "MINI_BOSS": {
       "hp": 4.2,
@@ -5270,7 +5282,8 @@
       "spdPerIndex": 3,
       "expPerZone": 220,
       "coinPerZone": 130,
-      "matEDropPct": 50
+      "matEDropPct": 50,
+      "relicDropPct": 100
     },
     "EXTRA_BOSS": {
       "hp": 6.5,
@@ -5280,7 +5293,8 @@
       "spdPerZone": 5,
       "spdPerIndex": 3,
       "expPerZone": 420,
-      "coinPerZone": 240
+      "coinPerZone": 240,
+      "relicDropPct": 0
     },
     "LABYRINTH_BOSS": {
       "hp": 8.5,
@@ -5290,17 +5304,28 @@
       "spdPerZone": 5,
       "spdPerIndex": 3,
       "expPerZone": 750,
-      "coinPerZone": 400
+      "coinPerZone": 400,
+      "relicDropPct": 0
     }
   },
   "ENEMY_TIER_DEFAULTS": {
     "MOB": {"breakGauge":2,"slotsByParty":[1,1,1,1],"hpMult":2.0,"armorPct":0},
     "ELITE": {"breakGauge":3,"slotsByParty":[1,1,1,1],"hpMult":1.25,"armorPct":0},
     "MINI_BOSS": {"breakGauge":4,"slotsByParty":[2,2,3,3],"hpMult":1.3,"armorPct":20,"displayPx":288},
-    "EXTRA_BOSS": {"breakGauge":5,"slotsByParty":[2,2,3,3],"hpMult":1.2,"armorPct":30,"displayPx":384},
-    "LABYRINTH_BOSS": {"breakGauge":7,"slotsByParty":[2,2,3,3],"hpMult":1.1,"armorPct":30,"displayPx":480}
+    "EXTRA_BOSS": {"breakGauge":5,"slotsByParty":[2,2,3,3],"hpMult":1.2,"armorPct":30,"displayPx":320},
+    "LABYRINTH_BOSS": {"breakGauge":7,"slotsByParty":[2,2,3,3],"hpMult":1.1,"armorPct":30,"displayPx":384}
   },
   "BREAK_RULES": {"maxPerAction":2,"weakBonus":1,"maxBrokenPerBattle":2,"brokenPushPct":15,"brokenDamagePct":40,"maxEnemyStreak":3,"maxSingleTargetStreak":2},
+  "STAT_RULES": {
+    "milestoneStep": 10,
+    "endurance": {"dmgPctPerPoint":1,"minHpPct":40},
+    "resolve": {"ripostePctPerPoint":3,"maxFpEveryPoints":3,"maxFpPerStep":1,"basicFpPerMilestone":1},
+    "insight": {"baseCritDmgPct":50,"critDmgPctPerPoint":4,"critBase":5,"critPerAgi":0.5,"critPerStartInsight":0.7,"critPerMilestone":5}
+  },
+  "MELT_CONFIG": {
+    "material": {"from":"U","to":"E","needQty":8,"coinPerZone":150},
+    "gear": {"COMMON":{"U":1},"UNCOMMON":{"U":2},"RARE":{"U":1,"E":1}}
+  },
   "ENCOUNTER_WEIGHTS": [
     {
       "id": "LIGHT",
@@ -5828,6 +5853,8 @@
       "blindFight": false,
       "sprite": "mon_boss_l10",
       "strikePoint": {"xPct":0,"yPct":73},
+      "breakGauge": 5,
+      "hpMult": 1.3,
       "moves": ["mv_boss_l10_rend","mv_boss_l10_feint","mv_boss_l10_storm","mv_boss_l10_roar"],
       "shift": {"on":"HP_BELOW","hpPct":50,"addMoves":["mv_boss_l10_charge"],"removeMoves":["mv_boss_l10_roar"],"tempoMult":0.9},
       "specialRules": [
@@ -6077,6 +6104,8 @@
       "questId": "mq_z1_dungeon_l5",
       "sprite": "mon_eboss_l5",
       "strikePoint": {"xPct":0,"yPct":82},
+      "breakGauge": 4,
+      "hpMult": 1.2,
       "moves": ["mv_eboss_l5_pounce","mv_eboss_l5_frenzy","mv_eboss_l5_pack","mv_eboss_l5_howl"],
       "shift": {"on":"HP_BELOW","hpPct":50,"tempoMult":0.9,"addMoves":["mv_eboss_l5_hunt"]},
       "desc": "Pemimpin kawanan bertubuh besar yang memanggil serbuan lewat lolongan lembah dan amukan taringnya. Hantaman tumpul sulit menghentikannya, sehingga tebasan tajam menjadi kunci melumpuhkannya."
@@ -6870,7 +6899,7 @@
     "materials": {
       "mat_z1_u": "Material tempa dasar dari Zona 1 untuk memperkuat perlengkapan tingkat awal.",
       "mat_z1_e": "Serpihan batu padat dari Zona 1 yang digunakan untuk menempa perlengkapan kelas menengah.",
-      "mat_z1_l": "Material langka yang dibutuhkan untuk tempaan tingkat tinggi."
+      "mat_z1_l": "Material langka dari Zona 1. Simpan untuk tempaan Epic di Zona 2."
     },
     "gearTypes": {
       "sword": "Senjata seimbang untuk serangan tebasan yang andal di berbagai situasi pertarungan.",

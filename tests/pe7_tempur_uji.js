@@ -323,7 +323,7 @@ const POTRET_NANTI = /assets\/portraits\/(aoi|kite|akane)_normal\.webp$/;
   check("Tanpa spesies & tanpa lembar -> prosedural (tanpa permintaan file)", fb.sh[3].species === null && fb.sh[3].keys.length === 0, fb.sh[3]);
   check("Zona tanpa spesies: arch_beast -> mon_arch_beast (cadangan terakhir); ooze -> prosedural", fb.z3[0].species === null && JSON.stringify(fb.z3[0].keys) === '["mon_arch_beast"]' && fb.z3[1].keys.length === 0, fb.z3);
   check("Karakter: Sora lembar char_sora dimuat; Aoi tanpa lembar -> cadangan", fb.chars[0].keys[0] === "char_sora" && fb.chars[0].sheet && fb.chars[1].keys.length === 0 && !fb.chars[1].sheet, fb.chars);
-  check("Bos L10: mon_boss_l10 480 px, strikePoint 0/73, arena z1_boss", fb.boss.keys[0] === "mon_boss_l10" && fb.boss.size === 480 && fb.boss.sp.xPct === 0 && fb.boss.sp.yPct === 73 && fb.boss.arena === "z1_boss", fb.boss);
+  check("Bos L10: mon_boss_l10 384 px (Perbaikan 1A), strikePoint 0/73, arena z1_boss", fb.boss.keys[0] === "mon_boss_l10" && fb.boss.size === 384 && fb.boss.sp.xPct === 0 && fb.boss.sp.yPct === 73 && fb.boss.arena === "z1_boss", fb.boss);
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(process.env.PE7_SHOT_DIR || require("os").tmpdir(), "pe7_boss.png") }).catch(() => {});
 

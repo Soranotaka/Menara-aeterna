@@ -54,8 +54,8 @@
 
   const FALLBACK_CLASS_MULTS = {
     MOB:            { hp: 1.0, atk: 1.70, def: 1.0,  spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 40,  coinPerZone: 30  },
-    ELITE:          { hp: 2.1, atk: 2.30, def: 1.15, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 95,  coinPerZone: 65,  matEDropPct: 25 },
-    MINI_BOSS:      { hp: 4.2, atk: 2.75, def: 1.20, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 220, coinPerZone: 130, matEDropPct: 50 },
+    ELITE:          { hp: 2.1, atk: 2.30, def: 1.15, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 95,  coinPerZone: 65,  matEDropPct: 25, relicDropPct: 35 },
+    MINI_BOSS:      { hp: 4.2, atk: 2.75, def: 1.20, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 220, coinPerZone: 130, matEDropPct: 50, relicDropPct: 100 },
     EXTRA_BOSS:     { hp: 6.5, atk: 3.40, def: 1.25, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 420, coinPerZone: 240 },
     LABYRINTH_BOSS: { hp: 8.5, atk: 2.45, def: 1.30, spdBase: 103, spdPerZone: 5, spdPerIndex: 3, expPerZone: 750, coinPerZone: 400 }
   };
@@ -122,7 +122,7 @@
       qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "AV_SHIFT", target: "SELF", pct: -15 }] }
     },
     sora_parry_skill: {
-      id: "sora_parry_skill", owner: "sora", name: "Tangkisan Balas", kind: "ACTIVE", fpCost: 2, cd: 1,
+      id: "sora_parry_skill", owner: "sora", name: "Tangkisan Balas", kind: "ACTIVE", fpCost: 2, cd: 2,
       effects: [{ tag: "COUNTER", turns: 1, power: 1.30, dmgType: "SLASH" }, { tag: "PARRY_MOD", windowMs: 60, turns: 1 }],
       milestoneLv5: { extraEffects: [{ tag: "BREAK", val: 1 }, { tag: "RESOURCE", type: "FP", delta: 1 }] },
       qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 100, turns: 1, target: "SELF" }] }
@@ -278,7 +278,7 @@
   const FOOT_PCT = 0.0625; // titik kaki: bagian sel dari bawah, sama di semua lembar
   const DEFAULT_STRIKE_POINT = { xPct: 20, yPct: 55 };
   // Efek (P0 5.2e): ukuran = kelipatan displaySize pemiliknya; lama dalam ms, hanya tampilan.
-  const FX_RULES = { ms: 180, longMs: { smoke: 460 }, scale: 0.75, critMult: 1.4 };
+  const FX_RULES = { ms: 180, longMs: { smoke: 460 }, scale: 0.75, critMult: 1.4, flyScale: { spit: 1.6 } };
   const FX_BY_DMG = { SLASH: "slash", PIERCE: "thrust", BLUNT: "blunt" };
   const FX_IN_LITE = { hit: true, parry: true, smoke: true }; // benda terbang selalu tampil
   const FALLBACK_SOLO_TEMPO = { spdPct: 15 };
@@ -859,7 +859,6 @@
 
     // Rekap hadiah
     expTotal: 0,
-    coinsTotal: 0,
     drops: [],
     bossClearedId: null,
 
@@ -994,7 +993,6 @@
     B.medCd = 0;
 
     B.expTotal = 0;
-    B.coinsTotal = 0;
     B.drops = [];
     B.bossClearedId = null;
 
@@ -1086,6 +1084,7 @@
     const gearRipostePct = Math.max(0, (Number(d.riposteBonusPct) || 0) - passiveRipostePct);
     const gearIgnoreDefPct = Math.max(0, (Number(d.ignoreDefPct) || 0) - passiveIgnoreDef);
 
+    const statBonus = d.statBonus || {};
     const stanceTier = skillsObj.sora_stance_3 ? 3 : (skillsObj.sora_stance_2 ? 2 : 1);
     const maxHp = Math.max(1, Math.round(d.maxHp));
     const curHp = raw.hp != null ? clamp(Math.round(raw.hp), 1, maxHp) : maxHp;
@@ -1158,7 +1157,13 @@
         dmgVsBrokenPct: Math.max(0, Number(d.uniqueMods && d.uniqueMods.dmgVsBrokenPct) || 0),
         // ue_wpn_bleed (senjata + perisai dijumlahkan Sistem) dan ue_arm_regen.
         bleedChancePct: Math.max(0, Number(d.uniqueMods && d.uniqueMods.bleedChancePct) || 0),
-        regenPct2t: Math.max(0, Number(d.uniqueMods && d.uniqueMods.regenPct2t) || 0)
+        regenPct2t: Math.max(0, Number(d.uniqueMods && d.uniqueMods.regenPct2t) || 0),
+        // Bonus stat P0 v3.13 (AeternaData.STAT_RULES, dihitung Sistem): Endurance, Resolve, Insight.
+        endDmgPct: numOr(statBonus.hpDmgPct, 0),
+        endMinHpPct: numOr(statBonus.hpDmgMinPct, 0),
+        resRipostePct: numOr(statBonus.ripostePct, 0),
+        basicFp: numOr(statBonus.basicFp, 0),
+        critDmgPct: numOr(statBonus.critDmgPct, BASE_CRIT_DMG_PCT)
       },
       // ue_arm_immune1: menahan satu BLEED / POISON per laga. Ulangi membangun unit lagi, jadi kembali utuh.
       dotImmune: !!(d.uniqueMods && d.uniqueMods.immuneFirstDot),
@@ -1344,7 +1349,6 @@
       phaseGates: gates,
       phaseTriggered: [],
       expReward: Math.round(mult.expPerZone * Z),
-      coinReward: Math.round(mult.coinPerZone * Z),
       homeX: 0, homeY: 0, x: 0, y: 0,
       animOffsetX: 0, animOffsetY: 0, flash: 0, hurtShake: 0,
       // Lembar 4x4 menghadap kiri: spesies -> sprite bos -> sprite arketipe (mon_arch_beast) -> prosedural.
@@ -1552,6 +1556,7 @@
     return true;
   }
 
+  const BASE_CRIT_DMG_PCT = 50; // musuh dan uji mandiri; anggota regu memakai STAT_RULES lewat passives.critDmgPct
   function computeDamage(attacker, defender, opts) {
     const power = opts.power || 1.0;
     const dmgType = opts.dmgType || attacker.dmgType || "SLASH";
@@ -1648,10 +1653,14 @@
     const forcedCrit = attacker.guaranteedCritTurn === B.turnCount && B.activeUnit === attacker;
     if (forcedCrit) attacker.guaranteedCritTurn = -1;
     let isCrit = forcedCrit || (trueRandom() * 100 < critChance);
-    if (isCrit) raw *= 1.50;
+    const own = !opts.isAssist && attacker.side === "ALLY" ? attacker.passives : null; // Raid Assist bukan pukulan anggota ini
+    // Insight companion: damage kritikal +4% per poin tambahan (STAT_RULES).
+    if (isCrit) raw *= 1 + numOr(own && own.critDmgPct, BASE_CRIT_DMG_PCT) / 100;
 
     // Kuda-kuda Sora: dmgMult ke serangan dasar, skill, dan serangan balik (bukan Raid Assist).
     if (!opts.isAssist) raw *= numOr(stTier && stTier.dmgMult, 1);
+    // Endurance: damage +1% per poin tambahan selama HP penyerang >= 40% saat damage dihitung (STAT_RULES).
+    if (own && own.endDmgPct > 0 && attacker.hp * 100 >= attacker.maxHp * own.endMinHpPct) raw *= 1 + own.endDmgPct / 100;
 
     // Damage masuk ke Ally (Bertahan, kuda-kuda, Formation Guard, Tempest penalti)
     if (defender.side === "ALLY") {
@@ -1975,7 +1984,6 @@
       B.ctbTokens = B.ctbTokens.filter(function (t) { return t.unit !== target; });
       if (target.side === "ENEMY") {
         B.expTotal += target.expReward;
-        B.coinsTotal += target.coinReward;
         rollEnemyDrop(target);
         spawnFloat(target, "KALAH!", "#ffd166", 16);
       } else {
@@ -2059,6 +2067,12 @@
       if (r * 100 < pct) B.drops.push({ type: "material", id: "mat_z" + z + "_e", qty: 1 });
     } else if (r < 0.45) {
       B.drops.push({ type: "material", id: "mat_z" + z + "_u", qty: 1 });
+    }
+    // Relik (P0 v3.13, D149): peluang per musuh dari relicDropPct tingkatnya, zona laga. Relik mini bos selalu
+    // masuk walau tas penuh (always, dibaca Sistem.applyBattleResult).
+    const relicPct = numOr(getClassMult(enemy.tier).relicDropPct, 0);
+    if (relicPct > 0 && trueRandom() * 100 < relicPct) {
+      B.drops.push({ type: "unappraised", zone: B.zone, minGrade: "UNCOMMON", name: "Relik Belum Dinilai", always: enemy.tier === "MINI_BOSS" });
     }
   }
 
@@ -2805,7 +2819,11 @@
     retreatPx: 12,       // ancang-ancang: mundur
     crouchPx: 6,         // ancang-ancang: merendah
     lungeFrac: 0.70,     // ayun: menerjang sampai 70% jarak total ke target
-    minRemainPx: 56      // jarak sisa minimal ke target (posisi maju/ayun tidak melewati sprite target)
+    minRemainPx: 56,     // jarak sisa minimal ke target (posisi maju/ayun tidak melewati sprite target)
+    targetBodyPx: 58,    // setengah lebar tubuh target: titik kena Extra Boss dan Bos Labirin berhenti di depannya
+    minFlightSwingMs: 650, // ayun minimal jurus berbenda terbang setelah semua pengali (P0 v3.13, D142)
+    dartTimeFrac: 0.60,  // terbang DART: 60% waktu pertama...
+    dartDistFrac: 0.35   // ...menempuh 35% jarak, sisanya melesat
   };
 
   // Fase maju (PE-7b): sebelum ketukan pertama penyerang bergeser approachPct % jarak ke target
@@ -2822,6 +2840,21 @@
     if (len < 1 || frac <= 0) return { x: 0, y: 0 };
     const dist = Math.max(0, Math.min(len * frac, len - (remainPx || BEAT_RULES.minRemainPx)));
     return { x: (dirX / len) * dist, y: (dirY / len) * dist };
+  }
+
+  // Pergeseran bos saat kena, dari tempatnya. Extra Boss dan Bos Labirin (P0 v3.13, D141) berhenti saat titik
+  // kenanya tepat di depan tubuh target terdepan walau belum lungeFrac jarak, dan tidak pernah mundur.
+  // tp = titik tuju, targets = anggota yang dituju (AOE dan RANDOM: semua yang bisa kena).
+  const FRONT_STOP_TIERS = { EXTRA_BOSS: true, LABYRINTH_BOSS: true };
+  function lungeOffset(u, move, tp, targets) {
+    const dx = tp.x - u.homeX, dy = tp.y - u.homeY;
+    if (!FRONT_STOP_TIERS[u.tier] || !(u.displaySize > MONSTER_BOSS_PX) || !targets.length) {
+      return forwardOffset(dx, dy, BEAT_RULES.lungeFrac, strikeReach(u, move));
+    }
+    const front = targets.reduce(function (x, a) { return Math.max(x, a.homeX); }, -Infinity);
+    const stopX = front + BEAT_RULES.targetBodyPx + (0.5 - strikePointOf(u, move).xPct / 100) * u.displaySize;
+    const frac = dx < 0 ? clamp((stopX - u.homeX) / dx, 0, BEAT_RULES.lungeFrac) : 0;
+    return { x: dx * frac, y: dy * frac };
   }
 
   // Jarak sisa ke target saat kena. Bos yang digambar lebih besar dari 192 px berhenti saat titik kenanya sampai di target.
@@ -2885,7 +2918,7 @@
 
   // Jadwal ketukan: { start, windup, hold, swing, strikeAt (= detik tangkis = akhir swing), gap }.
   // Ketukan berikutnya mulai di strikeAt + gap. Pengali tempo (mis. elite tempoMult) berlaku ke semua
-  // durasi, lalu batas keadilan dipasang. null = BEAT_TEMPOS tidak ada (jurus tidak bisa ditangkis).
+  // durasi, lalu batas keadilan dipasang (opts.flying = jurus berbenda terbang). null = BEAT_TEMPOS tidak ada (jurus tidak bisa ditangkis).
   function buildBeatSchedule(beatList, opts) {
     opts = opts || {};
     const tempos = dataTable("BEAT_TEMPOS", null);
@@ -2895,6 +2928,7 @@
     }
     const mult = opts.tempoMult > 0 ? opts.tempoMult : 1;
     const rand = typeof opts.rand === "function" ? opts.rand : trueRandom;
+    const minSwing = opts.flying ? BEAT_RULES.minFlightSwingMs : BEAT_RULES.minSwingMs;
     const list = (beatList || []).slice(0, BEAT_RULES.maxBeats);
     const out = [];
     let t = Math.max(0, numOr(opts.startAt, 0)); // startAt = lama fase maju (tidak dikali tempo)
@@ -2916,7 +2950,7 @@
         start: t,
         windup: Math.max(0, Math.round(windup * mult)),
         hold: Math.max(0, Math.round(hold * mult)),
-        swing: Math.max(BEAT_RULES.minSwingMs, Math.round(swing * mult)),
+        swing: Math.max(minSwing, Math.round(swing * mult)),
         gap: Math.max(BEAT_RULES.minGapMs, Math.round(gap * mult))
       };
       beat.strikeAt = beat.start + beat.windup + beat.hold + beat.swing;
@@ -3229,7 +3263,7 @@
     const explicitNone = Array.isArray(move.beats) && move.beats.length === 0;
     // Fase maju hanya untuk jurus berketukan (beats: [] kosong = tanpa fase maju).
     const ap = (cfg && !explicitNone) ? getApproachConfig(cfg) : { ms: 0, frac: 0 };
-    let beats = cfg ? buildBeatSchedule(explicitNone ? TEMP_BEATS : getMoveBeats(move), { tempoMult: enemy.tempoMult || 1, startAt: ap.ms }) : null;
+    let beats = cfg ? buildBeatSchedule(explicitNone ? TEMP_BEATS : getMoveBeats(move), { tempoMult: enemy.tempoMult || 1, startAt: ap.ms, flying: !!move.projectile }) : null;
     const unparryable = explicitNone || !beats || !cfg;
     if (!beats) beats = [{ index: 0, tempo: "NORMAL", feint: false, start: 0, windup: 300, hold: 150, swing: 200, gap: 260, strikeAt: 650 }];
     // Titik tuju fase maju: SINGLE = target jurus; AOE/RANDOM = tengah party.
@@ -3240,7 +3274,7 @@
       let off = forwardOffset(dx, dy, move.stay ? 0 : ap.frac); // jurus di tempat: waktunya sama, posisinya tetap
       if (enemy.displaySize > MONSTER_BOSS_PX) {
         // Posisi maju tetap di belakang titik terjang yang lebih pendek.
-        const lunge = forwardOffset(dx, dy, BEAT_RULES.lungeFrac, strikeReach(enemy, move));
+        const lunge = lungeOffset(enemy, move, tp, mode === "SINGLE" && primaryTarget ? [primaryTarget] : B.allies.filter(function (a) { return a.alive; }));
         const cut = ap.frac / BEAT_RULES.lungeFrac;
         if (Math.hypot(off.x, off.y) > Math.hypot(lunge.x, lunge.y) * cut) off = { x: lunge.x * cut, y: lunge.y * cut };
       }
@@ -3278,6 +3312,8 @@
       ended: false,
       failedTargets: [],
       approach: approach,
+      // Cara benda terbang melaju, diacak sekali tiap serangan (MONSTER_MOVES[].flight; kosong = EVEN).
+      flight: Array.isArray(move.flight) && move.flight.length ? move.flight[Math.floor(trueRandom() * move.flight.length)] : "EVEN",
       approachMs: approach ? approach.ms : 0,
       anchorX: approach ? approach.toX : 0, // posisi maju (awal tiap ancang-ancang)
       anchorY: approach ? approach.toY : 0,
@@ -3534,7 +3570,7 @@
     const len = Math.max(1, Math.hypot(dirX, dirY));
     beat.retreatX = P.anchorX - (dirX / len) * BEAT_RULES.retreatPx;
     beat.retreatY = P.anchorY - (dirY / len) * BEAT_RULES.retreatPx * 0.3;
-    const fwd = forwardOffset(dirX, dirY, BEAT_RULES.lungeFrac, strikeReach(atk, P.move));
+    const fwd = lungeOffset(atk, P.move, tp, beat.targets);
     beat.fwdX = fwd.x;
     beat.fwdY = fwd.y;
     if (P.move.stay) beat.retreatX = beat.retreatY = beat.fwdX = beat.fwdY = 0;
@@ -3881,10 +3917,12 @@
   }
 
   // Power serangan balik = riposteBasePower x (1 + ripostePowerPct pelaku / 100); AOE dikali lagi
-  // (1 + riposteAoeBonusPct / 100 x jumlah anggota hidup selain pelaku yang terkena AOE itu).
+  // (1 + riposteAoeBonusPct / 100 x jumlah anggota hidup selain pelaku yang terkena AOE itu). Bonus Resolve
+  // (STAT_RULES) dikalikan sesudah ripostePowerPct dan hanya di sini, jadi tidak ikut ke Tangkisan Balas.
   function computeRipostePower(P, actor) {
     const cfg = P.cfg || {};
     let power = numOr(cfg.riposteBasePower, 1) * (1 + ((actor && actor.passives ? actor.passives.ripostePct : 0) || 0) / 100);
+    power *= 1 + numOr(actor && actor.passives && actor.passives.resRipostePct, 0) / 100;
     if (P.mode === "AOE") {
       const hit = [];
       for (let i = 0; i < P.beats.length; i++) {
@@ -3895,6 +3933,22 @@
       power *= 1 + (numOr(cfg.riposteAoeBonusPct, 0) / 100) * others;
     }
     return power;
+  }
+
+  // Balasan skill COUNTER (Tangkisan Balas, P0 v3.13 D148): satu balasan TAMBAHAN sesudah serangan balik biasa,
+  // tiap kali pelaku serangan balik memasang kuda-kuda itu. Kuda-kudanya tetap aktif sampai giliran berikutnya
+  // (tickStatusOnTurnStart); ketukan gagal = tidak sampai ke sini. Kekuatan dari Sistem.getSkillPower
+  // (buildSkillEffects), tanpa ripostePowerPct dan Resolve. Tidak mengurangi Break.
+  function skillCounter(P, actor, atk) {
+    const c = actor.counter;
+    if (!c || !actor.alive || !atk.alive) return;
+    const res = computeDamage(actor, atk, { power: c.power, scale: c.scale, dmgType: c.dmgType, noMiss: true });
+    spawnSlash(atk, atk.y - unitHeight(atk) * 0.6, c.dmgType, actor);
+    spawnFloat(actor, "TANGKISAN BALAS!", "#a8e6cf", 15);
+    playSFX("slash");
+    const dealt = dealDamageToUnit(atk, res.dmg, res);
+    if (res.isCrit) applyStanceCrit(actor);
+    P.skillCounter = { actorId: actor.id, power: c.power, dmg: res.dmg, dealt: dealt, dmgType: c.dmgType };
   }
 
   function finishEnemyParrySequence() {
@@ -3934,22 +3988,10 @@
         if (rRes.isCrit) applyStanceCrit(actor);
         P.riposte = { actorId: actor.id, power: power, dmg: rRes.dmg, dealt: rDealt, dmgType: actor.dmgType, count: 1 };
         setLog(actor.name + " menangkis seluruh ketukan dan membalas (" + rDealt + " damage)!");
+        if (B.phase !== "ENDED") skillCounter(P, actor, atk);
       }
       applyFullParryHooks(P);
       applyNataLink(P, atk);
-    } else if (!fullParry && P.mode === "SINGLE" && P.primary && P.primary.counter && P.primary.alive && atk.alive) {
-      // Skill Counter lama (Tangkisan Balas / Tangkis Bilah Ganda) — pemetaan ulang di PE-8.
-      const def = P.primary;
-      const c = def.counter;
-      const cRes = computeDamage(def, atk, { power: c.power, scale: c.scale, dmgType: c.dmgType, noMiss: true });
-      animateLunge(def, atk);
-      setPoseAct(def, 1, 0.45, { counter: true });
-      spawnSlash(atk, atk.y - unitHeight(atk) * 0.45, c.dmgType, def);
-      spawnFloat(def, "TANGKISAN BALAS!", "#a8e6cf", 15);
-      playSFX("slash");
-      dealDamageToUnit(atk, cRes.dmg, cRes);
-      // Serangan balik (juga dari skill COUNTER) tidak mengurangi Break.
-      def.counter = null;
     }
 
     // Garis Takdir: satu muatan habis per serangan yang ketukannya ditangkis otomatis.
@@ -4233,7 +4275,8 @@
       setLog(actor.name + " menyerang " + target.name + ", namun meleset!");
     } else {
       // FP serangan dasar yang kena: PARRY_CONFIG.fpOnBasicAttack + Balanced II/III (basicFpBonus).
-      const fpGain = getBasicAttackFp() + getStanceBasicFpBonus(actor);
+      // + kelipatan 10 Resolve (STAT_RULES).
+      const fpGain = getBasicAttackFp() + getStanceBasicFpBonus(actor) + numOr(actor.passives && actor.passives.basicFp, 0);
       actor.fp = clamp(actor.fp + fpGain, 0, actor.maxFp);
       const dealt = dealDamageToUnit(target, res.dmg, res);
       if (B.phase === "ENDED") return; // duel berakhir pada serangan ini
@@ -4792,8 +4835,9 @@
     3: [[420, 655], [600, 715], [460, 805]],
     4: [[430, 645], [600, 685], [440, 765], [610, 820]]
   };
-  // Bos tunggal (P0 5.2b): makin besar makin ke kanan, kepalanya tidak menutupi regu dan ekornya tidak terpotong.
-  const SOLO_BOSS_SLOT = { EXTRA_BOSS: [545, 750], LABYRINTH_BOSS: [570, 750] };
+  // Bos tunggal (P0 5.2b): sejauh mungkin ke kanan selama ekornya tidak terpotong di pose mana pun (320 dan 384 px),
+  // jadi ada ruang menerjang di depan regu.
+  const SOLO_BOSS_SLOT = { EXTRA_BOSS: [580, 750], LABYRINTH_BOSS: [580, 750] };
   const CAM_FOCUS_Y = 735;
 
   function layoutUnits() {
@@ -5032,7 +5076,14 @@
     spawnFx(kind, at.x, at.y, P.attacker);
   }
 
-  // Benda terbang jurus di tempat selama ayunan, atau null: { kind, x, y, k, size }. Tiba tepat di detik kena.
+  // Bagian jarak yang sudah ditempuh benda terbang saat bagian waktu ayun = k (0..1). Keduanya tiba di k = 1.
+  function flightProgress(flight, k) {
+    if (flight !== "DART") return k;
+    const t = BEAT_RULES.dartTimeFrac, d = BEAT_RULES.dartDistFrac;
+    return k < t ? (k / t) * d : d + ((k - t) / (1 - t)) * (1 - d);
+  }
+
+  // Benda terbang jurus di tempat selama ayunan, atau null: { kind, x, y, k, p, size }. Tiba tepat di detik kena.
   function flyingObject() {
     const P = B.parry;
     if (B.phase !== "ENEMY_PARRY" || !P || !P.move.projectile || P.aborted) return null;
@@ -5040,12 +5091,13 @@
     if (!b) return null;
     const k = (P.elapsed - (b.strikeAt - b.swing)) / b.swing;
     const from = strikeWorldPoint(P.attacker, P.move), to = beatBodyPoint(P, b);
-    const arc = P.move.projectile === "blunt" ? 0 : 70 * Math.sin(Math.PI * k);
+    const p = flightProgress(P.flight, k);
+    const arc = P.move.projectile === "blunt" ? 0 : 70 * Math.sin(Math.PI * p);
     return {
-      kind: P.move.projectile, k: k,
-      x: from.x + (to.x - from.x) * k,
-      y: from.y + (to.y - from.y) * k - arc,
-      size: P.attacker.displaySize * FX_RULES.scale
+      kind: P.move.projectile, k: k, p: p,
+      x: from.x + (to.x - from.x) * p,
+      y: from.y + (to.y - from.y) * p - arc,
+      size: P.attacker.displaySize * FX_RULES.scale * (FX_RULES.flyScale[P.move.projectile] || 1)
     };
   }
 
@@ -6256,6 +6308,11 @@
     });
   }
 
+  // Koin per LAGA (P0 v3.13, D149): coinPerZone tingkat tertinggi di laga ini x zona laga, berapa pun musuhnya.
+  function battleCoins() {
+    return Math.round(B.enemies.reduce(function (m, e) { return Math.max(m, numOr(getClassMult(e.tier).coinPerZone, 0)); }, 0) * B.zone);
+  }
+
   function finishBattle(outcome) {
     if (!B.active || B.phase === "ENDED") return;
     if (B.soraFellIronman) outcome = "DEFEAT";
@@ -6311,7 +6368,7 @@
     const payload = {
       outcome: outcome,
       expTotal: outcome === "WIN" ? B.expTotal : 0,
-      coinsTotal: outcome === "WIN" ? B.coinsTotal : 0,
+      coinsTotal: outcome === "WIN" ? battleCoins() : 0,
       enemyLevel: enemyLevel,
       isPartyBattle: B.allies.length > 1,
       drops: outcome === "WIN" ? B.drops.slice() : [],

@@ -1841,7 +1841,7 @@ window.AeternaStory.arc2 = {
     { type: "dialog", speaker: "Masaru", portrait: "masaru_normal", text: "Terdengar cukup jelas. Jangan asal menekan kalau belum yakin—suara dari lorong belakang makin dekat." },
     { type: "narasi", text: "Dari arah persimpangan belakang, samar terdengar suara geraman dan derap kaki monster yang mulai tertarik oleh cahaya obor pasukan." },
     { type: "dialog", speaker: "Kensei", portrait: "kensei_serius", text: "Barisan belakang masih bisa kami tahan, tapi jangan terlalu lama. Sora, begitu kau yakin urutannya, langsung tekan pelatnya." },
-    { type: "puzzle", prompt: "Tentukan urutan tiga pelat lambang untuk membuka gerbang batu (satu lambang adalah kunci palsu).", hintStat: "ins", answers: [
+    { type: "puzzle", prompt: "Tentukan urutan tiga pelat lambang untuk membuka gerbang batu (satu lambang adalah kunci palsu).", hintMin: 14, answers: [
       { label: "Taring → Perisai → Lonceng", correct: true, next: "z1_f10_seal_puzzle_ok" },
       { label: "Perisai → Taring → Lonceng", correct: false, next: "z1_f10_seal_puzzle_fail" },
       { label: "Taring → Lonceng → Perisai", correct: false, next: "z1_f10_seal_puzzle_fail" },
