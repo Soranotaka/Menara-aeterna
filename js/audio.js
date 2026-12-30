@@ -32,6 +32,7 @@
     sfxBufferCache: new Map(),
     sfxLoading: new Map(), // id -> janji yang selesai saat berkasnya siap atau gagal
     sfxIds: null,          // semua SFX di assets/daftar.json (tanpa jingle dan suara suasana)
+    bgmIds: null,          // semua BGM di assets/daftar.json
     sfxWarming: null       // SFX sedang disiapkan untuk pertama kali
   };
 
@@ -536,6 +537,8 @@
         const found = list.files.map((f) => (/^assets\/sfx\/([^/]+)\.ogg$/.exec(f.path) || [])[1])
           .filter((id) => id && !JINGLE_TONES[id] && !AMB_IDS.includes(id));
         if (found.length) state.sfxIds = found;
+        const songs = list.files.map((f) => (/^assets\/bgm\/([^/]+)\.mp3$/.exec(f.path) || [])[1]).filter(Boolean);
+        if (songs.length) state.bgmIds = songs;
         return found;
       });
     const work = ids.then((list) => Promise.all(list.map((id) => loadSFX(id)))).catch(() => {}).then(() => {
@@ -1187,6 +1190,8 @@
   // Trek layar judul (P0 5.5): berkas tidak ada = hening, tanpa nada cadangan dan tanpa percobaan berkala.
   // Dicoba lagi hanya saat jaringan kembali, aplikasi dibuka lagi, atau layar judul dibuka lagi.
   const TITLE_TRACK = "title";
+  // Trek yang berkasnya boleh belum ada: hening seperti title, dan berkas yang belum ada tidak diminta (tanpa 404 di konsol).
+  const OPTIONAL_BGM = ["sorrow"];
 
   // Meninggalkan layar judul: hanya trek title yang dihentikan (juga yang masih menunggu sentuhan pertama).
   function stopTitleBGM() {
@@ -1198,11 +1203,22 @@
   const BGM_STALL_MS = 4000;                        // batas menunggu berkas sebelum nada cadangan
   const BGM_RETRY_MS = [3000, 6000, 12000, 30000];  // jeda percobaan ulang; yang terakhir diulang terus
 
+  function bgmUrl(trackId) { return "assets/bgm/" + encodeURIComponent(trackId) + ".mp3"; }
+
   // Coba berkas lagu yang sedang diminta. Nada cadangan (bila ada) terus berjalan sampai berkas berbunyi.
   // Lagu tidak pernah dicatat "hilang": setiap percobaan memeriksa berkasnya lagi.
-  function startBgmFile(trackId) {
+  function startBgmFile(trackId, probed) {
     clearBgmTimers();
-    const silentTrack = trackId === TITLE_TRACK;
+    const optional = OPTIONAL_BGM.includes(trackId);
+    const silentTrack = trackId === TITLE_TRACK || optional;
+    if (optional && !probed) {
+      if (state.bgmIds && !state.bgmIds.includes(trackId)) return;
+      probeFile(bgmUrl(trackId)).then((answer) => {
+        if (answer && !answer.ok) return;
+        if (state.currentTrack === trackId && !state.bgmElement) startBgmFile(trackId, true);
+      });
+      return;
+    }
     if (typeof global.Audio !== "function") {
       if (state.procBgmTimer === null && !silentTrack) startProceduralBGM(trackId);
       return;
@@ -1242,7 +1258,7 @@
     audio.loop = true;
     audio.preload = "auto";
     audio.volume = state.muted ? 0 : bgmLoudness();
-    audio.src = "assets/bgm/" + encodeURIComponent(trackId) + ".mp3";
+    audio.src = bgmUrl(trackId);
     audio.addEventListener("error", onFailed);
     audio.addEventListener("playing", onStarted);
     // Dihentikan dari luar (telepon, aplikasi lain): dilanjutkan pada sentuhan berikutnya.

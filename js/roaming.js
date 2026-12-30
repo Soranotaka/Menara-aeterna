@@ -622,6 +622,8 @@
       C.checkQuestTriggers(function (info) {
         control.questBusy = false;
         if (stopIfRunEnded(info)) { control.questPending = false; return; }
+        // Lagu adegan tidak terbawa ke peta.
+        if (info && info.played && !info.relocated && session === state.sessionId) playMapBGM();
         // Ada yang meminta kendali selama pemeriksaan berjalan (mis. peta baru dari goto): periksa sekali lagi.
         if (control.questPending) {
           control.questPending = false;
@@ -1794,93 +1796,27 @@
     stamp(x2, y2);
   }
 
-  // Isi bicara NPC kota dan desa Zona 1 (isian talk). NPC tanpa isian di sini memakai fallbackText.
-  const SAFE_NPC_TALK = {
-    npc_merchant_town1: [
-      'Cari perbekalan sebelum naik lantai? Semua barang di sini pilihan terbaik.',
-      'Jangan pelit membawa ramuan, perjalanan di Dataran Mula sering tak terduga.',
-      'Silakan lihat-lihat dulu, tidak usah terburu-buru.'
-    ],
-    npc_blacksmith_town1: [
-      'Bilah yang tumpul hanya akan merepotkanmu di luar gerbang kota.',
-      'Kalau senjatamu terasa kurang mantap, bawa saja ke mejaku untuk ditempa.',
-      'Besi yang bagus butuh perawatan, sama seperti tekad petualang.'
-    ],
-    npc_innkeeper_town1: [
-      'Selamat datang di penginapan Firstbell. Silakan istirahat jika tubuhmu mulai lelah.',
-      'Banyak petualang singgah di sini sekadar melepas penat dari bisingnya pasar.',
-      'Kamar kami selalu rapi dan siap kapan pun kamu butuh tempat tenang.'
-    ],
-    npc_guard_town1_1: [
-      'Gerbang Firstbell selalu dijaga ketat, jadi kamu bisa beristirahat tenang di dalam.',
-      'Di luar sana jalannya masih panjang. Pastikan perlengkapanmu tidak ada yang tertinggal.'
-    ],
-    npc_guard_town1_2: [
-      'Banyak wajah baru lewat gerbang ini, semuanya membawa tekad masing-masing.',
-      'Jangan memaksakan diri kalau tenaga sudah habis. Kota ini selalu terbuka untukmu kembali.'
-    ],
-    npc_innkeeper_f2: [
-      'Debu bukit gersang ini memang bikin tenggorokan kering. Masuklah, ada air bersih di dalam.',
-      'Tempat kami sederhana, tapi cukup sejuk untuk berteduh dari terik dataran ini.'
-    ],
-    npc_innkeeper_f3: [
-      'Kabut di hutan luar sana sering bikin arah jadi samar. Syukurlah kamu sampai ke desa.',
-      'Gantungkan jubah lembapmu di dekat perapian, lalu istirahatlah sejenak.'
-    ],
-    npc_innkeeper_f4: [
-      'Mendaki jalur tebing pasti menguras tenaga. Kakimu butuh istirahat di tempat yang datar.',
-      'Dinding penginapan ini kokoh menahan angin tebing, jadi kamu bisa tidur nyenyak.'
-    ],
-    npc_innkeeper_f6: [
-      'Udara dataran tinggi ini memang tipis dan sejuk. Silakan hangatkan badan di dalam.',
-      'Banyak pelancong mampir setelah melintasi pilar warp di dekat sini.'
-    ],
-    npc_innkeeper_f7: [
-      'Syukurlah kamu tiba dengan selamat. Jalur perbukitan di luar sana memang rawan gangguan.',
-      'Di dalam desa ini aman. Taruh tasmu dan lepaskan lelahmu dulu.'
-    ],
-    npc_innkeeper_f8: [
-      'Tutup pintunya rapat-rapat, angin punggung bukit ini kencang sekali menerpa wajah.',
-      'Minumlah teh hangat di dalam, biar tubuhmu tidak kaku kena embusan angin.'
-    ],
-    npc_innkeeper_f9: [
-      'Dataran seluas ini kadang bikin langkah terasa tak ada ujungnya. Singgahlah sebentar.',
-      'Penginapan ini tempat terakhir yang tenang sebelum kamu melangkah lebih jauh lagi.'
-    ],
-    npc_elder_f2: [
-      'Tanah di bukit ini memang kering, tapi rumput liar tetap sanggup tumbuh di sela batu.',
-      'Begitu pula petualang. Selama langkahmu mantap, medan gersang bukan halangan.'
-    ],
-    npc_elder_f3: [
-      'Jangan tergesa-gesa saat melangkah di hutan berkabut. Dengarkan sekelilingmu baik-baik.',
-      'Kabut tidak pernah berniat jahat, ia hanya menguji seberapa tenang pikiranmu.'
-    ],
-    npc_elder_f4: [
-      'Dari tepi tebing ini, Dataran Mula terlihat begitu luas dan dalam.',
-      'Setiap pijakan di jalur sempit mengajarkan kita untuk tidak meremehkan langkah kecil.'
-    ],
-    npc_elder_f6: [
-      'Pilar warp di dataran tinggi ini sudah berdiri jauh sebelum desa kami ramai.',
-      'Ia memudahkan perjalanan, tapi tetap saja kaki sendiri yang menentukan seberapa jauh kita pergi.'
-    ],
-    npc_elder_f7: [
-      'Perbukitan ini dulunya tenang, sebelum banyak pengacau berkeliaran di jalur utama.',
-      'Tetap waspada di jalan, anak muda. Jangan mudah lengah di tempat yang sepi.'
-    ],
-    npc_elder_f8: [
-      'Angin di punggung bukit ini tak pernah berhenti bertiup, membawa kabar dari kejauhan.',
-      'Kalau kamu melawannya dengan kaku, kamu cepat lelah. Ikuti saja iramanya.'
-    ],
-    npc_elder_f9: [
-      'Hamparan luas di lantai ini membuat langit terasa begitu dekat dengan tanah.',
-      'Banyak yang terpesona oleh lapangnya pandangan, hingga lupa memeriksa bekal di punggungnya.'
-    ]
-  };
+  // Isi bicara NPC ada di data: SAFE_NPC_TALK (menurut ID NPC) dan GENERATED_NPC_LINES (peta buatan generator).
+  function safeNpcTalk(npcId) {
+    const D = global.AeternaData;
+    return D && D.SAFE_NPC_TALK && D.SAFE_NPC_TALK[npcId];
+  }
+
+  function generatedNpcLine(key, floor, townName) {
+    const D = global.AeternaData;
+    const text = D && D.GENERATED_NPC_LINES && D.GENERATED_NPC_LINES[key];
+    if (!text) {
+      reportMissingData('Bicara NPC', key);
+      return '...';
+    }
+    return text.replace('{floor}', floor).replace('{town}', townName || '');
+  }
 
   function applySafeNpcTalk(objects) {
     objects.forEach(function (o) {
-      if (o.type !== 'NPC' || !SAFE_NPC_TALK[o.id]) return;
-      o.talk = SAFE_NPC_TALK[o.id];
+      const talk = o.type === 'NPC' && safeNpcTalk(o.id);
+      if (!talk) return;
+      o.talk = talk;
       delete o.fallbackText;
     });
   }
@@ -1984,31 +1920,31 @@
       {
         id: 'npc_merchant_town' + z, type: 'NPC', charId: 'npc_merchant', name: 'Pedagang',
         c: 9, r: 9, dir: 'DOWN',
-        fallbackText: 'Selamat datang! Ramuan dan perlengkapan ada di Pasar.', opens: 'market',
+        fallbackText: generatedNpcLine('merchant_town'), opens: 'market',
         label: 'Bicara: Pedagang'
       },
       {
         id: 'npc_blacksmith_town' + z, type: 'NPC', charId: 'npc_merchant', name: 'Pandai Besi',
         c: 19, r: 9, dir: 'DOWN',
-        fallbackText: 'Bawa material, nanti kutempa jadi senjata yang layak.', opens: 'forge',
+        fallbackText: generatedNpcLine('blacksmith_town'), opens: 'forge',
         label: 'Bicara: Pandai Besi'
       },
       {
         id: 'npc_innkeeper_town' + z, type: 'NPC', charId: 'npc_villager', name: 'Pemilik Penginapan',
         c: 22, r: 24, dir: 'DOWN',
-        fallbackText: 'Kamar selalu siap. Istirahatlah sebelum naik lagi.',
+        fallbackText: generatedNpcLine('innkeeper_town'),
         label: 'Bicara: Pemilik Penginapan'
       },
       {
         id: 'npc_guard_town' + z + '_1', type: 'NPC', charId: 'npc_guard', name: 'Penjaga Gerbang',
         c: 11, r: 3, dir: 'DOWN',
-        fallbackText: 'Di balik gerbang ini Lantai ' + floor + '. Hati-hati di luar sana.',
+        fallbackText: generatedNpcLine('guard_town_1', floor),
         label: 'Bicara: Penjaga'
       },
       {
         id: 'npc_guard_town' + z + '_2', type: 'NPC', charId: 'npc_guard', name: 'Penjaga Gerbang',
         c: 16, r: 3, dir: 'DOWN',
-        fallbackText: townName + ' aman selama kami berjaga.',
+        fallbackText: generatedNpcLine('guard_town_2', floor, townName),
         label: 'Bicara: Penjaga'
       }
     );
@@ -2085,13 +2021,13 @@
       {
         id: 'npc_elder_f' + floor, type: 'NPC', charId: 'npc_elder', name: elderName,
         c: 17, r: 8, dir: 'DOWN',
-        fallbackText: 'Selamat datang di desa Lantai ' + floor + '. Beristirahatlah sebelum melanjutkan.',
+        fallbackText: generatedNpcLine('elder_village', floor),
         label: 'Bicara: ' + elderName
       },
       {
         id: 'npc_innkeeper_f' + floor, type: 'NPC', charId: 'npc_villager', name: 'Pemilik Penginapan',
         c: 8, r: 8, dir: 'DOWN',
-        fallbackText: 'Kamar kecil, tapi hangat. Mau menginap?',
+        fallbackText: generatedNpcLine('innkeeper_village'),
         label: 'Bicara: Pemilik Penginapan'
       }
     );
@@ -2099,7 +2035,7 @@
       data.objects.push({
         id: 'npc_villager_f' + floor, type: 'NPC', charId: 'npc_villager', name: 'Warga Desa',
         c: 15, r: 15, dir: 'LEFT',
-        fallbackText: 'Jalan keluar desa ada di selatan.',
+        fallbackText: generatedNpcLine('villager_village'),
         label: 'Bicara: Warga'
       });
     }
@@ -2268,7 +2204,7 @@
         id: 'village_elder_sq', type: 'NPC', charId: 'npc_elder', name: 'Tetua Desa Singgah',
         c: village.cx - 2, r: village.cy, dir: 'DOWN',
         sceneId: villageSceneId,
-        fallbackText: 'Selamat datang di Desa Singgah Lantai ' + floor + '. Istirahatlah, pouch-mu sudah kami isi ulang!',
+        fallbackText: generatedNpcLine('elder_stopover', floor),
         label: 'Bicara: Tetua Desa (Quest)'
       },
       {
@@ -2276,7 +2212,7 @@
         c: village.cx + 2, r: village.cy, dir: 'DOWN',
         sceneId: villageSceneId,
         // Zona 1: tanpa petunjuk pintu dungeon (P0 v3.11, rahasia peta).
-        fallbackText: 'Jalur utara menuju tangga naik' + (zone === 1 ? '.' : ', sementara barat dan timur menyimpan peti serta pintu dungeon.'),
+        fallbackText: generatedNpcLine(zone === 1 ? 'scout_stopover_z1' : 'scout_stopover'),
         label: 'Bicara: Pemandu Desa'
       }
     );
@@ -3614,7 +3550,7 @@
       const src = getTieredSource(info.mapId);
       safeObjectCache[info.mapId] = src
         ? (src.npcs || []).map(function (n) { return Object.assign({}, n, { type: 'NPC' }); })
-          .concat((src.objects || []).map(function (o) { return Object.assign({}, o, { type: o.type || o.kind }); }))
+          .concat((src.objects || []).map(function (o) { return Object.assign({}, o, { type: o.kind || o.type }); }))
         : generateMap(info.zone, info.floor, info.mapType, info.mapId, info).objects;
     }
     return safeObjectCache[info.mapId];
@@ -3763,6 +3699,12 @@
     if (obj.bossId) ev.bossId = obj.bossId;
     sendStoryEvent(ev, function (info) {
       if (storyFlowEnded(info, session)) return;
+      if (info && (info.confirmed || info.declined)) {
+        // Pemakaian ini hanya untuk adegan yang ditanyakan dulu: fungsi objeknya tidak dijalankan, apa pun jawabannya.
+        if (info.played) playMapBGM();
+        returnControl();
+        return;
+      }
       let res;
       try {
         res = runObjectBehavior(obj, info || { played: false }, context);
@@ -6814,7 +6756,7 @@
       addEntity({
         id: String(npc.id), type: 'NPC', charId: npc.charId || 'npc_villager',
         dir: DIR_VEC[dir] ? dir : 'DOWN', name: npc.name || 'Warga',
-        fallbackText: npc.fallbackText || npc.text || (npc.opens ? '' : '...'), talk: npc.talk || SAFE_NPC_TALK[npc.id],
+        fallbackText: npc.fallbackText || npc.text || (npc.opens ? '' : '...'), talk: npc.talk || safeNpcTalk(npc.id),
         opens: npc.opens || null,
         reqFlag: npc.reqFlag || null, hideFlag: npc.hideFlag || null,
         bark: (Array.isArray(npc.bark) ? npc.bark : []).filter(function (t) { return typeof t === 'string' && t; }),
@@ -6823,7 +6765,7 @@
       }, npc.col, npc.row);
     });
     (Array.isArray(src.objects) ? src.objects : []).forEach(function (o) {
-      const type = o && (o.type || o.kind); // "kind" = nama lain isian "type"
+      const type = o && (o.kind || o.type); // isian resmi "kind" (P0 8.4); "type" = peta uji lama
       if (!o || !o.id || !type) return;
       const obj = Object.assign({}, o, { id: String(o.id), type: String(type), solid: o.solid !== false });
       delete obj.kind;
@@ -10912,6 +10854,7 @@
      */
     _test: {
       triggerEncounter: function () { triggerRandomEncounter(); },
+      returnControl: function () { returnControl(); }, // jalur sesudah laga
       useObject: function (id, ctx) {
         const obj = objectById(id);
         if (!obj) return false;

@@ -604,8 +604,9 @@ const POTRET_NANTI = /assets\/portraits\/(aoi|kite|akane)_normal\.webp$/;
       onPhaseGate: (n, resume, info) => {
         const e = Tempur._test.B.enemies[0];
         atCall = { n, cut: info.cutscene, charge: e.moveIds.indexOf("mv_boss_l10_charge") >= 0, done: e.shiftDone, tempo: e.tempoMult,
-          banner: Tempur._test.B.banner && Tempur._test.B.banner.text, queue: Tempur._test.B.bannerQueue.map((q) => q.text) };
+          before: Tempur._test.B.banner && Tempur._test.B.banner.text };
         resume();
+        atCall.banner = Tempur._test.B.banner && Tempur._test.B.banner.text; atCall.queue = Tempur._test.B.bannerQueue.map((q) => q.text);
       } });
     const e = B.enemies[0];
     e.breakGauge = 3;
@@ -625,7 +626,7 @@ const POTRET_NANTI = /assets\/portraits\/(aoi|kite|akane)_normal\.webp$/;
   check("Sebelum gerbang: tanpa Terjangan; 60% belum shift", !sh.before.charge && !sh.before.done && !sh.at60, sh);
   check("Saat adegan gerbang (onPhaseGate HOLLOW): Terjangan Alpha sudah masuk daftar jurus, tempo x0,9",
     sh.atCall && sh.atCall.n === 1 && sh.atCall.cut === "HOLLOW" && sh.atCall.charge && sh.atCall.done && Math.abs(sh.atCall.tempo - 0.9) < 1e-9, sh.atCall);
-  check("Banner fase tampil dulu, banner shift diantrekan sesudahnya", sh.atCall && /BABAK 2/.test(sh.atCall.banner || "") && sh.atCall.queue.some((t) => /BERUBAH POLA/.test(t)), sh.atCall);
+  check("Sesudah adegan: banner fase tampil dulu, banner shift diantrekan sesudahnya", sh.atCall && !sh.atCall.before && /BABAK 2/.test(sh.atCall.banner || "") && sh.atCall.queue.some((t) => /BERUBAH POLA/.test(t)), sh.atCall);
   check("HP tertahan di ambang; gerbang tidak mengisi Break; shift sekali", sh.after.hp === sh.after.gate && sh.after.gauge === 3 && sh.after.log === 1 && sh.after.log2 === 1, sh.after);
 
   // ---------------------------------------------------------------- 10. Good Guard (sistem.js)

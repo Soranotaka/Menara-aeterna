@@ -55,7 +55,7 @@ function tools() {
 (async () => {
   const pool = await U.openPool(1), ev = (fn, a) => pool.run(fn, a === undefined ? null : a);
   await ev(tools);
-  check("BUILD minimal v3.13-100, ASSET_VERSION 12, SAVE_VERSION 3.12", V.buildMin(100) && V.ASSET_VERSION === 12
+  check("BUILD minimal v3.13-100, ASSET_VERSION minimal 12, SAVE_VERSION 3.12", V.buildMin(100) && V.assetMin(12)
     && (await ev(() => { __p.fresh(); return Sistem.state.meta.version; })) === "3.12", V.BUILD);
 
   // ------------------------------------------------------------------ 1

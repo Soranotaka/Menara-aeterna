@@ -58,7 +58,7 @@ function plan(id, legs) {
 }
 // Jalur samping: semua peti dan material di peta, tujuan terdekat dulu, lalu ke tujuan akhir.
 function tour(id, from, last) {
-  const m = MAPS[id], open = grid(m), rest = m.objects.filter((o) => ["CHEST", "MATERIAL"].includes(o.type)).map((o) => o.id); let p = at(m, from); const leg = [from];
+  const m = MAPS[id], open = grid(m), rest = m.objects.filter((o) => ["CHEST", "MATERIAL"].includes(o.kind)).map((o) => o.id); let p = at(m, from); const leg = [from];
   while (rest.length) { const best = rest.map((g) => [g, route(m, open, p, at(m, g))]).sort((a, b) => a[1].steps.length - b[1].steps.length)[0]; leg.push(best[0]); p = best[1].end; rest.splice(rest.indexOf(best[0]), 1); }
   return leg.concat(last);
 }
@@ -110,7 +110,7 @@ table("Semua peti dan material (tanpa menginjak jebakan):", SEMUA);
 
 // EXP tetap: 4 penghadang (perkiraan 3 MOB), quest MAIN sampai Lantai 5, Trap Zone dan mini bos dungeon_l5.
 const q = D.QUEST_CATALOG, questExp = ["mq_z1_reach_f2_village", "mq_z1_f2_village_pulse", "mq_z1_f2_visit_elder", "mq_z1_f2_clear_pass"].reduce((a, id) => a + ((q[id] && q[id].rewards.exp) || 0), 0);
-const waveExp = MAPS.dungeon_l5.objects.filter((o) => o.type === "TRAP").reduce((a, o) => a + o.waves.reduce((x, wv) => x + compExp(wv.map((e) => e.tier || "MOB")), 0), 0);
+const waveExp = MAPS.dungeon_l5.objects.filter((o) => o.kind === "TRAP").reduce((a, o) => a + o.waves.reduce((x, wv) => x + compExp(wv.map((e) => e.tier || "MOB")), 0), 0);
 const board = ["brd_z1_hunt", "brd_z1_herb"].reduce((a, id) => a + ((q[id] && q[id].rewards.exp) || 0), 0), block = 4 * 3 * EXP.MOB, d5 = waveExp + EXP.MINI_BOSS;
 console.log("EXP tetap: penghadang ~" + block + ", quest utama " + questExp + ", dungeon_l5 sebelum bos " + d5 + " (Trap Zone " + waveExp + " + mini bos " + EXP.MINI_BOSS + "); papan quest " + board);
 function levels(title, plans, stray, extra) {

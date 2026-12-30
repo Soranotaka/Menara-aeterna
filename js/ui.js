@@ -2104,21 +2104,22 @@
     skip: navigator.webdriver === true && !/[?&]transisi=uji(&|$)/.test(global.location.search),
     card: null,     // kartu tempat yang sedang tampil: { root, end }
     intro: null,    // transisi laga yang sedang tampil: { root, end, tap }
+    dark: null,     // pudar ke hitam yang sedang tampil: { root, end }
     swallow: false, // sentuhan yang dimulai di atas transisi tidak diteruskan ke tombol di bawahnya
     back: null      // memudar dari laga ke peta
   };
 
   function transitionsOn() { return !cover.skip; }
   function isPlaceCardUp() { return Boolean(cover.card); }
-  function isTransitionUp() { return Boolean(cover.card || cover.intro); }
+  function isTransitionUp() { return Boolean(cover.card || cover.intro || cover.dark); }
   function introTimes() { return (global.AeternaData && global.AeternaData.BATTLE_INTRO) || {}; }
 
   function onceOnly(fn) {
     let called = false;
     return function (arg) {
-      if (called) return;
+      if (called) return undefined;
       called = true;
-      if (typeof fn === "function") fn(arg);
+      return typeof fn === "function" ? fn(arg) : undefined;
     };
   }
 
@@ -2244,6 +2245,39 @@
       Promise.all([job, picture]).then(ready, ready);
     });
     C.at(T.maxMs, open);
+  }
+
+  // UI.fadeBlack(kind, onDark, onOpen): kind = "SCENE" | "PHASE" (waktunya di BATTLE_INTRO). onDark dipanggil saat layar
+  // sudah hitam: ganti isinya di sana; bila mengembalikan janji, layar baru terbuka sesudah janji itu selesai. onOpen
+  // sesudah layar terbuka lagi. Masing-masing tepat sekali; dilewati (uji otomatis) = keduanya langsung dipanggil.
+  function fadeBlack(kind, onDark, onOpen) {
+    const dark = onceOnly(onDark);
+    const open = onceOnly(onOpen);
+    if (cover.skip) { safely(dark); safely(open); return; }
+    if (cover.dark) cover.dark.end();
+    const T = introTimes()[kind] || {};
+    const ms = motionOff() ? T.stillMs : T.ms;
+    const C = openCover("scene-fade");
+    const self = {
+      root: C.root,
+      end: onceOnly(function () {
+        C.remove();
+        if (cover.dark === self) cover.dark = null;
+        safely(dark);
+        safely(open);
+      })
+    };
+    cover.dark = self;
+    C.covered(fade(C.root, 0, 1, ms), ms, function () {
+      const ready = safely(dark);
+      if (cover.dark !== self) return;
+      const reveal = onceOnly(function () {
+        fade(C.root, 1, 0, ms);
+        C.at(C.elapsed() + ms, self.end);
+      });
+      Promise.resolve(ready).then(reveal, reveal);
+      C.at(C.elapsed() + T.loadMaxMs, reveal);
+    });
   }
 
   // Gambar menurut peta dan waktu dunia; null = latar biru tua polos. Ruangan dalam memakai kartu tempat induknya.
@@ -3433,7 +3467,7 @@
   // Potret kecil: kotak bujur sangkar yang dibingkai pada wajah menurut PORTRAIT_FRAMES (puncak rambut dekat
   // tepi atas, wajah di tengah, dagu dan leher terlihat). Tokoh tanpa ukuran memakai bingkai umum.
   const PORTRAIT_PX = 512;
-  const FACE_DEFAULT = { top: 45, x: 255, y: 152 };
+  const FACE_DEFAULT = { top: 54, x: 255, y: 163 };
   function faceEl(ch) {
     const box = artEl("face", "assets/portraits/" + ch.id + "_normal.webp", function (el) {
       el.textContent = String(ch.name || ch.id).charAt(0);
@@ -5670,6 +5704,7 @@
     isDefeatNoticeUp: isDefeatNoticeUp,
     showPlaceCard: showPlaceCard,
     showBattleIntro: showBattleIntro,
+    fadeBlack: fadeBlack,
     isPlaceCardUp: isPlaceCardUp,
     isTransitionUp: isTransitionUp,
     transitionsOn: transitionsOn,

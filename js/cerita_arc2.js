@@ -2173,6 +2173,7 @@ window.AeternaStory.arc2 = {
     { type: "dialog", speaker: "Toma", portrait: "toma_terkejut", text: "Tidak... jangan bilang—" },
     { type: "dialog", speaker: "Shiori", portrait: "shiori_terkejut", text: "Bilah daya tahannya..." },
     { type: "narasi", text: "Di tengah kepulan debu yang menipis, pandanganku terkunci pada satu titik. Bilah HP Makoto menyentuh angka nol, berkedip-kedip pelan sebelum akhirnya padam." },
+    { type: "bgm", track: "sorrow" },
     { type: "dialog", speaker: "Sora", portrait: "sora_terkejut", text: "Makoto...! Jangan..." },
     { type: "narasi", text: "Makoto berlutut di lantai batu, senjatanya terlepas dari genggaman. Ia menoleh ke arahku—tidak ada rasa takut di wajahnya, hanya sebuah senyuman tenang yang sama seperti malam kemarin." },
     { type: "dialog", speaker: "Makoto", portrait: "makoto_normal", text: "..." },
@@ -2191,7 +2192,6 @@ window.AeternaStory.arc2 = {
     { type: "jump", sceneId: "z1_f10_hollow_birth" }
   ],
   "z1_f10_hollow_birth": [
-    { type: "bgm", track: "tension" },
     { type: "bg", id: "z1_l10_boss_room" },
     { type: "narasi", text: "Hujan cahaya dari tubuh Alpha Padang perlahan lenyap, menyisakan aula batu yang luas dan dingin. Kemenangan telah diraih—namun tak satu pun sorak terdengar." },
     { type: "narasi", text: "Di sisi belakang, beberapa pemain terduduk lemas di lantai sambil memegangi dada mereka yang naik turun. Tangan mereka masih gemetar hebat karena baru saja lolos dari ambang kematian." },
@@ -2200,6 +2200,7 @@ window.AeternaStory.arc2 = {
     { type: "dialog", speaker: "Reina", portrait: "reina_sedih", text: "Kami... kami terlambat satu langkah." },
     { type: "narasi", text: "Di tengah barisan depan, Kensei berdiri membungkuk dengan kedua tangan mengepal di sisi tubuhnya. Bahunya tampak berat, matanya terpaku kosong ke lantai tempat fragmen biru Makoto lenyap barusan." },
     { type: "narasi", text: "Aku pun hanya terdiam di tempatku. Kata tanpa suara di bibir Makoto masih terngiang jelas di kepalaku, sementara hawa aula terasa semakin menekan." },
+    { type: "bgm", track: "tension" },
     { type: "sfx", id: "step" },
     { type: "dialog", speaker: "Masaru", portrait: "masaru_normal", text: "Hei!" },
     { type: "narasi", text: "Langkah berat memecah kesunyian. Masaru berjalan cepat mendekatiku dengan rahang mengeras dan napas memburu." },
@@ -2648,7 +2649,8 @@ window.AeternaStory.triggers.push(
   { arc: "arc2", sceneId: "z1_f10_boss_phase2", event: "BOSS_PHASE", match: { bossId: "boss_l10", phase: 1 } },
   { arc: "arc2", sceneId: "z1_f10_makoto_fall", event: "QUEST_DONE", match: { questId: "mq_z1_labyrinth_l10" } },
   { arc: "arc2", sceneId: "z1_f10_boss_retreat", event: "BATTLE_END", match: { bossId: "boss_l10", outcome: "DEFEAT" }, once: false },
-  { arc: "arc2", sceneId: "z1_f10_interlude_chronicle", event: "QUEST_DONE", match: { questId: "mq_z1_labyrinth_l10" }, reqFlag: "SEEN_z1_f10_makoto_fall" }
+  { arc: "arc2", sceneId: "z1_f10_interlude_chronicle", event: "OBJECT_USED", match: { objectId: "obj_stairs_10", floor: 10 }, reqFlag: "SEEN_z1_f10_makoto_fall",
+    confirm: { text: "Kamu akan masuk ke adegan cerita panjang penutup zona, mau mulai sekarang?", yes: "Mulai", no: "Nanti" } }
 );
 
 // Pemicu adegan Sesepuh Desa. Sengaja paling akhir: pemicu cerita utama npc yang sama selalu menang.

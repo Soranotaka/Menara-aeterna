@@ -196,7 +196,7 @@ async function partLight(g) {
       return { night: log.some(isNight), full: log.filter(isNight).every((x) => x[2] >= 380 && x[3] >= 500), textAfter: tail.some((x) => x[0] === "text"), lamp: log.some((x) => x[0] === "img" && x[1] === "96x96" && x[3] === "lighter") };
     };
     // Teks di peta = label aksi. Titik masuk floor_5 tidak dekat objek apa pun, jadi berdiri di sebelah peti.
-    const M5 = AeternaMaps.floor_5, box5 = M5.objects.find((o) => o.type === "CHEST" && !o.hidden && !o.reqFlag && !o.showFlag);
+    const M5 = AeternaMaps.floor_5, box5 = M5.objects.find((o) => o.kind === "CHEST" && !o.hidden && !o.reqFlag && !o.showFlag);
     let near5 = null;
     for (const [dx, dy, dir] of [[-1, 0, "RIGHT"], [1, 0, "LEFT"], [0, 1, "UP"], [0, -1, "DOWN"]]) {
       Roaming.start({ mapId: "floor_5", spawn: { col: box5.col + dx, row: box5.row + dy, dir } }); await __p.free(); await __p.sleep(80);

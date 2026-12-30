@@ -4456,14 +4456,24 @@
     });
   }
 
+  // Hari yang benar-benar bertambah. onceKey = flag penanda perintah naskah ini: hari dan penandanya tersimpan bersamaan, jadi
+  // adegan yang diulang (aplikasi ditutup sebelum adegannya selesai) tidak menambah hari lagi.
+  function claimDays(st, n, onceKey) {
+    if (!onceKey) return n;
+    if (st.flags[onceKey]) return 0;
+    st.flags[onceKey] = true;
+    return n;
+  }
+
   // Istirahat dari adegan cerita: gratis. HP/FP penuh roster hidup, ailment hilang, companion KO pulih
   // (Standar saja), hari dunia bertambah `days` (bawaan 1). SATU-SATUNYA jalan hari bertambah.
   // Waktu dunia kembali ke "DAY" (D78).
   // Tidak memindah lokasi dan tidak mengisi pouch.
-  function restStory(days) {
+  // onceKey (opsional): lihat claimDays.
+  function restStory(days, onceKey) {
     const st = ensureState();
     if (!st) return noActiveRun();
-    const n = days === undefined || days === null ? 1 : Math.max(0, Math.floor(Number(days) || 0));
+    const n = claimDays(st, days === undefined || days === null ? 1 : Math.max(0, Math.floor(Number(days) || 0)), onceKey);
     restoreRecruitedVitals(st);
     st.world.timeOfDay = "DAY";
     st.world.day = Math.max(1, Math.floor(Number(st.world.day) || 1)) + n;
@@ -5521,11 +5531,11 @@
   /* --------------------------------------------------------------------------
    * PE-8a: hari & populasi (hanya untuk perintah naskah, PE-4c), assist Support Gauge
    * -------------------------------------------------------------------------- */
-  // world.day bertambah `days` (bilangan bulat >= 0). Tanpa pemulihan atau efek lain.
-  function skipDays(days) {
+  // world.day bertambah `days` (bilangan bulat >= 0). Tanpa pemulihan atau efek lain. onceKey: lihat claimDays.
+  function skipDays(days, onceKey) {
     const st = ensureState();
     if (!st) return noActiveRun();
-    const n = Math.max(0, Math.floor(Number(days) || 0));
+    const n = claimDays(st, Math.max(0, Math.floor(Number(days) || 0)), onceKey);
     st.world.day = Math.max(1, Math.floor(Number(st.world.day) || 1)) + n;
     save();
     refreshHUD();
