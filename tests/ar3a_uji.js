@@ -95,9 +95,9 @@ function check(name, cond, info) {
   const bg = data.rows.map((r) => r.split(":")[4]).join(" ");
   check("Break per tingkat 2/3/4/5/7; batas -2 per aksi (PE-10a)", bg === "2 3 4 5 7" && data.rules.maxPerAction === 2, { bg, rules: data.rules });
   const hp = data.rows.map((r) => r.split(":")[1]).join(" ");
-  check("HP tingkat tetap 1 / 2,1 / 4,2 / 6,5 / 8,5; bos tanpa isian hp/breakGauge sendiri", hp === "1 2.1 4.2 6.5 8.5" &&
-    data.e5.hp === undefined && data.l10.hp === undefined && data.e5.bg === undefined && data.l10.bg === undefined, { hp, e5: data.e5, l10: data.l10 });
-  check("Tempur solo: Break maks Kepala Penjarah 4, eboss_l5 5, boss_l10 7 (PE-10a)", inBattle.chief.brk === 4 && inBattle.e5.brk === 5 && inBattle.l10.brk === 7, inBattle);
+  check("HP tingkat tetap 1 / 2,1 / 4,2 / 6,5 / 8,5; bos tanpa isian hp sendiri, Break eboss_l5 4 dan boss_l10 5 (Perbaikan 1A)", hp === "1 2.1 4.2 6.5 8.5" &&
+    data.e5.hp === undefined && data.l10.hp === undefined && data.e5.bg === 4 && data.l10.bg === 5, { hp, e5: data.e5, l10: data.l10 });
+  check("Tempur solo: Break maks Kepala Penjarah 4, eboss_l5 4, boss_l10 5 (Perbaikan 1A)", inBattle.chief.brk === 4 && inBattle.e5.brk === 4 && inBattle.l10.brk === 5, inBattle);
 
   // ---------------------------------------------------------------- 4. SPD baru
   console.log("4. SPD baru per tingkat");
@@ -127,7 +127,8 @@ function check(name, cond, info) {
   check("boss_l10 tanpa Razor: median PERFECT dan GOOD >= 4 (PE-10a; dulu 4-5)",
     [get("boss_l10", "PERFECT", "-"), get("boss_l10", "GOOD", "-")].every((r) => r.median >= 4), [get("boss_l10", "PERFECT", "-"), get("boss_l10", "GOOD", "-")]);
   // Sora k = 0 (P0 10.13 butir 2): Sora bertindak lebih dulu, jadi satu serangan bos lebih sedikit sebelum Broken.
-  check("eboss_l5 tanpa Razor, GOOD: median di 3-5 (PE-10a, Sora k = 0; dulu 4-5)", get("eboss_l5", "GOOD", "-").median >= 3 && get("eboss_l5", "GOOD", "-").median <= 5, get("eboss_l5", "GOOD", "-"));
+  // Perbaikan 1A (D140): Break eboss_l5 5 -> 4, jadi Broken satu serangan lebih cepat lagi.
+  check("eboss_l5 tanpa Razor, GOOD: median di 2-5 (Break 4 sejak Perbaikan 1A; dulu 3-5)", get("eboss_l5", "GOOD", "-").median >= 2 && get("eboss_l5", "GOOD", "-").median <= 5, get("eboss_l5", "GOOD", "-"));
   const e5p = get("eboss_l5", "PERFECT", "-");
   // AR-3c: sasaran AR-3a ">= 3" untuk eboss_l5 PERFECT dan Razor diganti (SPD disetel ke profil patokan; skenario
   // lama Sora Lv 5 gear awal memberi median 2-3). Sasaran baru ada di tests/ar3c_uji.js.

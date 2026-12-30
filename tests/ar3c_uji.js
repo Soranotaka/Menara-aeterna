@@ -77,20 +77,21 @@ const lineT = (r) => "  " + (r.grade + " " + (r.set === "razor" ? "Razor" : r.se
     out.sentinel = JSON.stringify(D.MONSTER_SPECIES.mon_z1_sentinel);
     return out;
   });
+  // relicDropPct: Perbaikan 1A (D149).
   // PE-10a: Break dan slot pindah ke ENEMY_TIER_DEFAULTS (diuji di tests/pe8b_break_uji.js).
   const row = (o) => JSON.stringify(Object.assign({ hp: 0, atk: 0, def: 0, spdBase: 0, spdPerZone: 5, spdPerIndex: 3, expPerZone: 0, coinPerZone: 0 }, o));
-  check("MOB: atk 1 -> 2 (PE-10b) -> 1,7 (FIX-5), expPerZone 40 -> 75 (FIX-3) -> 55 (FIX-4) -> 40 (PE-9c)", data.MOB === row({ hp: 1, atk: 1.7, def: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30 }), data.MOB);
-  check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b), expPerZone 95 -> 180 (FIX-3) -> 130 (FIX-4) -> 95 (PE-9c)", data.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 95, coinPerZone: 65, matEDropPct: 25 }), data.ELITE);
-  check("LABYRINTH_BOSS: hanya atk berubah (1,4 -> 2,45 PE-10b)", data.LABYRINTH_BOSS === row({ hp: 8.5, atk: 2.45, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400 }), data.LABYRINTH_BOSS);
+  check("MOB: atk 1 -> 2 (PE-10b) -> 1,7 (FIX-5), expPerZone 40 -> 75 (FIX-3) -> 55 (FIX-4) -> 40 (PE-9c)", data.MOB === row({ hp: 1, atk: 1.7, def: 1, spdBase: 95, expPerZone: 40, coinPerZone: 30, relicDropPct: 0 }), data.MOB);
+  check("ELITE: hanya atk (1,15 -> 2,3) dan matEDropPct 25 berubah (PE-10b), expPerZone 95 -> 180 (FIX-3) -> 130 (FIX-4) -> 95 (PE-9c)", data.ELITE === row({ hp: 2.1, atk: 2.3, def: 1.15, spdBase: 95, expPerZone: 95, coinPerZone: 65, matEDropPct: 25, relicDropPct: 35 }), data.ELITE);
+  check("LABYRINTH_BOSS: hanya atk berubah (1,4 -> 2,45 PE-10b)", data.LABYRINTH_BOSS === row({ hp: 8.5, atk: 2.45, def: 1.3, spdBase: 116, expPerZone: 750, coinPerZone: 400, relicDropPct: 0 }), data.LABYRINTH_BOSS);
   check("MINI_BOSS: hanya atk (1,53 -> 1,58 -> 2,75 PE-10b), spdBase 114 -> 108, matEDropPct 50 (HP, DEF tetap)",
-    data.MINI_BOSS === row({ hp: 4.2, atk: 2.75, def: 1.2, spdBase: 108, expPerZone: 220, coinPerZone: 130, matEDropPct: 50 }), data.MINI_BOSS);
+    data.MINI_BOSS === row({ hp: 4.2, atk: 2.75, def: 1.2, spdBase: 108, expPerZone: 220, coinPerZone: 130, matEDropPct: 50, relicDropPct: 100 }), data.MINI_BOSS);
   check("EXTRA_BOSS: hanya atk (1,68 -> 1,76 -> 3,4 PE-10b) dan spdBase 113 -> 109 (HP, DEF tetap)",
-    data.EXTRA_BOSS === row({ hp: 6.5, atk: 3.4, def: 1.25, spdBase: 109, expPerZone: 420, coinPerZone: 240 }), data.EXTRA_BOSS);
+    data.EXTRA_BOSS === row({ hp: 6.5, atk: 3.4, def: 1.25, spdBase: 109, expPerZone: 420, coinPerZone: 240, relicDropPct: 0 }), data.EXTRA_BOSS);
   const l10 = JSON.parse(data.l10), e5d = JSON.parse(data.e5);
-  check("boss_l10 data utuh (tanpa slot sendiri sejak PE-10a, Phase Gate 50, jurus sama, tanpa spd/hp/breakGauge/atk sendiri)",
+  check("boss_l10 data utuh (tanpa slot sendiri sejak PE-10a, Phase Gate 50, jurus sama, tanpa spd/hp/atk sendiri; Break 5 dan hpMult 1,3 Perbaikan 1A)",
     l10.slots === undefined && JSON.stringify(l10.phaseGates) === "[50]" && JSON.stringify(l10.moves) === JSON.stringify(["mv_boss_l10_rend", "mv_boss_l10_feint", "mv_boss_l10_storm", "mv_boss_l10_roar"]) &&
-    ["spd", "hp", "breakGauge", "atk"].every((k) => l10[k] === undefined), l10);
-  check("eboss_l5 tanpa penimpa per bos (slot 3 AR-3a dihapus PE-10a; tanpa spd/hp/breakGauge/atk)", e5d.slots === undefined && ["spd", "hp", "breakGauge", "atk"].every((k) => e5d[k] === undefined), e5d);
+    ["spd", "hp", "atk"].every((k) => l10[k] === undefined) && l10.breakGauge === 5 && l10.hpMult === 1.3, l10);
+  check("eboss_l5 tanpa penimpa per bos (slot 3 AR-3a dihapus PE-10a; tanpa spd/hp/atk; Break 4 dan hpMult 1,2 Perbaikan 1A)", e5d.slots === undefined && ["spd", "hp", "atk"].every((k) => e5d[k] === undefined) && e5d.breakGauge === 4 && e5d.hpMult === 1.2, e5d);
   const mobElite = await page.evaluate((enemySnap) => {
     const T = Tempur._test, bad = [];
     let n = 0;

@@ -1119,17 +1119,17 @@
     _waitingInput = false;
 
     if (d.speaker) d.speaker.textContent = cmd.speaker || "Teka-teki";
-    const hintStat = cmd.hintStat || "ins";
-    const statVal = getCharStat(hintStat, "sora");
-    const hintMin = Number(cmd.hintMin || 6);
-    const showHint = statVal >= hintMin;
+    // Tanda jawaban benar (P0 v3.13, D146): Insight party >= hintMin. Tanpa hintMin = tidak pernah ditandai.
+    const sis = liveSistem();
+    const partyIns = sis && typeof sis.getPartyInsight === "function" ? sis.getPartyInsight() : 0;
+    const showHint = Number(cmd.hintMin) > 0 && partyIns >= Number(cmd.hintMin);
 
     let promptText = formatText(cmd.prompt || "Pecahkan teka-teki ini.");
     if (showHint) {
       const hintLine = cmd.hintText
         ? formatText(cmd.hintText)
-        : "Naluri Insight-mu (" + statVal + ") menyorot detail tersembunyi pada mekanisme ini.";
-      promptText += "\n\n[Petunjuk " + hintStat.toUpperCase() + " " + statVal + "] " + hintLine;
+        : "Naluri party menyorot detail tersembunyi pada mekanisme ini. Jawaban yang tepat bertanda ★.";
+      promptText += "\n\n[Insight party " + partyIns + "] " + hintLine;
     }
 
     typeText(promptText, function () {
@@ -1140,7 +1140,7 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "btn choice-btn";
-          const hintTag = (showHint && ans.correct && !cmd.hintText) ? " ★" : "";
+          const hintTag = (showHint && ans.correct) ? " ★" : "";
           btn.textContent = formatText(ans.label) + hintTag;
 
           btn.addEventListener("click", function () {
@@ -1729,7 +1729,7 @@
           { type: "setParty", charIds: ["sora", "toma"] },
           { type: "quest", action: "START", questId: "mq_z1_first_step", title: "Langkah Pertama di Firstbell" },
           { type: "reward", coins: 50, exp: 40, items: { potion: 1 } },
-          { type: "puzzle", prompt: "Prasasti gerbang meminta simbol kuda-kuda dasar. Manakah yang benar?", hintStat: "ins", hintMin: 5, answers: [
+          { type: "puzzle", prompt: "Prasasti gerbang meminta simbol kuda-kuda dasar. Manakah yang benar?", hintMin: 5, answers: [
             { label: "Sihir Api", correct: false, wrongText: "Menara Aeterna tidak mengenal sihir." },
             { label: "Bilah & Keseimbangan", correct: true, next: "demo_end" }
           ]}

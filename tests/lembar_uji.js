@@ -34,12 +34,13 @@ const STAY = { mv_z1_raider_smoke: ["bomb", "smoke"], mv_z1_slime_spit: ["spit",
 const FX = { pounce: "claw", rend: "claw", frenzy: "bite", hunt: "bite", feint: "bite", storm: "bite", pack: "dust", howl: "dust", roar: "dust", charge: "dust" };
 
 // Catatan versi sebelum kartu ini (main 772c753, BUILD v3.13-96) dengan undian yang sama:
+// Perbaikan 1A (D142): 4 jurus terbang punya swing lebih lama, dan undian EVEN/DART menggeser undian damage satu tarikan.
 // "detik kena/awal jendela/akhir jendela ... | lama serangan | HP regu yang hilang". ALL = sidik semua jurus.
 const BEFORE = {
-  "mv_z1_raider_smoke": "1260/1120/1330 | 1660 | 50",
-  "mv_z1_slime_spit": "1110/970/1180 | 1510 | 51",
-  "mv_z1_slime_burst": "1260/1120/1330 | 1660 | 75",
-  "mv_z1_sentinel_toll": "1110/970/1180 2080/1940/2150 3200/3060/3270 | 3655 | 176",
+  "mv_z1_raider_smoke": "1900/1760/1970 | 2300 | 48",
+  "mv_z1_slime_spit": "1710/1570/1780 | 2110 | 48",
+  "mv_z1_slime_burst": "1900/1760/1970 | 2300 | 71",
+  "mv_z1_sentinel_toll": "1610/1470/1680 3080/2940/3150 4840/4700/4910 | 5240 | 148",
   "mv_eboss_l5_pounce": "960/820/1030 2143/2003/2213 | 2543 | 242",
   "mv_eboss_l5_frenzy": "960/820/1030 1720/1580/1790 2480/2340/2550 | 2935 | 308",
   "mv_eboss_l5_pack": "1110/970/1180 2080/1940/2150 3050/2910/3120 | 3450 | 341",
@@ -50,7 +51,7 @@ const BEFORE = {
   "mv_boss_l10_storm": "960/820/1030 1930/1790/2000 2750/2610/2820 | 3150 | 201",
   "mv_boss_l10_roar": "1260/1120/1330 | 1660 | 198",
   "mv_boss_l10_charge": "1110/970/1180 2080/1940/2150 3050/2910/3120 4338/4198/4408 | 4738 | 342",
-  "ALL": "9c91e74dcdacdcf0"
+  "ALL": "1d6b0ae4fabf9751"
 };
 
 let fails = 0, total = 0, browser, base;
@@ -433,7 +434,7 @@ async function testLayout(g) {
       head: a.k.l, byFoe: cover(a, all.filter((o) => o.u.side !== a.u.side)), byAny: cover(a, all.filter((o) => o !== a), true)
     }));
   }, box.toString());
-  for (const [name, foe, px, x] of [["boss_l10", L10, 480, 570], ["eboss_l5", L5, 384, 545], ["Kepala Penjarah", one("mon_z1_raider_chief", "MINI_BOSS"), 288, 500]]) {
+  for (const [name, foe, px, x] of [["boss_l10", L10, 384, 580], ["eboss_l5", L5, 320, 580], ["Kepala Penjarah", one("mon_z1_raider_chief", "MINI_BOSS"), 288, 500]]) {
     await g.start(P4, foe);
     const l = await look(), b = l.find((u) => u.side === "ENEMY");
     check(name + ": " + px + " px, kaki x " + x + " y 750, menapak, tidak terpotong", b.px === px && Math.abs(b.x - x) <= 5 && Math.abs(b.y - 750) <= 5 && Math.abs(b.foot) <= px * 0.03 && !b.out, b);
@@ -456,7 +457,7 @@ async function testLayout(g) {
   await g.ev(() => { const T = Tempur._test; T.attack(0, "mv_z1_raider_smoke"); const b = T.B.parry.beats[0]; T.stepParryTo(b.strikeAt - b.swing / 2); });
   await g.shot("obj_block_f9_bom");
   const over = await g.ev(() => { const o = {}; [["enc", { displayPx: 300 }], ["none", {}]].forEach(([k, x]) => { o[k] = __l.start(["sora"], [Object.assign({ bossId: "boss_l10", level: 10 }, x)]).enemies[0].displaySize; }); return o; });
-  check("displayPx di encounter menimpa bawaan tier", over.enc === 300 && over.none === 480, over);
+  check("displayPx di encounter menimpa bawaan tier", over.enc === 300 && over.none === 384, over);
 }
 
 async function testLite(g) {

@@ -144,8 +144,8 @@ function check(name, cond, info) {
       Tempur.stop();
       return r.join(" ");
     });
-    out.l10HasBreak = Object.prototype.hasOwnProperty.call(D.LABYRINTH_BOSSES.boss_l10, "breakGauge");
-    out.l5HasBreak = Object.prototype.hasOwnProperty.call(D.EXTRA_BOSSES.eboss_l5, "breakGauge");
+    out.l10Break = D.LABYRINTH_BOSSES.boss_l10.breakGauge;
+    out.l5Break = D.EXTRA_BOSSES.eboss_l5.breakGauge;
     out.rules = JSON.stringify(D.BREAK_RULES);
     out.breakOnFull = D.PARRY_CONFIG.breakOnFull;
     // helper data_master ikut tabel
@@ -154,19 +154,19 @@ function check(name, cond, info) {
     return out;
   });
   const eq = (r, brk, slots) => r.brk === brk && r.gauge === brk && r.slots === slots && r.tokens === slots;
-  check("ENEMY_TIER_DEFAULTS sesuai kartu PE-10a (Break, slotsByParty, hpMult, armorPct) dan displayPx (P0 5.2b); hpMult MOB 2 dan ELITE 1,25 (FIX-6)", src.table === JSON.stringify({
+  check("ENEMY_TIER_DEFAULTS sesuai kartu PE-10a (Break, slotsByParty, hpMult, armorPct) dan displayPx (P0 5.2b; 320 dan 384 sejak Perbaikan 1A); hpMult MOB 2 dan ELITE 1,25 (FIX-6)", src.table === JSON.stringify({
     MOB: { breakGauge: 2, slotsByParty: [1, 1, 1, 1], hpMult: 2, armorPct: 0 }, ELITE: { breakGauge: 3, slotsByParty: [1, 1, 1, 1], hpMult: 1.25, armorPct: 0 },
-    MINI_BOSS: { breakGauge: 4, slotsByParty: [2, 2, 3, 3], hpMult: 1.3, armorPct: 20, displayPx: 288 }, EXTRA_BOSS: { breakGauge: 5, slotsByParty: [2, 2, 3, 3], hpMult: 1.2, armorPct: 30, displayPx: 384 },
-    LABYRINTH_BOSS: { breakGauge: 7, slotsByParty: [2, 2, 3, 3], hpMult: 1.1, armorPct: 30, displayPx: 480 } }), src.table);
+    MINI_BOSS: { breakGauge: 4, slotsByParty: [2, 2, 3, 3], hpMult: 1.3, armorPct: 20, displayPx: 288 }, EXTRA_BOSS: { breakGauge: 5, slotsByParty: [2, 2, 3, 3], hpMult: 1.2, armorPct: 30, displayPx: 320 },
+    LABYRINTH_BOSS: { breakGauge: 7, slotsByParty: [2, 2, 3, 3], hpMult: 1.1, armorPct: 30, displayPx: 384 } }), src.table);
   check("Satu sumber: ENEMY_CLASS_MULTS tanpa Break/slot; slots:3 dihapus dari eboss_l5 dan boss_l10", src.multsClean && src.bossSlots.every((x) => x === undefined), src);
-  check("Skala regu 1-4: Break bos round(dasar x 1/1,55/2,05/2,5), slot 2/2/3/3, MOB dan ELITE tetap", JSON.stringify(src.scale) === JSON.stringify([
-    "2/1/0 3/1/0 4/2/20 5/2/30 7/2/30", "2/1/0 3/1/0 6/2/20 8/2/30 11/2/30", "2/1/0 3/1/0 8/3/20 10/3/30 14/3/30", "2/1/0 3/1/0 10/3/20 13/3/30 18/3/30"]), src.scale);
-  check("Angka Break lama dihapus dari boss_l10 dan eboss_l5", !src.l10HasBreak && !src.l5HasBreak, src);
+  check("Skala regu 1-4: Break bos round(dasar x 1/1,55/2,05/2,5), slot 2/2/3/3, MOB dan ELITE tetap (dasar eboss_l5 4 dan boss_l10 5 dari data bos, Perbaikan 1A)", JSON.stringify(src.scale) === JSON.stringify([
+    "2/1/0 3/1/0 4/2/20 4/2/30 5/2/30", "2/1/0 3/1/0 6/2/20 6/2/30 8/2/30", "2/1/0 3/1/0 8/3/20 8/3/30 10/3/30", "2/1/0 3/1/0 10/3/20 10/3/30 13/3/30"]), src.scale);
+  check("Data bos: eboss_l5 Break 4, boss_l10 Break 5 (Perbaikan 1A, D140)", src.l10Break === 5 && src.l5Break === 4, src);
   check("MOB 2/1 (Lv 1 dan Lv 9 sama, tidak bergantung level)", eq(src.mob, 2, 1) && eq(src.mobHi, 2, 1) && src.mob.bs === "TIER", [src.mob, src.mobHi]);
   check("ELITE 3/1", eq(src.elite, 3, 1), src.elite);
   check("MINI_BOSS solo 4/2 (spesies mini bos dan spesies MOB yang dipasang mini bos)", eq(src.mini, 4, 2) && eq(src.miniMob, 4, 2), [src.mini, src.miniMob]);
-  check("eboss_l5 = EXTRA_BOSS solo 5/2, boss_l10 = LABYRINTH_BOSS solo 7/2, keduanya dari tabel tingkat (PE-10a)", eq(src.eboss, 5, 2) && eq(src.boss, 7, 2) &&
-    [src.eboss, src.boss].every((x) => x.bs === "TIER" && x.ss === "TIER"), [src.eboss, src.boss]);
+  check("eboss_l5 = EXTRA_BOSS solo 4/2, boss_l10 = LABYRINTH_BOSS solo 5/2: Break dari data bos (Perbaikan 1A), slot dari tabel tingkat (PE-10a)", eq(src.eboss, 4, 2) && eq(src.boss, 5, 2) &&
+    [src.eboss, src.boss].every((x) => x.bs === "DEF" && x.ss === "TIER"), [src.eboss, src.boss]);
   check("EXTRA_BOSS Lv 95 tetap 5 (tidak bergantung zona)", src.extraHiLv.brk === 5, src.extraHiLv);
   check("Urutan (1): isian encounter breakGauge/slots menang atas data bos (slot 4)", eq(src.encOverride, 9, 4) && src.encOverride.bs === "ENCOUNTER" && src.encOverride.ss === "ENCOUNTER", src.encOverride);
   check("Urutan (1): isian encounter menang atas tabel", src.encMob.brk === 5 && src.encMob.bs === "ENCOUNTER", src.encMob);
@@ -175,7 +175,7 @@ function check(name, cond, info) {
   check("Duelist dengan angka = data duelist; isian encounter tetap menang", eq(src.duelData, 4, 1) && src.duelData.bs === "DEF" && src.duelEnc.brk === 9, [src.duelData, src.duelEnc]);
   check("BREAK_RULES sesuai kartu PE-10a; PARRY_CONFIG.breakOnFull = 0", src.rules === JSON.stringify({ maxPerAction: 2, weakBonus: 1, maxBrokenPerBattle: 2, brokenPushPct: 15,
     brokenDamagePct: 40, maxEnemyStreak: 3, maxSingleTargetStreak: 2 }) && src.breakOnFull === 0, src);
-  check("Helper data_master.buildEnemyInstance ikut tabel (boss_l10 7, EXTRA_BOSS Lv95 5)", src.helperBoss === 7 && src.helperE90 === 5, src);
+  check("Helper data_master.buildEnemyInstance ikut data bos lalu tabel (boss_l10 5 sejak Perbaikan 1A, EXTRA_BOSS Lv95 5)", src.helperBoss === 5 && src.helperE90 === 5, src);
 
   // Sumber kode: tidak ada angka Break tertulis
   const code = fs.readFileSync(path.join(ROOT, "js", "tempur.js"), "utf8");
@@ -337,7 +337,7 @@ function check(name, cond, info) {
   check("Damage ke musuh Broken +40% tanpa zirah 30% (1,4 / 0,7 = 2x damage saat berzirah)", brk.armor === 30 && Math.abs(brk.ratio - 2) < 0.05, brk.ratio);
   check("Phase Gate tidak membatalkan Broken dan tidak mengisi Break; slot tetap", brk.gateWhileBroken.phases.length === 1 && brk.gateWhileBroken.broken && brk.gateWhileBroken.gauge === 0 &&
     brk.gateWhileBroken.tokens === brk.gateWhileBroken.tok0, brk.gateWhileBroken);
-  check("Bangkit di giliran berikutnya musuh (tanpa serangan), Break penuh lagi (7)", !brk.recover.broken && brk.recover.gauge === 7 && brk.recover.max === 7 &&
+  check("Bangkit di giliran berikutnya musuh (tanpa serangan), Break penuh lagi (5, Perbaikan 1A)", !brk.recover.broken && brk.recover.gauge === 5 && brk.recover.max === 5 &&
     brk.recover.bossTurns === 1 && brk.recover.attacksWhileBroken === 0, brk.recover);
   check("Bonus +40% berakhir dan zirah kembali saat bangkit", Math.abs(brk.ratioAfter - 1) < 0.03, brk.ratioAfter);
   check("Phase Gate (tanpa Broken) tidak mengisi Break dan tidak menambah slot", brk.gate.phases.length === 1 && brk.gate.gauge === 4 && brk.gate.tokens === brk.gate.tk0 && brk.gate.tk0 === 2, brk.gate);

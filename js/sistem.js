@@ -1232,6 +1232,35 @@
     return { potion: n(P.potion), med: n(P.med), revive: n(P.revive) };
   }
 
+  // Aturan stat P0 v3.13 (D145): angkanya hanya di AeternaData.STAT_RULES. Hasil dipakai rumus stat di bawah
+  // (maxFp, crit), Tempur (statBonus di getDerivedStats), dan lembar tokoh.
+  // Poin tambahan = stat sekarang - stat awal template (minimal 0). Insight memakai Insight efektif.
+  function computeStatBonus(charId, stats, tplStats, effIns) {
+    const R = getData().STAT_RULES;
+    const start = tplStats || stats;
+    const extra = (now, first) => Math.max(0, (Number(now) || 0) - (Number(first) || 0));
+    const step = (v) => Math.max(0, Math.floor((Number(v) || 0) / R.milestoneStep));
+    const endPts = extra(stats.end, start.end);
+    const resPts = extra(stats.res, start.res);
+    const isSora = charId === "sora";
+    const insPts = isSora ? 0 : extra(effIns, start.ins);
+    const insSteps = isSora ? 0 : step(effIns);
+    return {
+      endPoints: endPts,
+      resPoints: resPts,
+      insPoints: insPts,
+      resMilestones: step(stats.res),
+      insMilestones: insSteps,
+      hpDmgPct: endPts * R.endurance.dmgPctPerPoint,       // damage, selama HP >= hpDmgMinPct
+      hpDmgMinPct: R.endurance.minHpPct,
+      ripostePct: resPts * R.resolve.ripostePctPerPoint,   // dikalikan sesudah ripostePowerPct
+      maxFp: Math.floor(resPts / R.resolve.maxFpEveryPoints) * R.resolve.maxFpPerStep,
+      basicFp: step(stats.res) * R.resolve.basicFpPerMilestone,
+      critDmgPct: R.insight.baseCritDmgPct + insPts * R.insight.critDmgPctPerPoint,
+      crit: insSteps * R.insight.critPerMilestone
+    };
+  }
+
   function getDerivedStats(charId) {
     return computeDerivedStats(charId, null);
   }
@@ -1261,15 +1290,20 @@
 
     // 1. Insight efektif (termasuk pasif Shiori Analis Celah: STAT_MOD insPerLv)
     let effIns = s.ins + pas.ins;
+    const SR = D.STAT_RULES;
+    const startStats = tpl.stats || s;
+    const statBonus = computeStatBonus(charId, s, tpl.stats, effIns);
 
     // 2. Stat dasar dari Level & Atribut
     let baseHp = (tpl.baseHp || 80) + (lv - 1) * 14 + s.end * 7;
-    let maxFp = (tpl.baseFp || 8) + Math.floor((lv - 1) / 20);
+    let maxFp = (tpl.baseFp || 8) + Math.floor((lv - 1) / 20) + statBonus.maxFp;
     let baseAtk = 14 + (lv - 1) * 3.2 + s.might * 3.0 + s.agi * 1.4;
     let baseDef = 8 + (lv - 1) * 2.2 + s.end * 2.4;
     let spd = 90 + Math.floor(lv * 0.4) + s.agi * 2.2;
-    // CRIT dasar (P0 v3.11): Sora tanpa Insight; companion memakai Insight efektif.
-    let crit = charId === "sora" ? 8.5 + s.agi * 0.5 : 5 + s.agi * 0.5 + effIns * 0.7;
+    // CRIT dasar (P0 v3.13): Sora tanpa Insight; companion memakai Insight AWAL tokoh dan kelipatan 10 Insight.
+    let crit = charId === "sora"
+      ? 8.5 + s.agi * 0.5
+      : SR.insight.critBase + s.agi * SR.insight.critPerAgi + startStats.ins * SR.insight.critPerStartInsight + statBonus.crit;
     let eva = 5 + s.agi * 0.6;
     let res = 10 + s.res * 2.5;
 
@@ -1441,6 +1475,7 @@
       insight: effIns,
       // Insight efektif (nama kontrak PE-3a; sama dengan insight).
       ins: effIns,
+      statBonus,
       stanceTier,
       soloTempoActive,
       soloTempoSpd: soloTempoActive ? Math.round(finalSpd * 1.15) : finalSpd,
@@ -2691,8 +2726,9 @@
   }
 
   /* --------------------------------------------------------------------------
-   * Appraisal ([Belum Dinilai] — Pasar Umum vs Jinpei Z2 L16+)
+   * Appraisal (relik belum dinilai — Pasar Umum vs Jinpei Z2 L16+)
    * -------------------------------------------------------------------------- */
+  const RELIC_NAME = "Relik Belum Dinilai";
   function addUnappraised(zone, minGrade, customName) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -2701,7 +2737,7 @@
     const grade = String(minGrade || "RARE").toUpperCase();
     const entry = {
       uid: nextUid("unapp"),
-      name: cleanGearName(customName || "Relik [Belum Dinilai]"),
+      name: cleanGearName(customName || RELIC_NAME),
       zone: z,
       minGrade: D.GEAR_GRADES[grade] ? grade : "RARE"
     };
@@ -2802,6 +2838,23 @@
     return Boolean(st && st.world && st.world.locationType === "TOWN");
   }
 
+  // Material yang dipakai menempa di zona z: [{ id, qty }], atau null bila kurang. U dan E dari zona gearnya;
+  // L (P0 v3.13, D149) juga sah dari satu zona di bawahnya, dan zona yang lebih rendah dipakai lebih dulu.
+  function planForgeMaterials(z, mats) {
+    const uses = [];
+    const take = (zones, tier, need) => {
+      let left = need || 0;
+      zones.forEach((mz) => {
+        const qty = Math.min(left, getMaterialCount(mz, tier));
+        if (qty > 0) uses.push({ id: getMaterialKey(mz, tier), zone: mz, tier, qty });
+        left -= qty;
+      });
+      return left <= 0;
+    };
+    const enough = [take([z], "u", mats.U), take([z], "e", mats.E), take(z > 1 ? [z - 1, z] : [z], "l", mats.L)];
+    return enough.every(Boolean) ? uses : null;
+  }
+
   function canForgeGear(grade, zone, useAkane) {
     const st = ensureState();
     if (!st) return { ok: false, reason: "Tidak ada permainan aktif." };
@@ -2833,17 +2886,17 @@
       return { ok: false, reason: "Koin tidak cukup (butuh " + fee + ")." };
     }
 
-    const needU = gInfo.materials.U || 0;
-    const needE = gInfo.materials.E || 0;
-    const needL = gInfo.materials.L || 0;
-    if (getMaterialCount(z, "u") < needU || getMaterialCount(z, "e") < needE || getMaterialCount(z, "l") < needL) {
+    const uses = planForgeMaterials(z, gInfo.materials);
+    if (!uses) {
+      const lowerL = (gInfo.materials.L || 0) > 0 && z > 1
+        ? "; " + D.helpers.getMaterialName(getMaterialKey(z - 1, "l")) + " juga bisa dipakai" : "";
       return {
         ok: false,
-        reason: "Material kurang (butuh " + materialNeedText(z, gInfo.materials) + ")."
+        reason: "Material kurang (butuh " + materialNeedText(z, gInfo.materials) + lowerL + ")."
       };
     }
 
-    return { ok: true, fee, materials: gInfo.materials, zone: z, gradeInfo: gInfo };
+    return { ok: true, fee, materials: gInfo.materials, uses, zone: z, gradeInfo: gInfo };
   }
 
   function forgeGear(opts) {
@@ -2859,9 +2912,7 @@
     if (badType) return badType;
 
     st.world.coins -= check.fee;
-    addMaterial(check.zone, "u", -(check.materials.U || 0));
-    addMaterial(check.zone, "e", -(check.materials.E || 0));
-    addMaterial(check.zone, "l", -(check.materials.L || 0));
+    check.uses.forEach((m) => addMaterial(m.zone, m.tier, -m.qty));
 
     const item = createGearItem({
       slot: o.slot || "weapon",
@@ -2878,6 +2929,107 @@
     refreshHUD();
     notifyUI("Tempa berhasil: " + item.name + " (" + item.grade + ")!", "success");
     return { ok: true, item, spent: check.fee };
+  }
+
+  /* Lebur (P0 v3.13, D149): hanya di kota, angka dari AeternaData.MELT_CONFIG. getMeltQuote satu-satunya
+   * sumber hasil dan biaya; meltMaterial dan meltGear menagih persis hasil fungsi itu.
+   * ref: "mat_z<Z>_u" atau { zone, times } = material; uid gear (tas atau terpasang) atau { uid } = gear.
+   * Hasil: { ok, message?, kind, takes: [{ id, qty, have }], gives: [{ id, qty }], coins, ... }.
+   *   material: + zone, times, maxTimes (paling banyak sekarang). gear: + uid, zone, gear.
+   * ok:false tetap memuat rincian yang sudah diketahui, agar layar bisa menampilkannya. Hanya membaca. */
+  const MELT_TOWN_ONLY = "Lebur hanya bisa dilakukan di kota.";
+  function getMeltQuote(ref) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const D = getData();
+    const cfg = D.MELT_CONFIG;
+    const no = (message, extra) => Object.assign({}, extra, { ok: false, message });
+    const isObj = isPlainObject(ref);
+
+    const matRef = /^mat_z(\d+)_([uel])$/.exec(String(isObj ? ref.id || "" : ref || ""));
+    if (matRef && matRef[2].toUpperCase() !== cfg.material.from) {
+      return no(D.helpers.getMaterialName(matRef[0]) + " tidak bisa dilebur.", { kind: "MATERIAL" });
+    }
+    if (matRef || (isObj && ref.zone !== undefined && ref.uid === undefined)) {
+      const M = cfg.material;
+      const zone = Number(matRef ? matRef[1] : ref.zone);
+      if (!Number.isInteger(zone) || zone !== D.helpers.clampZone(zone)) return no("Zona material tidak valid.", { kind: "MATERIAL" });
+      const rawTimes = isObj && ref.times !== undefined ? Number(ref.times) : 1;
+      if (!Number.isInteger(rawTimes) || rawTimes < 1) return no("Jumlah lebur tidak valid.", { kind: "MATERIAL", zone });
+      const have = getMaterialCount(zone, M.from);
+      const unitCoins = M.coinPerZone * zone;
+      const q = {
+        kind: "MATERIAL",
+        zone,
+        times: rawTimes,
+        maxTimes: Math.min(Math.floor(have / M.needQty), Math.floor(st.world.coins / unitCoins)),
+        takes: [{ id: getMaterialKey(zone, M.from), qty: M.needQty * rawTimes, have }],
+        gives: [{ id: getMaterialKey(zone, M.to), qty: rawTimes }],
+        coins: unitCoins * rawTimes
+      };
+      if (!isForgeLocation()) return no(MELT_TOWN_ONLY, q);
+      if (have < q.takes[0].qty) {
+        return no("Material kurang (butuh " + q.takes[0].qty + " " + D.helpers.getMaterialName(q.takes[0].id) + ").", q);
+      }
+      if (st.world.coins < q.coins) return no("Koin tidak cukup (butuh " + q.coins + ").", q);
+      return Object.assign({ ok: true }, q);
+    }
+
+    const uid = isObj ? ref.uid : ref;
+    if (typeof uid !== "string" || !uid) return no("Gear tidak ditemukan di tas.", { kind: "GEAR" });
+    const gear = st.inventory.gearBag.find((g) => g.uid === uid);
+    if (!gear) {
+      const worn = Object.keys(st.roster).some((cid) => {
+        const equip = (st.roster[cid] && st.roster[cid].equip) || {};
+        return Object.keys(equip).some((slot) => equip[slot] && (equip[slot] === uid || equip[slot].uid === uid));
+      });
+      return no(worn ? "Gear yang terpasang tidak bisa dilebur." : "Gear tidak ditemukan di tas.", { kind: "GEAR", uid });
+    }
+    const zone = D.helpers.clampZone(gear.zone || 1);
+    const base = { kind: "GEAR", uid, zone, gear, takes: [], gives: [], coins: 0 };
+    if (Object.prototype.hasOwnProperty.call(D.NAMED_GEAR || {}, gear.baseId)) return no(gear.name + " tidak bisa dilebur.", base);
+    const out = cfg.gear[String(gear.grade || "").toUpperCase()];
+    if (!out) return no("Gear grade " + gear.grade + " tidak bisa dilebur.", base);
+    base.gives = Object.keys(out).map((tier) => ({ id: getMaterialKey(zone, tier), qty: out[tier] }));
+    if (!isForgeLocation()) return no(MELT_TOWN_ONLY, base);
+    return Object.assign({ ok: true }, base);
+  }
+
+  function finishMelt(st, q) {
+    st.world.coins -= q.coins;
+    q.takes.forEach((m) => { st.inventory.materials[m.id] = m.have - m.qty; });
+    q.gives.forEach((m) => { st.inventory.materials[m.id] = (Number(st.inventory.materials[m.id]) || 0) + m.qty; });
+    playSfx("forge");
+    save();
+    refreshHUD();
+    const name = getData().helpers.getMaterialName;
+    notifyUI("Lebur selesai: " + q.gives.map((m) => "+" + m.qty + " " + name(m.id)).join(", ") + ".", "success");
+    return { ok: true, spent: q.coins, taken: q.takes.map((m) => ({ id: m.id, qty: m.qty })), gained: q.gives };
+  }
+
+  // 8 material U + 150 x zona koin -> 1 material E, sebanyak kali (bawaan 1).
+  function meltMaterial(zona, kali) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const q = getMeltQuote({ zone: zona, times: kali === undefined ? 1 : kali });
+    if (!q.ok) {
+      playSfx("fail");
+      return { ok: false, message: q.message };
+    }
+    return finishMelt(st, q);
+  }
+
+  // Gear di tas -> material zona gear itu, gratis. Bahan Reinforce tidak kembali.
+  function meltGear(uid) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const q = getMeltQuote({ uid });
+    if (!q.ok) {
+      playSfx("fail");
+      return { ok: false, message: q.message };
+    }
+    st.inventory.gearBag.splice(st.inventory.gearBag.findIndex((g) => g.uid === uid), 1);
+    return Object.assign(finishMelt(st, q), { melted: q.gear });
   }
 
   function findGearReference(ref) {
@@ -3111,7 +3263,22 @@
     return ref.mdId ? isMiniDungeonVisible(ref.mdId) : isObjectRevealed(ref.mapId, ref.objectId);
   }
 
-  // ref = { mdId } atau { mapId, objectId, insightReq }. True bila Insight efektif Sora memenuhi syarat dan
+  // Insight efektif tertinggi di antara anggota party aktif yang hidup (P0 v3.13, D146). Selama adegan di dalam
+  // dungeon, party adegan menimpa party dungeon: yang dihitung tetap party dungeonnya. Hanya membaca.
+  function getPartyInsight() {
+    const st = ensureState();
+    if (!st) return 0;
+    const inScene = st.world.partyContext === "SCENE" && scenePartyBackup;
+    const ids = (inScene ? scenePartyBackup : st.world.activeParty) || ["sora"];
+    return ids.reduce((best, cid) => {
+      const c = st.roster[cid];
+      if (!c || c.alive === false || (typeof c.hp === "number" && c.hp <= 0)) return best;
+      return Math.max(best, Number(getDerivedStats(cid).ins) || 0);
+    }, 0);
+  }
+
+  // ref = { mdId } atau { mapId, objectId, insightReq }. True bila Insight memenuhi syarat (di Labirin: Insight
+  // party, di tempat lain: Insight efektif Sora) dan
   // rahasianya belum ditemukan. Tanpa syarat Insight (jebakan tanpa insightReq, gerbang QUEST) = false.
   // Hanya membaca.
   function canReveal(ref) {
@@ -3128,7 +3295,8 @@
     }
     if (typeof req !== "number" || !Number.isFinite(req)) return false;
     if (isAlreadyRevealed(ref)) return false;
-    return (Number(getDerivedStats("sora").ins) || 0) >= req;
+    const ins = st.world.locationType === "LABYRINTH" ? getPartyInsight() : Number(getDerivedStats("sora").ins) || 0;
+    return ins >= req;
   }
 
   // Catat rahasia yang ditemukan (tampil selamanya), lalu simpan. Ditolak bila canReveal false; yang sudah
@@ -3622,9 +3790,9 @@
 
     c.recruited = true;
     c.alive = true;
-    // Samakan level awal minimum mendekati lantai sekarang agar tidak tertinggal terlalu jauh
-    const minJoinLv = Math.max(1, st.world.floor - 1);
-    while (c.lv < minJoinLv && c.lv < MAX_LEVEL) {
+    // Level bergabung (P0 v3.13, D144): level Sora - 2, paling rendah (nomor lantai - 1) dan 1.
+    const joinLv = Math.max(1, st.world.floor - 1, (Number(st.roster.sora.lv) || 1) - 2);
+    while (c.lv < joinLv && c.lv < MAX_LEVEL) {
       c.lv += 1;
       c.statPoints += STAT_POINTS_PER_LEVEL;
       c.sp += 1;
@@ -4200,12 +4368,13 @@
             addToSummary(summary.items, { id: drop.id, name: D.helpers.getMaterialName(drop.id), qty: q, icon: drop.id }, "id");
             emitEvent("MATERIAL_GATHERED", { id: drop.id, qty: q });
           } else if (drop.type === "unappraised") {
-            if (getGearSlotsUsed(st) < limits.gearSlots) {
+            // drop.always (relik mini bos): selalu masuk walau tas penuh.
+            if (drop.always || getGearSlotsUsed(st) < limits.gearSlots) {
               addUnappraised(drop.zone || st.world.zone, drop.minGrade || "RARE", drop.name);
               const u = st.inventory.unappraised[st.inventory.unappraised.length - 1];
               if (u) summary.items.push({ id: u.uid, name: u.name, qty: 1, icon: "" });
             } else {
-              leave(drop.name || "Relik [Belum Dinilai]");
+              leave(drop.name || RELIC_NAME);
             }
           } else if (drop.type === "gear") {
             const g = drop.item || createGearItem(drop);
@@ -4297,7 +4466,7 @@
     };
   }
 
-  // Slot gear tas = gear di gearBag + relik [Belum Dinilai].
+  // Slot gear tas = gear di gearBag + relik belum dinilai.
   function getGearSlotsUsed(st) {
     return (st.inventory.gearBag || []).length + (st.inventory.unappraised || []).length;
   }
@@ -5097,6 +5266,9 @@
     isForgeLocation,
     canForgeGear,
     forgeGear,
+    getMeltQuote,
+    meltMaterial,
+    meltGear,
     getReinforceCost,
     reinforceGear,
     buyMiniDungeonCoords,
@@ -5109,6 +5281,7 @@
 
     // PE-9a-1: rahasia peta (P0 v3.11)
     canReveal,
+    getPartyInsight,
     revealHidden,
     isObjectRevealed,
 
