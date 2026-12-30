@@ -307,7 +307,7 @@ const sections = {
       const look = (kind, id) => { const el = UI.questBand(kind, id); H.id("app").appendChild(el); const o = { t: el.querySelector("h3").textContent, h: el.querySelector("h2").textContent, gem: !!el.querySelector(".quest-gem"), align: getComputedStyle(el.querySelector(".quest-in")).textAlign, line: getComputedStyle(el.querySelector("h3")).color, text: el.textContent }; el.remove(); return o; };
       out.md = look("done", main); out.mn = look("new", main); out.sd = look("done", side); out.sn = look("new", side); out.titles = [c[main].title, c[side].title, c[main].desc];
       const rows = () => [...document.querySelectorAll(".loot-row")], texts = () => rows().map((x) => x.textContent);
-      const objs = AeternaMaps.floor_3.objects, coins = objs.find((o) => o.type === "MATERIAL" && o.loot && o.loot.coins), mat = objs.find((o) => o.type === "MATERIAL" && o.materialId);
+      const objs = AeternaMaps.floor_3.objects, coins = objs.find((o) => o.kind === "MATERIAL" && o.loot && o.loot.coins), mat = objs.find((o) => o.kind === "MATERIAL" && o.materialId);
       Roaming._test.useObject(coins.id); await H.sleep(300); Roaming._test.useObject(mat.id); await H.sleep(200); out.glint = texts(); out.glintWant = ["+" + coins.loot.coins + " Koin", AeternaData.helpers.getMaterialName(mat.materialId) + ((mat.qty || 1) > 1 ? " x" + mat.qty : "")];
       out.pe = getComputedStyle(H.id("loot-labels")).pointerEvents; out.hold = Roaming.getState().hold; await H.sleep(1600); out.gone = rows().length;
       const chest = objs.find((o) => o.id === "obj_chest_f3_1"); Roaming._test.useObject(chest.id); await H.sleep(120); out.c1 = rows().length; await H.sleep(900); out.c3 = texts(); await H.sleep(2300); out.cGone = rows().length;
@@ -315,7 +315,7 @@ const sections = {
       await H.sleep(1500); out.many = texts(); out.gear = rows()[0].className; const stack = Object.assign(H.box(H.id("loot-labels")), { n: "label" });
       out.clash = H.rects(["#minimap", "#roam-place", "#btn-hud-menu", "#quest-line"]).filter((x) => H.clash([stack, x]).length).map((x) => x.n); await H.sleep(700); out.gearStays = texts(); await H.sleep(2600);
       for (const k in AeternaData.CONSUMABLES) Sistem.state.inventory.bag[k] = 10;
-      const w0 = H.wealth().coins, pot = objs.find((o) => o.type === "MATERIAL" && o.loot && o.loot.items); Roaming._test.useObject(pot.id); await H.sleep(200); out.full1 = texts().concat(rows()[0].className); await H.sleep(1500);
+      const w0 = H.wealth().coins, pot = objs.find((o) => o.kind === "MATERIAL" && o.loot && o.loot.items); Roaming._test.useObject(pot.id); await H.sleep(200); out.full1 = texts().concat(rows()[0].className); await H.sleep(1500);
       Roaming._test.useObject("obj_chest_f3_3"); await H.sleep(200); out.full2 = texts(); out.closed = !Sistem.isObjectUsed("floor_3", "obj_chest_f3_3") && !Sistem.isObjectUsed("floor_3", pot.id) && H.wealth().coins === w0;
       out.toasts = H.toasts.slice();
       return out;

@@ -254,8 +254,7 @@
   const KNOWN_ARENAS = { z1_plains: true, z1_forest: true, z1_dungeon: true, z1_boss: true };
   const KNOWN_MONSTER_SHEETS = {
     mon_z1_wolf: true, mon_z1_raider: true, mon_z1_slime: true, mon_z1_sentinel: true,
-    mon_z1_raider_chief: true, mon_eboss_l5: true, mon_boss_l10: true,
-    mon_arch_beast: true // lembar lama: cadangan terakhir (field sprite arketipe)
+    mon_z1_raider_chief: true, mon_eboss_l5: true, mon_boss_l10: true
   };
   const KNOWN_CHAR_SHEETS = {
     sora: true, toma: true, nata: true, shiori: true, kensei: true,
@@ -797,10 +796,9 @@
 
     phase: "IDLE", // IDLE | PLAYER_INPUT | QTE_RUN | ANIMATING | ENEMY_PARRY | PHASE_PAUSE | ENDED
     // Jeda gerbang fase bos (K4)
-    gatePauses: 0,
-    phaseBeforeGate: null,
+    pendingGate: null, // gerbang fase yang terlewati, menunggu aksi pemicunya selesai: { boss, phaseNum, gateIdx }
     heldTurn: false,
-    heldTurnUnit: null,
+    tickedToken: null, // token bos yang awal gilirannya (DoT) sudah dihitung sebelum tertahan gerbang fase
     devPouch: null,
     soraTurns: 0,     // giliran Sora yang sudah dimulai di laga ini (tutorial)
     tutorHold: false, // tutorial sedang tampil: waktu laga berhenti
@@ -941,10 +939,9 @@
     B.selectedEnemyUid = null;
 
     B.phase = "IDLE";
-    B.gatePauses = 0;
-    B.phaseBeforeGate = null;
+    B.pendingGate = null;
     B.heldTurn = false;
-    B.heldTurnUnit = null;
+    B.tickedToken = null;
     B.devPouch = null;
     B.soraTurns = 0;
     B.tutorHold = false;
@@ -1353,7 +1350,7 @@
       expReward: Math.round(mult.expPerZone * Z),
       homeX: 0, homeY: 0, x: 0, y: 0,
       animOffsetX: 0, animOffsetY: 0, flash: 0, hurtShake: 0,
-      // Lembar 4x4 menghadap kiri: spesies -> sprite bos -> sprite arketipe (mon_arch_beast) -> prosedural.
+      // Lembar 4x4 menghadap kiri: spesies -> sprite bos -> sprite arketipe -> prosedural.
       // Lawan duel: lembar karakter DUELISTS[id].sprite (baris 5 dibalik menghadap kiri; cadangan baris 2).
       sheetKeys: duelist ? (duelSheet ? [duelSheet] : []) : [speciesId, bossDef && bossDef.sprite, arch.sprite].filter(function (k, i, a) {
         return k && KNOWN_MONSTER_SHEETS[k] && a.indexOf(k) === i;
@@ -1870,7 +1867,7 @@
     if (B.soraFellIronman) return 0;
     opts = opts || {};
     // Gerbang fase baru terlewati: sisa damage aksi yang sama (sisa hit, pantulan, serangan balik) hangus.
-    if (target.side === "ENEMY" && target.gateLockAction === B.actionSeq) return 0;
+    if (target.side === "ENEMY" && (target.gateLockAction === B.actionSeq || B.phase === "PHASE_PAUSE")) return 0;
     let remain = dmg;
     // Zirah (armorPct): selama musuh tidak Broken, damage diterima x (1 - armorPct / 100), sesudah semua
     // pengali lain. Berlaku juga setelah bangkit dan setelah kebal Break. opts.ignoreArmor: efek status dan kait uji.
@@ -2015,15 +2012,8 @@
     }
 
     if (triggeredPhase !== null && target.alive) {
-      // Shift HP_BELOW pada ambang yang sama dengan gerbang ini: HP yang tertahan di ambang dihitung
-      // "sudah di bawah", jadi shift berlaku TEPAT saat gerbang terlewati (sebelum adegan; banner shift
-      // diantrekan sesudah banner fase).
-      const S = target.shift;
-      if (S && !target.shiftDone && S.on === "HP_BELOW" &&
-          Math.abs(numOr(target.phaseGates[triggeredGate], -1) * 100 - numOr(S.hpPct, -1)) < 1e-9) {
-        applyEnemyShift(target, { bannerAfter: true });
-      }
-      handleBossPhaseGate(target, triggeredPhase, triggeredGate);
+      // Gerbangnya baru dijalankan sesudah aksi pemicu selesai (enterBossPhase).
+      B.pendingGate = { boss: target, phaseNum: triggeredPhase, gateIdx: triggeredGate };
     }
     // Shift HP_BELOW: HP turun di bawah hpPct % (di bawah ambang HP yang sama dengan gerbang fase).
     if (target.side === "ENEMY" && target.alive && remain > 0 && target.shift && !target.shiftDone && target.shift.on === "HP_BELOW") {
@@ -2489,14 +2479,44 @@
     return out;
   }
 
+  // Masuk fase bos (P0 5.10 D, 10.13). Aksi pemicunya sudah selesai; semua kembali ke tempat, jeda, adegan (bila ada,
+  // pudar layarnya milik Cerita), keterangan fase, lalu party yang lebih dulu bertindak.
+  // keepInput: gerbang terlewati oleh Bantuan Regu, yang tidak memakai giliran; anggota yang sama tetap memilih aksi.
+  const PHASE_WAIT_MS = 600;
+  const PHASE_SETTLE_MAX_MS = 1500;
+  function enterBossPhase(keepInput) {
+    const g = B.pendingGate;
+    B.pendingGate = null;
+    B.phase = "PHASE_PAUSE";
+    renderActions();
+    clearCameraFocus();
+    if (B.manualClock) { runPhaseGate(g, keepInput); return; }
+    const t0 = performance.now();
+    const settle = function () {
+      const moving = B.allies.concat(B.enemies).some(function (u) {
+        return u.motion || Math.abs(u.animOffsetX) + Math.abs(u.animOffsetY) > 2;
+      });
+      if (B.tutorHold || (moving && performance.now() - t0 < PHASE_SETTLE_MAX_MS)) scheduleTimer(settle, 50);
+      else scheduleTimer(function () { runPhaseGate(g, keepInput); }, PHASE_WAIT_MS);
+    };
+    settle();
+  }
+
   // phaseNum mulai 1: gerbang pertama yang dilewati = 1 (mis. 50% boss_l10). Banner menampilkan babak
   // pertarungan yang dimulai (gerbang 1 = PHASE 2). Gerbang tidak mengisi Break dan tidak membatalkan Broken.
   // onPhaseGate(phaseNum, resume, info): info = { gatePct, cutscene, isolation } (tambahan, boleh diabaikan).
-  function handleBossPhaseGate(boss, phaseNum, gateIdx) {
+  function runPhaseGate(gate, keepInput) {
+    const boss = gate.boss, phaseNum = gate.phaseNum, gateIdx = gate.gateIdx;
     const gatePct = Math.round((boss.phaseGates[gateIdx] || 0) * 100);
-    showBanner("BABAK " + (phaseNum + 1) + ": " + boss.name.toUpperCase(), "#ff8787");
-    triggerShake(9, 320);
 
+    // Shift HP_BELOW pada ambang yang sama dengan gerbang ini: HP yang tertahan di ambang dihitung "sudah di bawah",
+    // jadi berlaku sebelum adegan; bannernya diantrekan sesudah banner fase.
+    // Banner lama ditutup supaya antrean itu tidak tampil lebih dulu.
+    B.banner = null;
+    const S = boss.shift;
+    if (S && !boss.shiftDone && S.on === "HP_BELOW" && Math.abs(gatePct - numOr(S.hpPct, -1)) < 1e-9) {
+      applyEnemyShift(boss, { bannerAfter: true });
+    }
     // Mekanik khusus per Boss (hanya aturan yang ada di data bos)
     if (hasRule(boss, "WEAKNESS_ROTATION_PER_PHASE")) {
       const order = [["SLASH"], ["PIERCE"], ["BLUNT"]];
@@ -2517,54 +2537,50 @@
     }
     const cut = gateRuleMatches(boss, gateIdx, /^PHASE_CUTSCENE_(\d+)_([A-Z0-9_]+)$/);
     const info = { gatePct: gatePct, cutscene: cut.length ? cut[0].id : null, isolation: iso.length > 0 };
-    B.phaseGateLog.push({ uid: boss.uid, bossId: boss.bossId, phaseNum: phaseNum, gatePct: gatePct, cutscene: info.cutscene, isolation: info.isolation, hp: boss.hp, called: false });
+    const entry = { uid: boss.uid, bossId: boss.bossId, phaseNum: phaseNum, gatePct: gatePct, cutscene: info.cutscene, isolation: info.isolation, hp: boss.hp, called: false };
+    B.phaseGateLog.push(entry);
 
-    if (B.encounter && typeof B.encounter.onPhaseGate === "function") {
-      const capturedSession = B.sessionId;
-      let resumed = false;
-      if (B.gatePauses === 0) B.phaseBeforeGate = B.phase;
-      B.gatePauses += 1;
-      B.phase = "PHASE_PAUSE";
-      B.paused = true;
+    const session = B.sessionId;
+    let resumed = false;
+    B.paused = true;
+    // Boleh dipanggil kapan saja (langsung atau setelah adegan), efeknya hanya sekali.
+    const resume = function () {
+      if (resumed) return;
+      resumed = true;
+      if (B.sessionId !== session) return;
+      B.paused = false;
+      B.heldTurn = false;
+      if (!B.active || B.phase === "ENDED") return;
+      showBanner("BABAK " + (phaseNum + 1) + ": " + boss.name.toUpperCase(), "#ff8787");
+      triggerShake(9, 320);
+      const same = keepInput && B.activeUnit && B.activeUnit.alive && B.allies.indexOf(B.activeUnit) >= 0;
+      B.phase = same ? "PLAYER_INPUT" : "ANIMATING";
+      if (!same) partyActsFirst();
       renderActions();
-      // resume boleh dipanggil kapan saja (langsung atau setelah cutscene), efeknya hanya sekali.
-      const resumeFromPhase = function () {
-        if (resumed) return;
-        resumed = true;
-        if (B.sessionId !== capturedSession) return;
-        B.gatePauses = Math.max(0, B.gatePauses - 1);
-        if (B.gatePauses > 0) return;
-        B.paused = false;
-        if (!B.active || B.phase === "ENDED") return;
-        if (B.phase === "PHASE_PAUSE") {
-          B.phase = (B.phaseBeforeGate && B.phaseBeforeGate !== "PHASE_PAUSE") ? B.phaseBeforeGate : "ANIMATING";
-        }
-        B.phaseBeforeGate = null;
-        resumeHeldTurn();
-        renderActions();
-      };
-      B.phaseGateLog[B.phaseGateLog.length - 1].called = true;
-      try {
-        B.encounter.onPhaseGate(phaseNum, resumeFromPhase, info);
-      } catch (err) {
-        console.error("[Tempur] onPhaseGate gagal:", err);
-        resumeFromPhase();
-      }
+      if (!same) scheduleNextTurn(PHASE_WAIT_MS);
+    };
+    if (!B.encounter || typeof B.encounter.onPhaseGate !== "function") { resume(); return; }
+    entry.called = true;
+    try {
+      B.encounter.onPhaseGate(phaseNum, resume, info);
+    } catch (err) {
+      console.error("[Tempur] onPhaseGate gagal:", err);
+      resume();
     }
   }
 
-  // Lanjutkan giliran yang tertahan selama jeda gerbang fase, dari titik yang sama.
-  function resumeHeldTurn() {
-    if (B.heldTurnUnit) {
-      const u = B.heldTurnUnit;
-      B.heldTurnUnit = null;
-      B.heldTurn = false;
-      if (u.alive) runUnitTurn(u);
-      else scheduleNextTurn(220);
-    } else if (B.heldTurn) {
-      B.heldTurn = false;
-      scheduleNextTurn(220);
-    }
+  // Token anggota party hidup yang terdekat dipindah ke depan semua token musuh; urutan lain tetap.
+  function partyActsFirst() {
+    const list = B.ctbTokens.filter(function (t) { return t.unit && t.unit.alive; })
+      .sort(function (a, b) { return a.av - b.av; });
+    const mine = list.find(function (t) { return t.unit.side === "ALLY"; });
+    if (!mine) return;
+    const foe = list.find(function (t) { return t.unit.side === "ENEMY"; });
+    if (foe) mine.av = Math.min(mine.av, foe.av);
+    // Nilai seri: yang lebih dulu di daftar yang bertindak (pengurutan stabil).
+    B.ctbTokens = [mine].concat(B.ctbTokens.filter(function (t) { return t !== mine; }));
+    B.ctbTokens.sort(function (a, b) { return a.av - b.av; });
+    renderTimeline();
   }
 
   // Shift musuh (P0 Bab 6.5): sekali per tempur. addMoves / removeMoves mengubah daftar pilihan jurus;
@@ -2728,11 +2744,12 @@
   function advanceTurn() {
     if (!B.active || B.phase === "ENDED") return;
     if (B.paused) {
-      // Giliran berikutnya ditahan selama jeda gerbang fase; dilanjutkan oleh resume.
+      // Selama adegan gerbang fase tidak ada giliran; resume menjadwalkan giliran berikutnya sendiri.
       B.heldTurn = true;
       return;
     }
     if (checkBattleEnd()) return;
+    if (B.pendingGate) { enterBossPhase(); return; }
 
     B.ctbTokens = B.ctbTokens.filter(function (t) { return t.unit && t.unit.alive; });
     if (B.ctbTokens.length === 0) return;
@@ -2758,15 +2775,19 @@
     B.actionSeq++; // awal giliran (DoT) = aksi baru
     renderTimeline();
 
-    tickStatusOnTurnStart(u);
+    if (B.tickedToken === nextToken) B.tickedToken = null;
+    else tickStatusOnTurnStart(u);
     if (!u.alive) {
       scheduleNextTurn(320);
       return;
     }
     if (checkBattleEnd()) return;
-    if (B.paused) {
-      // DoT memicu gerbang fase di awal giliran: aksi unit ini ditahan sampai resume.
-      B.heldTurnUnit = u;
+    if (B.pendingGate) {
+      // DoT memicu gerbang fase di awal giliran bos: gilirannya dikembalikan, dijalankan sesudah party bertindak.
+      nextToken.av = 0;
+      B.tickedToken = nextToken;
+      B.turnCount--;
+      enterBossPhase();
       return;
     }
     runUnitTurn(u);
@@ -3933,11 +3954,15 @@
 
   // Power serangan balik = riposteBasePower x (1 + ripostePowerPct pelaku / 100); AOE dikali lagi
   // (1 + riposteAoeBonusPct / 100 x jumlah anggota hidup selain pelaku yang terkena AOE itu). Bonus Resolve
-  // (STAT_RULES) dikalikan sesudah ripostePowerPct dan hanya di sini, jadi tidak ikut ke Tangkisan Balas.
+  // (STAT_RULES) dan bonus kuda-kuda Vanguard dikalikan sesudah ripostePowerPct dan hanya di sini, jadi tidak ikut
+  // ke Tangkisan Balas.
   function computeRipostePower(P, actor) {
     const cfg = P.cfg || {};
     let power = numOr(cfg.riposteBasePower, 1) * (1 + ((actor && actor.passives ? actor.passives.ripostePct : 0) || 0) / 100);
     power *= 1 + numOr(actor && actor.passives && actor.passives.resRipostePct, 0) / 100;
+    // Vanguard II/III: kuda-kuda Sora sendiri memperkuat serangan baliknya (STANCES.VANGUARD.tiers[n].riposteBonusPct, pecahan).
+    const stance = actor && actor.stance === "VANGUARD" ? getStanceTierDef(actor) : null;
+    power *= 1 + numOr(stance && stance.riposteBonusPct, 0);
     if (P.mode === "AOE") {
       const hit = [];
       for (let i = 0; i < P.beats.length; i++) {
@@ -4440,7 +4465,9 @@
     if (B.phase === "ENDED") return;
     setLog("Bantuan " + getRaidAssistName(def) + " dilancarkan!");
     B.submenu = "ROOT";
-    if (!checkBattleEnd()) renderActions();
+    if (checkBattleEnd()) return;
+    if (B.pendingGate) enterBossPhase(true);
+    else renderActions();
   }
 
   // Kabur: ditolak bila encounter.canFlee false atau duel.
@@ -7103,6 +7130,7 @@
       nextTurn: function () { B.manualPendingTurn = 0; advanceTurn(); },
       killEnemies: function () {
         B.enemies.forEach(function (e) { if (e.alive) dealDamageToUnit(e, e.hp + (e.shield || 0) + 1, { ignoreArmor: true }); });
+        if (B.pendingGate) enterBossPhase();
         return checkBattleEnd();
       },
       killAllies: function () {
@@ -7176,7 +7204,12 @@
       getParryWindowBonus: getParryWindowBonus,
       renderActions: renderActions,
       // Damage langsung tanpa zirah; opts.armor = true untuk ikut menghitung zirah.
-      damage: function (u, dmg, opts) { return dealDamageToUnit(u, dmg, { ignoreArmor: !(opts && opts.armor) }); },
+      // Bukan bagian sebuah serangan: gerbang fase yang terlewati langsung dijalankan.
+      damage: function (u, dmg, opts) {
+        const dealt = dealDamageToUnit(u, dmg, { ignoreArmor: !(opts && opts.armor) });
+        if (B.pendingGate) enterBossPhase();
+        return dealt;
+      },
       getSoloTempoSpdPct: getSoloTempoSpdPct,
       getEffectiveStat: getEffectiveStat,
       resolveEnemySpd: resolveEnemySpd,

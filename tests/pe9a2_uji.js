@@ -257,7 +257,7 @@ function installTools() {
   const paths = await ev(async (routes) => {
     const P = __p, out = {}; P.fresh();
     // Jebakan peti (chestId) berpetak sama dengan petinya yang padat: tidak bisa terinjak, hanya lewat konfirmasi.
-    const chestTraps = {}; Object.keys(routes).forEach((id) => { chestTraps[id] = AeternaMaps[id].objects.filter((o) => o.type === "TRAP" && o.chestId).map((o) => o.id); });
+    const chestTraps = {}; Object.keys(routes).forEach((id) => { chestTraps[id] = AeternaMaps[id].objects.filter((o) => o.kind === "TRAP" && o.chestId).map((o) => o.id); });
     for (const id of Object.keys(routes)) {
       // Penghadang dan NPC Lantai 1 tampil; gerbang mini dungeon tampil.
       Sistem.setFlag("SEEN_z1_f1_plains_adapt", true); Sistem.devUnlockMiniDungeon("md_z1_1");
@@ -360,7 +360,7 @@ function installTools() {
     const P = __p, out = { gear: [], closed: [], rare: [] }; P.fresh(); const inv = Sistem.state.inventory; Sistem.devUnlockMiniDungeon("md_z1_1");
     for (const id of Object.keys(AeternaMaps).filter((k) => /^(floor_[1-5]|md_z1_1|dungeon_l5)$/.test(k))) {
       await P.go({ mapId: id });
-      for (const o of AeternaMaps[id].objects.filter((x) => x.type === "CHEST" || x.type === "MATERIAL")) {
+      for (const o of AeternaMaps[id].objects.filter((x) => x.kind === "CHEST" || x.kind === "MATERIAL")) {
         Object.keys(inv.bag).forEach((k) => { inv.bag[k] = 0; }); const n = inv.gearBag.length, c = Sistem.state.world.coins;
         if (AeternaMaps[id].objects.some((t) => t.chestId === o.id)) { Roaming._test.useObject(o.id); await P.wait(() => P.sheet(), "konfirmasi peti jebakan"); P.answer("Lanjutkan"); await new Promise((r) => setTimeout(r, 60)); await P.free(); } // laga dimenangkan, lalu peti terbuka
         else await P.use(o.id);

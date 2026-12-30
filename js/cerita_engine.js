@@ -262,11 +262,24 @@
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }
 
+  const bgPath = (id) => "assets/bg/" + id + ".webp";
+  let _bgReady = null;  // janji gambar latar yang terakhir dipasang
+  let _bgFailed = null; // latar terpasang yang gambarnya gagal dimuat: dicoba lagi pada perintah bg berikutnya
+
+  // Latar yang sama sudah terpasang?
+  function isBackgroundUp(bgId) {
+    const d = getDOM();
+    const id = String(bgId || "town");
+    return !d.bg || (d.bg.dataset.bg === id && _bgFailed !== id);
+  }
+
+  // Mengembalikan janji: gambarnya tampil atau gagal dimuat.
   function setBackground(bgId) {
     const d = getDOM();
-    if (!d.bg) return;
+    if (isBackgroundUp(bgId)) return Promise.resolve();
     const id = String(bgId || "town");
     d.bg.dataset.bg = id;
+    _bgFailed = null;
 
     const fallbackGradient = BG_THEMES[id]
       || BG_THEMES[id.split("_")[0]]
@@ -278,16 +291,57 @@
     d.bg.style.backgroundPosition = "center";
 
     // Coba muat gambar aset jika tersedia; bila 404 tetap pakai gradien prosedural
-    const imgPath = "assets/bg/" + id + ".webp";
-    const probe = new Image();
-    const token = _runToken;
-    probe.onload = function () {
-      if (token === _runToken && d.bg && d.bg.dataset.bg === id) {
-        d.bg.style.backgroundImage = 'linear-gradient(180deg, rgba(11,9,13,0.18), rgba(11,9,13,0.75)), url("' + imgPath + '")';
-      }
+    const imgPath = bgPath(id);
+    _bgReady = new Promise(function (resolve) {
+      const probe = new Image();
+      probe.onload = function () {
+        if (d.bg.dataset.bg === id) {
+          d.bg.style.backgroundImage = 'linear-gradient(180deg, rgba(11,9,13,0.18), rgba(11,9,13,0.75)), url("' + imgPath + '")';
+        }
+        resolve();
+      };
+      probe.onerror = function () { // gradien sudah aktif
+        if (d.bg.dataset.bg === id) _bgFailed = id;
+        resolve();
+      };
+      probe.src = imgPath;
+    });
+    return _bgReady;
+  }
+
+  // Pudar ke hitam milik UI (kind "SCENE" | "PHASE"). Tanpa ui.js: langsung.
+  function fadeBlack(kind, onDark, onOpen) {
+    if (global.UI && typeof global.UI.fadeBlack === "function") {
+      global.UI.fadeBlack(kind, onDark, onOpen);
+      return;
+    }
+    onDark();
+    onOpen();
+  }
+
+  // Perintah bg (P0 4.2): gambar berbeda = pudar ke hitam, ganti, pudar balik; selama itu potret dan kotak dialog
+  // disembunyikan dan ketukan diabaikan. Gambar sama = tidak terjadi apa-apa. Latar pertama sebuah adegan dipasang
+  // langsung, karena layar cerita belum memperlihatkan apa pun (s.shown).
+  function execBg(s, cmd) {
+    const next = function () {
+      s.index += 1;
+      step(s.token);
     };
-    probe.onerror = function () { /* fallback gradien sudah aktif */ };
-    probe.src = imgPath;
+    if (!s.shown || isBackgroundUp(cmd.id)) {
+      setBackground(cmd.id);
+      next();
+      return;
+    }
+    const d = getDOM();
+    if (d.choices) d.choices.innerHTML = "";
+    new Image().src = bgPath(cmd.id); // sudah siap saat layar gelap
+    d.screen.classList.add("bg-fade");
+    fadeBlack("SCENE", function () {
+      return isLive(s) ? setBackground(cmd.id) : undefined;
+    }, function () {
+      d.screen.classList.remove("bg-fade");
+      if (isLive(s)) next();
+    });
   }
 
   // NPC bernama dengan satu ekspresi saja: selalu <charId>_normal (PE-4c butir 9).
@@ -572,6 +626,15 @@
     if (d.choices) d.choices.innerHTML = "";
   }
 
+  // Adegan yang disambung adegan lain dalam satu langkah (tanpa sempat kembali ke peta): layarnya dianggap masih tampil.
+  let _lingering = false;
+
+  function markLingering(s) {
+    if (!s.shown || s.isPhase) return;
+    _lingering = true;
+    setTimeout(function () { _lingering = false; }, 0);
+  }
+
   // kind "PLAY" (Cerita.play) atau "TRIGGER" (Cerita.trigger / checkQuestTriggers).
   function newSession(o) {
     return {
@@ -585,6 +648,10 @@
       callback: o.callback,        // sudah dibungkus once()
       prevScreen: o.prevScreen || null,
       isPhase: Boolean(o.isPhase), // adegan BOSS_PHASE: diputar saat tempur dijeda
+      once: Boolean(o.once),       // pemicunya sekali saja
+      dayKeys: [],                 // lihat dayKey()
+      shown: _lingering && !o.isPhase, // layar cerita sudah memperlihatkan sesuatu: ganti latar = pudar (execBg)
+      closing: false,              // adegan fase bos sedang memudar keluar
       startedWithRun: Boolean(global.Sistem && global.Sistem.state),
       inBattle: false,
       ended: false
@@ -633,6 +700,7 @@
     s.ended = true;
     s.inBattle = false;
     clearStoryUI();
+    markLingering(s);
 
     const outer = sceneStack.length ? sceneStack.pop() : null;
     cur = outer;
@@ -645,6 +713,7 @@
     if (s.kind === "TRIGGER" && (outcome === OUTCOME.DONE || outcome === OUTCOME.RELOCATED)) {
       try {
         setFlag("SEEN_" + s.rootSceneId, true);
+        s.dayKeys.forEach((key) => setFlag(key, false));
         seen = true;
       } catch (err) { console.error("[Cerita] Gagal mencatat SEEN:", s.rootSceneId, err); }
     }
@@ -667,12 +736,36 @@
       endForRunEnd();
       return;
     }
+    if (cur && cur.isPhase) {
+      closePhaseScene(cur, outcome, extra);
+      return;
+    }
     finishTop(outcome, extra);
     pump();
   }
 
+  // Adegan fase bos (P0 5.10 D): kembali ke laga lewat layar hitam; tempur baru lanjut sesudah layar terbuka.
+  // Antrean pemicu ditahan selama itu.
+  function closePhaseScene(s, outcome, extra) {
+    if (s.closing) return;
+    s.closing = true;
+    let closed = null;
+    fadeBlack("PHASE", function () {
+      if (!isLive(s)) return;
+      closed = finishTop(outcome, extra, { defer: true });
+      _holdPump += 1;
+    }, function () {
+      if (!closed) return;
+      _holdPump -= 1;
+      deliver(closed.s, closed.info);
+      pump();
+    });
+  }
+
   // Lepas semua sesi (aktif + tumpukan) tanpa memanggil callback. Mengembalikan daftar sesi, atas dulu.
+  let _stops = 0; // berapa kali cerita dihentikan dari luar
   function detachAll(outcome) {
+    _stops += 1;
     const sessions = [];
     if (cur) sessions.push(cur);
     for (let i = sceneStack.length - 1; i >= 0; i--) sessions.push(sceneStack[i]);
@@ -779,14 +872,23 @@
   }
 
   // rest {days?} → Sistem.restStory(days), bawaan 1 hari. Satu-satunya jalan hari bertambah.
-  function execRest(cmd) {
+  // Kunci agar hari dari perintah ini hanya bertambah sekali walau adegannya diulang dari awal karena aplikasi ditutup
+  // di tengahnya. Adegan yang boleh diputar berkali-kali (once: false) melepas kuncinya saat tamat (finishTop).
+  function dayKey(s) {
+    if (s.kind !== "TRIGGER") return null;
+    const key = "DAYS_" + s.sceneId + "_" + s.index;
+    if (!s.once) s.dayKeys.push(key);
+    return key;
+  }
+
+  function execRest(s, cmd) {
     const days = (cmd.days === undefined || cmd.days === null) ? 1 : cmd.days;
     const sis = liveSistem();
     if (!sis || typeof sis.restStory !== "function") {
       toast("Beristirahat (uji tanpa permainan, tidak disimpan).", "info");
       return;
     }
-    const res = sis.restStory(days);
+    const res = sis.restStory(days, dayKey(s));
     if (res && res.ok) {
       toast("Party beristirahat" + (res.daysAdded ? " (+" + res.daysAdded + " hari)" : "") + ". HP & FP pulih.", "success");
       updateHUD();
@@ -894,13 +996,13 @@
 
   // skipDays {days} → Sistem.skipDays(days) (PE-4c butir 2). Hari maju TANPA pemulihan apa pun
   // (berbeda dengan rest). Tanpa permainan aktif: dilewati.
-  function execSkipDays(cmd) {
+  function execSkipDays(s, cmd) {
     const sis = liveSistem();
     if (!sis || typeof sis.skipDays !== "function") {
       console.info("[Cerita] skipDays dilewati (tanpa permainan aktif):", cmd.days);
       return;
     }
-    const res = sis.skipDays(cmd.days);
+    const res = sis.skipDays(cmd.days, dayKey(s));
     if (!res || !res.ok) console.warn("[Cerita] skipDays gagal:", res && res.message);
     updateHUD();
   }
@@ -1561,6 +1663,9 @@
     }
   }
 
+  // Perintah yang menahan adegan sambil memperlihatkan layar cerita.
+  const SHOWING = ["narasi", "dialog", "choice", "puzzle", "notice"];
+
   function runStep(token) {
     const s = cur;
     if (!isLive(s, token)) return;
@@ -1580,6 +1685,7 @@
       step(token);
       return;
     }
+    if (SHOWING.indexOf(cmd.type) !== -1) s.shown = true;
 
     switch (cmd.type) {
       case "bgm":
@@ -1595,9 +1701,7 @@
         break;
 
       case "bg":
-        setBackground(cmd.id);
-        s.index += 1;
-        step(token);
+        execBg(s, cmd);
         break;
 
       case "narasi":
@@ -1642,7 +1746,7 @@
         break;
 
       case "rest":
-        execRest(cmd);
+        execRest(s, cmd);
         s.index += 1;
         step(token);
         break;
@@ -1666,7 +1770,7 @@
         break;
 
       case "skipDays":
-        execSkipDays(cmd);
+        execSkipDays(s, cmd);
         s.index += 1;
         step(token);
         break;
@@ -1781,6 +1885,10 @@
     }
   }
 
+  function isOnce(entry) {
+    return entry.event === "QUEST_DONE" || entry.once !== false;
+  }
+
   function matchTrigger(entry, event) {
     if (!entry || typeof entry !== "object" || !entry.sceneId) return false;
     if (entry.event !== event.type) return false;
@@ -1798,8 +1906,7 @@
     if (entry.reqFlag && !hasFlag(entry.reqFlag)) return false;
     // once bawaannya true: adegan yang sudah SEEN_<sceneId> tidak diputar lagi.
     // Pemicu QUEST_DONE SELALU once (spesifikasi D), apa pun isian once-nya.
-    const isOnce = entry.event === "QUEST_DONE" || entry.once !== false;
-    if (isOnce && hasFlag("SEEN_" + entry.sceneId)) return false;
+    if (isOnce(entry) && hasFlag("SEEN_" + entry.sceneId)) return false;
     return true;
   }
 
@@ -1820,6 +1927,25 @@
     return null;
   }
 
+  // Isian confirm: { text, yes, no } di pemicu: ditanyakan dulu lewat UI.confirm. "Tidak" = done({ played:false, declined:true })
+  // tanpa mencatat SEEN, jadi bisa dicoba lagi. "Ya" = adegan diputar, info.confirmed = true. Tidak berlaku untuk
+  // QUEST_DONE dan BOSS_PHASE (tidak dipicu tindakan pemain). Antrean ditahan selama pertanyaan tampil.
+  function askTrigger(job, entry) {
+    _holdPump += 1;
+    global.UI.confirm(formatText(entry.confirm.text), once(function (yes) {
+      _holdPump -= 1;
+      if (yes) {
+        const finish = job.finish;
+        job.confirmed = true;
+        job.finish = function (info) { finish(Object.assign({}, info, { confirmed: true })); };
+        triggerQueue.unshift(job);
+      } else {
+        job.finish({ played: false, sceneId: entry.sceneId, seen: false, declined: true });
+      }
+      pump();
+    }), { yes: entry.confirm.yes, no: entry.confirm.no });
+  }
+
   function runTriggerJob(job, nested) {
     let entry = null;
     try { entry = findTrigger(job.event); } catch (err) {
@@ -1838,18 +1964,42 @@
       job.finish({ played: false, sceneId: entry.sceneId, seen: false, missing: true });
       return;
     }
+    const isPhase = job.event.type === "BOSS_PHASE";
+    if (entry.confirm && !isPhase && !job.confirmed && global.UI && typeof global.UI.confirm === "function") {
+      askTrigger(job, entry);
+      return;
+    }
     let prevScreen = null;
     try { prevScreen = getActiveScreen(); } catch (_) { prevScreen = null; }
-    startSession({
-      kind: "TRIGGER",
-      arcId: resolved.arcId,
-      sceneId: resolved.sceneId,
-      list: resolved.list,
-      callback: job.finish,
-      prevScreen: prevScreen,
-      isPhase: job.event.type === "BOSS_PHASE",
-      nested: Boolean(nested)
-    });
+    const begin = function () {
+      startSession({
+        kind: "TRIGGER",
+        arcId: resolved.arcId,
+        sceneId: resolved.sceneId,
+        list: resolved.list,
+        callback: job.finish,
+        prevScreen: prevScreen,
+        isPhase: isPhase,
+        once: isOnce(entry),
+        nested: Boolean(nested)
+      });
+    };
+    if (!isPhase) {
+      begin();
+      return;
+    }
+    // Adegan fase bos (P0 5.10 D) dimulai di balik layar hitam. Cerita dihentikan sebelum layarnya gelap = adegan batal.
+    const stops = _stops;
+    _holdPump += 1;
+    fadeBlack("PHASE", function () {
+      _holdPump -= 1;
+      if (stops !== _stops) {
+        job.finish({ played: false, sceneId: entry.sceneId, seen: false, ended: OUTCOME.INTERRUPTED, interrupted: true });
+        return undefined;
+      }
+      begin();
+      return _bgReady;
+    }, function () {});
   }
 
   // Pemicu QUEST_DONE pertama (urutan daftar) yang quest-nya ada di quests.completed, belum SEEN,
@@ -1894,6 +2044,7 @@
       sceneId: found.resolved.sceneId,
       list: found.resolved.list,
       prevScreen: prevScreen,
+      once: true,
       callback: once(function (info) {
         job.sceneIds.push(found.entry.sceneId);
         if (info && info.ended === OUTCOME.DONE && info.seen) {

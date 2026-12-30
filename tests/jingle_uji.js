@@ -308,7 +308,7 @@ async function partB(browser) {
   r = await ev(async () => {
     const H = __j, out = {};
     for (const kind of ["wave", "chest"]) {
-      H.fresh(); const trap = AeternaMaps.test_obj.objects.find((o) => o.type === "TRAP" && o.waves && o.waves.length > 1 && Boolean(o.chestId) === (kind === "chest"));
+      H.fresh(); const trap = AeternaMaps.test_obj.objects.find((o) => o.kind === "TRAP" && o.waves && o.waves.length > 1 && Boolean(o.chestId) === (kind === "chest"));
       UI.switchScreen("ROAMING"); Roaming.start({ mapId: "test_obj", spawn: "default" }); await H.free(); H.calls.length = 0;
       if (kind === "chest") { Roaming._test.useObject(trap.chestId); await H.wait(() => document.querySelector("#panel-confirm button"), "konfirmasi"); [...document.querySelectorAll("#panel-confirm button")].find((b) => b.textContent === "Lanjutkan").click(); }
       else Roaming._test.useObject(trap.id, { stepped: true });

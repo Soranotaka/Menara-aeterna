@@ -160,7 +160,11 @@
     // Efek visual Ringan atau gerak dikurangi: memudar biasa dengan nama musuh.
     "LITE": { "inMs": 150, "leaveAt": 650, "endAt": 800 },
     "SKIP": { "guardMs": 300, "inMs": 120, "endAt": 350 },
-    "BACK_MS": 300
+    "BACK_MS": 300,
+    // Pudar ke hitam (P0 4.2, 5.10 D): ganti latar adegan, dan keluar masuk adegan fase bos. stillMs = efek visual Ringan
+    // atau gerak dikurangi. loadMaxMs = batas menunggu gambar latar selama gelap.
+    "SCENE": { "ms": 350, "stillMs": 150, "loadMaxMs": 1500 },
+    "PHASE": { "ms": 400, "stillMs": 150, "loadMaxMs": 1500 }
   },
   // Suara suasana (P0 5.5c, D130): tingkat 0..1 menurut suasana yang digambar. master = pengali semua suara.
   // windyMaps = peta berangin; tingkatnya dikali windyMult (paling besar 1).
@@ -327,12 +331,12 @@
   // Bingkai potret kecil (P0 5.9f), diukur pada assets/portraits/<id>_normal.webp (512 x 512 piksel):
   // top = puncak rambut, x dan y = tengah kepala. Dipakai semua potret kecil lewat UI.faceEl.
   "PORTRAIT_FRAMES": {
-    "sora": { "top": 30, "x": 256, "y": 154 },
-    "toma": { "top": 38, "x": 246, "y": 148 },
-    "nata": { "top": 40, "x": 257, "y": 146 },
-    "shiori": { "top": 52, "x": 254, "y": 156 },
-    "kensei": { "top": 63, "x": 244, "y": 160 },
-    "bento": { "top": 33, "x": 253, "y": 160 }
+    "sora": { "top": 51, "x": 254, "y": 158 },
+    "toma": { "top": 56, "x": 262, "y": 161 },
+    "nata": { "top": 50, "x": 258, "y": 167 },
+    "shiori": { "top": 47, "x": 256, "y": 159 },
+    "kensei": { "top": 66, "x": 265, "y": 174 },
+    "bento": { "top": 53, "x": 252, "y": 160 }
   },
   // Kuda-kuda Sora (P0 10.15): dmgMult ke semua damage Sora, dmgTakenMult ke semua damage serangan musuh ke Sora.
   "STANCES": {
@@ -5442,7 +5446,7 @@
     "arch_beast": {
       "id": "arch_beast",
       "name": "Serigala / Predator",
-      "sprite": "mon_arch_beast",
+      "sprite": "mon_z1_wolf",
       "weak": [
         "SLASH"
       ],
@@ -8005,6 +8009,102 @@
         }
       }
     }
+  },
+  // Isi bicara NPC kota dan desa Zona 1 menurut ID NPC. NPC tanpa isian di sini memakai fallbackText petanya.
+  "SAFE_NPC_TALK": {
+    "npc_merchant_town1": [
+      "Cari perbekalan sebelum naik lantai? Semua barang di sini pilihan terbaik.",
+      "Jangan pelit membawa ramuan, perjalanan di Dataran Mula sering tak terduga.",
+      "Silakan lihat-lihat dulu, tidak usah terburu-buru."
+    ],
+    "npc_blacksmith_town1": [
+      "Bilah yang tumpul hanya akan merepotkanmu di luar gerbang kota.",
+      "Kalau senjatamu terasa kurang mantap, bawa saja ke mejaku untuk ditempa.",
+      "Besi yang bagus butuh perawatan, sama seperti tekad petualang."
+    ],
+    "npc_innkeeper_town1": [
+      "Selamat datang di penginapan Firstbell. Silakan istirahat jika tubuhmu mulai lelah.",
+      "Banyak petualang singgah di sini sekadar melepas penat dari bisingnya pasar.",
+      "Kamar kami selalu rapi dan siap kapan pun kamu butuh tempat tenang."
+    ],
+    "npc_guard_town1_1": [
+      "Gerbang Firstbell selalu dijaga ketat, jadi kamu bisa beristirahat tenang di dalam.",
+      "Di luar sana jalannya masih panjang. Pastikan perlengkapanmu tidak ada yang tertinggal."
+    ],
+    "npc_guard_town1_2": [
+      "Banyak wajah baru lewat gerbang ini, semuanya membawa tekad masing-masing.",
+      "Jangan memaksakan diri kalau tenaga sudah habis. Kota ini selalu terbuka untukmu kembali."
+    ],
+    "npc_innkeeper_f2": [
+      "Debu bukit gersang ini memang bikin tenggorokan kering. Masuklah, ada air bersih di dalam.",
+      "Tempat kami sederhana, tapi cukup sejuk untuk berteduh dari terik dataran ini."
+    ],
+    "npc_innkeeper_f3": [
+      "Kabut di hutan luar sana sering bikin arah jadi samar. Syukurlah kamu sampai ke desa.",
+      "Gantungkan jubah lembapmu di dekat perapian, lalu istirahatlah sejenak."
+    ],
+    "npc_innkeeper_f4": [
+      "Mendaki jalur tebing pasti menguras tenaga. Kakimu butuh istirahat di tempat yang datar.",
+      "Dinding penginapan ini kokoh menahan angin tebing, jadi kamu bisa tidur nyenyak."
+    ],
+    "npc_innkeeper_f6": [
+      "Udara dataran tinggi ini memang tipis dan sejuk. Silakan hangatkan badan di dalam.",
+      "Banyak pelancong mampir setelah melintasi pilar warp di dekat sini."
+    ],
+    "npc_innkeeper_f7": [
+      "Syukurlah kamu tiba dengan selamat. Jalur perbukitan di luar sana memang rawan gangguan.",
+      "Di dalam desa ini aman. Taruh tasmu dan lepaskan lelahmu dulu."
+    ],
+    "npc_innkeeper_f8": [
+      "Tutup pintunya rapat-rapat, angin punggung bukit ini kencang sekali menerpa wajah.",
+      "Minumlah teh hangat di dalam, biar tubuhmu tidak kaku kena embusan angin."
+    ],
+    "npc_innkeeper_f9": [
+      "Dataran seluas ini kadang bikin langkah terasa tak ada ujungnya. Singgahlah sebentar.",
+      "Penginapan ini tempat terakhir yang tenang sebelum kamu melangkah lebih jauh lagi."
+    ],
+    "npc_elder_f2": [
+      "Tanah di bukit ini memang kering, tapi rumput liar tetap sanggup tumbuh di sela batu.",
+      "Begitu pula petualang. Selama langkahmu mantap, medan gersang bukan halangan."
+    ],
+    "npc_elder_f3": [
+      "Jangan tergesa-gesa saat melangkah di hutan berkabut. Dengarkan sekelilingmu baik-baik.",
+      "Kabut tidak pernah berniat jahat, ia hanya menguji seberapa tenang pikiranmu."
+    ],
+    "npc_elder_f4": [
+      "Dari tepi tebing ini, Dataran Mula terlihat begitu luas dan dalam.",
+      "Setiap pijakan di jalur sempit mengajarkan kita untuk tidak meremehkan langkah kecil."
+    ],
+    "npc_elder_f6": [
+      "Pilar warp di dataran tinggi ini sudah berdiri jauh sebelum desa kami ramai.",
+      "Ia memudahkan perjalanan, tapi tetap saja kaki sendiri yang menentukan seberapa jauh kita pergi."
+    ],
+    "npc_elder_f7": [
+      "Perbukitan ini dulunya tenang, sebelum banyak pengacau berkeliaran di jalur utama.",
+      "Tetap waspada di jalan, anak muda. Jangan mudah lengah di tempat yang sepi."
+    ],
+    "npc_elder_f8": [
+      "Angin di punggung bukit ini tak pernah berhenti bertiup, membawa kabar dari kejauhan.",
+      "Kalau kamu melawannya dengan kaku, kamu cepat lelah. Ikuti saja iramanya."
+    ],
+    "npc_elder_f9": [
+      "Hamparan luas di lantai ini membuat langit terasa begitu dekat dengan tanah.",
+      "Banyak yang terpesona oleh lapangnya pandangan, hingga lupa memeriksa bekal di punggungnya."
+    ]
+  },
+  // Bicara NPC kota dan desa buatan generator peta (Zona 2-10). {floor} = nomor lantai, {town} = nama kota zona itu.
+  "GENERATED_NPC_LINES": {
+    "merchant_town": "Selamat datang! Ramuan dan perlengkapan ada di Pasar.",
+    "blacksmith_town": "Bawa material, nanti kutempa jadi senjata yang layak.",
+    "innkeeper_town": "Kamar selalu siap. Istirahatlah sebelum naik lagi.",
+    "guard_town_1": "Di balik gerbang ini Lantai {floor}. Hati-hati di luar sana.",
+    "guard_town_2": "{town} aman selama kami berjaga.",
+    "elder_village": "Selamat datang di desa Lantai {floor}. Beristirahatlah sebelum melanjutkan.",
+    "innkeeper_village": "Kamar kecil, tapi hangat. Mau menginap?",
+    "villager_village": "Jalan keluar desa ada di selatan.",
+    "elder_stopover": "Selamat datang di Desa Singgah Lantai {floor}. Istirahatlah, pouch-mu sudah kami isi ulang!",
+    "scout_stopover_z1": "Jalur utara menuju tangga naik.",
+    "scout_stopover": "Jalur utara menuju tangga naik, sementara barat dan timur menyimpan peti serta pintu dungeon."
   }
 };
 

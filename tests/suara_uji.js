@@ -7,6 +7,7 @@ const http = require("http"), fs = require("fs"), path = require("path"), os = r
 const { execSync } = require("child_process");
 const { chromium } = require("playwright");
 const daftar = require("./buat_daftar.js");
+const V = require("./bantu_uji_umum.js");
 
 const ROOT = path.resolve(__dirname, "..");
 const DASAR = "21c31b9"; // build v3.13-98, sebelum kartu ini
@@ -151,16 +152,13 @@ async function assets(browser, S, height) {
   check("Latar md_z1_1 termuat 720x1280", J(await ev(() => { const i = document.querySelector("#place-card img"); return [i.naturalWidth, i.naturalHeight]; })) === "[720,1280]");
   await t.page.waitForFunction(() => !UI.isTransitionUp());
 
-  // Lembar arketipe = cadangan terakhir: lembar spesiesnya ditolak supaya benar-benar dipakai di laga.
+  // Lembar arketipe = cadangan musuh tanpa spesies (Zona 3).
   check("Tanpa galat konsol sebelum laga", !t.errors.length, t.errors);
-  await t.page.route("**/mon_z1_wolf*", (r) => r.fulfill({ status: 404, body: "" }));
-  await t.load(); // halaman baru: lembar serigala dari peta tadi tidak lagi di memori
   await ev(() => { Sistem.newGame("STANDARD"); UI.switchScreen("ROAMING"); });
   await ev(() => { Roaming.pause(); Tempur.start({ zone: 3, floor: 21, canFlee: true, enemies: [{ archetypeId: "arch_beast", level: 21 }] }, () => {}); });
-  await t.page.waitForFunction(() => [...document.querySelectorAll("#battle-timeline .face img")].some((i) => /mon_arch_beast/.test(i.src) && i.naturalWidth), null, { timeout: 30000 }).catch(() => {});
-  const face = await ev(() => { const i = [...document.querySelectorAll("#battle-timeline .face img")].find((x) => /mon_arch_beast/.test(x.src)); return i ? [i.naturalWidth, i.naturalHeight] : null; });
+  await t.page.waitForFunction(() => [...document.querySelectorAll("#battle-timeline .face img")].some((i) => /mon_z1_wolf/.test(i.src) && i.naturalWidth), null, { timeout: 30000 }).catch(() => {});
+  const face = await ev(() => { const i = [...document.querySelectorAll("#battle-timeline .face img")].find((x) => /mon_z1_wolf/.test(x.src)); return i ? [i.naturalWidth, i.naturalHeight] : null; });
   check("Sprite arketipe termuat 384x384 di laga", J(face) === "[384,384]", face);
-  t.errors = t.errors.filter((e) => !/mon_z1_wolf/.test(e));
   await t.page.waitForTimeout(600);
   await t.shot("laga");
   check("zone1_tiles.png tidak diminta", !S.asked.some((p) => /zone1_tiles/.test(p)), S.asked.filter((p) => /tiles/.test(p)));
@@ -190,17 +188,17 @@ async function update(browser, S, height) {
   await t.load("?unduhan=uji");
   // Build baru aktif, lalu layar judul (yang boleh dimuat ulang sendiri) meminta berkas yang berubah.
   const names = () => page.evaluate(() => caches.keys()).catch(() => []);
-  for (let i = 0; i < 300 && !J(await names()).includes("v3.13-101"); i++) await page.waitForTimeout(100);
+  for (let i = 0; i < 300 && !J(await names()).includes(V.BUILD); i++) await page.waitForTimeout(100);
   await page.waitForFunction(() => window.UI && (!document.getElementById("btn-download").hidden || !document.getElementById("screen-title").classList.contains("gated")), null, { timeout: 60000 });
   if (await page.evaluate(() => !document.getElementById("btn-download").hidden)) await page.click("#btn-download");
   await gateOpen();
-  const got = await page.evaluate(async () => {
-    const keys = (await caches.keys()).sort(), c = await caches.open("aeterna-assets-v12");
+  const got = await page.evaluate(async (name) => {
+    const keys = (await caches.keys()).sort(), c = await caches.open(name);
     return { keys, paths: (await c.keys()).map((q) => new URL(q.url).pathname.slice(1)) };
-  });
-  check("Pembaruan selesai, tidak macet: cache build -101 dan aset v12 saja", J(got.keys) === J(["aeterna-assets-v12", "aeterna-shell-v3.13-101"]), got.keys);
+  }, V.ASSET_CACHE);
+  check("Pembaruan selesai, tidak macet: hanya cache build dan aset yang sekarang", J(got.keys) === J([V.ASSET_CACHE, "aeterna-shell-" + V.BUILD]), got.keys);
   check("zone1_tiles.png dibuang dari cache", !got.paths.some((p) => /zone1_tiles/.test(p)) && got.paths.includes("assets/sprites/mon_arch_beast.png"));
-  const fetched = S.asked.filter((p) => /^assets\/.+\.(png|webp|ogg|mp3)$/.test(p));
+  const fetched = S.asked.filter((p) => /^assets\/.+\.(png|webp|ogg|mp3)$/.test(p) && !/^assets\/portraits\//.test(p)); // potret diselaraskan di Perbaikan 2B
   check("Hanya gambar yang berubah diunduh ulang", ["assets/bg/zone1_ruins.webp", "assets/sprites/mon_arch_beast.png"].every((p) => fetched.includes(p)) && fetched.length < 10, fetched);
   check("Tanpa galat halaman", !t.errors.length, t.errors);
   await t.ctx.close();
@@ -217,7 +215,7 @@ async function update(browser, S, height) {
   check("mon_arch_beast.png maks 300 KB (" + size("assets/sprites/mon_arch_beast.png") + " byte)", size("assets/sprites/mon_arch_beast.png") <= 300000);
   check("zone1_ruins.webp maks 250 KB (" + size("assets/bg/zone1_ruins.webp") + " byte)", size("assets/bg/zone1_ruins.webp") <= 250000);
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  check("BUILD v3.13-101, ASSET_VERSION 12", /BUILD = "v3\.13-101"/.test(sw) && /ASSET_VERSION = 12;/.test(sw));
+  check("BUILD minimal v3.13-101, ASSET_VERSION minimal 12", V.buildMin(101) && V.assetMin(12), [V.BUILD, V.ASSET_VERSION]);
 
   const browser = await chromium.launch(), S = await serve();
   try {

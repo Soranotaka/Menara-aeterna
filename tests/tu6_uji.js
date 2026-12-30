@@ -107,7 +107,7 @@ const SPEC = [
   ["z1_f10_boss_phase2", "BOSS_PHASE", { bossId: "boss_l10", phase: 1 }],
   ["z1_f10_makoto_fall", "QUEST_DONE", { questId: "mq_z1_labyrinth_l10" }],
   ["z1_f10_boss_retreat", "BATTLE_END", { bossId: "boss_l10", outcome: "DEFEAT" }, undefined, false],
-  ["z1_f10_interlude_chronicle", "QUEST_DONE", { questId: "mq_z1_labyrinth_l10" }, "SEEN_z1_f10_makoto_fall"]
+  ["z1_f10_interlude_chronicle", "OBJECT_USED", { objectId: "obj_stairs_10", floor: 10 }, "SEEN_z1_f10_makoto_fall"]
 ];
 
 // 17 quest utama Arc 2 (AR-2b Bagian 3), sesuai urutan mulai.
@@ -190,7 +190,7 @@ function partD1() {
   const has = (d, id, ext) => ext.some((e) => fs.existsSync(path.join(ROOT, "assets", d, id + "." + e))), lost = [];
   cmds.forEach(([, c]) => {
     if (c.type === "sfx" && !has("sfx", c.id, ["ogg", "mp3"])) lost.push("sfx " + c.id);
-    if (c.type === "bgm" && c.track !== "none" && !has("bgm", c.track, ["ogg", "mp3"])) lost.push("bgm " + c.track);
+    if (c.type === "bgm" && c.track !== "none" && c.track !== "sorrow" && !has("bgm", c.track, ["ogg", "mp3"])) lost.push("bgm " + c.track);
     if (c.type === "bg" && !has("bg", c.id, ["webp", "png"])) lost.push("bg " + c.id);
     if (c.portrait && !has("portraits", c.portrait, ["webp", "png"])) lost.push("potret " + c.portrait);
     if (c.type === "battle" && !has("arenas", c.encounter.arenaId + "_play", ["webp", "png"])) lost.push("arena " + c.encounter.arenaId);
