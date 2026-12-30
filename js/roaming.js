@@ -1020,7 +1020,9 @@
   // ---------- Tutorial (P0 5.9g) ----------
   // Paling banyak satu pelajaran tiap kendali kembali (peta mulai, laga, adegan, panel, atau kotak quest selesai).
   // turn = jatah kendali ini belum dipakai; bag = ramuan/obat pertama sudah diambil, pelajarannya menunggu.
-  const tutor = { turn: false, bag: false };
+  // session, from = peta sekarang dan petak kendali pertamanya (pelajaran Layanan Bangunan menunggu pemain bergerak).
+  const tutor = { turn: false, bag: false, session: -1, from: '' };
+  const FACILITY_LESSON_CELLS = 4;
 
   function tutorialDue(id) {
     const UI = global.UI;
@@ -1030,16 +1032,50 @@
   // Dipanggil tiap bingkai saat pemain memegang kendali. true = satu pelajaran tampil dan peta berhenti.
   function takeTutorialTurn() {
     const UI = global.UI;
-    if (!tutor.turn || !UI || typeof UI.showTutorial !== 'function') return false;
+    if (!UI || typeof UI.showTutorial !== 'function') return false;
+    if (!tutor.turn) return takeFacilityLesson();
     if (getMapKey() === 'town_z1' && tutorialDue('move')) UI.showTutorial('move', { rects: [playerSpot()] });
-    else if (UI.showMapTutorial()) { /* pelajaran milik UI (Naik Level) */ }
+    else if (UI.showMapTutorial(['stats'])) { /* pelajaran milik UI */ }
     else if (tutor.bag) {
       if (UI.hasLootLabels()) return false; // sesudah label barangnya selesai tampil
       tutor.bag = false;
       UI.showTutorial('bag');
+    } else if (!takeFacilityLesson()) {
+      if (UI.hasLootLabels()) return false; // gear yang baru diambil: sesudah labelnya
+      UI.showMapTutorial(['pouch', 'equip']);
     }
     tutor.turn = false;
     return UI.isTutorialUp();
+  }
+
+  // Layanan Bangunan: pasar, tempa, atau penginapan dalam 4 petak, sesudah pemain berpindah petak di peta ini.
+  function takeFacilityLesson() {
+    if (!tutorialDue('facility')) return false;
+    const p = state.engine === 'TIERED' ? tiered.player
+      : { c: Math.floor(state.player.x / TILE_W), r: Math.floor(state.player.y / TILE_H) };
+    const at = p.c + ',' + p.r;
+    if (tutor.session !== state.sessionId) {
+      tutor.session = state.sessionId;
+      tutor.from = at;
+    }
+    if (at === tutor.from) return false;
+    const far = function (o) { return Math.max(Math.abs(o.c - p.c), Math.abs(o.r - p.r)); };
+    const near = state.objects.filter(function (o) {
+      return o.type === 'FACILITY' && o._visible !== false && (o.panel === 'market' || o.facility === 'inn') && far(o) <= FACILITY_LESSON_CELLS;
+    }).sort(function (a, b) { return far(a) - far(b); })[0];
+    if (!near) return false;
+    tutor.from = '';
+    global.UI.showTutorial('facility', { rects: [facilitySpot(near)] });
+    return global.UI.isTutorialUp();
+  }
+
+  // Kotak bangunan di layar (piksel).
+  function facilitySpot(o) {
+    const host = state.dom.canvas.getBoundingClientRect();
+    const at = screenPointOf(o);
+    const k = state.engine === 'TIERED' ? host.width / LOGICAL_W : 1;
+    const w = 192 * k, h = 200 * k;
+    return { x: host.left + at.x - w / 2, y: host.top + at.foot - h, w: w, h: h };
   }
 
   // Ramuan atau obat di antara barang yang baru diambil.
@@ -1065,12 +1101,23 @@
     sendStoryEvent({ type: 'TALK_NPC', npcId: obj.id, floor: state.floor, mapType: state.mapType }, function (info) {
       if (stopIfRunEnded(info)) return;
       if ((info && info.relocated) || session !== state.sessionId) return;
-      if (!info || !info.played) {
-        openTalkBalloon(obj, npcTalkLines(obj), returnControl);
-        return;
-      }
-      returnControl();
+      if (info && info.played) { returnControl(); return; }
+      const service = npcService(obj);
+      const after = service ? function () { openNpcService(service); } : returnControl;
+      if (service && !obj.fallbackText && !(Array.isArray(obj.talk) && obj.talk.length)) after();
+      else openTalkBalloon(obj, npcTalkLines(obj), after);
     });
+  }
+
+  // Layanan yang dibuka NPC (isian opens): SERVICES. null = tidak punya, atau tidak tersedia di sini (balon saja).
+  function npcService(obj) {
+    const sv = SERVICES[obj.opens];
+    if (!sv || !isUiPanelAvailable(sv.panel) || !callSistem('isServiceAvailable', obj.opens)) return null;
+    return sv.townOnly && !callSistem('isForgeLocation') ? null : sv;
+  }
+
+  function openNpcService(sv) {
+    if (panelHandoff(function () { openUiPanel(sv.panel, sv.tab, sv.label); }) !== HANDOFF) returnControl();
   }
 
   // Panel UI dari objek peta (Pasar, Tempa, Quest): UI.openPanel yang sudah ada. Roaming dijeda selama
@@ -1937,13 +1984,13 @@
       {
         id: 'npc_merchant_town' + z, type: 'NPC', charId: 'npc_merchant', name: 'Pedagang',
         c: 9, r: 9, dir: 'DOWN',
-        fallbackText: 'Selamat datang! Ramuan dan perlengkapan ada di Pasar.',
+        fallbackText: 'Selamat datang! Ramuan dan perlengkapan ada di Pasar.', opens: 'market',
         label: 'Bicara: Pedagang'
       },
       {
         id: 'npc_blacksmith_town' + z, type: 'NPC', charId: 'npc_merchant', name: 'Pandai Besi',
         c: 19, r: 9, dir: 'DOWN',
-        fallbackText: 'Bawa material, nanti kutempa jadi senjata yang layak.',
+        fallbackText: 'Bawa material, nanti kutempa jadi senjata yang layak.', opens: 'forge',
         label: 'Bicara: Pandai Besi'
       },
       {
@@ -3465,7 +3512,7 @@
     };
     const UI = global.UI;
     if (UI && typeof UI.confirm === 'function') UI.confirm(text, answer);
-    else answer(global.confirm(text));
+    else answer(false);
   }
 
   // Jebakan (TRAP baru) yang tandanya tampil di lantai: visible true, atau tersembunyi yang sudah ditemukan.
@@ -3544,8 +3591,8 @@
   }
 
   // ---------- Tanda "!" (FIX-3): sasaran pemicu cerita yang sedang siap ----------
-  // Hanya membaca (Cerita.hasReadyTrigger, flag, isObjectUsed). Jebakan, peti, material, gerbang mini dungeon,
-  // dan objek tersembunyi tidak ada di daftar jenis ini, jadi tidak pernah ditandai.
+  // Hanya membaca (Cerita.hasReadyTrigger, flag, isObjectUsed). Jebakan tersembunyi, peti, material, gerbang mini
+  // dungeon, dan objek tersembunyi tidak pernah ditandai. TRAP visible: ditandai selama belum dipakai.
   const STORY_MARK_TYPES = ['NPC', 'FACILITY', 'BLOCKER', 'BOSS', 'INSCRIPTION', 'DOOR', 'SWITCH', 'WARP',
     'STAIRS', 'STAIRS_NEXT', 'DUNGEON_GATE', 'VILLAGE_GATE', 'VILLAGE_EXIT', 'TOWN_GATE', 'ROOM_DOOR'];
   const safeObjectCache = {};
@@ -3616,7 +3663,8 @@
         o._coverHint = isMdCover(o) && callSistem('canReveal', { mdId: o.mdId }) === true;
       }
       o._visible = computeObjectVisible(o);
-      o._story = live && o._visible && storyReady(o, state.floor, state.mapType);
+      o._story = live && o._visible && (storyReady(o, state.floor, state.mapType) ||
+        (o.type === 'TRAP' && o.visible === true && isTrapShown(o)));
       if (live && o._visible && o.type === 'VILLAGE_GATE' && !isTestMapId(mapId)) {
         o._story = o._story || safeMapHasStory('village_' + state.floor);
       }
@@ -4281,7 +4329,7 @@
     const text = 'Beristirahat di sini? Biaya ' + quote.cost + ' Koin (koin kamu ' + quote.coins + '). HP dan FP penuh, ailment hilang, hari tidak berganti.';
     const UI = global.UI;
     if (UI && typeof UI.confirm === 'function') UI.confirm(text, answer);
-    else answer(global.confirm(text));
+    else answer(false);
     return HANDOFF;
   }
 
@@ -6030,6 +6078,7 @@
   const JOY_DEAD = 12;   // px: di bawah ini belum ada arah (ketukan biasa)
   const JOY_RADIUS = 52; // px: jari-jari alas
   const JOY_TRAVEL = 36; // px: jarak terjauh tuas dari titik sentuh
+  const JOY_SCALE = { S: 0.8, M: 1, L: 1.3 }; // Pengaturan joySize; ukuran gambarnya dari --joy (style.css, ui.js)
   const joy = { id: null, x: 0, y: 0, dragged: false, dir: null, from: null };
 
   function getMoveControl() {
@@ -6054,10 +6103,12 @@
     const el = joystickElement();
     const host = el.parentNode.getBoundingClientRect();
     const b = talkBounds(el.parentNode);
-    const top = b.top + JOY_RADIUS;
-    el.style.left = Math.round(clamp(joy.x - host.left, JOY_RADIUS, Math.max(JOY_RADIUS, host.width - JOY_RADIUS))) + 'px';
-    el.style.top = Math.round(clamp(joy.y - host.top, top, Math.max(top, host.height - JOY_RADIUS))) + 'px';
-    const k = Math.min(1, JOY_TRAVEL / Math.max(1, Math.hypot(dx, dy)));
+    const scale = JOY_SCALE[readPwaSettings().joySize] || 1;
+    const radius = JOY_RADIUS * scale;
+    const top = b.top + radius;
+    el.style.left = Math.round(clamp(joy.x - host.left, radius, Math.max(radius, host.width - radius))) + 'px';
+    el.style.top = Math.round(clamp(joy.y - host.top, top, Math.max(top, host.height - radius))) + 'px';
+    const k = Math.min(1, JOY_TRAVEL * scale / Math.max(1, Math.hypot(dx, dy)));
     el.firstChild.style.transform = 'translate(' + Math.round(dx * k) + 'px,' + Math.round(dy * k) + 'px)';
     el.hidden = false;
   }
@@ -6763,7 +6814,8 @@
       addEntity({
         id: String(npc.id), type: 'NPC', charId: npc.charId || 'npc_villager',
         dir: DIR_VEC[dir] ? dir : 'DOWN', name: npc.name || 'Warga',
-        fallbackText: npc.fallbackText || npc.text || '...', talk: npc.talk || SAFE_NPC_TALK[npc.id],
+        fallbackText: npc.fallbackText || npc.text || (npc.opens ? '' : '...'), talk: npc.talk || SAFE_NPC_TALK[npc.id],
+        opens: npc.opens || null,
         reqFlag: npc.reqFlag || null, hideFlag: npc.hideFlag || null,
         bark: (Array.isArray(npc.bark) ? npc.bark : []).filter(function (t) { return typeof t === 'string' && t; }),
         roam: clamp(Math.floor(Number(npc.roam)) || 0, 0, 3),
@@ -7582,7 +7634,7 @@
     };
     const UI = global.UI;
     if (UI && typeof UI.confirm === 'function') UI.confirm(text, answer);
-    else answer(global.confirm(text));
+    else answer(false);
   }
 
   function tieredTryStep(dir, trapConfirmed) {
@@ -8919,7 +8971,7 @@
     for (let i = 0; i < tm.objects.length; i++) {
       const o = tm.objects[i];
       if (o._visible === false) continue;
-      let lift = o.type === 'BOSS' ? 180 : o.type === 'FACILITY' ? 210 : 122;
+      let lift = o.type === 'BOSS' ? 180 : o.type === 'FACILITY' ? 210 : o.type === 'TRAP' ? 90 : 122;
       if (o.type === 'VILLAGE_GATE') {
         const label = 'Desa Singgah';
         const ly = o.footY - 134;
@@ -9316,6 +9368,7 @@
     STAIRS_DOWN: { shape: 'DOWN', color: '#38bdf8' },
     VILLAGE_GATE: { shape: 'HOUSE', color: '#4ade80' },
     VILLAGE_EXIT: { shape: 'HOUSE', color: '#4ade80' },
+    TOWN_GATE: { shape: 'HOUSE', color: '#4ade80' },
     DUNGEON_GATE: { shape: 'DIAMOND', color: '#c084fc' },
     PORTAL_EXIT: { shape: 'RING', color: '#f472b6' }
   };

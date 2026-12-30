@@ -1060,6 +1060,13 @@
     });
   }
 
+  // Tombol pilihan tampil di tengah layar dan kotak dialog tersembunyi (style.css), jadi pertanyaannya ikut di atas tombol.
+  function addChoicePrompt(d, text) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    d.choices.appendChild(p);
+  }
+
   function renderChoices(s, cmd) {
     const d = getDOM();
     if (!d.choices) return;
@@ -1067,9 +1074,7 @@
     if (d.next) d.next.hidden = true;
     _waitingInput = false;
 
-    if (cmd.prompt && d.text) {
-      d.text.textContent = formatText(cmd.prompt);
-    }
+    if (cmd.prompt) addChoicePrompt(d, formatText(cmd.prompt));
 
     const options = Array.isArray(cmd.options) ? cmd.options : [];
     warnChoiceLimits(s, cmd, options);
@@ -1136,6 +1141,7 @@
       if (!isLive(s)) return;
       guard(s, "menampilkan jawaban teka-teki", function () {
         const answers = Array.isArray(cmd.answers) ? cmd.answers : [];
+        addChoicePrompt(d, promptText);
         answers.forEach((ans) => {
           const btn = document.createElement("button");
           btn.type = "button";
@@ -1460,8 +1466,7 @@
 
     // Fallback Standalone Test (tanpa sistem.js dan tempur.js): hasil simulasi tidak menulis state.
     s.inBattle = true;
-    if (d.speaker) d.speaker.textContent = "Pertempuran (Mode Uji)";
-    if (d.text) d.text.textContent = "Modul tempur.js belum dimuat. Pilih hasil simulasi untuk melanjutkan cerita:";
+    addChoicePrompt(d, "Modul tempur.js belum dimuat. Pilih hasil simulasi untuk melanjutkan cerita:");
     const makeSimBtn = (label, outcome) => {
       const b = document.createElement("button");
       b.type = "button";

@@ -283,9 +283,20 @@
     return true;
   }
 
-  // Saat bertarung konfirmasi dilewati: aksinya langsung ditolak Sis.
-  function confirmAction(text) {
-    return isBattleLocked() || global.confirm(text);
+  // Tanya dulu dari dalam panel: act() hanya bila disetujui, lalu panelnya dibuka lagi (reopen) di gulungan semula.
+  // Saat bertarung pertanyaan dilewati: aksinya langsung ditolak Sis.
+  function askInPanel(text, yesLabel, act, reopen) {
+    if (isBattleLocked()) { act(); return; }
+    const top = $("sheet-body") ? $("sheet-body").scrollTop : 0;
+    confirmSheet(text, function (yes) {
+      if (yes) act();
+      updateHUD();
+      // Lembar konfirmasi menggantikan panel: buka lagi sesudah lembar itu selesai ditutup.
+      Promise.resolve().then(function () {
+        reopen();
+        if ($("sheet-body")) $("sheet-body").scrollTop = top;
+      });
+    }, { yes: yesLabel });
   }
 
   // Tampilan: catatan "hanya untuk melihat" di panel, dan tombol simpan / pengaturan yang mati.
@@ -1319,16 +1330,18 @@
   }
 
   // --- Konfirmasi (PE-9a-1) ---
-  // UI.confirm(text, onDone): lembar dengan tombol Batal / Lanjutkan. onDone(true | false) dipanggil sekali;
+  // UI.confirm(text, onDone, labels?): lembar dengan dua tombol, bawaan Batal / Lanjutkan; labels = { yes?, no? }.
+  // Dialog bawaan peramban tidak pernah dipakai. onDone(true | false) dipanggil sekali;
   // lembar yang ditutup = false. Roaming dijeda selama terbuka.
   let pendingConfirm = null;
 
-  function confirmSheet(text, onDone) {
+  function confirmSheet(text, onDone, labels) {
+    const label = Object.assign({ yes: "Lanjutkan", no: "Batal" }, labels);
     const done = typeof onDone === "function" ? onDone : function () {};
     const body = $("sheet-body");
     const root = $("modal-root");
     if (!body || !root) {
-      done(global.confirm(text));
+      done(false);
       return;
     }
     if (pendingConfirm || pendingPartyPick) closeModal();
@@ -1350,8 +1363,8 @@
     const row = document.createElement("div");
     row.className = "row";
     panel.appendChild(row);
-    quickMenuButton(row, "Batal", function () { closeModal(); }, "ghost");
-    quickMenuButton(row, "Lanjutkan", function () {
+    quickMenuButton(row, label.no, function () { closeModal(); }, "ghost");
+    quickMenuButton(row, label.yes, function () {
       pendingConfirm = null;
       closeModal();
       done(true);
@@ -1550,14 +1563,17 @@
   // Isi pelajaran dari AeternaData.TUTORIALS. Pemanggil cukup memanggil showTutorial; sudah dilihat atau belum hanya
   // diputuskan dan dicatat di sini. opts tambahan (Tempur): avoid = kotak yang tidak boleh tertimpa teks (piksel layar);
   // practice(ctl) = pelajaran yang berlanjut menjadi latihan sesudah ketukan. ctl: rects(list), fail(jenis), done().
+  // Pelajaran ber-steps = terpandu: hanya bagian yang disorot yang menerima sentuhan (lubang di .tut-block), dan tiap
+  // langkah selesai sesudah pemain sendiri mengerjakannya. Aplikasi yang ditutup di tengahnya mengulang dari langkah 1.
   const TUT_TAP_GUARD_MS = 400;
   const TUT_BOLD_SKIP = 5; // sesudah sekian gagal tombol Lewati lebih terang
   const TUT_MAX_TALL = 0.45; // daftar panjang: cukup bagian atasnya, supaya teks punya tempat
+  const TUT_LOST_FRAMES = 45; // sorotan langkah terpandu tidak ada selama ini: langkahnya mustahil
   const TUT_DIM = "rgba(4,10,20,.74)";
   // Tulisan di layar dihitung per benda ini; yang tertimpa teks tutorial disembunyikan selama tutorial tampil.
   const TUT_BLOCKS = ".hud-me,#roam-place,#quest-line,#battle-log,#battle-timeline,.toast,.pm,.btn,.list li,.chips";
   // stats = permainan yang kotak Level up-nya sudah ditutup dan pelajarannya menunggu kendali kembali.
-  const tut = { el: null, stats: null, forNewGame: true };
+  const tut = { el: null, stats: null, forNewGame: true, cut: [] };
 
   function tutorialDef(id) {
     return ((global.AeternaData && global.AeternaData.TUTORIALS) || []).find((d) => d.id === id) || null;
@@ -1580,7 +1596,7 @@
       !(global.Cerita && typeof global.Cerita.isPlaying === "function" && global.Cerita.isPlaying());
   }
 
-  // Paragraf pelajaran menurut pengaturan perangkat; kata kunci berwarna.
+  // Isi pelajaran menurut pengaturan perangkat; kata kunci berwarna.
   function tutorialText(def) {
     const s = readPwaSettings();
     const lines = (s.moveControl === "TAP" && def.linesTap) || (s.parryAid === false && def.linesNoAid) || def.lines;
@@ -1604,7 +1620,10 @@
     root.setAttribute("role", "dialog");
     root.setAttribute("aria-modal", "true");
     root.setAttribute("aria-label", def.title);
+    const guided = Boolean(def.steps);
+    root.classList.toggle("guide", guided);
     root.appendChild(make("canvas"));
+    if (guided) root.appendChild(make("div", "tut-block"));
     root.appendChild(make("div", "tut-frames"));
     const text = make("div", "tut-text");
     text.appendChild(make("h2", "", def.title));
@@ -1616,19 +1635,20 @@
     root.appendChild(text);
     const early = () => performance.now() - tut.shownAt < TUT_TAP_GUARD_MS;
     tut.skip = null;
-    if (o.practice) {
-      tut.skip = make("button", "btn tut-skip", def.skip);
-      tut.skip.type = "button";
-      tut.skip.addEventListener("click", function (ev) {
+    if (o.practice || guided) {
+      const skip = make("button", "btn tut-skip", def.skip);
+      skip.type = "button";
+      skip.addEventListener("click", function (ev) {
         ev.stopPropagation();
         if (early()) return;
         playClick();
         closeTutorial({ shown: true, skipped: true });
       });
-      root.appendChild(tut.skip);
+      (guided ? text : root).appendChild(skip);
+      if (!guided) tut.skip = skip; // di sudut layar: teks tidak boleh menimpanya
     }
     tut.tap = function () {
-      if (early() || tut.running) return;
+      if (early() || tut.running || guided) return;
       playClick();
       if (o.practice) startTutorialPractice(o.practice);
       else closeTutorial({ shown: true, skipped: false });
@@ -1637,10 +1657,12 @@
       ev.stopPropagation();
       tut.tap();
     });
-    Object.assign(tut, { el: root, def: def, done: done, rects: o.rects || [], avoid: o.avoid || [], running: false, fails: 0, sig: "", shownAt: Infinity });
+    Object.assign(tut, { el: root, def: def, done: done, rects: o.rects || [], avoid: o.avoid || [], running: false, fails: 0, sig: "", shownAt: Infinity,
+      step: -1, did: "", targets: [], lost: 0 });
     // Panel yang baru dibuka langsung di tempatnya, supaya sorotannya tepat.
     if ($("sheet")) $("sheet").style.animation = "none";
     ($("app") || document.body).appendChild(root);
+    if (guided) { startGuide(); return; }
     layoutTutorial();
     // Isi layar yang digambar ulang pada bingkai ini (panel regu, minimap) sudah di tempatnya. Jeda ketukan dihitung
     // sejak pelajaran benar-benar tergambar.
@@ -1649,6 +1671,92 @@
       tut.shownAt = performance.now();
       layoutTutorial();
     });
+  }
+
+  // ---- Pelajaran terpandu ----
+  function startGuide() {
+    const root = tut.el;
+    writePwaSetting("tutorialOpen", tut.def.id);
+    setGuideStep(0);
+    const tick = function () {
+      if (tut.el !== root) return;
+      followGuide();
+      if (tut.el === root) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // Langkah yang mustahil sekarang dilewati; habis = pelajaran selesai.
+  function setGuideStep(i) {
+    const steps = tut.def.steps, first = tut.step < 0;
+    while (i < steps.length && !sisCall("canDoLessonStep", steps[i].until)) i++;
+    if (i >= steps.length) { closeTutorial({ shown: true, skipped: false }); return; }
+    Object.assign(tut, { step: i, did: "", sig: "", targets: [], lost: 0, shownAt: performance.now() });
+    const text = tut.el.querySelector(".tut-text");
+    text.querySelectorAll("p").forEach((p, n) => { if (n || !first) p.remove(); }); // isi pelajaran hanya di langkah pertama
+    const hint = text.querySelector("small");
+    text.insertBefore(make("p", "", steps[i].text), hint);
+    hint.textContent = "Langkah " + (i + 1) + " dari " + steps.length;
+    tut.el.dataset.step = String(i + 1);
+    guideHoles(false);
+    layoutTutorial();
+  }
+
+  // Dipanggil di tempat aksinya berhasil, sesudah ketukan pemain.
+  function noteLesson(kind) { tut.did = kind; }
+
+  function isGuideStepDone(until) {
+    const at = until.split(":");
+    if (at[0] === "PANEL") return currentPanel === at[1];
+    if (at[0] === "TAB") return currentPanel === "character" && uiState.charTab === at[1];
+    if (until === "ITEM_PICKED" || until === "GEAR_PICKED") return Boolean(uiState.bagSel);
+    return tut.did === until;
+  }
+
+  // Bagian yang disorot sekarang: pemilih pertama yang ada di layar.
+  function guideTargets() {
+    for (const q of [].concat(tut.def.steps[tut.step].target)) {
+      const found = Array.from(document.querySelectorAll(q)).filter(isOnScreen);
+      if (found.length) return found;
+    }
+    return [];
+  }
+
+  // Tiap bingkai: langkah selesai atau mustahil, dan sorotan mengikuti panel yang berganti atau digulir.
+  function followGuide() {
+    const until = tut.def.steps[tut.step].until;
+    if (isGuideStepDone(until)) { setGuideStep(tut.step + 1); return; }
+    if (!sisCall("canDoLessonStep", until)) { setGuideStep(tut.step); return; }
+    const now = guideTargets(), old = tut.targets;
+    tut.lost = now.length ? 0 : tut.lost + 1;
+    if (tut.lost > TUT_LOST_FRAMES) { setGuideStep(tut.step + 1); return; }
+    if (now.length !== old.length || now.some((el, i) => el !== old[i])) {
+      // Bagian yang baru muncul digulir ke tempat yang terlihat; sesudah itu gulungannya milik pemain.
+      const sheet = $("sheet-body").getBoundingClientRect();
+      const fresh = now.filter((el) => old.indexOf(el) === -1), more = old.length && now.length > old.length;
+      const el = more ? fresh[fresh.length - 1] : fresh[0];
+      if (el && el.closest("#sheet-body")) {
+        const b = el.getBoundingClientRect();
+        if (b.top < sheet.top || b.bottom > sheet.bottom) el.scrollIntoView({ block: more ? "nearest" : "start" });
+      }
+      tut.targets = now;
+      tut.sig = "";
+    }
+    const sig = JSON.stringify(now.map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }));
+    if (sig !== tut.sig) {
+      tut.sig = sig;
+      layoutTutorial();
+      tut.open = false;
+    }
+    if (!tut.open && performance.now() - tut.shownAt >= TUT_TAP_GUARD_MS) guideHoles(true);
+  }
+
+  // Lubang sentuhan di bagian tersorot; ditutup dulu selama jeda ketukan.
+  function guideHoles(open) {
+    const block = tut.el.querySelector(".tut-block"), w = tut.el.clientWidth, h = tut.el.clientHeight;
+    const hole = (b) => "M" + b.x + " " + b.y + "h" + b.w + "v" + b.h + "h" + -b.w + "z";
+    block.style.clipPath = open ? 'path(evenodd,"M0 0H' + w + "V" + h + "H0z" + tut.boxes.map(hole).join("") + '")' : "";
+    tut.open = open;
   }
 
   // Latihan: lapisan gelap melepas sentuhan ke layar di bawahnya; hanya tombol Lewati yang menahan.
@@ -1683,7 +1791,10 @@
     tut.el.remove();
     tut.el = null;
     showUnderTutorial();
-    if (result.shown) writePwaSetting("tutorialSeen", tutorialSeen().filter((x) => x !== id).concat(id));
+    if (result.shown) {
+      writePwaSetting("tutorialSeen", tutorialSeen().filter((x) => x !== id).concat(id));
+      if (readPwaSettings().tutorialOpen === id) writePwaSetting("tutorialOpen", null);
+    }
     done(result);
   }
 
@@ -1691,25 +1802,43 @@
     if (tut.el) closeTutorial({ shown: false });
   }
 
-  // Panel yang baru dibuka (atau tab Tempa yang baru dipilih).
+  // Panel yang baru dibuka, atau tab Pasar yang baru dipilih.
+  const MARKET_LESSONS = { PASAR: "market", JUAL: "sell", APPRAISER: "appraise", TEMPA: "forge", LEBUR: "melt" };
   function showPanelTutorial() {
     if (currentPanel === "warp") showTutorial("warp");
     else if (currentPanel === "quest" && isQuestBoardMode()) showTutorial("quest_board");
-    else if (currentPanel === "market") showTutorial(uiState.marketTab === "TEMPA" ? "forge" : "market");
+    else if (currentPanel === "market") showTutorial(MARKET_LESSONS[uiState.marketTab]);
   }
 
-  // Pelajaran peta milik UI (Naik Level & Stat, sesudah kotak Level up dan kotak quest ditutup). Dipanggil Roaming saat
-  // kendali kembali dan tidak ada pelajaran bernomor lebih kecil. true = tampil.
-  function showMapTutorial() {
-    if (!tut.stats) return false;
-    const mine = tut.stats === Sis.state;
-    tut.stats = null;
-    if (mine) showTutorial("stats");
-    return isTutorialUp();
+  // Pelajaran peta milik UI, dipanggil Roaming saat kendali kembali dan tidak ada pelajaran bernomor lebih kecil:
+  // stats = sesudah kotak Level up dan kotak quest ditutup (atau pelajarannya terputus karena aplikasi ditutup);
+  // pouch = di zona aman, sesudah pelajaran Tas dilihat; equip = ada gear di tas yang bisa dipakai. true = tampil.
+  const MAP_LESSON_READY = {
+    stats: function () {
+      const mine = tut.stats === Sis.state || readPwaSettings().tutorialOpen === "stats";
+      tut.stats = null;
+      return mine && (sisCall("canDoLessonStep", "STAT_SPENT") || sisCall("canDoLessonStep", "SKILL_LEARNED"));
+    },
+    pouch: function () { return tutorialSeen().indexOf("bag") !== -1 && sisCall("isSafeZone") && sisCall("canDoLessonStep", "ITEM_MOVED"); },
+    equip: function () { return sisCall("canDoLessonStep", "GEAR_WORN"); }
+  };
+
+  function showMapTutorial(ids) {
+    return ids.some(function (id) {
+      if (!isTutorialDue(id) || !MAP_LESSON_READY[id]()) return false;
+      if (id === "stats") {
+        const who = getRecruitedChars().filter((c) => c.alive !== false && unspentPoints(c));
+        if (who.length && !who.some((c) => c.id === uiState.charId)) selectCharacter(who[0].id);
+      }
+      showTutorial(id);
+      return isTutorialUp();
+    });
   }
 
   function showUnderTutorial() {
     document.querySelectorAll(".tut-under").forEach((el) => el.classList.remove("tut-under"));
+    tut.cut.forEach((el) => { el.style.clipPath = ""; });
+    tut.cut = [];
   }
 
   function isOnScreen(el) {
@@ -1742,11 +1871,13 @@
   function layoutTutorial() {
     const root = tut.el, host = root.getBoundingClientRect();
     showUnderTutorial();
-    const targets = (tut.def.targets || []).map((q) => document.querySelector(q)).filter((el) => el && isOnScreen(el));
+    const guided = Boolean(tut.def.steps);
+    const targets = guided ? tut.targets : (tut.def.targets || []).map((q) => document.querySelector(q)).filter((el) => el && isOnScreen(el));
     const wrap = root.querySelector(".tut-frames");
     wrap.textContent = "";
-    tut.boxes = targets.map(function (el) {
-      if (el.closest("#sheet-body")) el.scrollIntoView({ block: "nearest" });
+    if (!guided) targets.filter((el) => el.closest("#sheet-body")).forEach((el) => el.scrollIntoView({ block: "nearest" }));
+    // Terpandu: sorotan yang tergulir keluar dari lembarnya tidak digambar dan tidak bisa diketuk.
+    tut.boxes = targets.filter((el) => !guided || tutorialRect(el, host).h > 8).map(function (el) {
       const r = tutorialRect(el, host), pad = 4;
       const x = Math.max(2, r.x - pad), y = Math.max(2, r.y - pad);
       const box = { x: x, y: y, w: Math.min(host.width - 2, r.x + r.w + pad) - x, h: Math.min(host.height - 2, r.y + Math.min(r.h, host.height * TUT_MAX_TALL) + pad) - y };
@@ -1792,7 +1923,14 @@
       if (!best.hit) break;
     }
     text.style.top = best.y + "px";
-    others.forEach((r) => { if (best.over(r.box) > 0) r.el.classList.add("tut-under"); });
+    others.filter((r) => best.over(r.box) > 0).forEach(function (r) {
+      // Terpandu: isi sorotan yang menyambung ke bawah teks dipotong di tepi sorotannya, tanda bahwa bagian itu bisa digulir.
+      const b = tut.def.steps && tut.boxes.find((x) => overlapArea(x, r.box) > 0);
+      if (!b) { r.el.classList.add("tut-under"); return; }
+      const e = r.el.getBoundingClientRect();
+      r.el.style.clipPath = "inset(" + Math.max(0, b.y + host.top - e.top) + "px 0 " + Math.max(0, e.bottom - host.top - b.y - b.h) + "px)";
+      tut.cut.push(r.el);
+    });
   }
 
   function tutorialTexts(host, targets) {
@@ -1861,6 +1999,7 @@
   function applyNewTutorial() {
     writePwaSetting("tutorial", tut.forNewGame);
     if (tut.forNewGame) writePwaSetting("tutorialSeen", []);
+    if (readPwaSettings().tutorialOpen) writePwaSetting("tutorialOpen", null);
   }
 
   // Panduan: semua judul, juga yang belum dilihat; diketuk = teksnya terbuka di bawah judul.
@@ -1902,6 +2041,10 @@
     // Papan ketik: sebelum latihan dimulai tidak ada tombol yang diteruskan ke layar di bawahnya.
     global.addEventListener("keydown", function (ev) {
       if (!tut.el || tut.running) return;
+      if (tut.def.steps && /^(Tab|Space|Enter)$/.test(ev.code)) {
+        const at = document.activeElement;
+        if (ev.code === "Tab" || at.closest(".tut-skip") || (tut.open && tut.targets.some((el) => el.contains(at)))) return;
+      }
       ev.preventDefault();
       ev.stopImmediatePropagation();
       if (!ev.repeat && (ev.code === "Space" || ev.code === "Enter")) tut.tap();
@@ -2330,7 +2473,7 @@
     const cv = document.createElement("canvas");
     cv.width = cv.height = HEX_BOX * k;
     const g = cv.getContext("2d");
-    const font = getComputedStyle(document.documentElement).getPropertyValue("--sans") || "sans-serif";
+    const font = getComputedStyle(document.documentElement).getPropertyValue("--sans").trim() || getComputedStyle(document.body).fontFamily;
     g.scale(k, k);
     g.translate(HEX_BOX / 2, HEX_BOX / 2);
     const path = function (r) {
@@ -2698,7 +2841,7 @@
     currentPanel = name;
     if ($("sheet")) {
       $("sheet").dataset.panel = name;
-      $("sheet").style.animation = ""; // dimatikan showTutorial
+      $("sheet").style.animation = tut.el ? "none" : ""; // selama tutorial panel langsung di tempatnya
     }
     if ($("sheet-body")) $("sheet-body").scrollTop = 0;
     if ($("sheet-title")) $("sheet-title").textContent = panel.dataset.title || name;
@@ -3073,9 +3216,10 @@
 
     const tiles = make("div", "tiles");
     panel.appendChild(tiles);
-    const tile = function (icon, label, onClick, badge) {
+    const tile = function (icon, label, onClick, badge, name) {
       const b = quickMenuButton(tiles, "", onClick);
       b.className = "tile";
+      if (name) b.dataset.tile = name;
       b.appendChild(iconEl(icon, label));
       b.appendChild(make("span", "", label));
       if (badge) b.appendChild(make("span", "badge", String(badge)));
@@ -3083,8 +3227,8 @@
     };
     watchBag();
     const points = getRecruitedChars().reduce((n, c) => n + unspentPoints(c), 0);
-    tile("ui_karakter", "Karakter", function () { openPanel("character"); }, points);
-    tile("ui_tas", "Tas", function () { openPanel("gear"); }, bagWatch.isNew ? "!" : "");
+    tile("ui_karakter", "Karakter", function () { openPanel("character"); }, points, "character");
+    tile("ui_tas", "Tas", function () { openPanel("gear"); }, bagWatch.isNew ? "!" : "", "gear");
     tile("ui_quest", "Quest", function () { openPanel("quest", "VIEW"); });
     tile("ui_codex", "Codex", function () { openPanel("codex"); });
     tile("ui_simpan", "Simpan", function () {
@@ -3841,12 +3985,9 @@
       ulG.appendChild(gradedRow(listRow(gearTitle(g), [gradeText(g.grade) + " · " + gearStatText(g), gearEffectText(g), "→ " + gain], [{
         label: "Lebur",
         onClick: function () {
-          confirmSheet("Lebur " + gearTitle(g) + " (" + gradeText(g.grade) + ") menjadi " + gain + "? Gear ini hilang selamanya.", function (yes) {
-            if (yes) showResult(Sis.meltGear(g.uid), null);
-            updateHUD();
-            // Lembar konfirmasi menggantikan panel Pasar: buka lagi sesudah lembar itu selesai ditutup.
-            Promise.resolve().then(function () { openPanel("market", "LEBUR"); });
-          });
+          askInPanel("Lebur " + gearTitle(g) + " (" + gradeText(g.grade) + ") menjadi " + gain + "? Gear ini hilang selamanya.", "Lebur",
+            function () { showResult(Sis.meltGear(g.uid), null); },
+            function () { openPanel("market", "LEBUR"); });
         }
       }]), g.grade));
     });
@@ -3939,10 +4080,10 @@
       ulG.appendChild(gradedRow(listRow(g.name + (g.reinforce ? " +" + g.reinforce : ""), (g.grade || "-") + " · " + g.slot, [{
         label: "Jual" + (price !== null ? " (" + price + " K)" : ""),
         onClick: function () {
-          if (!confirmAction("Jual " + g.name + "?")) return;
-          const res = Sis.sellGear(g.uid);
-          showResult(res, res && res.ok ? "Terjual " + g.name + " (+" + res.earned + " K)." : null);
-          afterMarketAction();
+          askInPanel("Jual " + g.name + "?", "Jual", function () {
+            const res = Sis.sellGear(g.uid);
+            showResult(res, res && res.ok ? "Terjual " + g.name + " (+" + res.earned + " K)." : null);
+          }, function () { openPanel("market", "JUAL"); });
         }
       }]), g.grade));
     });
@@ -4306,7 +4447,10 @@
     });
     resetPendingStats();
     if (failMsg) toast(failMsg, "warn");
-    else toast("Alokasi stat diterapkan!", "success");
+    else {
+      toast("Alokasi stat diterapkan!", "success");
+      noteLesson("STAT_SPENT");
+    }
     updateHUD();
     renderCharacterPanel();
   }
@@ -4413,6 +4557,7 @@
     const ch = Sis.state.roster[charId];
     const res = quietSisCall("equipGear", charId, gear.uid);
     if (!showResult(res, res && res.ok ? gearTitle(gear) + " dipasang ke " + ch.name + "." : null)) return;
+    noteLesson("GEAR_WORN");
     updateHUD();
     selectCharacter(charId);
     openPanel("character", "GEAR");
@@ -4448,14 +4593,6 @@
     });
   }
 
-  // P0 3.1 (WAJIB): cabang ber-reqFlag yang belum terbuka tidak ditampilkan sama sekali, tanpa tab dan tanpa gembok.
-  // Penolakannya dari Sistem.canLearnSkill (BRANCH_LOCKED); flag dicek juga karena tokoh gugur ditolak lebih awal
-  // dengan kode lain. Cabang yang terkunci level saja tetap tampil redup.
-  function isBranchHidden(data, ch, branch) {
-    const meta = (data.branchMeta[ch.id] && data.branchMeta[ch.id][branch.id]) || {};
-    return Boolean(meta.reqFlag) && !sisCall("hasFlag", meta.reqFlag);
-  }
-
   // D1. Respec: biaya dari Sistem.getRespecCost, eksekusi & syarat dari Sistem.respecCharacter.
   function respecCostText() {
     const cost = sisCall("getRespecCost") || {};
@@ -4465,11 +4602,10 @@
   function respecSelected() {
     const target = Sis.state && Sis.state.roster[uiState.charId];
     if (!target || typeof Sis.respecCharacter !== "function") return;
-    if (!confirmAction("Respec " + target.name + "? " + respecCostText() + ". Semua stat point & SP dikembalikan.")) return;
-    // Berhasil: Sistem memberi toast sendiri. Gagal: tampilkan pesannya.
-    showResult(Sis.respecCharacter(target.id), null);
-    updateHUD();
-    renderCharacterPanel();
+    askInPanel("Respec " + target.name + "? " + respecCostText() + ". Semua stat point & SP dikembalikan.", "Respec", function () {
+      // Berhasil: Sistem memberi toast sendiri. Gagal: tampilkan pesannya.
+      showResult(Sis.respecCharacter(target.id), null);
+    }, function () { openPanel("character", "SKILL"); });
   }
 
   function getSkillLvOf(ch, skillId) {
@@ -4498,7 +4634,8 @@
     learnBtn.textContent = "Pelajari";
 
     const data = getSkillData();
-    const branches = data ? getBranchesForChar(data, ch.id).filter((br) => !isBranchHidden(data, ch, br)) : [];
+    // P0 3.1 (WAJIB): cabang yang terkunci (flag cerita atau level) tidak ditampilkan sama sekali, tanpa tab dan gembok.
+    const branches = data ? getBranchesForChar(data, ch.id).filter((br) => sisCall("isSkillBranchOpen", ch.id, br.id)) : [];
     if (!branches.length) {
       det.textContent = data ? ch.name + " belum punya teknik." : "Data skill resmi (AeternaData) tidak dimuat.";
       return;
@@ -4507,6 +4644,7 @@
     const branch = branches.find((b) => b.id === uiState.skillBranchId);
     if (branch.nodes.indexOf(uiState.selectedSkillId) === -1) uiState.selectedSkillId = null;
 
+    const checkOf = (sid) => sisCall("canLearnSkill", ch.id, sid) || { ok: false, reason: "Sistem belum mendukung belajar skill." };
     branches.forEach((br) => {
       const b = quickMenuButton(brWrap, br.name, function () {
         uiState.skillBranchId = br.id;
@@ -4514,9 +4652,9 @@
       });
       b.className = br === branch ? "on" : "";
       b.dataset.branch = br.id;
+      if (br.nodes.some((sid) => checkOf(sid).ok)) b.dataset.can = "1";
     });
 
-    const checkOf = (sid) => sisCall("canLearnSkill", ch.id, sid) || { ok: false, reason: "Sistem belum mendukung belajar skill." };
     branch.nodes.forEach((sid) => {
       const sk = data.skills[sid];
       const lv = getSkillLvOf(ch, sid);
@@ -4528,6 +4666,7 @@
       });
       b.className = "node" + (lv > 0 ? " learned" : "") + (locked ? " locked" : "") + (uiState.selectedSkillId === sid ? " sel" : "");
       b.dataset.skill = sid;
+      if (chk.ok) b.dataset.can = "1";
       b.appendChild(iconEl(sid, sk.name));
       b.appendChild(make("span", "", sk.name));
       if (locked) b.appendChild(make("small", "", chk.reason));
@@ -4597,6 +4736,7 @@
     const res = sis.learnOrUpgradeSkill(ch.id, skillId);
     if (res && res.ok) {
       toast(data.skills[skillId].name + " kini Lv " + res.level + ".", "success");
+      noteLesson("SKILL_LEARNED");
     } else {
       toast((res && (res.message || res.reason)) || "Skill tidak bisa dipelajari.", "warn");
     }
@@ -4674,6 +4814,8 @@
     $("bag-info").textContent = "Slot gear " + bag.gear.used + "/" + bag.gear.limit + (bag.gear.over ? " (melebihi batas)" : "")
       + (safe ? "" : " · Pindah tas/pouch hanya di zona aman");
 
+    const wearable = sisCall("getWearableGear");
+    const movable = (id) => items[id].pouchGroup === "potion" && ["TO_POUCH", "TO_BAG"].some((dir) => sisCall("canTransferConsumable", id, 1, dir).ok);
     const shown = entries.filter((e) => uiState.bagFilter === "ALL" || e.kind === uiState.bagFilter);
     const grid = $("gear-bag");
     if (!shown.length) addNote(grid, "Kosong.");
@@ -4681,6 +4823,9 @@
       const b = quickMenuButton(grid, "", function () { pick(e.key); });
       b.className = "slot" + (e.gear ? " " + gradeClass(e.gear) : "") + (e.key === uiState.bagSel ? " sel" : "");
       b.dataset.key = e.key;
+      // Penanda pelajaran terpandu: ramuan yang bisa dipindah dan gear yang bisa dipakai, menurut Sistem.
+      if (e.gear && wearable.indexOf(e.gear.uid) !== -1) b.dataset.wear = "1";
+      if (e.kind === "ITEM" && movable(e.data.id)) b.dataset.potion = "1";
       b.setAttribute("aria-label", e.name + (e.qty !== undefined ? " x" + e.qty : ""));
       b.appendChild(iconEl(e.icon, e.relic ? "?" : e.name));
       if (e.qty !== undefined) b.appendChild(make("span", "qty", String(e.qty)));
@@ -4700,10 +4845,16 @@
     const row = make("div", "row");
     const discard = function (text, ref) {
       quickMenuButton(row, "Buang", function () {
-        if (!confirmAction(text)) return;
-        const res = sisCall("discardItem", ref);
-        showResult(res, res && res.ok ? e.name + " dibuang." : null);
-        afterBagAction();
+        const filter = uiState.bagFilter;
+        askInPanel(text, "Buang", function () {
+          const res = sisCall("discardItem", ref);
+          showResult(res, res && res.ok ? e.name + " dibuang." : null);
+        }, function () {
+          openPanel("gear");
+          uiState.bagFilter = filter;
+          uiState.bagSel = e.key;
+          renderGearPanel();
+        });
       }, "danger").disabled = ref.kind === "consumable" && e.qty <= 0;
     };
 
@@ -4716,7 +4867,7 @@
       const fx = gearEffectText(g);
       if (fx) box.appendChild(make("div", "fx", "Efek: " + fx));
       if (named && named.desc) addNote(box, named.desc);
-      quickMenuButton(row, "Pakai", function () { useGear(g); }, "primary");
+      quickMenuButton(row, "Pakai", function () { useGear(g); }, "primary").dataset.use = "1";
       discard("Buang " + e.name + "? Gear akan hilang.", { kind: "gear", uid: g.uid });
     } else if (e.relic) {
       addNote(box, "Belum dinilai · Minimal " + gradeText(e.relic.minGrade) + ". Nilai di Pasar.");
@@ -4730,10 +4881,12 @@
       if (def.desc) box.appendChild(make("div", "", def.desc));
       addNote(box, "Tas " + e.qty + "/" + e.data.limit + (e.data.over ? " (melebihi batas)" : "") + " · Pouch " + inPouch);
       const move = function (label, dir, disabled) {
-        quickMenuButton(row, label, function () {
-          showResult(sisCall("transferConsumable", id, 1, dir), null);
+        const b = quickMenuButton(row, label, function () {
+          if (showResult(sisCall("transferConsumable", id, 1, dir), null)) noteLesson("ITEM_MOVED");
           afterBagAction();
-        }).disabled = disabled;
+        });
+        b.disabled = disabled;
+        if (sisCall("canTransferConsumable", id, 1, dir).ok) b.dataset.move = dir;
       };
       move("Ke pouch", "TO_POUCH", !safe || e.qty <= 0);
       move("Ke tas", "TO_BAG", !safe || inPouch <= 0);
@@ -4798,6 +4951,8 @@
     if ($("btn-settings-title")) $("btn-settings-title").hidden = !st || currentScreen === "TITLE";
     renderVisualFxOption();
     renderMoveOption();
+    refreshJoyRest();
+    applyJoystick();
     renderSoundOption();
   }
 
@@ -4817,7 +4972,6 @@
     ["bgm", "sfx"].forEach(function (k) {
       const pct = Math.round(v[k] * 100);
       $("opt-" + k).value = pct;
-      // Angka = volume sebenarnya (bawaan 45% di luar langkah 10%, geserannya membulat).
       $("opt-" + k + "-val").textContent = pct + "%";
     });
     $("opt-mute").checked = A.isMuted();
@@ -4874,7 +5028,19 @@
 
   // Gambar tempat istirahat joystick hanya ada di mode Joystick.
   function refreshJoyRest() {
-    if ($("joy-rest")) $("joy-rest").hidden = readPwaSettings().moveControl === "TAP";
+    const tap = readPwaSettings().moveControl === "TAP";
+    document.querySelectorAll(".joy-base").forEach((el) => { el.hidden = tap; });
+  }
+
+  // Sisi dan ukuran joystick (P0 8.6): tombol Periksa di sisi seberang. Berlaku seketika di peta dan pratinjaunya.
+  const JOY_SCALE = { S: 0.8, M: 1, L: 1.3 };
+  function applyJoystick() {
+    const s = readPwaSettings(), root = document.documentElement;
+    const side = s.joySide === "RIGHT" ? "RIGHT" : "LEFT", size = JOY_SCALE[s.joySize] ? s.joySize : "M";
+    root.dataset.joySide = side;
+    root.style.setProperty("--joy", String(JOY_SCALE[size]));
+    document.querySelectorAll("#opt-joy-side [data-side]").forEach((b) => b.classList.toggle("on", b.dataset.side === side));
+    document.querySelectorAll("#opt-joy-size [data-size]").forEach((b) => b.classList.toggle("on", b.dataset.size === size));
   }
 
   function renderMoveOption() {
@@ -5276,6 +5442,18 @@
       });
     }
 
+    // Settings: Sisi dan ukuran joystick
+    if ($("opt-joy-row")) {
+      $("opt-joy-row").addEventListener("click", function (ev) {
+        const b = ev.target.closest("button");
+        if (!b) return;
+        playClick();
+        if (b.dataset.side) writePwaSetting("joySide", b.dataset.side);
+        else writePwaSetting("joySize", b.dataset.size);
+        applyJoystick();
+      });
+    }
+
     // Settings & Cadangan Save
     if ($("opt-autotiming")) {
       $("opt-autotiming").addEventListener("change", function (ev) {
@@ -5377,6 +5555,7 @@
     bindTitle();
     bindTutorial();
     bindCover();
+    applyJoystick();
     // Boot: state masih null; layar judul hanya membaca save (K1).
     updateHUD();
     shutGate();
