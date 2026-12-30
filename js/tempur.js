@@ -2078,7 +2078,7 @@
     // masuk walau tas penuh (always, dibaca Sistem.applyBattleResult).
     const relicPct = numOr(getClassMult(enemy.tier).relicDropPct, 0);
     if (relicPct > 0 && trueRandom() * 100 < relicPct) {
-      B.drops.push({ type: "unappraised", zone: B.zone, minGrade: "UNCOMMON", name: "Relik Belum Dinilai", always: enemy.tier === "MINI_BOSS" });
+      B.drops.push({ type: "unappraised", zone: B.zone, minGrade: "UNCOMMON", name: "Relik Samar Lembah Batu", always: enemy.tier === "MINI_BOSS" });
     }
   }
 
@@ -2808,7 +2808,8 @@
       B.submenu = "ROOT";
       setLog("Giliran " + u.name + " (HP " + u.hp + "/" + u.maxHp + " · FP " + u.fp + "/" + u.maxFp + ")");
       renderActions();
-      if (u.id === "sora") soraTurnLesson();
+      const lesson = u.id === "sora" && soraTurnLesson();
+      if (!lesson && B.elActions.querySelector(".a-assist") && tutorialDue("support")) showLesson("support", function () { return []; });
     } else {
       B.phase = "ANIMATING";
       renderActions();
@@ -3376,6 +3377,7 @@
     return e.alive && e.maxBreak > 0 && !isBreakImmune(e);
   }
 
+  // true = satu pelajaran tampil.
   function soraTurnLesson() {
     B.soraTurns++;
     const later = tutorFights.later;
@@ -3387,6 +3389,7 @@
         return foe ? [unitSpot(foe, 20)] : [];
       });
     }
+    return B.tutorHold;
   }
 
   // ---- Latihan menangkis (P0 5.9g C) ----
@@ -4705,7 +4708,7 @@
       add("low", "Kuda-kuda", "ghost", open("STANCE"), false, "", { icon: "ui_" + String((u && u.stance) || "BALANCED").toLowerCase() });
     }
     if (B.supportGaugeOn && B.supportGauge >= 100 && !B.isolated1v1 && B.assists.length > 0) {
-      add("low", "Bantuan", "primary", open("ASSIST"));
+      add("low", "Bantuan", "primary", open("ASSIST")).classList.add("a-assist");
     }
     add("low", "Kabur", "ghost", function () { doFlee(u); }, !canFleeBattle(), "", { icon: "ui_kabur" });
   }

@@ -25,7 +25,7 @@
   --g-common:#C3D2DC; --g-uncommon:#7BDB9A; --g-rare:#6FA8FF; --g-epic:#C79BFF;
   --g-unique:#FFB870; --g-master:#FF8E8E; --g-legend:#FFD95A; --g-myth:#FF9BE6;
 
-  --r:3px;
+  --r:3px; --joy:1;
   --serif:"Marcellus",Georgia,serif;
   --sans:"Nunito Sans",system-ui,sans-serif;
   --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
@@ -136,21 +136,26 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
   font-size:14px;line-height:1.2;text-align:center}
 #roam-place b{display:block;font-family:var(--serif);font-weight:400;font-size:18px;line-height:1.1}#roam-place span{color:var(--muted)}
 #screen-roaming{overflow:hidden;touch-action:none}
-#roaming-controls{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;
-  padding:12px 14px calc(var(--sb) + 18px);pointer-events:none}
+#roaming-controls{position:absolute;left:0;right:0;bottom:0;padding:12px 14px calc(var(--sb) + 18px);pointer-events:none}
+/* Joystick di satu sisi, tombol Periksa di seberangnya (Pengaturan joySide; ukuran joySize = --joy). Juga pratinjaunya. */
+.joy-row{display:flex;justify-content:space-between;align-items:flex-end}
+[data-joy-side=RIGHT] .joy-row{flex-direction:row-reverse}
 #roaming-controls .actions{margin-left:auto;pointer-events:auto}
+[data-joy-side=RIGHT] #roaming-controls .actions{margin:0 auto 0 0}
+#joy-preview{margin-top:8px;padding:8px 14px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--well)}
+.joy-act{display:grid;place-items:center;width:98px;height:98px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:600}
 /* Tombol Periksa bulat: tulisannya mengikuti benda di depan pemain, redup bila tidak ada */
 #btn-roam-act{display:grid;place-items:center;width:98px;height:98px;padding:7px;border-radius:50%;font-size:14px;line-height:1.12;
   letter-spacing:0;text-align:center;text-wrap:balance;touch-action:none}
 #btn-roam-act:disabled{opacity:.5;border:1px solid var(--line-soft);background:rgba(8,26,48,.6);color:var(--muted)}
 /* Tempat istirahat joystick (hanya gambar). Hilang selama joystick mengambang dipakai. */
-#joy-rest{position:relative;width:98px;height:98px;border:2px solid var(--line-soft);border-radius:50%;background:rgba(8,26,48,.35);opacity:.6}
-#joy-rest i{position:absolute;left:27px;top:27px;width:40px;height:40px;border:1px solid var(--line-soft);border-radius:50%;background:var(--cell-on)}
+.joy-base{position:relative;flex:none;width:calc(98px*var(--joy));height:calc(98px*var(--joy));border:2px solid var(--line-soft);border-radius:50%;background:rgba(8,26,48,.35);opacity:.6}
+.joy-base i{position:absolute;inset:0;margin:auto;width:calc(40px*var(--joy));height:calc(40px*var(--joy));border:1px solid var(--line-soft);border-radius:50%;background:var(--cell-on)}
 #screen-roaming:has(#joystick:not([hidden])) #joy-rest{visibility:hidden}
 /* Joystick mengambang: hanya gambar, sentuhan tetap milik peta */
-#joystick{position:absolute;z-index:3;width:104px;height:104px;margin:-52px 0 0 -52px;border:2px solid var(--line-soft);
+#joystick{position:absolute;z-index:3;width:calc(104px*var(--joy));height:calc(104px*var(--joy));margin:calc(-52px*var(--joy)) 0 0 calc(-52px*var(--joy));border:2px solid var(--line-soft);
   border-radius:50%;background:rgba(8,26,48,.45);pointer-events:none}
-#joystick i{position:absolute;left:28px;top:28px;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;
+#joystick i{position:absolute;inset:0;margin:auto;width:calc(44px*var(--joy));height:calc(44px*var(--joy));border:1px solid var(--line);border-radius:50%;
   background:var(--accent-dim)}
 
 /* Tempur (P0 5.9c): urutan giliran dan log mengambang di atas arena, panel regu dan tombol di bawah */
@@ -325,7 +330,14 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
   padding:16px 16px calc(var(--sb) + 14px);background:var(--panel);border-top:1px solid var(--line);box-shadow:var(--glow)}
 #story-speaker{color:var(--accent);font-family:var(--serif);font-weight:400;font-size:20px;line-height:1.25}
 #story-text{margin:0;font-size:17px;line-height:1.55}
-#story-choices{display:flex;flex-direction:column;gap:8px}#story-choices:empty{display:none}
+/* Pilihan: di tengah layar, latar dan potret digelapkan 60%, kotak dialog disembunyikan (P0 3.5) */
+#story-choices{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;gap:10px;overflow-y:auto;
+  padding:calc(var(--st) + 20px) 24px calc(var(--sb) + 20px);background:rgba(0,0,0,.6)}
+#story-choices:empty{display:none}
+#story-choices>:first-child{margin-top:auto}#story-choices>:last-child{margin-bottom:auto}
+#story-choices .btn{flex:none;min-height:54px;background:var(--panel-solid)}
+#story-choices p{margin-bottom:6px;font-size:17px;line-height:1.5;text-align:center;text-wrap:balance;white-space:pre-line;text-shadow:0 1px 6px #04101c}
+#screen-story:has(#story-choices:not(:empty)) #story-box{visibility:hidden}
 #story-next{align-self:flex-end;min-width:110px}
 /* Layar notice: latar gelapnya tetap dari cerita_engine.js; hanya warna emasnya yang diganti */
 #story-notice{color:var(--text)!important}
@@ -631,6 +643,11 @@ textarea{width:100%;padding:10px;border:1px solid var(--line-soft);border-radius
 .tut-text small[data-fail]{color:var(--warn);font-weight:700}
 .tut-text.tight h2{font-size:28px}.tut-text.tight.side h2{font-size:25px;line-height:33px}.tut-text.tight.side p{line-height:1.28}.tut-text.tight .tut-rule{margin:8px auto}
 .tut-text.tight p{font-size:16px;line-height:1.35}.tut-text.tight small{min-height:18px;margin-top:2px;line-height:18px}
+/* Pelajaran terpandu: hanya lubang di .tut-block (bagian tersorot) dan tombol Lewati yang menerima sentuhan */
+#tutorial.guide{pointer-events:none;cursor:default}
+.tut-block{position:absolute;inset:0;pointer-events:auto;touch-action:none}
+.tut-text p+p{margin-top:8px}
+#tutorial.guide .tut-skip{position:static;display:flex;align-items:center;justify-content:center;margin-top:10px!important;opacity:1}
 .tut-skip{position:absolute;top:calc(var(--st) + 6px);right:8px;pointer-events:auto;min-width:88px;min-height:48px;padding:4px 12px;opacity:.8}
 .tut-skip.hot{opacity:1;background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .tut-under{visibility:hidden!important}

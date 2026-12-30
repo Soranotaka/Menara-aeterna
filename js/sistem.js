@@ -897,7 +897,10 @@
       }
     });
     base.inventory.gearBag.forEach((g) => { stripName(g); officialName(g); });
-    base.inventory.unappraised.forEach(stripName);
+    base.inventory.unappraised.forEach((u) => {
+      stripName(u);
+      if (OLD_RELIC_NAMES.includes(u.name)) u.name = RELIC_NAME;
+    });
 
     return base;
   }
@@ -1669,6 +1672,22 @@
     return { ok: true, stats: deepClone(c.stats), statPoints: c.statPoints };
   }
 
+  // Kunci cabang skill (reqFlag, lalu reqLv); null = terbuka.
+  function branchLockReason(st, c, br) {
+    if (br && br.reqFlag && !st.flags[br.reqFlag]) return "Cabang " + br.name + " terkunci hingga syarat cerita (" + br.reqFlag + ") aktif.";
+    if (br && br.reqLv && c.lv < br.reqLv) return "Cabang " + br.name + " terbuka mulai Level " + br.reqLv + ".";
+    return null;
+  }
+
+  // Cabang skill tokoh ini sudah terbuka? Yang terkunci tidak ditampilkan sama sekali (P0 3.1). Hanya membaca.
+  function isSkillBranchOpen(charId, branchId) {
+    const st = ensureState();
+    const c = st && st.roster[charId];
+    if (!c) return false;
+    const branches = (getData().SKILL_BRANCHES || {})[charId] || {};
+    return !branchLockReason(st, c, branches[branchId]);
+  }
+
   // Urutan cek wajib (PE-3a D1, Bab 3.2): (1) karakter direkrut & hidup; (2) kunci cabang SKILL_BRANCHES
   // (reqFlag, reqLv); (3) syarat node (req.lv, req.zone, req.flag, req.node) lalu level maksimal; (4) SP.
   // Alasan penolakan = syarat pertama yang gagal. Hanya membaca.
@@ -1686,15 +1705,8 @@
 
     // (2) Kunci cabang
     const branches = (D.SKILL_BRANCHES && D.SKILL_BRANCHES[charId]) || {};
-    const br = sk.branch ? branches[sk.branch] : null;
-    if (br) {
-      if (br.reqFlag && !st.flags[br.reqFlag]) {
-        return { ok: false, code: "BRANCH_LOCKED", reason: "Cabang " + br.name + " terkunci hingga syarat cerita (" + br.reqFlag + ") aktif." };
-      }
-      if (br.reqLv && c.lv < br.reqLv) {
-        return { ok: false, code: "BRANCH_LOCKED", reason: "Cabang " + br.name + " terbuka mulai Level " + br.reqLv + "." };
-      }
-    }
+    const lock = branchLockReason(st, c, sk.branch ? branches[sk.branch] : null);
+    if (lock) return { ok: false, code: "BRANCH_LOCKED", reason: lock };
 
     // (3) Syarat node & level maksimal
     const req = sk.req || {};
@@ -2357,6 +2369,20 @@
   // Pindah konsumabel antara tas dan pouch. direction: "TO_POUCH" | "TO_BAG". Hanya di zona aman.
   // Semua-atau-tidak-sama-sekali: ditolak bila jumlah tidak cukup atau tidak muat (batas pouch / batas tas).
   function transferConsumable(itemId, qty, direction) {
+    const check = canTransferConsumable(itemId, qty, direction);
+    if (!check.ok) return check;
+    const inv = ensureState().inventory;
+    const from = check.direction === "TO_BAG" ? inv.pouch : inv.bag;
+    const to = check.direction === "TO_BAG" ? inv.bag : inv.pouch;
+    from[itemId] = Math.floor(Number(from[itemId])) - check.count;
+    to[itemId] = Math.max(0, Math.floor(Number(to[itemId]) || 0)) + check.count;
+    save();
+    refreshHUD();
+    return { ok: true, moved: check.count, direction: check.direction };
+  }
+
+  // Syarat transferConsumable: { ok, count, direction } atau penolakannya. Hanya membaca.
+  function canTransferConsumable(itemId, qty, direction) {
     const st = ensureState();
     if (!st) return noActiveRun();
     const D = getData();
@@ -2378,11 +2404,7 @@
       if (inBag + count > limits.perConsumable) {
         return { ok: false, message: "Tas penuh: " + item.name + " " + inBag + "/" + limits.perConsumable + "." };
       }
-      p[itemId] = have - count;
-      s[itemId] = inBag + count;
-      save();
-      refreshHUD();
-      return { ok: true, moved: count, direction: dir };
+      return { ok: true, count, direction: dir };
     }
 
     // TO_POUCH
@@ -2392,11 +2414,28 @@
     if (count > space) {
       return { ok: false, message: "Pouch tidak muat (sisa ruang " + space + ")." };
     }
-    s[itemId] = have - count;
-    p[itemId] = (p[itemId] || 0) + count;
-    save();
-    refreshHUD();
-    return { ok: true, moved: count, direction: dir };
+    return { ok: true, count, direction: dir };
+  }
+
+  // Langkah pelajaran terpandu (AeternaData.TUTORIALS steps[].until) masih mungkin dikerjakan sekarang? Langkah yang
+  // hanya membuka panel atau tab selalu mungkin. Hanya membaca.
+  function canDoLessonStep(until) {
+    const st = ensureState();
+    if (!st) return false;
+    if (until === "STAT_SPENT") return getPartyCandidates().some((cid) => st.roster[cid].statPoints > 0);
+    if (until === "SKILL_LEARNED") return getPartyCandidates().some(hasLearnableSkill);
+    if (until === "ITEM_PICKED" || until === "ITEM_MOVED") {
+      const items = getData().CONSUMABLES;
+      return Object.keys(items).some((id) => items[id].pouchGroup === "potion" &&
+        (canTransferConsumable(id, 1, "TO_POUCH").ok || canTransferConsumable(id, 1, "TO_BAG").ok));
+    }
+    if (until === "GEAR_PICKED" || until === "GEAR_WORN") return getWearableGear().length > 0;
+    return true;
+  }
+
+  function hasLearnableSkill(charId) {
+    const S = getData().SKILLS;
+    return Object.keys(S).some((sid) => S[sid].owner === charId && canLearnSkill(charId, sid).ok);
   }
 
   // Menyentuh Safe Spot: checkpoint peta ini aktif (mapId, spawn), lalu pouch diisi ulang dari tas.
@@ -2496,10 +2535,23 @@
 
   // Penolakan Pasar/Tempa untuk senjata yang jenisnya belum dipakai siapa pun, atau null bila boleh.
   // Slot dan jenis kosong mengikuti createGearItem (weapon, sword).
-  function rejectWeaponType(slot, subtype) {
+  function checkWeaponType(slot, subtype) {
     if ((slot || "weapon") !== "weapon" || getUsableWeaponTypes().includes(subtype || "sword")) return null;
-    playSfx("fail");
     return { ok: false, message: "Belum ada anggota yang memakai " + weaponTypeName(subtype) + "." };
+  }
+
+  function rejectWeaponType(slot, subtype) {
+    const bad = checkWeaponType(slot, subtype);
+    if (bad) playSfx("fail");
+    return bad;
+  }
+
+  // uid gear di tas yang bisa dipasang ke sedikitnya satu tokoh yang ikut. Hanya membaca.
+  function getWearableGear() {
+    const st = ensureState();
+    if (!st) return [];
+    const who = getPartyCandidates();
+    return st.inventory.gearBag.filter((g) => who.some((cid) => canEquip(cid, g).ok)).map((g) => g.uid);
   }
 
   function equipGear(charId, gearUid) {
@@ -2859,6 +2911,8 @@
         return { ok: false, message: "Gear grade ini tidak dijual di Pasar (hanya lewat Tempa, hadiah bos, atau hadiah quest)." };
       }
       if (z < (gInfo.minZone || 1)) return { ok: false, message: "Grade " + gKey + " baru tersedia mulai Zona " + gInfo.minZone + "." };
+      const badType = checkWeaponType(r.slot, r.subtype);
+      if (badType) return badType;
       const unit = gInfo.shopPriceMult * z;
       const space = Math.max(0, getBagLimits().gearSlots - getGearSlotsUsed(st));
       const byCoins = unit > 0 ? Math.floor(coins / unit) : space;
@@ -3106,7 +3160,8 @@
   /* --------------------------------------------------------------------------
    * Appraisal (relik belum dinilai — Pasar Umum vs Jinpei Z2 L16+)
    * -------------------------------------------------------------------------- */
-  const RELIC_NAME = "Relik Belum Dinilai";
+  const RELIC_NAME = "Relik Samar Lembah Batu";
+  const OLD_RELIC_NAMES = ["Relik Belum Dinilai", "Relik [Belum Dinilai]"]; // save lama, diganti saat dimuat
   function addUnappraised(zone, minGrade, customName) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -5594,6 +5649,10 @@
     expToNextLevel,
     allocateStat,
     canLearnSkill,
+    isSkillBranchOpen,
+    canDoLessonStep,
+    canTransferConsumable,
+    getWearableGear,
     learnOrUpgradeSkill,
     getSkillPower,
     getSkillInfo,

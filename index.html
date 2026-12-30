@@ -69,8 +69,8 @@
         <div class="bar danger" title="Danger Gauge"><i id="danger-fill"></i></div>
         <p id="roam-place"><b></b><span></span></p>
       </div>
-      <div id="roaming-controls">
-        <div id="joy-rest" aria-hidden="true"><i></i></div>
+      <div id="roaming-controls" class="joy-row">
+        <div id="joy-rest" class="joy-base" aria-hidden="true"><i></i></div>
         <div class="actions">
           <button id="btn-roam-act" class="btn primary">Periksa</button>
         </div>
@@ -94,9 +94,9 @@
       <div id="story-box">
         <strong id="story-speaker"></strong>
         <p id="story-text"></p>
-        <div id="story-choices"></div>
         <button id="story-next" class="btn ghost">Lanjut</button>
       </div>
+      <div id="story-choices"></div>
     </section>
 
     <section id="screen-menu" class="screen" aria-label="Menu">
@@ -245,10 +245,24 @@
             </div>
             <small>Joystick: tahan dan geser di peta. Ketuk tujuan: ketuk tempat atau benda untuk berjalan ke sana.</small>
           </div>
+          <div class="switch wide" id="opt-joy-row">
+            <span>Joystick</span>
+            <div id="opt-joy-side" class="seg" role="group" aria-label="Sisi joystick">
+              <button type="button" data-side="LEFT">Kiri</button>
+              <button type="button" data-side="RIGHT">Kanan</button>
+            </div>
+            <div id="opt-joy-size" class="seg" role="group" aria-label="Ukuran joystick">
+              <button type="button" data-size="S">Kecil</button>
+              <button type="button" data-size="M">Sedang</button>
+              <button type="button" data-size="L">Besar</button>
+            </div>
+            <div class="joy-row" id="joy-preview" aria-hidden="true"><div class="joy-base"><i></i></div><div class="joy-act">Periksa</div></div>
+            <small>Tombol Periksa selalu di sisi seberangnya.</small>
+          </div>
           <div class="switch wide" id="opt-sound-row" role="group" aria-label="Suara">
             <span>Suara</span>
             <label class="vol">Musik <output id="opt-bgm-val"></output>
-              <input type="range" id="opt-bgm" min="0" max="100" step="10">
+              <input type="range" id="opt-bgm" min="0" max="100" step="5">
             </label>
             <label class="vol">Efek suara <output id="opt-sfx-val"></output>
               <input type="range" id="opt-sfx" min="0" max="100" step="10">

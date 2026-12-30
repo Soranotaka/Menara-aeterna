@@ -175,8 +175,11 @@
     "windyMult": { "amb_wind": 1.8, "amb_birds": 0.5 }
   },
   // Tutorial (P0 5.9g), berurutan: nomor kecil lebih dulu. lines = satu teks per kalimat; linesTap = Cara gerak
-  // "Ketuk tujuan"; linesNoAid = Bantuan tangkis mati. keys = kata kunci berwarna. targets = elemen yang disorot (tokoh di
-  // kanvas dikirim pemanggil). tap, skip, fails: hanya latihan menangkis.
+  // "Ketuk tujuan"; linesNoAid = Bantuan tangkis mati. keys = kata kunci berwarna. targets = elemen yang disorot (tokoh dan
+  // bangunan di kanvas dikirim pemanggil). tap, skip, fails: latihan menangkis dan pelajaran terpandu.
+  // steps = pelajaran terpandu: { text, target, until }. target = pemilih CSS, atau daftar pemilih (yang pertama ada di
+  // layar dipakai); hanya bagian itu yang bisa diketuk. until: PANEL:<nama>, TAB:<tab>, ITEM_PICKED, ITEM_MOVED,
+  // GEAR_PICKED, GEAR_WORN, STAT_SPENT, SKILL_LEARNED (mungkin tidaknya: Sistem.canDoLessonStep).
   "TUTORIALS": [
     {
       "id": "move", "title": "Gerak & Interaksi", "textAt": "TOP",
@@ -207,10 +210,22 @@
       "targets": ["#battle-actions .a-skill"]
     },
     {
-      "id": "stats", "title": "Naik Level & Stat", "textAt": "MIDDLE",
-      "lines": ["Setelah naik level, ada poin stat dan SP untuk skill.", "Kamu bisa membaginya lewat Menu, bagian Karakter."],
-      "keys": ["poin stat", "SP", "Menu", "Karakter"],
-      "targets": ["#btn-hud-menu"]
+      "id": "stats", "title": "Poin Stat & Skill", "textAt": "MIDDLE",
+      "lines": ["Naik level memberimu poin stat dan SP.", "Kamu bisa membagi poin stat dan memakai SP untuk mempelajari skill."],
+      "keys": ["Naik level", "poin stat", "SP", "skill"],
+      "skip": "Lewati",
+      "steps": [
+        { "text": "Ketuk tombol Menu untuk mulai mengatur status dan skill.", "until": "PANEL:quickmenu",
+          "target": "#btn-hud-menu" },
+        { "text": "Ketuk Karakter untuk melihat status dan skill tokohmu.", "until": "PANEL:character",
+          "target": "#panel-quickmenu [data-tile=character]" },
+        { "text": "Di tab Status, bagikan satu poin ke stat mana pun yang kamu inginkan.", "until": "STAT_SPENT",
+          "target": ["#stat-alloc>.row:has(#btn-stat-apply:not(:disabled))", "#stat-rows:has(button:not(:disabled))", "#char-picker"] },
+        { "text": "Sekarang buka tab Skill untuk melihat daftar skill.", "until": "TAB:SKILL",
+          "target": "#char-tabs [data-tab=SKILL]" },
+        { "text": "Pilih lalu pelajari satu skill mana pun yang kamu mau.", "until": "SKILL_LEARNED",
+          "target": ["#skill-tree:has([data-can]), #btn-skill-learn:not(:disabled)", "#skill-branches:has([data-can])", "#char-picker"] }
+      ]
     },
     {
       "id": "bag", "title": "Tas & Pouch", "textAt": "MIDDLE",
@@ -225,15 +240,15 @@
       "targets": ["#quest-list li:not(.muted)"]
     },
     {
-      "id": "market", "title": "Pasar & Gear", "textAt": "MIDDLE",
-      "lines": ["Di tab Pasar, kamu bisa beli dan jual barang, serta menilai gear yang belum dinilai."],
-      "keys": ["beli", "jual", "menilai gear"],
-      "targets": ["#market-tabs [data-tab=PASAR]", "#market-tabs [data-tab=JUAL]", "#market-tabs [data-tab=APPRAISER]"]
+      "id": "market", "title": "Membeli di Pasar", "textAt": "MIDDLE",
+      "lines": ["Di tab Beli, kamu bisa membeli ramuan, obat, dan barang kebangkitan.", "Pasar juga menjual gear sampai Uncommon."],
+      "keys": ["Beli", "ramuan", "obat", "barang kebangkitan", "gear", "Uncommon"],
+      "targets": ["#market-tabs [data-tab=PASAR]", "#market-body .list li:not(.muted)"]
     },
     {
       "id": "forge", "title": "Menempa Gear", "textAt": "BOTTOM",
-      "lines": ["Kamu bisa menempa dan memperkuat gear memakai bahan dan koin.", "Tempa gear hanya ada di kota."],
-      "keys": ["bahan dan koin", "kota"],
+      "lines": ["Kamu bisa menempa dan memperkuat gear memakai bahan dan koin.", "Gear Rare hasil tempa mendapat 1 efek acak.", "Tempa gear hanya ada di kota."],
+      "keys": ["Gear Rare", "1 efek acak", "gear", "bahan", "koin", "kota"],
       "targets": ["#market-body .list li:not(.muted)"]
     },
     {
@@ -241,6 +256,67 @@
       "lines": ["Pilih tujuan untuk pindah cepat ke kota atau desa ber-warp yang sudah pernah kamu buka."],
       "keys": ["Pilih tujuan", "sudah pernah kamu buka"],
       "targets": ["#panel-warp .list"]
+    },
+    {
+      "id": "facility", "title": "Layanan Bangunan", "textAt": "BOTTOM",
+      "lines": ["Periksa bangunannya untuk membuka layanan.", "Kamu juga bisa mengajak bicara Pedagang dan Pandai Besi."],
+      "keys": ["bangunannya", "layanan", "Pedagang", "Pandai Besi"]
+    },
+    {
+      "id": "pouch", "title": "Atur Isi Pouch", "textAt": "MIDDLE",
+      "lines": ["Hanya isi pouch yang bisa kamu pakai saat tempur.", "Pindahkan barang antara pouch dan tas di kota dan desa."],
+      "keys": ["pouch", "tas", "kota", "desa"],
+      "skip": "Lewati",
+      "steps": [
+        { "text": "Ketuk Menu untuk mulai mengatur isi pouch.", "until": "PANEL:quickmenu",
+          "target": "#btn-hud-menu" },
+        { "text": "Ketuk Tas untuk melihat barang di tas dan pouch.", "until": "PANEL:gear",
+          "target": "#panel-quickmenu [data-tile=gear]" },
+        { "text": "Pilih satu ramuan mana pun yang ingin kamu pindahkan.", "until": "ITEM_PICKED",
+          "target": "#gear-bag [data-potion]" },
+        { "text": "Pindahkan ramuan itu antara pouch dan tas.", "until": "ITEM_MOVED",
+          "target": "#bag-detail [data-move]" }
+      ]
+    },
+    {
+      "id": "equip", "title": "Memasang Gear", "textAt": "MIDDLE",
+      "lines": ["Gear di tas belum dipakai siapa pun.", "Ketuk tombol Pakai untuk memasangnya ke tokoh yang kamu pilih."],
+      "keys": ["Gear", "tas", "Pakai"],
+      "skip": "Lewati",
+      "steps": [
+        { "text": "Ketuk Menu untuk mulai memasang gear.", "until": "PANEL:quickmenu",
+          "target": "#btn-hud-menu" },
+        { "text": "Ketuk Tas untuk melihat gear yang kamu simpan.", "until": "PANEL:gear",
+          "target": "#panel-quickmenu [data-tile=gear]" },
+        { "text": "Pilih satu gear mana pun yang ingin kamu pasang.", "until": "GEAR_PICKED",
+          "target": "#gear-bag [data-wear]" },
+        { "text": "Ketuk Pakai untuk memasangnya ke tokoh yang kamu pilih.", "until": "GEAR_WORN",
+          "target": ["#who-box .option:not(:disabled)", "#bag-detail [data-use]"] }
+      ]
+    },
+    {
+      "id": "sell", "title": "Menjual Barang", "textAt": "MIDDLE",
+      "lines": ["Di tab Jual, kamu bisa menjual ramuan, barang pakai, gear, dan bahan milikmu."],
+      "keys": ["Jual", "ramuan", "barang pakai", "gear", "bahan"],
+      "targets": ["#market-tabs [data-tab=JUAL]", "#market-body .list li:not(.muted)"]
+    },
+    {
+      "id": "appraise", "title": "Menilai Relik", "textAt": "MIDDLE",
+      "lines": ["Relik dari musuh elite dan mini bos bisa dinilai dengan koin.", "Hasilnya gear Uncommon, atau Rare berefek acak."],
+      "keys": ["Relik", "musuh elite", "mini bos", "koin", "Uncommon", "Rare", "efek acak"],
+      "targets": ["#market-tabs [data-tab=APPRAISER]", "#market-body .list li:not(.muted)"]
+    },
+    {
+      "id": "melt", "title": "Lebur Bahan & Gear", "textAt": "MIDDLE",
+      "lines": ["Lebur 8 bahan biasa dan koin jadi 1 bahan elit.", "Melebur gear gratis, tetapi gear itu hilang."],
+      "keys": ["8 bahan biasa", "koin", "1 bahan elit", "gear", "gratis", "hilang"],
+      "targets": ["#market-tabs [data-tab=LEBUR]", "#market-body .list li:not(.muted)"]
+    },
+    {
+      "id": "support", "title": "Bantuan Regu", "textAt": "TOP",
+      "lines": ["Meteran bantuan terisi dari menyerang, Break, dan tangkisan sukses.", "Saat penuh, kamu bisa memanggil bantuan.", "Bantuan tidak memakan giliran atau FP."],
+      "keys": ["Meteran bantuan", "Break", "tangkisan sukses", "giliran", "FP"],
+      "targets": ["#battle-actions .a-assist"]
     }
   ],
   // Gambar layar judul (P0 5.9d), berurutan, di assets/bg/. Dipakai entri TERAKHIR yang flag save-nya menyala
