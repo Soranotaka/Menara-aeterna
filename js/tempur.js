@@ -7078,9 +7078,18 @@
       }
     },
 
+    // Tombol Kembali HP: tutup daftar pilihan yang terbuka pada giliran pemain, sama dengan tombol "Kembali" di
+    // daftarnya. false = tidak ada yang ditutup, tanpa perubahan apa pun.
+    back: function () {
+      if (!B.active || B.retryChoice || B.phase !== "PLAYER_INPUT" || !B.activeUnit || B.submenu === "ROOT") return false;
+      backToRoot();
+      return true;
+    },
+
     getState: function () {
       return {
         active: B.active,
+        retryUp: Boolean(B.retryChoice), // pilihan Ulangi / Mundur sedang tampil
         sessionId: B.sessionId, // berganti tiap laga (Sistem.undoCompanionFallen)
         phase: B.phase,
         turnCount: B.turnCount,
