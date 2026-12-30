@@ -406,8 +406,11 @@ const POTRET_NANTI = /assets\/portraits\/(aoi|kite|akane)_normal\.webp$/;
     const M = D.ENEMY_CLASS_MULTS, keepBase = {};
     const OLD_BASE = { MINI_BOSS: 95, EXTRA_BOSS: 95, LABYRINTH_BOSS: 103 };
     Object.keys(OLD_BASE).forEach((k) => { keepBase[k] = M[k].spdBase; M[k].spdBase = OLD_BASE[k]; });
+    // Zona dari zona lantai laga (Perbaikan 1B), bukan level musuh: musuh berlevel L dilawan di Lantai L.
     const run = (key, enemies, extra) => {
-      Tempur.start(Object.assign({ devTest: true, canFlee: true, zone: 1, floor: 1, enemies: enemies }, extra || {}), () => {});
+      const L = enemies[0].level;
+      Object.assign(Sistem.state.world, { floor: L, zone: Math.ceil(L / 10) });
+      Tempur.start(Object.assign({ devTest: true, canFlee: true, floor: L, enemies: enemies }, extra || {}), () => {});
       T.manual(true);
       const now = T.B.enemies.map((e) => e.baseSpd).join(" ");
       const src = T.B.enemies.map((e) => e.spdSrc);
@@ -454,7 +457,9 @@ const POTRET_NANTI = /assets\/portraits\/(aoi|kite|akane)_normal\.webp$/;
   const so = await page.evaluate(() => {
     const D = AeternaData, T = Tempur._test;
     const one = (enemies, extra) => {
-      Tempur.start(Object.assign({ devTest: true, canFlee: true, zone: 1, floor: 1, enemies: enemies }, extra || {}), () => {});
+      const L = enemies[0].level;
+      Object.assign(Sistem.state.world, { floor: L, zone: Math.ceil(L / 10) });
+      Tempur.start(Object.assign({ devTest: true, canFlee: true, floor: L, enemies: enemies }, extra || {}), () => {});
       T.manual(true);
       const r = T.B.enemies.map((e) => ({ spd: e.baseSpd, src: e.spdSrc }));
       Tempur.stop();
