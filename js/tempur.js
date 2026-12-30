@@ -4592,12 +4592,20 @@
     return global.UI && typeof global.UI[fn] === "function" ? global.UI[fn](id, label) : null;
   }
 
+  // Ikon tombol dipakai ulang: menu digambar ulang tiap giliran, dan gambar baru tiap kali membuat permintaan muat
+  // menumpuk serta bisa berkedip. Yang gagal dimuat (plain) dibuat lagi. Tiap ikon hanya dipakai satu tombol.
+  const btnIcons = {};
+  function btnIcon(id, label) {
+    if (!btnIcons[id] || btnIcons[id].classList.contains("plain")) btnIcons[id] = uiArt("iconEl", id, label);
+    return btnIcons[id];
+  }
+
   // art = { icon, mark }: ikon di depan teks, penanda jenis damage di depan teks kecil.
   function makeBtn(label, cls, onClick, disabled, sub, art) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "btn " + (cls || "");
-    const icon = art && art.icon ? uiArt("iconEl", art.icon, label) : null;
+    const icon = art && art.icon ? btnIcon(art.icon, label) : null;
     if (icon) {
       b.classList.add("with-ico");
       b.appendChild(icon);
