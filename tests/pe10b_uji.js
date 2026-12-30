@@ -86,17 +86,17 @@ const ATK = { MOB: 1.7, ELITE: 2.3, MINI_BOSS: 2.75, EXTRA_BOSS: 3.4, LABYRINTH_
   const fb = new Function("return " + src)();
   check("Tabel cadangan tempur.js: atk dan matEDropPct sama dengan data", Object.keys(ATK).every((k) => fb[k].atk === ATK[k]) && fb.ELITE.matEDropPct === 25 && fb.MINI_BOSS.matEDropPct === 50, fb);
 
-  console.log("A4. Drop mat_z<Z>_e");
+  console.log("A4. Drop mat_z<Z>_e"); // relik (Perbaikan 1A) diuji di tests/perbaikan1a_uji.js
   const a4 = await ev(() => {
     const M = AeternaData.ENEMY_CLASS_MULTS, out = {};
     __h.fresh();
     out.data = Object.keys(M).map((k) => M[k].matEDropPct === undefined ? null : M[k].matEDropPct);
-    const drop = (e, r) => { __h.fight({ devTest: true, enemies: [e] }); __h.rng(r); __h.win(); __h.rng(null); const d = __h.T.B.drops.map((x) => x.id).join(); Tempur.stop(); return d; };
+    const drop = (e, r) => { __h.fight({ devTest: true, enemies: [e] }); __h.rng(r); __h.win(); __h.rng(null); const d = __h.T.B.drops.filter((x) => /^mat_/.test(x.id)).map((x) => x.id).join(); Tempur.stop(); return d; };
     const elite = { speciesId: "mon_z1_wolf", tier: "ELITE", level: 5 }, mini = { speciesId: "mon_z1_sentinel", tier: "MINI_BOSS", level: 5 }, mob = { speciesId: "mon_z1_wolf", level: 5 };
     out.elite = [drop(elite, 0.24), drop(elite, 0.26)]; out.mini = [drop(mini, 0.49), drop(mini, 0.51)];
     out.mob = [drop(mob, 0.44), drop(mob, 0.46)]; out.boss = drop({ bossId: "eboss_l5", level: 5 }, 0.99);
     const keep = M.ELITE.matEDropPct; M.ELITE.matEDropPct = 90; out.fromData = drop(elite, 0.89); M.ELITE.matEDropPct = keep;
-    let n = 0; for (let i = 0; i < 2000; i++) { __h.fight({ devTest: true, enemies: [elite] }); __h.win(); n += __h.T.B.drops.length; Tempur.stop(); } out.rate = n / 20;
+    let n = 0; for (let i = 0; i < 2000; i++) { __h.fight({ devTest: true, enemies: [elite] }); __h.win(); n += __h.T.B.drops.filter((x) => /^mat_/.test(x.id)).length; Tempur.stop(); } out.rate = n / 20;
     return out;
   });
   check("Data: ELITE 25, MINI_BOSS 50", J(a4.data) === "[null,25,50,null,null]", a4.data);
@@ -160,7 +160,7 @@ const ATK = { MOB: 1.7, ELITE: 2.3, MINI_BOSS: 2.75, EXTRA_BOSS: 3.4, LABYRINTH_
     return out;
   });
   check("Sora = 8,5 + Agility x 0,5; Insight tidak dihitung (11, 11, 18,5), lentera tetap memakai Insight", J(a6.sora) === "[11,11,18.5]" && a6.soraIns[1][1] > a6.soraIns[0][1] && a6.soraIns[1][0] === 40, a6);
-  check("Companion = 5 + Agility x 0,5 + Insight efektif x 0,7 (Toma 9,6 dan 16,6; Shiori 13,4; dengan Analis Celah Lv1 Insight 9 dan CRIT +4 = 18,8)", J(a6.toma) === "[9.6,16.6]" && J(a6.shiori) === "[13.4,18.8,9]", a6);
+  check("Companion = 5 + Agility x 0,5 + Insight AWAL x 0,7 + 5 per kelipatan 10 Insight (Perbaikan 1A; Toma 9,6 dan 14,6; Shiori 13,4; dengan Analis Celah Lv1 Insight 9 dan CRIT +4 = 17,4)", J(a6.toma) === "[9.6,14.6]" && J(a6.shiori) === "[13.4,17.4,9]", a6);
   check("Bonus CRIT gear ditambahkan sesudah rumus dasar", a6.gear[0] === a6.gear[1], a6.gear);
 
   const err = await pool.errors(); await pool.close();
