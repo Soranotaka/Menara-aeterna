@@ -61,13 +61,13 @@
 
   const MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
+  // Penjelasan tiap stat: Sistem.getStatInfo.
   const STAT_META = [
-    { key: "might", label: "Might",     hint: "ATK senjata standar/berat" },
-    { key: "agi",   label: "Agility",   hint: "SPD CTB, CRIT%, EVA%, senjata ringan/ganda" },
-    { key: "end",   label: "Endurance", hint: "Max HP, DEF fisik, tahan Bleeding/Poison" },
-    { key: "ins",   label: "Insight",   hint: "Menaikkan CRIT%.",
-      hintSora: "Memperluas cahaya lentera. Membuka sesuatu yang tersembunyi." },
-    { key: "res",   label: "Resolve",   hint: "Max FP, pemulihan FP" }
+    { key: "might", label: "Might" },
+    { key: "agi",   label: "Agility" },
+    { key: "end",   label: "Endurance" },
+    { key: "ins",   label: "Insight" },
+    { key: "res",   label: "Resolve" }
   ];
 
   // --- Standalone Fallback Sistem (P0 Bab 5.2) ---
@@ -331,6 +331,8 @@
     questMode: "VIEW",
     marketTab: "PASAR",
     forgeSlot: "weapon",
+    forgeFx: null,   // grade yang daftar efek acaknya sedang dibuka di Tempa
+    marketGot: null, // hasil penilaian / tempa terakhir { tab, title, gear }
     forgeWeaponType: null,
     charId: "sora",
     charTab: "STATUS",
@@ -2728,7 +2730,10 @@
     if (!panel || !$("modal-root")) return;
 
     showPanel(name, panel);
-    if (name === "market" && tab) uiState.marketTab = String(tab).toUpperCase();
+    if (name === "market") {
+      if (tab) uiState.marketTab = String(tab).toUpperCase();
+      uiState.marketGot = null;
+    }
     if (name === "quest") {
       uiState.questMode = String(tab || "BOARD").toUpperCase() === "VIEW" ? "VIEW" : "BOARD";
       if (uiState.questMode === "BOARD") uiState.questTab = "BOARD"; // Papan Quest dibuka di tab Papan
@@ -3110,14 +3115,16 @@
   }
 
   // --- TU-9: Codex. Hanya membaca state dan AeternaData; tidak menulis apa pun ke state. ---
-  const DMG_TYPE_LABEL = { SLASH: "Tebas", PIERCE: "Tusuk", BLUNT: "Tumpul" }; // sama dengan layar tempur (tempur.js)
-
   function codexRow(list, art, name, lines, desc) {
     const li = make("li");
     if (art) li.appendChild(art);
     const box = make("div");
     box.appendChild(make("b", "", name));
-    lines.forEach((t) => box.appendChild(make("small", "", t)));
+    lines.forEach((t) => {
+      const small = make("small", "", typeof t === "string" ? t : "");
+      if (typeof t !== "string") small.appendChild(t);
+      box.appendChild(small);
+    });
     if (desc) box.appendChild(make("p", "", desc));
     li.appendChild(box);
     list.appendChild(li);
@@ -3148,8 +3155,7 @@
         return;
       }
       const def = D.MONSTER_SPECIES[m.id] || D.EXTRA_BOSSES[m.id] || D.LABYRINTH_BOSSES[m.id];
-      const types = (ids) => (ids || []).map((t) => DMG_TYPE_LABEL[t] || t).join(", ") || "-";
-      codexRow(list, codexArt(def.sprite || def.id), def.name, ["Lemah: " + types(def.weak), "Tahan: " + types(def.resist)], def.desc);
+      codexRow(list, codexArt(def.sprite || def.id), def.name, [dmgTypesEl("Lemah: ", def.weak), dmgTypesEl("Tahan: ", def.resist)], def.desc);
     });
   }
 
@@ -3235,6 +3241,49 @@
       box.classList.add("plain");
       box.appendChild(make("b", "", String(label || "?").charAt(0).toUpperCase()));
     });
+  }
+
+  // Penanda jenis damage (sabit = Tebas, panah = Tusuk, palu = Tumpul): gambar dari AeternaData.DMG_TYPES,
+  // sama dengan yang digambar tempur di kanvas. null bila jenisnya tidak dikenal.
+  function markEl(type) {
+    const def = ((global.AeternaData && global.AeternaData.DMG_TYPES) || {})[type];
+    if (!def) return null;
+    const ns = "http://www.w3.org/2000/svg";
+    const box = make("i", "mark");
+    box.dataset.type = type;
+    box.setAttribute("aria-hidden", "true");
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", def.mark);
+    svg.appendChild(path);
+    box.appendChild(svg);
+    return box;
+  }
+
+  function dmgTypesEl(label, types) {
+    const T = (global.AeternaData && global.AeternaData.DMG_TYPES) || {};
+    const box = make("span", "", label + (types && types.length ? "" : "-"));
+    (types || []).forEach((t, i) => {
+      if (i) box.appendChild(document.createTextNode(", "));
+      const mark = markEl(t);
+      if (mark) box.appendChild(mark);
+      box.appendChild(document.createTextNode(T[t] ? T[t].name : t));
+    });
+    return box;
+  }
+
+  // Baris angka skill dari Sistem.getSkillInfo: "Damage 135% · Tebas lemah · Break −2".
+  function factsInto(box, facts) {
+    facts.forEach((f, i) => {
+      if (i) box.appendChild(document.createTextNode(" · "));
+      const el = make("span", f.tone ? "t-" + f.tone : "");
+      const mark = f.dmgType ? markEl(f.dmgType) : null;
+      if (mark) el.appendChild(mark);
+      el.appendChild(document.createTextNode(f.text));
+      box.appendChild(el);
+    });
+    return box;
   }
 
   // Potret kecil: kotak bujur sangkar yang dibingkai pada wajah menurut PORTRAIT_FRAMES (puncak rambut dekat
@@ -3457,7 +3506,8 @@
     { id: "PASAR",     label: "Beli",         service: "market" },
     { id: "JUAL",      label: "Jual",         service: "market" },
     { id: "APPRAISER", label: "Nilai",        service: "market" },
-    { id: "TEMPA",     label: "Tempa",        service: "forge" },
+    { id: "TEMPA",     label: "Tempa",        service: "forge", town: true },
+    { id: "LEBUR",     label: "Lebur",        service: "market", town: true },
     { id: "LEDGER",    label: "Glass Ledger", service: "glass_ledger" }
   ];
 
@@ -3576,6 +3626,7 @@
   // PE-3c: baris Pasar dengan pilihan jumlah. Semua angka (harga, total, sisa uang, jumlah maksimal) dari
   // Sistem.getPriceQuote(kind, ref, qty); UI hanya menjaga jumlah di antara 1 dan maxQty dari quote.
   // o: { title, sub, kind, ref, isBuy, maxLabel, actionLabel, emptyText, onConfirm(qty) }
+  // Transaksi lain (Lebur): o.quote(qty) -> { ok, qty, maxQty, valid }, o.totalText(quote), o.goText(quote).
   function qtyRow(o) {
     const li = document.createElement("li");
     li.className = "qty-item";
@@ -3613,13 +3664,14 @@
     const plus = mk("+", "ghost qty-step");
     plus.setAttribute("aria-label", "Tambah jumlah");
     const maxBtn = mk(o.maxLabel, "ghost qty-max");
-    const go = mk(o.actionLabel, "primary qty-go");
+    const go = mk(o.actionLabel || "", "primary qty-go");
+    const ask = o.quote || function (n) { return sisCall("getPriceQuote", o.kind, o.ref, n); };
     li.appendChild(ctrl);
 
     let qty = 1;
     let quote = null;
     const refresh = function () {
-      quote = sisCall("getPriceQuote", o.kind, o.ref, qty);
+      quote = ask(qty);
       if (!quote || !quote.ok) {
         totalLine.textContent = (quote && quote.message) || "Harga tidak tersedia.";
         [minus, plus, maxBtn, go].forEach((x) => { x.disabled = true; });
@@ -3629,15 +3681,17 @@
       const max = quote.maxQty;
       if (max >= 1 && qty > max) {
         qty = max;
-        quote = sisCall("getPriceQuote", o.kind, o.ref, qty);
+        quote = ask(qty);
       }
       val.textContent = String(quote.qty);
       minus.disabled = quote.qty <= 1;
       plus.disabled = quote.qty >= max;
       maxBtn.disabled = max < 1 || quote.qty === max;
       go.disabled = max < 1 || !quote.valid;
-      go.textContent = o.actionLabel + " " + quote.qty + " (" + quote.total + " K)";
-      if (max < 1) {
+      go.textContent = o.goText ? o.goText(quote) : o.actionLabel + " " + quote.qty + " (" + quote.total + " K)";
+      if (o.totalText) {
+        totalLine.textContent = o.totalText(quote);
+      } else if (max < 1) {
         totalLine.textContent = o.isBuy
           ? (quote.limitedBy === "bag" ? "Tas penuh untuk barang ini." : "Koin tidak cukup (harga " + quote.price + " K).")
           : (o.emptyText || "Tidak ada yang bisa dijual.");
@@ -3679,9 +3733,8 @@
 
   function renderMarketTabs() {
     const wrap = $("market-tabs");
-    // Tempa hanya di kota (D82): tempatnya ditanyakan ke Sistem.
-    const visible = MARKET_TABS.filter((t) => isServiceOn(t.service) &&
-      (t.id !== "TEMPA" || Boolean(sisCall("isForgeLocation"))));
+    // Tempa (D82) dan Lebur (D149) hanya di kota: tempatnya ditanyakan ke Sistem.
+    const visible = MARKET_TABS.filter((t) => isServiceOn(t.service) && (!t.town || Boolean(sisCall("isForgeLocation"))));
     if (!visible.some((t) => t.id === uiState.marketTab) && visible.length) uiState.marketTab = visible[0].id;
     if (!wrap) return visible;
     wrap.innerHTML = "";
@@ -3712,13 +3765,92 @@
       return;
     }
 
-    addNote(body, "Koin tersedia: " + (st.world.coins || 0));
     const tab = uiState.marketTab;
+    if (uiState.marketGot && uiState.marketGot.tab === tab) renderMarketGot(body, uiState.marketGot);
+    else uiState.marketGot = null;
+    addNote(body, "Koin tersedia: " + (st.world.coins || 0));
     if (tab === "PASAR") renderMarketBuy(body, st);
     else if (tab === "JUAL") renderMarketSell(body, st);
     else if (tab === "APPRAISER") renderMarketAppraise(body, st);
     else if (tab === "TEMPA") renderMarketForge(body, st);
+    else if (tab === "LEBUR") renderMarketMelt(body, st);
     else if (tab === "LEDGER") renderMarketLedger(body, st);
+  }
+
+  // Hasil penilaian atau tempa terakhir (pengganti toast): nama, angka, dan efeknya. Tampil di atas daftar sampai tab diganti.
+  function renderMarketGot(body, got) {
+    const box = make("div", "market-got option " + gradeClass(got.gear));
+    box.appendChild(iconEl(got.gear.subtype, got.gear.name));
+    const info = make("div");
+    info.appendChild(make("small", "", got.title));
+    gearInfoInto(info, got.gear);
+    if (!gearEffectText(got.gear)) info.appendChild(make("small", "fx", "Tanpa efek"));
+    box.appendChild(info);
+    body.appendChild(box);
+  }
+
+  function showMarketGot(title, res) {
+    if (showResult(res, null)) {
+      uiState.marketGot = { tab: uiState.marketTab, title: title, gear: res.item };
+      $("sheet-body").scrollTop = 0;
+    }
+    afterMarketAction();
+  }
+
+  // "3 Cakar + 2 Taring" dari [{ id, qty }].
+  function itemsText(list) {
+    return list.map((m) => m.qty + " " + materialLabel(m.id)).join(" + ");
+  }
+
+  // Lebur (D149, D150): hasil dan biaya dari Sistem.getMeltQuote. Gear selalu ditanya dulu.
+  function renderMarketMelt(body, st) {
+    const zones = Object.keys(st.inventory.materials || {}).filter((k) => /^mat_z\d+_u$/.test(k) && st.inventory.materials[k] > 0)
+      .map((k) => Number(k.slice(5, -2))).sort((a, b) => a - b);
+    addHeading(body, "Material");
+    const ulM = newList(body);
+    // Tanpa material sama sekali: baris zona sekarang tetap menunjukkan aturannya.
+    (zones.length ? zones : [st.world.zone || 1]).forEach((zone) => {
+      const one = sisCall("getMeltQuote", { zone: zone });
+      if (!one || !one.takes) return;
+      ulM.appendChild(qtyRow({
+        title: materialLabel(one.takes[0].id),
+        sub: "Punya " + one.takes[0].have,
+        maxLabel: "Maks",
+        quote: function (n) {
+          const q = sisCall("getMeltQuote", { zone: zone, times: n });
+          return { ok: true, qty: q.times, maxQty: q.maxTimes, valid: q.ok, melt: q };
+        },
+        totalText: function (q) {
+          const line = itemsText(q.melt.takes) + " → " + itemsText(q.melt.gives) + " · biaya " + q.melt.coins + " K";
+          return q.maxQty < 1 ? line + ". " + q.melt.message : line;
+        },
+        goText: function (q) { return "Lebur " + q.qty + "x (" + q.melt.coins + " K)"; },
+        onConfirm: function (n) {
+          showResult(Sis.meltMaterial(zone, n), null);
+          afterMarketAction();
+        }
+      }));
+    });
+
+    addHeading(body, "Gear di tas");
+    const ulG = newList(body);
+    (st.inventory.gearBag || []).filter(isGearShown).forEach((g) => {
+      const q = sisCall("getMeltQuote", { uid: g.uid });
+      if (!q || !q.ok) return; // gear bernama dan grade yang tidak bisa dilebur tidak ditawarkan
+      const gain = itemsText(q.gives) + (q.coins ? " · biaya " + q.coins + " K" : "");
+      ulG.appendChild(gradedRow(listRow(gearTitle(g), [gradeText(g.grade) + " · " + gearStatText(g), gearEffectText(g), "→ " + gain], [{
+        label: "Lebur",
+        onClick: function () {
+          confirmSheet("Lebur " + gearTitle(g) + " (" + gradeText(g.grade) + ") menjadi " + gain + "? Gear ini hilang selamanya.", function (yes) {
+            if (yes) showResult(Sis.meltGear(g.uid), null);
+            updateHUD();
+            // Lembar konfirmasi menggantikan panel Pasar: buka lagi sesudah lembar itu selesai ditutup.
+            Promise.resolve().then(function () { openPanel("market", "LEBUR"); });
+          });
+        }
+      }]), g.grade));
+    });
+    if (!ulG.children.length) addNote(ulG, "Tidak ada gear di tas yang bisa dilebur.", "li");
   }
 
   // B1. Beli: daftar dari Sistem.getShopCatalog, harga/total/maks dari Sistem.getPriceQuote; barang masuk tas lalu pouch diisi Sistem.
@@ -3844,16 +3976,22 @@
   // "appraiser" (Jinpei), tampil hanya bila Sistem.isServiceAvailable("appraiser").
   function renderMarketAppraise(body, st) {
     const svc = global.AeternaData && global.AeternaData.TOWN_SERVICES && global.AeternaData.TOWN_SERVICES.market;
-    if (svc && svc.appraiseMaxGrade) addNote(body, "Pasar menilai sampai grade " + svc.appraiseMaxGrade + ".");
+    if (svc && svc.appraiseMaxGrade) addNote(body, "Pasar menilai sampai grade " + gradeText(svc.appraiseMaxGrade) + ".");
     const list = st.inventory.unappraised || [];
     const ul = newList(body);
     if (!list.length) {
-      addNote(ul, "Tidak ada item yang belum dinilai.", "li");
+      addNote(ul, "Belum ada relik. Musuh elite dan mini bos bisa menjatuhkannya.", "li");
       return;
     }
     list.forEach((u) => {
       const q = sisCall("getPriceQuote", "APPRAISE", u.uid);
-      const sub = "Zona " + (u.zone || 1) + " · Minimal " + (u.minGrade || "-");
+      // Kemungkinan hasil dari Sistem.getAppraisalOdds (peluang yang sama dengan appraiseItem).
+      const odds = sisCall("getAppraisalOdds", u.uid);
+      const sub = ["Zona " + (u.zone || 1) + (q && q.ok ? " · biaya " + q.price + " K" : "")];
+      if (odds && odds.ok) {
+        odds.grades.forEach((g) => sub.push(g.pct + "% " + gradeText(g.id) + ": " + (g.effects ? g.effects + " efek acak" : "tanpa efek")));
+        sub.push("Jadi " + odds.slots.map((x) => (FORGE_SLOTS.find((f) => f.slot === x) || {}).label.toLowerCase()).join(", ").replace(/, ([^,]*)$/, ", atau $1") + " (peluang sama).");
+      }
       let btn;
       if (!q || !q.ok) {
         btn = { label: "Nilai", disabled: true, onClick: function () {} };
@@ -3863,8 +4001,7 @@
         btn = {
           label: (q.service === "appraiser" ? "Jinpei: " : "") + "Nilai (" + q.price + " K)",
           onClick: function () {
-            showResult(Sis.appraiseItem(u.uid), null);
-            afterMarketAction();
+            showMarketGot("Hasil penilaian", Sis.appraiseItem(u.uid));
           }
         };
       }
@@ -3927,17 +4064,34 @@
     const listed = forgeable.filter((g) => D.GEAR_GRADES[g].minZone <= zone);
     listed.forEach((grade) => {
       const chk = sisCall("canForgeGear", grade, zone, true) || { ok: false, reason: "Sistem belum mendukung Tempa." };
-      const sub = chk.ok
-        ? "Biaya " + chk.fee + " K · " + materialsText(chk.materials, chk.zone)
-        : chk.reason;
-      ulF.appendChild(gradedRow(listRow(gradeText(grade) + " · " + forgeLabel, sub, [{
+      // Bahan yang benar-benar dipakai (uses): material L boleh dari zona di bawahnya.
+      const sub = chk.ok ? "Biaya " + chk.fee + " K · " + itemsText(chk.uses) : chk.reason;
+      const li = gradedRow(listRow(gradeText(grade) + " · " + forgeLabel, sub, [{
         label: "Tempa",
         disabled: !chk.ok,
         onClick: function () {
-          showResult(Sis.forgeGear({ grade: grade, slot: fslot.slot, subtype: subtype }), null);
-          afterMarketAction();
+          showMarketGot("Hasil tempa", Sis.forgeGear({ grade: grade, slot: fslot.slot, subtype: subtype }));
         }
-      }]), grade));
+      }]), grade);
+      li.classList.add("forge-item");
+      const effects = Number(D.GEAR_GRADES[grade].uniqueSlots) || 0;
+      if (!effects) {
+        li.appendChild(make("small", "fx", "Tanpa efek"));
+      } else {
+        const open = uiState.forgeFx === grade;
+        const tog = quickMenuButton(li, "Mendapat " + effects + " efek acak", function () {
+          uiState.forgeFx = open ? null : grade;
+          renderMarketPanel();
+        });
+        tog.className = "fx-toggle";
+        tog.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) {
+          const pool = make("ul", "fx-pool");
+          (sisCall("getUniquePool", fslot.slot) || []).forEach((e) => pool.appendChild(make("li", "", e.label)));
+          li.appendChild(pool);
+        }
+      }
+      ulF.appendChild(li);
     });
 
     if (listed.length < forgeable.length) addNote(ulF, "Grade lebih tinggi terbuka di zona berikutnya.", "li");
@@ -4111,7 +4265,9 @@
       const info = make("div");
       info.appendChild(make("b", "", m.label + " " + (base + add)));
       if (add) info.appendChild(make("b", "up", " (+" + add + ")"));
-      info.appendChild(make("small", "", ch.id === "sora" && m.hintSora ? m.hintSora : m.hint));
+      const stat = sisCall("getStatInfo", ch.id, m.key, add) || { now: [], next: [] };
+      if (stat.now.length) info.appendChild(make("small", "stat-now", stat.now.join(" · ")));
+      stat.next.forEach((t) => info.appendChild(make("small", "stat-next", t)));
       li.appendChild(info);
       const ctrls = make("div", "row");
       const step = function (label, delta, disabled) {
@@ -4300,14 +4456,6 @@
     return Boolean(meta.reqFlag) && !sisCall("hasFlag", meta.reqFlag);
   }
 
-  // Power dari Sistem.getSkillPower (satu-satunya penghitung). "" bila skill tanpa efek damage.
-  function skillPowerText(skillId, lv) {
-    if (typeof Sis.getSkillPower !== "function") return "";
-    const pw = Sis.getSkillPower(skillId, lv);
-    if (!pw || !pw.power) return "";
-    return "x" + pw.power + (pw.ignoreDefPct ? " (abaikan DEF " + pw.ignoreDefPct + "%)" : "");
-  }
-
   // D1. Respec: biaya dari Sistem.getRespecCost, eksekusi & syarat dari Sistem.respecCharacter.
   function respecCostText() {
     const cost = sisCall("getRespecCost") || {};
@@ -4406,18 +4554,27 @@
     det.appendChild(make("b", "", sk.name));
     addDetailLine(det, (SKILL_KIND_LABEL[sk.kind] || sk.kind || "-") + " · Lv " + curLv + "/" + maxLv, "muted");
     const costs = ["Biaya " + spCost + " SP"];
-    if (typeof sk.fpCost === "number") costs.push(sk.fpCost + " FP");
-    if (typeof sk.cd === "number") costs.push("CD " + sk.cd);
+    // Teks angka hanya dari Sistem.getSkillInfo (sama dengan kartu skill di tempur).
+    const info = sisCall("getSkillInfo", sk.id, Math.max(1, curLv), { charId: ch.id });
+    if (info && info.fp !== null) costs.push(info.fp + " FP" + (info.stim ? " + " + info.stim + " Stim" : ""));
+    if (info && info.once) costs.push("sekali per laga");
+    else if (info && info.cd > 0) costs.push("jeda " + info.cd);
     addDetailLine(det, costs.join(" · "));
-    const pwNow = curLv > 0 ? skillPowerText(sk.id, curLv) : "";
-    const pwNext = curLv < maxLv ? skillPowerText(sk.id, curLv + 1) : "";
-    if (pwNow || pwNext) {
-      addDetailLine(det, "Power" + (pwNow ? " Lv " + curLv + ": " + pwNow : "")
-        + (pwNext ? (pwNow ? " · " : " ") + "Lv " + (curLv + 1) + ": " + pwNext : ""));
-    }
     if (sk.desc) addDetailLine(det, sk.desc);
-    if (sk.milestoneLv5 && sk.milestoneLv5.desc) {
-      addDetailLine(det, "Lv 5: " + sk.milestoneLv5.desc + (curLv >= 5 ? " (aktif)" : ""));
+    if (info) {
+      const factLine = function (label, facts, cls) {
+        const p = make("div", "facts" + (cls ? " " + cls : ""));
+        p.appendChild(make("b", "", label));
+        factsInto(p, facts.length ? facts : [{ text: "angka tetap" }]);
+        det.appendChild(p);
+      };
+      factLine("Lv " + info.lv + ": ", info.facts);
+      if (curLv > 0 && info.next) {
+        // Hanya yang berubah dibanding level sekarang.
+        const now = info.facts.map((f) => f.text);
+        factLine("Lv " + info.next.lv + ": ", info.next.facts.filter((f) => now.indexOf(f.text) < 0), "next");
+      }
+      if (info.lv5 && (curLv === 0 || info.next.lv < 5)) factLine("Lv 5: ", info.lv5, "next");
     }
     if (blockReason && check.code !== "MAX_LV") addDetailLine(det, blockReason, "down");
     learnBtn.disabled = Boolean(blockReason);
@@ -5011,6 +5168,7 @@
         if (!b) return;
         playClick();
         uiState.marketTab = b.dataset.tab;
+        uiState.marketGot = null;
         renderMarketPanel();
         showPanelTutorial();
       });
@@ -5339,6 +5497,9 @@
     closeBattleResult: closeBattleResult,
     motionOff: motionOff,
     faceEl: faceEl, // potret kecil berbingkai wajah: { id, name }
+    iconEl: iconEl, // ikon assets/icons/ui: (id, label)
+    markEl: markEl, // penanda jenis damage
+    factsInto: factsInto, // baris angka skill (Sistem.getSkillInfo)
     hasPanel: hasPanel,
     registerDevAction: registerDevAction,
     questNotice: questNotice,

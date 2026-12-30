@@ -190,7 +190,7 @@ async function update(browser, S, height) {
   await t.load("?unduhan=uji");
   // Build baru aktif, lalu layar judul (yang boleh dimuat ulang sendiri) meminta berkas yang berubah.
   const names = () => page.evaluate(() => caches.keys()).catch(() => []);
-  for (let i = 0; i < 300 && !J(await names()).includes("v3.13-100"); i++) await page.waitForTimeout(100);
+  for (let i = 0; i < 300 && !J(await names()).includes("v3.13-101"); i++) await page.waitForTimeout(100);
   await page.waitForFunction(() => window.UI && (!document.getElementById("btn-download").hidden || !document.getElementById("screen-title").classList.contains("gated")), null, { timeout: 60000 });
   if (await page.evaluate(() => !document.getElementById("btn-download").hidden)) await page.click("#btn-download");
   await gateOpen();
@@ -198,7 +198,7 @@ async function update(browser, S, height) {
     const keys = (await caches.keys()).sort(), c = await caches.open("aeterna-assets-v12");
     return { keys, paths: (await c.keys()).map((q) => new URL(q.url).pathname.slice(1)) };
   });
-  check("Pembaruan selesai, tidak macet: cache build -100 dan aset v12 saja", J(got.keys) === J(["aeterna-assets-v12", "aeterna-shell-v3.13-100"]), got.keys);
+  check("Pembaruan selesai, tidak macet: cache build -101 dan aset v12 saja", J(got.keys) === J(["aeterna-assets-v12", "aeterna-shell-v3.13-101"]), got.keys);
   check("zone1_tiles.png dibuang dari cache", !got.paths.some((p) => /zone1_tiles/.test(p)) && got.paths.includes("assets/sprites/mon_arch_beast.png"));
   const fetched = S.asked.filter((p) => /^assets\/.+\.(png|webp|ogg|mp3)$/.test(p));
   check("Hanya gambar yang berubah diunduh ulang", ["assets/bg/zone1_ruins.webp", "assets/sprites/mon_arch_beast.png"].every((p) => fetched.includes(p)) && fetched.length < 10, fetched);
@@ -217,7 +217,7 @@ async function update(browser, S, height) {
   check("mon_arch_beast.png maks 300 KB (" + size("assets/sprites/mon_arch_beast.png") + " byte)", size("assets/sprites/mon_arch_beast.png") <= 300000);
   check("zone1_ruins.webp maks 250 KB (" + size("assets/bg/zone1_ruins.webp") + " byte)", size("assets/bg/zone1_ruins.webp") <= 250000);
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  check("BUILD v3.13-100, ASSET_VERSION 12", /BUILD = "v3\.13-100"/.test(sw) && /ASSET_VERSION = 12;/.test(sw));
+  check("BUILD v3.13-101, ASSET_VERSION 12", /BUILD = "v3\.13-101"/.test(sw) && /ASSET_VERSION = 12;/.test(sw));
 
   const browser = await chromium.launch(), S = await serve();
   try {

@@ -125,7 +125,7 @@ function helpers() {
     for (let i = 0; i < 40 && B().phase !== "PLAYER_INPUT"; i++) { if (B().parry) T.finishParry(); else T.nextTurn(); }
     const press = (re) => { const b = [...document.querySelectorAll("#battle-actions button")].find((x) => re.test(x.textContent)); if (!b) throw new Error("tombol " + re + " tidak ada: " + document.getElementById("battle-actions").textContent); b.click(); };
     out.phase = B().phase; press(/^Kuda-kuda/); press(/\(Vanguard\)/); out.stance = B().allies[0].stance;
-    B().allies[0].hp = 20; const pot = Sistem.state.inventory.pouch.potion; press(/^Item/); press(/ x[1-9]/);
+    B().allies[0].hp = 20; const pot = Sistem.state.inventory.pouch.potion; press(/^Item/); press(/x[1-9]/);
     out.item = [pot - Sistem.state.inventory.pouch.potion, B().allies[0].hp > 20];
     // Layar Ulangi / Mundur
     await K.choice();

@@ -149,7 +149,7 @@ async function openGame(size) {
   };
   return g;
 }
-const art = (from) => asked.slice(from).map((a) => a[0]).filter((u) => /_(battle|skill)\.webp$/.test(u)).map((u) => u.split("/").pop().replace(".webp", "")).sort();
+const art = (from) => asked.slice(from).map((a) => a[0]).filter((u) => /_(battle|skill)\.webp$/.test(u) && !/icons\/ui\//.test(u)).map((u) => u.split("/").pop().replace(".webp", "")).sort();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 async function testLoading(size) {

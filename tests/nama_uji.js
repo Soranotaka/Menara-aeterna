@@ -139,7 +139,7 @@ eq("Save lama: tas pakai dan material tetap", [after.inventory.pouch, after.inve
     Tempur.stop();
     return out;
   }, null);
-  eq("Tombol Item memakai nama data", r.menu.slice(0, -1).map((t) => t.replace(/ x\d+.*$/, "")), Object.values(ITEMS));
+  eq("Tombol Item memakai nama data", r.menu.slice(0, -1).map((t) => t.replace(/\s*x\d+.*$/, "")), Object.values(ITEMS));
   eq("Tidak ada tombol terpotong", r.cut, []);
   eq("Perban menghapus BLEED dan WOUNDED saja", r.bandage[0], ["POISON"]);
   check("Perban tetap memulihkan 10%", r.bandage[1] === r.bandage[2], r.bandage);

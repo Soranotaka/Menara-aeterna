@@ -276,7 +276,7 @@ const eq = (name, got, want) => check(name, J(got) === J(want), { got, want });
   await page.click("#btn-stat-apply");
   eq("alokasi stat", await ev(() => [Sistem.state.roster.sora.stats.might, Sistem.state.roster.sora.statPoints]), [6, 2]);
   await page.click('#char-picker [data-char="shiori"]');
-  eq("Insight companion", await insight(), "Menaikkan CRIT%.");
+  check("Insight companion: CRIT dan damage kritikal dari getStatInfo", /^CRIT [\d,]+% · Damage kritikal \+[\d,]+%$/.test(await insight()), await insight());
   await ev(() => { Sistem.state.world.coins = 500; UI.openPanel("skills"); document.querySelector('#char-picker [data-char="sora"]').click(); document.getElementById("btn-skill-respec").click(); });
   eq("respec", await ev(() => [Sistem.state.roster.sora.stats.might, Sistem.state.roster.sora.skills.sora_heavy || 0]), [5, 0]);
 

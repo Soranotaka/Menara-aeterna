@@ -552,10 +552,10 @@
 
   // SPD dasar musuh (PE-8d) dengan urutan sumber sama seperti Break (P0 Bab 10.12):
   // (1) isian spd musuh di encounter, (2) data bos / duelist (spd), (3) tabel per tingkat
-  // ENEMY_CLASS_MULTS[tier]: spdBase + spdPerZone x zona (zona dari level: ceil(L / 10), 1..10).
+  // ENEMY_CLASS_MULTS[tier]: spdBase + spdPerZone x zona laga (B.zone).
   // Sesudahnya (di buildEnemyUnit): + spdPerIndex x urutan musuh, lalu x statMod.spd spesies / duelist
   // dan x elite.statMod.spd. Tanpa angka SPD sendiri di kode.
-  function resolveEnemySpd(spec, def, tier, levelZone) {
+  function resolveEnemySpd(spec, def, tier, zone) {
     const pickNum = function (v) { return typeof v === "number" && v > 0 ? v : null; };
     const mult = getClassMult(tier);
     const perIndex = typeof mult.spdPerIndex === "number" ? mult.spdPerIndex : 0;
@@ -567,7 +567,7 @@
       const baseS = pickNum(mult.spdBase);
       if (baseS !== null) {
         const perZone = typeof mult.spdPerZone === "number" ? mult.spdPerZone : 0;
-        spd = baseS + perZone * Math.max(1, levelZone || 1);
+        spd = baseS + perZone * Math.max(1, zone || 1);
       } else {
         reportMissing("SPD tingkat", tier);
         spd = 0; // tanpa data: SPD minimum (lihat getEffectiveStat), tanda data hilang
@@ -812,6 +812,7 @@
     loseT: 0,
     resultShown: false,  // panel menang sedang tampil
     submenu: "ROOT", // ROOT | SKILL | ITEM | TARGET_ENEMY | TARGET_ALLY | STANCE | ASSIST
+    turnLog: "",     // log giliran sebelum daftar pilihan dibuka, dikembalikan oleh "Kembali"
     pendingAction: null,
 
     // Parry ketukan (serangan musuh yang sedang berjalan) & hasil terakhir (uji)
@@ -1196,7 +1197,8 @@
       (specSpecies && specSpecies.archetypeId) || (duelist ? "arch_skirmisher" : "arch_beast");
     const arch = getArchetypeDef(archId);
     const L = Math.max(1, spec.level || sis.state.world.floor || 1);
-    const Z = clamp(Math.ceil(L / 10), 1, 10);
+    // Zona laga = zona lantai (B.zone), bukan level musuh: elite Lantai 10 berlevel 11 tetap Zona 1 (HP, SPD, EXP, drop).
+    const Z = B.zone;
 
     const tier = resolveEnemyTier(spec);
 
@@ -1205,7 +1207,7 @@
     let speciesId = specSpecies ? spec.speciesId : null;
     if (!bossDef && !duelist && !speciesId) {
       const H = global.AeternaData && global.AeternaData.helpers;
-      if (H && typeof H.resolveSpecies === "function") speciesId = H.resolveSpecies(archId, B.zone || Z, tier) || null;
+      if (H && typeof H.resolveSpecies === "function") speciesId = H.resolveSpecies(archId, Z, tier) || null;
     }
     const species = speciesId ? getSpeciesDef(speciesId) : null;
     const isElite = tier === "ELITE";
@@ -1482,8 +1484,10 @@
 
   // Teks melayang EXPOSED (tanpa angka kosong): "TERBUKA KRITIS +20% (3t)".
   // Istilah tampilan (P0 5.9c): semua berbahasa Indonesia.
-  const DMG_TYPE_LABEL = { SLASH: "Tebas", PIERCE: "Tusuk", BLUNT: "Tumpul" };
-  function dmgTypeLabel(t) { return DMG_TYPE_LABEL[t] || String(t || ""); }
+  function dmgTypeLabel(t) {
+    const d = dataTable("DMG_TYPES", {})[t];
+    return d ? d.name : String(t || "");
+  }
   function ailmentLabel(t) {
     const d = dataTable("AILMENTS", {})[t];
     return String((d && d.name) || t).toUpperCase();
@@ -1756,6 +1760,8 @@
     A.spent[key] = spent + total;
 
     enemy.breakGauge = Math.max(0, enemy.breakGauge - total);
+    // Di bawah angka damage, supaya keduanya terbaca.
+    spawnFloat(enemy, "Break −" + total, "#ffd166", total > 1 ? 17 : 15, 44);
     if (enemy.breakGauge === 0) {
       enemy.broken = true;
       enemy.brokenTurns = 1;
@@ -2057,7 +2063,7 @@
   }
 
   function rollEnemyDrop(enemy) {
-    const z = enemy.zone || B.zone;
+    const z = enemy.zone;
     const r = trueRandom();
     if (enemy.isBoss) {
       B.drops.push({ type: "material", id: "mat_z" + z + "_l", qty: 1 });
@@ -2167,6 +2173,13 @@
     const td = getStanceTierDef(actor);
     const pct = numOr(td && td.avShiftSelfOnCritPct, 0);
     if (pct !== 0) shiftAV(actor, pct);
+  }
+
+  // Nilai perisai skill dari Sistem.getSkillShield (angka yang sama dengan kartu skill); cadangan uji mandiri.
+  function skillShieldValue(ef, baseStat) {
+    const sis = global.Sistem;
+    if (sis && typeof sis.getSkillShield === "function") return sis.getSkillShield(ef.scale, ef.power, baseStat);
+    return Math.max(10, Math.round(baseStat * (ef.scale === "MAX_HP" ? 1 : 2.2) * (ef.power || 1)));
   }
 
   function executeModularEffects(actor, effects, primaryTarget, ctx) {
@@ -2313,8 +2326,7 @@
         case "SHIELD": {
           const targets = resolveTargets(actor, ef.target || "SELF", primaryTarget);
           for (let t = 0; t < targets.length; t++) {
-            const base = ef.scale === "MAX_HP" ? targets[t].maxHp : (actor.baseDef * 2.2);
-            const val = Math.max(10, Math.round(base * (ef.power || 1.0)));
+            const val = skillShieldValue(ef, ef.scale === "MAX_HP" ? targets[t].maxHp : actor.baseDef);
             targets[t].shield = Math.max(targets[t].shield, val);
             targets[t].shieldTurns = Math.max(targets[t].shieldTurns, ef.turns || 2);
             spawnFloat(targets[t], "PERISAI +" + val, "#74c0fc", 13);
@@ -4568,14 +4580,42 @@
     });
   }
 
-  function makeBtn(label, cls, onClick, disabled, sub) {
+  function spanEl(cls, text) {
+    const el = document.createElement("span");
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  }
+
+  // Gambar kecil dari UI (ikon assets/icons/ui, penanda jenis damage); null pada uji mandiri tanpa ui.js.
+  function uiArt(fn, id, label) {
+    return global.UI && typeof global.UI[fn] === "function" ? global.UI[fn](id, label) : null;
+  }
+
+  // Ikon tombol dipakai ulang: menu digambar ulang tiap giliran, dan gambar baru tiap kali membuat permintaan muat
+  // menumpuk serta bisa berkedip. Yang gagal dimuat (plain) dibuat lagi. Tiap ikon hanya dipakai satu tombol.
+  const btnIcons = {};
+  function btnIcon(id, label) {
+    if (!btnIcons[id] || btnIcons[id].classList.contains("plain")) btnIcons[id] = uiArt("iconEl", id, label);
+    return btnIcons[id];
+  }
+
+  // art = { icon, mark }: ikon di depan teks, penanda jenis damage di depan teks kecil.
+  function makeBtn(label, cls, onClick, disabled, sub, art) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "btn " + (cls || "");
-    b.textContent = label;
+    const icon = art && art.icon ? btnIcon(art.icon, label) : null;
+    if (icon) {
+      b.classList.add("with-ico");
+      b.appendChild(icon);
+    }
+    b.appendChild(icon ? spanEl("", label) : document.createTextNode(label));
     if (sub) {
       const small = document.createElement("small");
-      small.textContent = sub;
+      const mark = art && art.mark ? uiArt("markEl", art.mark) : null;
+      if (mark) small.appendChild(mark);
+      small.appendChild(document.createTextNode(sub));
       b.appendChild(document.createTextNode(" "));
       b.appendChild(small);
     }
@@ -4587,35 +4627,87 @@
     return b;
   }
 
+  // Kartu daftar pilihan (Skill, Item, Kuda-kuda, Bantuan): nama dan biaya, baris angka, satu kalimat kegunaan.
+  // o = { name, cost, facts, desc, why, on, pick }. why = alasan tidak bisa dipakai (kartu redup, tidak bisa diketuk).
+  function makeCard(o) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn card" + (o.on ? " on" : "") + (o.why ? " off" : "");
+    const top = spanEl("card-top");
+    top.appendChild(spanEl("card-name", o.name));
+    if (o.cost) top.appendChild(spanEl("card-cost", o.cost));
+    b.appendChild(top);
+    if (o.facts && o.facts.length) {
+      const row = spanEl("card-facts");
+      if (global.UI && typeof global.UI.factsInto === "function") global.UI.factsInto(row, o.facts);
+      else row.textContent = o.facts.map(function (f) { return f.text; }).join(" · ");
+      b.appendChild(row);
+    }
+    if (o.desc) b.appendChild(spanEl("card-desc", o.desc));
+    if (o.why) b.appendChild(spanEl("card-why", o.why));
+    b.disabled = !!o.why;
+    b.addEventListener("click", function () {
+      playSFX("ui_click");
+      o.pick();
+    });
+    return b;
+  }
+
+  // Daftar pilihan: log memberi petunjuk selama daftar terbuka; "Kembali" mengembalikan log giliran.
+  function openList(name) {
+    if (B.submenu === "ROOT") B.turnLog = B.elLog ? B.elLog.textContent : "";
+    B.submenu = name;
+    renderActions();
+  }
+
+  function backToRoot() {
+    B.submenu = "ROOT";
+    B.pendingAction = null;
+    if (B.turnLog) setLog(B.turnLog);
+    renderActions();
+  }
+
+  function weakText(u) {
+    return u.weak.length ? " · " + u.name + " lemah " + u.weak.map(dmgTypeLabel).join(" dan ") : "";
+  }
+
+  // Penjelasan skill / bantuan dari Sistem (satu-satunya penyusun); tanpa Sistem asli: nama dan desc saja.
+  function skillInfoOf(def, lv, u, foe) {
+    const sis = global.Sistem;
+    const info = sis && typeof sis.getSkillInfo === "function" ? sis.getSkillInfo(def.id, lv, { charId: u.id, target: foe }) : null;
+    return info || { name: def.name, facts: [], desc: def.desc || "", cd: def.cd || 0 };
+  }
+
   // Tombol utama: Serang (paling besar), Skill, Item, Bertahan; lalu Kuda-kuda, Bantuan, Kabur lebih kecil.
   // locked = bukan giliran pemain: tombol tetap di tempatnya, redup.
   function renderRootActions(u, aliveEnemies, selEnemy, locked) {
-    const add = function (area, label, cls, onClick, disabled, sub) {
-      const b = makeBtn(label, cls + " a-" + area, onClick, locked || disabled, sub);
+    const add = function (area, label, cls, onClick, disabled, sub, art) {
+      const b = makeBtn(label, cls + " a-" + area, onClick, locked || disabled, sub, art);
       B.elActions.appendChild(b);
       return b;
     };
     const open = function (name) {
-      return function () { B.submenu = name; renderActions(); };
+      return function () { openList(name); };
     };
     add("main", "Serang", "primary", function () {
       if (aliveEnemies.length > 1) {
         B.pendingAction = { type: "ATTACK" };
-        B.submenu = "TARGET_ENEMY";
-        renderActions();
+        openList("TARGET_ENEMY");
       } else {
         doBasicAttack(u, selEnemy);
       }
-    }, false, u ? dmgTypeLabel(u.dmgType) : "");
-    add("skill", "Skill", "", open("SKILL"));
+    }, false, u ? dmgTypeLabel(u.dmgType) : "", { icon: "ui_serang", mark: u ? u.dmgType : null });
+    add("skill", "Skill", "", open("SKILL"), false, "", { icon: "ui_skill" });
     // Duel: pouch dikunci (tombol nonaktif; doUseItem juga menolak).
-    add("item", "Item", "", function () { if (!B.duel) open("ITEM")(); }, !!B.duel, B.duel ? "terkunci" : "");
-    add("guard", "Bertahan", "", function () { doGuard(u); }, false, "+" + Math.max(0, Math.round(numOr(getGuardConfig().fp, 0))) + " FP");
-    if (!u || u.id === "sora") add("low", "Kuda-kuda", "ghost", open("STANCE"));
+    add("item", "Item", "", function () { if (!B.duel) open("ITEM")(); }, !!B.duel, B.duel ? "terkunci" : "", { icon: "ui_tas" });
+    add("guard", "Bertahan", "", function () { doGuard(u); }, false, "+" + Math.max(0, Math.round(numOr(getGuardConfig().fp, 0))) + " FP", { icon: "ui_bertahan" });
+    if (!u || u.id === "sora") {
+      add("low", "Kuda-kuda", "ghost", open("STANCE"), false, "", { icon: "ui_" + String((u && u.stance) || "BALANCED").toLowerCase() });
+    }
     if (B.supportGaugeOn && B.supportGauge >= 100 && !B.isolated1v1 && B.assists.length > 0) {
       add("low", "Bantuan", "primary", open("ASSIST"));
     }
-    add("low", "Kabur", "ghost", function () { doFlee(u); }, !canFleeBattle());
+    add("low", "Kabur", "ghost", function () { doFlee(u); }, !canFleeBattle(), "", { icon: "ui_kabur" });
   }
 
   function renderActions() {
@@ -4623,7 +4715,7 @@
     B.elActions.innerHTML = "";
     B.elActions.scrollTop = 0;
     if (B.elPanel) {
-      B.elPanel.classList.remove("sub");
+      B.elPanel.classList.remove("sub", "cards");
       B.elPanel.classList.toggle("lose", B.losing);
     }
 
@@ -4648,9 +4740,16 @@
       renderRootActions(u, aliveEnemies, selEnemy, false);
       return;
     }
-    if (B.elPanel) B.elPanel.classList.add("sub"); // daftar pilihan memakai seluruh panel
+    if (B.elPanel) {
+      B.elPanel.classList.add("sub"); // daftar pilihan memakai seluruh panel
+      B.elPanel.classList.toggle("cards", ["SKILL", "ITEM", "STANCE", "ASSIST"].indexOf(B.submenu) >= 0);
+    }
+    const addBack = function (label) {
+      B.elActions.appendChild(makeBtn(label || "Kembali", "ghost a-back", backToRoot));
+    };
 
     if (B.submenu === "SKILL") {
+      setLog("Pilih skill" + weakText(selEnemy));
       const skillIds = Object.keys(u.skills || {});
       let count = 0;
       for (let i = 0; i < skillIds.length; i++) {
@@ -4670,16 +4769,18 @@
         const stimCost = getSkillStimCost(def);
         const lackStim = stimCost > (u.stimLeft || 0);
         const usedOnce = !!def.oncePerBattle && !!u.oncePerBattleUsed[sid];
-        const disabled = cdLeft > 0 || lackFp || lackDual || lackChain || lackStim || usedOnce;
         const targetType = getSkillTargetType(def);
 
-        const sub = cdLeft > 0 ? "jeda " + cdLeft
-          : lackDual ? "perlu " + ({ DUAL: "dua bilah", SHIELD: "perisai" }[def.activeWhenLeftHand] || def.activeWhenLeftHand)
-          : lackChain ? "Rantai " + u.chain + "/" + def.reqChain
-          : usedOnce ? "sudah dipakai"
-          : lackStim ? "Stim " + (u.stimLeft || 0) + "/" + stimCost
-          : cost + " FP" + (stimCost > 0 ? " + " + stimCost + " Stim (" + (u.stimLeft || 0) + ")" : "") + (def.cd > 0 ? " · jeda " + def.cd : "");
-        B.elActions.appendChild(makeBtn(def.name, disabled ? "ghost" : "primary", function () {
+        const why = usedOnce ? "Sudah dipakai di laga ini"
+          : lackDual ? "Perlu " + ({ DUAL: "dua bilah", SHIELD: "perisai" }[def.activeWhenLeftHand] || def.activeWhenLeftHand)
+          : cdLeft > 0 ? "Jeda " + cdLeft + " giliran lagi"
+          : lackFp ? "FP kurang (punya " + u.fp + ")"
+          : lackChain ? "Rantai kurang (" + u.chain + "/" + def.reqChain + ")"
+          : lackStim ? "Stimulan kurang (" + (u.stimLeft || 0) + "/" + stimCost + ")" : "";
+        const info = skillInfoOf(def, lv, u, selEnemy);
+        const costText = cost + " FP" + (stimCost > 0 ? " + " + stimCost + " Stim" : "") +
+          (info.once ? " · sekali per laga" : info.cd > 0 ? " · jeda " + info.cd : "");
+        B.elActions.appendChild(makeCard({ name: info.name, cost: costText, facts: info.facts, desc: info.desc, why: why, pick: function () {
           if (targetType === "ENEMY" && aliveEnemies.length > 1) {
             B.pendingAction = { type: "SKILL", skillDef: def };
             B.submenu = "TARGET_ENEMY";
@@ -4692,17 +4793,18 @@
             const tgt = (targetType === "SELF" || targetType === "ALLY") ? u : selEnemy;
             startSkillExecution(u, def, tgt);
           }
-        }, disabled, sub));
+        } }));
         count++;
       }
       if (count === 0) {
         B.elActions.appendChild(makeBtn("Belum ada skill aktif", "ghost", function () {}, true));
       }
-      B.elActions.appendChild(makeBtn("Kembali", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
+      addBack();
       return;
     }
 
     if (B.submenu === "ITEM") {
+      setLog("Pilih item dari Pouch");
       const sis = getSistemBridge();
       const pouch = getBattlePouch(sis) || {};
       const keys = Object.keys(ITEM_DEFS);
@@ -4712,8 +4814,10 @@
         const item = ITEM_DEFS[id];
         const noTarget = item.target === "FALLEN" && !getFallenAllies().length;
         const onCd = (item.cat === "POT" && B.potCd > 0) || (item.cat === "MED" && B.medCd > 0);
-        const cdStr = item.cat === "POT" && B.potCd > 0 ? "jeda " + B.potCd : (item.cat === "MED" && B.medCd > 0 ? "jeda " + B.medCd : "");
-        B.elActions.appendChild(makeBtn((getItemData(id).name || item.name) + " x" + qty, "", function () {
+        const cdNow = item.cat === "POT" ? B.potCd : B.medCd;
+        const why = qty <= 0 ? "Habis" : onCd ? "Jeda " + cdNow + " giliran lagi" : noTarget ? "Tidak ada rekan yang tumbang" : "";
+        const data = getItemData(id);
+        B.elActions.appendChild(makeCard({ name: data.name || item.name, cost: "x" + qty, desc: data.desc || "", why: why, pick: function () {
           if (item.target === "FALLEN") {
             B.pendingAction = { type: "ITEM", itemId: id };
             B.submenu = "TARGET_FALLEN";
@@ -4725,39 +4829,44 @@
           } else {
             doUseItem(u, id, u);
           }
-        }, qty <= 0 || onCd || noTarget, cdStr));
+        } }));
       }
-      B.elActions.appendChild(makeBtn("Kembali", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
+      addBack();
       return;
     }
 
     if (B.submenu === "STANCE") {
+      setLog("Pilih kuda-kuda. Giliran Sora tidak terpakai.");
       const stances = ["BALANCED", "VANGUARD", "ASSAULT"];
       if (u.leftHand === "DUAL" || getSistemBridge().hasFlag("DUAL_WIELDER")) stances.push("TEMPEST");
       for (let i = 0; i < stances.length; i++) {
         const st = stances[i];
-        B.elActions.appendChild(makeBtn(stanceLabel(st), u.stance === st ? "primary" : "", function () {
+        const tier = getStanceTierDef({ id: u.id, stance: st, stanceTier: u.stanceTier });
+        B.elActions.appendChild(makeCard({ name: stanceLabel(st), cost: u.stance === st ? "dipakai" : "", desc: tier && tier.desc, on: u.stance === st, pick: function () {
           u.stance = st;
           spawnFloat(u, "KUDA-KUDA " + (STANCE_LABEL[st] || st).toUpperCase(), "#ffe066", 13);
           setLog("Sora beralih ke kuda-kuda " + stanceLabel(st) + ". Gilirannya tidak terpakai.");
           B.submenu = "ROOT";
           renderActions();
-        }, false, u.stance === st ? "dipakai" : ""));
+        } }));
       }
-      B.elActions.appendChild(makeBtn("Kembali", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
+      addBack();
       return;
     }
 
     if (B.submenu === "ASSIST") {
+      setLog("Pilih Bantuan" + weakText(selEnemy));
       for (let i = 0; i < B.assists.length; i++) {
         const aid = B.assists[i];
         const def = getRaidAssistDef(aid);
         if (!def) continue;
-        B.elActions.appendChild(makeBtn(getRaidAssistName(def), "primary", function () {
+        const sis = global.Sistem;
+        const info = sis && typeof sis.getAssistInfo === "function" ? sis.getAssistInfo(aid, { target: selEnemy }) : { facts: [], desc: "" };
+        B.elActions.appendChild(makeCard({ name: getRaidAssistName(def), cost: "Dukungan " + numOr(def.supportGaugeCost, 100), facts: info.facts, desc: info.desc, pick: function () {
           doRaidAssist(aid);
-        }));
+        } }));
       }
-      B.elActions.appendChild(makeBtn("Kembali", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
+      addBack();
       return;
     }
 
@@ -4773,7 +4882,7 @@
           else if (act.type === "SKILL") startSkillExecution(u, act.skillDef, e);
         }));
       }
-      B.elActions.appendChild(makeBtn("Batal", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
+      addBack("Batal");
       return;
     }
 
@@ -4786,7 +4895,7 @@
           doUseItem(u, act.itemId, a);
         }));
       });
-      B.elActions.appendChild(makeBtn("Batal", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
+      addBack("Batal");
       return;
     }
 
@@ -4802,7 +4911,7 @@
           else if (act.type === "SKILL") startSkillExecution(u, act.skillDef, a);
         }));
       }
-      B.elActions.appendChild(makeBtn("Batal", "ghost a-back", function () { B.submenu = "ROOT"; renderActions(); }));
+      addBack("Batal");
     }
   }
 
@@ -4990,11 +5099,12 @@
   }
 
   // Posisi efek disimpan dalam koordinat dunia; digambar di lapis layar (ukuran tetap).
-  function spawnFloat(unit, text, color, size) {
+  // dy: geser ke bawah (dunia) bila dua teks muncul bersamaan.
+  function spawnFloat(unit, text, color, size, dy) {
     if (!unit) return;
     B.floats.push({
       x: unit.x + (trueRandom() * 40 - 20),
-      y: unit.y - unitHeight(unit) - 8,
+      y: unit.y - unitHeight(unit) - 8 + (dy || 0),
       vy: -70,
       text: text,
       color: color || "#ffffff",
@@ -5788,29 +5898,62 @@
     ctx.fillText(text, x, y);
   }
 
-  // HUD mini unit (layar): HP, Perisai, titik Break atau tanda "kebal", ancang-ancang. Nama musuh: drawEnemyNames;
-  // nama anggota regu tidak digambar (ada di panel regu).
+  // Gambar kecil dari jalur SVG 24 x 24, berpusat di (cx, cy) dengan sisi px.
+  const pathCache = {};
+  function drawMarkPath(ctx, d, cx, cy, px, color) {
+    if (!pathCache[d]) pathCache[d] = new Path2D(d);
+    ctx.save();
+    ctx.translate(cx - px / 2, cy - px / 2);
+    ctx.scale(px / 24, px / 24);
+    ctx.fillStyle = color;
+    ctx.fill(pathCache[d], "evenodd");
+    ctx.restore();
+  }
+
+  // Lebar bilah HP; mini bos dan bos (P0 5.9c) memakai bilah lebar dengan bilah Break berangka di bawahnya.
+  function hasBreakBar(u) { return !!BOSS_TIERS[u.tier]; }
+  const BREAK_NUM_W = 40;
+
+  // HUD mini unit (layar): HP, Perisai, Break (titik; bilah berangka untuk mini bos dan bos) atau tanda "kebal",
+  // ancang-ancang. Status: drawStatusRow. Nama musuh: drawEnemyNames; nama anggota regu ada di panel regu.
+  // u.hudUnder = tepi bawah yang sudah terpakai, tempat deret status lalu nama.
   function drawUnitHud(ctx, u) {
     if (!u.alive) return;
     const foot = worldToScreen(u.x, u.y);
     const head = worldToScreen(u.x, u.y - unitHeight(u));
-    const barW = u.isBoss ? 68 : 48;
+    const viewW = B.canvas.clientWidth || 360;
+    const big = u.side === "ENEMY" && hasBreakBar(u);
+    const barW = big ? 84 : 48;
+    const groupW = big ? barW + BREAK_NUM_W : barW;
+    const left = big ? clamp(foot.x - groupW / 2, 4, viewW - 4 - groupW) : foot.x - barW / 2;
     const barY = foot.y + 6;
     const immune = u.side === "ENEMY" && isBreakImmune(u);
     ctx.fillStyle = "rgba(0,0,0,0.72)";
-    ctx.fillRect(foot.x - barW / 2, barY, barW, 6);
+    ctx.fillRect(left, barY, barW, 6);
     const hpRatio = clamp(u.hp / Math.max(1, u.maxHp), 0, 1);
     ctx.fillStyle = u.side === "ALLY" ? (hpRatio < 0.3 ? "#ff6b6b" : "#51cf66") : "#fa5252";
-    ctx.fillRect(foot.x - barW / 2 + 1, barY + 1, Math.round((barW - 2) * hpRatio), 4);
-    B.hudRects.push({ uid: u.uid, side: u.side, kind: "bar", x: foot.x - barW / 2, y: barY, w: barW, h: u.side === "ENEMY" ? (immune ? 20 : 12) : 6 });
+    ctx.fillRect(left + 1, barY + 1, Math.round((barW - 2) * hpRatio), 4);
+    const h = u.side !== "ENEMY" ? 6 : immune ? 20 : big ? 19 : 12;
+    B.hudRects.push({ uid: u.uid, side: u.side, kind: "bar", x: left, y: barY, w: big && !immune ? groupW : barW, h: h });
+    u.hudUnder = barY + h + 2;
     if (u.shield > 0) {
       ctx.strokeStyle = "#74c0fc";
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(foot.x - barW / 2, barY, barW, 6);
+      ctx.strokeRect(left, barY, barW, 6);
     }
     if (u.side !== "ENEMY") return;
     if (immune) {
-      hudText(ctx, "kebal", foot.x, barY + 18, "#ced4da", sansFont("bold 12px"));
+      hudText(ctx, "kebal", left + barW / 2, barY + 18, "#ced4da", sansFont("bold 12px"));
+    } else if (big) {
+      // Satu ruas per titik Break, dengan angka sisa / penuh di kanannya.
+      const y = barY + 9, seg = barW / Math.max(1, u.maxBreak);
+      ctx.fillStyle = "rgba(5,10,18,0.82)";
+      ctx.fillRect(left - 1, y - 1, barW + 2, 10);
+      for (let p = 0; p < u.maxBreak; p++) {
+        ctx.fillStyle = p < u.breakGauge ? "#ffd166" : "rgba(255,255,255,0.2)";
+        ctx.fillRect(left + p * seg + 1, y, seg - 2, 8);
+      }
+      hudText(ctx, u.breakGauge + "/" + u.maxBreak, left + barW + BREAK_NUM_W / 2 + 1, y + 9, "#ffd166", sansFont("bold 14px"));
     } else {
       const pipSize = 6;
       const startX = foot.x - ((u.maxBreak * (pipSize + 2)) / 2);
@@ -5820,12 +5963,105 @@
       }
     }
     const top = Math.max(head.y - 8, topInset() + 12);
-    if (u.telegraph) hudText(ctx, "⚠ " + u.telegraph.name, clamp(head.x, 70, (B.canvas.clientWidth || 360) - 70), top, "#ff8a8a", sansFont("bold 13px"));
+    if (u.telegraph) hudText(ctx, "⚠ " + u.telegraph.name, clamp(head.x, 70, viewW - 70), top, "#ff8a8a", sansFont("bold 13px"));
     if (u.broken) hudText(ctx, "Hancur", head.x, top + (u.telegraph ? 16 : 0), "#ffd166", sansFont("bold 13px"));
   }
 
+  // Simbol status tanpa gambar (24 x 24). ailment memakai gambar assets/icons/ui/ail_*.webp.
+  const STATUS_MARK = {
+    ATK: "M20 3.5L21 4.5L12 14.5L14.5 17L13 18.5L10.3 15.8L6.5 20L4 17.5L8.2 13.7L5.5 11L7 9.5L9.5 12Z",
+    DEF: "M12 3L20 6V12C20 16.8 16.4 19.8 12 21.5C7.6 19.8 4 16.8 4 12V6Z",
+    SPD: "M3 5H7L13 12L7 19H3L9 12ZM11 5H15L21 12L15 19H11L17 12Z",
+    CRIT: "M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2Z",
+    EVA: "M3 7H15A3 3 0 1 0 12 4H9.5A5.5 5.5 0 1 1 15 9.5H3ZM3 12H18A4 4 0 1 1 14 16H16.5A1.5 1.5 0 1 0 18 14.5H3Z",
+    RES: "M12 2.5L20.5 12L12 21.5L3.5 12ZM12 7.5L8 12L12 16.5L16 12Z",
+    EXPOSED: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3ZM12 6A6 6 0 1 1 12 18A6 6 0 1 1 12 6ZM12 9.5A2.5 2.5 0 1 0 12 14.5A2.5 2.5 0 1 0 12 9.5Z",
+    COUNTER: "M13 4L21 10L13 16V12.5H10A3 3 0 0 0 10 18.5H16V21.5H10A6 6 0 0 1 10 9.5H13V4Z",
+    PARRY: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3ZM12 6A6 6 0 1 1 12 18A6 6 0 1 1 12 6ZM11 7.5H13V11.5H16V13.5H11Z",
+    TAUNT: "M10 3H14L13.3 14.5H10.7ZM10.2 17H13.8V20.6H10.2Z"
+  };
+  STATUS_MARK.FORMATION = STATUS_MARK.SHIELD = STATUS_MARK.DEF;
+  const STATUS_MAX = 4;
+  const STATUS_PX = 17;
+  const STATUS_LONG = 90; // lama "sepanjang laga" (mis. Dossier 99 giliran): tanpa angka
+
+  // Efek yang sedang menempel pada unit: ailment, penurun, penaik, lalu siaga dan pelindung.
+  // { id, turns, dir }: id = "ail_*" atau kunci STATUS_MARK; dir 1 naik, -1 turun, 0 tanpa panah.
+  function unitStatusList(u) {
+    const list = u.ailments.map(function (a) { return { id: "ail_" + String(a.type).toLowerCase(), turns: a.turns, dir: 0 }; });
+    const down = [], up = [];
+    u.buffs.forEach(function (b) {
+      if (!(b.turns > 0)) return;
+      const bad = b.stat === "EXPOSED" || b.pct < 0;
+      (bad ? down : up).push({ id: b.stat, turns: b.turns, dir: bad ? -1 : 1 });
+    });
+    if (u.counter) up.push({ id: "COUNTER", turns: u.counter.turns, dir: 1 });
+    else if (u.tempParryMod) up.push({ id: "PARRY", turns: u.tempParryMod.turns, dir: 1 }); // bagian dari kuda-kuda balas yang sama
+    if (u.tauntTurns > 0) up.push({ id: "TAUNT", turns: u.tauntTurns, dir: 0 });
+    if (u.formationGuard && u.formationGuard.turns > 0) up.push({ id: "FORMATION", turns: u.formationGuard.turns, dir: 1 });
+    if (u.shield > 0 && u.shieldTurns > 0) up.push({ id: "SHIELD", turns: u.shieldTurns, dir: 0 });
+    return list.concat(down, up);
+  }
+
+  // Deret efek status di bawah bilah: paling banyak STATUS_MAX ikon dengan sisa giliran, lalu "+n".
+  function drawStatusRow(ctx, u) {
+    if (!u.alive) return;
+    const list = unitStatusList(u);
+    if (!list.length) return;
+    const shown = list.slice(0, STATUS_MAX), more = list.length - shown.length;
+    const bar = B.hudRects.find(function (r) { return r.uid === u.uid && r.kind === "bar"; });
+    const w = shown.length * STATUS_PX + (more ? 18 : 0);
+    const x = clamp(bar.x + bar.w / 2 - w / 2, 4, (B.canvas.clientWidth || 360) - 4 - w), y = u.hudUnder;
+    B.hudRects.push({ uid: u.uid, side: u.side, kind: "status", x: x, y: y, w: w, h: STATUS_PX, ids: shown.map(function (e) { return e.id; }), more: more });
+    shown.forEach(function (e, i) {
+      const ix = x + i * STATUS_PX, size = STATUS_PX - 1;
+      const color = e.id.indexOf("ail_") === 0 || e.dir < 0 ? "#ff9d66" : "#8fd3ff";
+      ctx.fillStyle = "rgba(6,18,34,0.88)";
+      ctx.fillRect(ix, y, size, size);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ix + 0.5, y + 0.5, size - 1, size - 1);
+      if (e.id.indexOf("ail_") === 0) {
+        const art = getSprite("icon_" + e.id, "assets/icons/ui/" + e.id + ".webp");
+        if (art.loaded) ctx.drawImage(art.img, ix + 1, y + 1, size - 2, size - 2);
+        else hudText(ctx, ailmentLabel(e.id.slice(4).toUpperCase()).charAt(0), ix + size / 2, y + 12, color, sansFont("bold 12px"));
+      } else {
+        drawMarkPath(ctx, STATUS_MARK[e.id] || STATUS_MARK.RES, ix + 6.5, y + 7, 11, color);
+        if (e.dir) {
+          const ax = ix + size - 4, tip = e.dir > 0 ? y + 1.5 : y + 6.5, base = e.dir > 0 ? y + 6.5 : y + 1.5;
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.moveTo(ax, tip);
+          ctx.lineTo(ax + 3, base);
+          ctx.lineTo(ax - 3, base);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      if (e.turns < STATUS_LONG) hudText(ctx, String(e.turns), ix + size - 4, y + size + 1, "#ffffff", sansFont("bold 12px"));
+    });
+    if (more) hudText(ctx, "+" + more, x + shown.length * STATUS_PX + 9, y + 13, "#f1f3f5", sansFont("bold 12px"));
+    u.hudUnder = y + STATUS_PX + 2;
+  }
+
+  // Penanda kelemahan: bulatan kecil per jenis yang melukai lebih, berpusat di (cx, cy).
+  const WEAK_PX = 19;
+  function drawWeakMark(ctx, type, cx, cy) {
+    const d = dataTable("DMG_TYPES", {})[type];
+    if (!d) return;
+    ctx.beginPath();
+    ctx.arc(cx, cy, WEAK_PX / 2 - 1, 0, Math.PI * 2);
+    ctx.fillStyle = "#0b1a30";
+    ctx.fill();
+    ctx.strokeStyle = "#ffb066";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    drawMarkPath(ctx, d.mark, cx, cy, 13, "#ffe3c2");
+  }
+
   // Nama musuh selalu utuh: dilipat paling lebar NAME_W, lalu ditaruh di tempat pertama yang tidak menabrak
-  // bilah atau nama lain (bawah bilah, geser ke samping, atau di atas kepala).
+  // bilah atau nama lain (bawah bilah, geser ke samping, atau di atas kepala). Penanda kelemahan di kiri baris
+  // pertama ikut dihitung lebarnya.
   const NAME_W = 124;
   const NAME_LINE = 15;
   function wrapName(ctx, name) {
@@ -5844,25 +6080,30 @@
     B.enemies.filter(function (u) { return u.alive; }).sort(function (a, b) { return a.y - b.y; }).forEach(function (u) {
       ctx.font = font;
       const lines = wrapName(ctx, u.name);
-      const tw = Math.max.apply(null, lines.map(function (t) { return ctx.measureText(t).width; }));
-      const th = lines.length * NAME_LINE;
+      const marks = u.weak.length * (WEAK_PX + 1) + (u.weak.length ? 2 : 0);
+      const tw = Math.max.apply(null, lines.map(function (t) { return ctx.measureText(t).width; })) + marks;
+      const th = lines.length * NAME_LINE + 4;
       const foot = worldToScreen(u.x, u.y);
       const head = worldToScreen(u.x, u.y - unitHeight(u));
-      const under = foot.y + 6 + (isBreakImmune(u) ? 22 : 14);
+      const under = u.hudUnder;
       const spots = [[0, under], [26, under], [-26, under], [44, under], [-44, under], [0, head.y - th - 6], [0, foot.y - 4 - th]];
+      const at = function (dx, y) {
+        return { uid: u.uid, side: "ENEMY", kind: "name", text: lines.join(" "), weak: u.weak.slice(),
+          x: clamp(foot.x + dx - tw / 2, 4, w - 4 - tw), y: y, w: tw, h: th };
+      };
       let rect = null;
       for (let i = 0; i < spots.length; i++) {
-        const c = { uid: u.uid, side: "ENEMY", kind: "name", text: lines.join(" "),
-          x: clamp(foot.x + spots[i][0] - tw / 2, 4, w - 4 - tw), y: spots[i][1], w: tw, h: th };
+        const c = at(spots[i][0], spots[i][1]);
         if (c.y + th > h - 2 || c.y < topInset()) continue;
         const hit = B.hudRects.some(function (o) {
           return c.x < o.x + o.w + 2 && o.x < c.x + c.w + 2 && c.y < o.y + o.h && o.y < c.y + c.h;
         });
         if (!hit) { rect = c; break; }
       }
-      if (!rect) rect = { uid: u.uid, side: "ENEMY", kind: "name", text: lines.join(" "), x: clamp(foot.x - tw / 2, 4, w - 4 - tw), y: Math.min(under, h - 2 - th), w: tw, h: th };
+      if (!rect) rect = at(0, Math.min(under, h - 2 - th));
       B.hudRects.push(rect);
-      lines.forEach(function (t, i) { hudText(ctx, t, rect.x + tw / 2, rect.y + (i + 1) * NAME_LINE - 3, "#f1f3f5", font); });
+      u.weak.forEach(function (type, i) { drawWeakMark(ctx, type, rect.x + WEAK_PX / 2 + i * (WEAK_PX + 1), rect.y + WEAK_PX / 2); });
+      lines.forEach(function (t, i) { hudText(ctx, t, rect.x + marks + (tw - marks) / 2, rect.y + 2 + (i + 1) * NAME_LINE - 3, "#f1f3f5", font); });
     });
   }
 
@@ -6141,6 +6382,7 @@
     // --- Lapis layar: HUD unit, efek, Bantuan parry, angka, banner ---
     B.hudRects = [];
     B.allies.concat(B.enemies).sort(function (a, b) { return a.y - b.y; }).forEach(function (u) { drawUnitHud(ctx, u); });
+    B.allies.concat(B.enemies).forEach(function (u) { drawStatusRow(ctx, u); });
     drawEnemyNames(ctx, w, h);
 
     const fxArt = fxSheet();
@@ -6283,6 +6525,12 @@
           if (picked) {
             B.selectedEnemyUid = picked.uid;
             playSFX("ui_click");
+            // Kartu yang sedang terbuka mengikuti musuh terpilih, tanpa menggulir ulang daftarnya.
+            if (B.submenu === "SKILL" || B.submenu === "ASSIST") {
+              const top = B.elActions.scrollTop;
+              renderActions();
+              B.elActions.scrollTop = top;
+            }
           }
         }
       });
@@ -6790,7 +7038,7 @@
       resetBattleState();
       B.partySig = "";
       B.hudRects = [];
-      if (B.elPanel) B.elPanel.classList.remove("sub", "lose");
+      if (B.elPanel) B.elPanel.classList.remove("sub", "cards", "lose");
       if (global.UI && typeof global.UI.closeBattleResult === "function") global.UI.closeBattleResult();
       if (B.elActions) B.elActions.innerHTML = "";
       if (B.elParry) {

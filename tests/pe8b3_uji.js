@@ -430,10 +430,10 @@ const POTRET_NANTI = /assets\/portraits\/(aoi|kite|akane)_normal\.webp$/;
     JSON.stringify(sc.stimCost) === "[1,1,1]" &&
     sc.kit1.uses.slice(0, 3).every((u, i) => u.used && u.stim === 2 - i) && !sc.kit1.uses[3].used &&
     sc.kit2.uses.slice(0, 4).every((u) => u.used) && !sc.kit2.uses[4].used && !sc.kit0.uses[0].used, sc);
-  check("Menu: skill ber-stimCost tanpa kuota nonaktif ('Stim 0/1'); skill tanpa stimCost aktif",
-    sc.menu.some((b) => /Injeksi Stimulan/.test(b.t) && b.d && /Stim 0\/1/.test(b.t)) && sc.menu.some((b) => /Perban Darurat/.test(b.t) && !b.d), sc.menu);
+  check("Menu: skill ber-stimCost tanpa kuota nonaktif ('Stimulan kurang (0/1)'); skill tanpa stimCost aktif",
+    sc.menu.some((b) => /Injeksi Stimulan/.test(b.t) && b.d && /Stimulan kurang \(0\/1\)/.test(b.t)) && sc.menu.some((b) => /Perban Darurat/.test(b.t) && !b.d), sc.menu);
   check("oncePerBattle (Tebasan Badai): pakai kedua ditolak, menu 'sudah dipakai'",
-    sc.storm[0].used && !sc.storm[1].used && sc.stormMenu.length === 1 && sc.stormMenu[0].d && /sudah dipakai/.test(sc.stormMenu[0].t), { storm: sc.storm, menu: sc.stormMenu });
+    sc.storm[0].used && !sc.storm[1].used && sc.stormMenu.length === 1 && sc.stormMenu[0].d && /Sudah dipakai di laga ini/.test(sc.stormMenu[0].t), { storm: sc.storm, menu: sc.stormMenu });
 
   // ---------------------------------------------------------------- 7. EXPOSED
   console.log("7. Status EXPOSED");

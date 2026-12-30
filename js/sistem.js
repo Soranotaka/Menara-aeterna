@@ -184,10 +184,14 @@
   /* --------------------------------------------------------------------------
    * Gear Factory & Stat Calculator (P3 Bab 4.2)
    * -------------------------------------------------------------------------- */
+  // Kumpulan efek acak untuk satu slot gear (UNIQUE_EFFECTS); perisai memakai kumpulan senjata.
+  function getUniquePool(slot) {
+    const U = getData().UNIQUE_EFFECTS;
+    return (slot === "armor" ? U.armor : slot === "acc" ? U.acc : U.weapon) || [];
+  }
+
   function rollUniqueEffects(slot, count) {
-    const D = getData();
-    const poolKey = slot === "armor" ? "armor" : (slot === "acc" ? "acc" : "weapon");
-    const pool = D.UNIQUE_EFFECTS[poolKey] || [];
+    const pool = getUniquePool(slot);
     if (!pool.length || count <= 0) return null;
 
     const chosen = [];
@@ -1747,6 +1751,347 @@
     return { power: Math.round(power * 10000) / 10000, ignoreDefPct };
   }
 
+  /* --------------------------------------------------------------------------
+   * Penjelasan skill, bantuan, dan stat (D145, D147)
+   * Satu-satunya penyusun teks angka skill: dipakai layar tempur dan layar Karakter. Angka diambil dari data
+   * dan penghitung yang sama dengan tempur; desc di data hanya kalimat kegunaan tanpa angka.
+   * -------------------------------------------------------------------------- */
+  // Angka tampilan: paling banyak 1 desimal, koma sebagai pemisah.
+  function fmtNum(v) {
+    return String(Math.round((Number(v) || 0) * 10) / 10).replace("-", "−").replace(".", ",");
+  }
+  function fmtSigned(v) { return (v > 0 ? "+" : "") + fmtNum(v); }
+
+  function dmgTypeName(t) {
+    const d = (getData().DMG_TYPES || {})[t];
+    return d ? d.name : String(t || "");
+  }
+  function ailmentName(t) {
+    const d = (getData().AILMENTS || {})[t];
+    return d ? d.name : String(t || "");
+  }
+  function joinNames(list) {
+    return list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " dan " + list[list.length - 1];
+  }
+
+  const FOE_AREA = { AOE: true, ALL_ENEMIES: true, ALL_BREAKABLE: true };
+  // Sasaran efek di tengah kalimat ("DEF musuh −15%", "ATK tim +25%"); SELF tanpa kata.
+  const TARGET_WORD = {
+    ALLY: "rekan", LOWEST_ALLY: "rekan ber-HP terendah", ALL_ALLIES: "tim", SELF_AND_SORA: "diri dan Sora", SORA: "Sora",
+    ENEMY: "musuh", SINGLE: "musuh", MULTI: "musuh", AOE: "semua musuh", ALL_ENEMIES: "semua musuh", ALL_BREAKABLE: "semua musuh"
+  };
+  function ofTarget(t) { return TARGET_WORD[t] ? " " + TARGET_WORD[t] : ""; }
+  function forTurns(n) { return ", " + n + " giliran"; }
+
+  // Break satu skill ke satu musuh (P0 Bab 10.12): 1, ditambah weakBonus bila kena kelemahan, dibatasi per aksi.
+  function breakPerSkill(weak) {
+    const R = getData().BREAK_RULES || {};
+    const total = 1 + (weak ? Math.max(0, Number(R.weakBonus) || 0) : 0);
+    return typeof R.maxPerAction === "number" ? Math.min(total, R.maxPerAction) : total;
+  }
+
+  // Nilai perisai skill (SHIELD) memakai DEF dasar pemakai; dipakai tempur dan teks skill.
+  // baseStat = DEF pemakai, atau Max HP target bila scale MAX_HP.
+  function getSkillShield(scale, power, baseStat) {
+    const R = getData().SHIELD_RULES;
+    return Math.max(R.min, Math.round((Number(baseStat) || 0) * (scale === "MAX_HP" ? 1 : R.defMult) * (Number(power) || 1)));
+  }
+
+  // Efek skill pada level itu: power dan tembus DEF dari getSkillPower, ditambah tahap Lv 5 bila aktif.
+  // Sumber daya sejenis dijumlah (Chain +1 dan Chain +1 = Chain +2).
+  function skillEffectsAt(sk, lv) {
+    const list = (sk.effects || []).concat(lv >= 5 && sk.milestoneLv5 ? sk.milestoneLv5.extraEffects || [] : []).filter(Boolean).map((e) => Object.assign({}, e));
+    const main = list.find((e) => e.tag === "DMG" || e.tag === "COUNTER");
+    if (main) Object.assign(main, getSkillPower(sk.id, lv));
+    return list.filter((e, i) => {
+      if (e.tag !== "RESOURCE") return true;
+      const first = list.findIndex((x) => x.tag === "RESOURCE" && x.type === e.type && x.target === e.target);
+      if (first === i) return true;
+      list[first].delta += e.delta;
+      return false;
+    });
+  }
+
+  // Pasif: [kunci nilai, teks]. %s = angka bertanda, %n = angka, %m = angka negatif (pengurangan).
+  const STAT_MOD_TEXT = [
+    ["atkPct", "ATK %s%"], ["defPct", "DEF %s%"], ["maxHpPct", "Max HP %s%"], ["spd", "SPD %s"], ["critPct", "CRIT %s%"],
+    ["evaPct", "EVA %s%"], ["resPct", "RES %s%"], ["ins", "Insight %s"], ["ignoreDefPct", "Tembus DEF %n%"],
+    ["bluntDmgPct", "Damage Tumpul %s%"], ["dotDmgReducePct", "Damage Racun dan Pendarahan %m%"]
+  ];
+  const AURA_TEXT = [
+    ["atkPct", "ATK tim %s%"], ["defPct", "DEF tim %s%"], ["evaPct", "EVA tim %s%"], ["supportGaugeBonusPct", "Pengisian Dukungan %s%"]
+  ];
+  const PARRY_TEXT = [
+    ["windowMs", "Waktu tangkis %s ms"], ["ripostePowerPct", "Serangan balik %s%"], ["feintSlowPct", "Gerak tipuan musuh melambat %n%"],
+    ["reflectPct", "Pantulkan %n% damage tangkisan"], ["failMitigatePct", "Damage gagal tangkis %m%"], ["fpOnParry", "FP %s tiap tangkis"]
+  ];
+  const FIELD_TEXT = [
+    ["lanternRadiusPct", "Cahaya lentera %s%"], ["pouchPotMax", "Ramuan di Pouch %s"], ["pouchMedMax", "Obat di Pouch %s"],
+    ["fieldStimQuota", "Stimulan %n per laga"], ["healEffPct", "Daya pulih %s%"], ["partyMaxHpPct", "Max HP tim %s%"],
+    ["reinforceDiscountPct", "Biaya tempa %m%"]
+  ];
+  const FIELD_GATE_TEXT = [["potCdDelta", "Jeda ramuan %s"], ["medCdDelta", "Jeda obat %s"], ["potEffPct", "Pemulihan ramuan %s%"]];
+
+  function fillText(text, v) {
+    return text.replace("%s", fmtSigned(v)).replace("%n", fmtNum(v)).replace("%m", fmtNum(-v));
+  }
+
+  // Fakta satu daftar efek. ctx = { lv, target: { weak, resist }, derived (stat pemakai), assist }.
+  function effectFacts(effects, ctx) {
+    const D = getData();
+    const facts = [];
+    const add = (text, tone, extra) => facts.push(Object.assign({ text }, tone ? { tone } : {}, extra || {}));
+    const lv = ctx.lv;
+    const main = effects.find((e) => e.tag === "DMG" || e.tag === "COUNTER");
+    const mainType = main ? main.dmgType || null : null;
+    const has = (list, t) => Array.isArray(list) && list.indexOf(t) >= 0;
+    const weak = Boolean(ctx.target && mainType && has(ctx.target.weak, mainType));
+    const addValues = (table, e, read, prefix) => table.forEach((row) => {
+      const v = read(e, row[0], lv);
+      if (v) add((prefix || "") + fillText(row[1], v));
+    });
+    const typeFact = (t) => {
+      if (!t) return;
+      const isWeak = ctx.target && has(ctx.target.weak, t);
+      const isResist = ctx.target && !isWeak && has(ctx.target.resist, t);
+      add(dmgTypeName(t) + (isWeak ? " lemah" : isResist ? " ditahan" : ""), isWeak ? "weak" : isResist ? "resist" : "", { dmgType: t });
+    };
+
+    // Damage, jenis, dan Break selalu di depan supaya bisa dibandingkan antar kartu.
+    effects.forEach((e) => {
+      if (e.tag !== "DMG" && e.tag !== "COUNTER") return;
+      const pct = fmtNum((e.power || 1) * 100) + "%";
+      add(e.tag === "COUNTER" ? "Balasan " + pct : (e.hits > 1 ? "Damage " + e.hits + " × " + pct : "Damage " + pct));
+      typeFact(e.dmgType);
+      if (e.tag === "DMG" && FOE_AREA[e.target]) add("Semua musuh");
+    });
+    const breaks = ctx.assist ? [] : effects.filter((e) => e.tag === "BREAK");
+    if (breaks.length) {
+      add("Break " + fmtNum(-breakPerSkill(weak)) + (breaks.some((e) => FOE_AREA[e.target]) ? " semua musuh" : ""), weak ? "weak" : "");
+    }
+
+    effects.forEach((e) => {
+      const turns = e.turns || 2; // bawaan sama dengan tempur
+      switch (e.tag) {
+        case "DMG":
+          if (e.ignoreDefPct) add("Tembus DEF " + fmtNum(e.ignoreDefPct) + "%");
+          if (e.critBonusPct) add("Kritikal +" + fmtNum(e.critBonusPct) + "%");
+          if (e.bonusVsHighHpPct) add("Damage +" + e.bonusVsHighHpPct + "% saat HP musuh penuh");
+          if (e.bonusVsBossOrUniquePct) add("Damage +" + e.bonusVsBossOrUniquePct + "% ke bos dan lawan Unique");
+          if (e.bonusVsExposedOrDotPct) add("Damage +" + e.bonusVsExposedOrDotPct + "% ke musuh Exposed, Racun, atau Pendarahan");
+          if (e.bonusIfPartyAvgHpBelow50Pct) add("Damage +" + e.bonusIfPartyAvgHpBelow50Pct + "% saat rata-rata HP tim di bawah 50%");
+          break;
+        case "COUNTER":
+          add("Siaga " + (e.turns || 1) + " giliran");
+          break;
+        case "AILMENT": {
+          const cap = (D.AILMENTS[e.type] || {}).maxTurns;
+          add(ailmentName(e.type) + (FOE_AREA[e.target] ? " semua musuh" : "") + " " + (e.chance || 70) + "%" + forTurns(cap ? Math.min(cap, turns) : turns));
+          break;
+        }
+        case "BUFF":
+        case "DEBUFF":
+          if (e.stat === "EXPOSED") {
+            add("Exposed" + (FOE_AREA[e.target] ? " semua musuh" : "") + ": kritikal +" + (e.critBonusPct || 0) + "%" + forTurns(turns));
+          } else {
+            add(e.stat + ofTarget(e.target || (e.tag === "BUFF" ? "SELF" : "ENEMY")) + " " + fmtSigned(e.pct) + "%" + forTurns(turns));
+          }
+          break;
+        case "SHIELD":
+          if (e.scale === "MAX_HP") add("Perisai" + ofTarget(e.target) + " " + fmtNum(e.power * 100) + "% Max HP" + forTurns(turns));
+          else if (ctx.derived) add("Perisai" + ofTarget(e.target) + " " + getSkillShield(e.scale, e.power, ctx.derived.def) + forTurns(turns));
+          else add("Perisai" + ofTarget(e.target) + " " + fmtNum(e.power * D.SHIELD_RULES.defMult * 100) + "% DEF" + forTurns(turns));
+          break;
+        case "HEAL": {
+          const eff = 1 + Math.max(0, (ctx.derived && ctx.derived.healEffBonusPct) || 0) / 100;
+          if (e.pctMaxHp) add("Pulih " + fmtNum(e.pctMaxHp * eff) + "% HP" + ofTarget(e.target || "ALLY"));
+          const mode = String((currentState && currentState.meta && currentState.meta.mode) || "STANDARD").toUpperCase();
+          if (mode === "IRONMAN" || mode === "AETERNA") {
+            if (e.ironmanDeathSavePct) add("Sekali bertahan di " + e.ironmanDeathSavePct + "% HP");
+          } else if (e.reviveStandardPct) add("Sekali bangkit dengan " + e.reviveStandardPct + "% HP");
+          break;
+        }
+        case "AV_SHIFT": {
+          const who = ofTarget(e.target);
+          add("Giliran" + who + (e.pct < 0 ? " maju " : " mundur ") + fmtNum(Math.min(50, Math.abs(e.pct))) + "%");
+          break;
+        }
+        case "CLEANSE":
+          if (Array.isArray(e.types) && e.types.length) add("Hapus " + joinNames(e.types.map(ailmentName)) + ofTarget(e.target));
+          else add("Hapus " + ((e.count || 1) >= 99 ? "semua" : e.count || 1) + " efek buruk" + ofTarget(e.target || "ALLY"));
+          break;
+        case "DISPEL":
+          add("Hapus " + ((e.count || 1) >= 99 ? "semua" : e.count || 1) + " buff" + ofTarget(e.target || "ENEMY"));
+          break;
+        case "RESOURCE":
+          if (e.type === "FP") add("FP" + ofTarget(e.target) + " " + fmtSigned(e.delta));
+          else if (e.type === "CHAIN") add("Chain " + fmtSigned(e.delta));
+          else if (e.type === "SUPPORT_GAUGE") add("Dukungan " + fmtSigned(e.delta));
+          break;
+        case "GUARD_COVER":
+          if (e.mode === "TAUNT") add("Pancing musuh" + forTurns(turns));
+          else if (e.mode === "FORMATION_GUARD") add("Damage area ke tim −" + (e.mitigatePct || 40) + "%" + forTurns(e.turns || 1));
+          else if (e.mode === "COVER_LOW_HP") {
+            add("Lindungi rekan ber-HP di bawah " + e.hpThresholdPct + "%");
+            add("Damage lindungan " + fmtNum(-passiveLvValue(e, "mitigatePct", lv)) + "%");
+          }
+          break;
+        case "PARRY_MOD": {
+          const active = e.turns ? forTurns(e.turns) : "";
+          const who = e.target === "ALL_ALLIES" ? "Tim: " : "";
+          PARRY_TEXT.forEach((row) => {
+            const v = passiveLvValue(e, row[0], lv);
+            if (v) add(who + fillText(row[1], v) + active);
+          });
+          if (e.autoFullParryCharges) add(e.autoFullParryCharges + " tangkisan penuh otomatis");
+          break;
+        }
+        case "STANCE_STYLE": {
+          const tier = Array.isArray(e.tierByLv) ? e.tierByLv[clamp(lv, 1, e.tierByLv.length) - 1] : e.tier;
+          const st = D.STANCES[e.stance];
+          add((st ? st.name : "Kuda-kuda dasar") + " tingkat " + tier);
+          break;
+        }
+        case "FIELD_MOD":
+          addValues(FIELD_TEXT, e, passiveLvValue);
+          addValues(FIELD_GATE_TEXT, e, passiveLvGateValue);
+          break;
+        case "PASSIVE_HOOK": {
+          const low = /^ON_LOW_HP_(\d+)$/.exec(String(e.trigger || ""));
+          if (e.trigger === "STAT_MOD") addValues(STAT_MOD_TEXT, e, passiveLvValue);
+          else if (e.trigger === "PARTY_AURA") addValues(AURA_TEXT, e, passiveLvValue);
+          else if (low) addValues(STAT_MOD_TEXT, e, passiveLvValue, "HP di bawah " + low[1] + "%: ");
+          else if (e.trigger === "ON_BROKEN_TARGET") add("Damage +" + e.dmgBonusPct + "% ke musuh Broken");
+          else if (e.trigger === "ON_CRIT") add("Tiap kritikal: giliran maju " + fmtNum(-passiveLvValue(e, "avShiftSelfPct", lv)) + "%");
+          else if (e.trigger === "ON_SORA_FULL_PARRY") {
+            add("Sora tangkis penuh: susulan " + fmtNum(passiveLvValue(e, "followUpPower", lv) * 100) + "%");
+            typeFact(e.dmgType);
+          } else if (e.trigger === "ON_FULL_PARRY") {
+            const atk = passiveLvValue(e, "atkPct", lv);
+            if (atk) add("Tangkis penuh: ATK +" + fmtNum(atk) + "%" + forTurns(e.atkTurns || 1));
+            if (e.guaranteedNextCritAtLv3 && lv >= 3) add("Tangkis penuh: 1 serangan berikutnya pasti kritikal");
+            if (e.avShiftSelfPct) add("Tangkis penuh: giliran maju " + fmtNum(-e.avShiftSelfPct) + "%");
+          }
+          break;
+        }
+      }
+    });
+    return facts;
+  }
+
+  // Penjelasan satu skill pada satu level. opts.charId: pemakainya (perisai jadi angka, daya pulih, biaya FP);
+  // opts.target = { weak, resist } musuh terpilih. Hanya membaca.
+  // Hasil: { id, name, kind, lv, maxLv, fp, cd, once, stim, facts: [{ text, tone?, dmgType? }], desc, lv5?, next? }.
+  //  - fp / cd: null bila skill tidak memakainya (pasif) atau sekali per laga (once).
+  //  - tone: "weak" / "resist" mengikuti opts.target.
+  //  - lv5: fakta yang baru muncul di Lv 5, selama tahap itu belum aktif.
+  //  - next: { lv, facts } level berikutnya; tidak ada bila level sudah maksimal.
+  function getSkillInfo(skillId, lv, opts) {
+    const D = getData();
+    const sk = D.SKILLS && D.SKILLS[skillId];
+    if (!sk) return null;
+    const o = opts || {};
+    const maxLv = Math.max(1, Math.floor(Number(sk.maxLv) || 1));
+    const L = clamp(Math.floor(Number(lv) || 1), 1, maxLv);
+    const c = o.charId && currentState && currentState.roster ? currentState.roster[o.charId] : null;
+    const derived = c ? computeDerivedStats(o.charId, null) : null;
+    const factsAt = (n) => effectFacts(skillEffectsAt(sk, n), { lv: n, target: o.target || null, derived });
+    const facts = factsAt(L);
+    let fp = typeof sk.fpCost === "number" ? sk.fpCost : null;
+    // Tempest II: Double Connect lebih murah (sama dengan tempur).
+    if (skillId === "sora_dw_connect" && c && getSkillLv(c, "sora_dw_tempest") >= 2) fp = D.STANCES.TEMPEST.tiers["2"].doubleConnectFp;
+    const info = {
+      id: skillId, name: sk.name, kind: sk.kind, lv: L, maxLv,
+      fp,
+      cd: typeof sk.cd === "number" && !sk.oncePerBattle ? sk.cd : null,
+      once: Boolean(sk.oncePerBattle),
+      stim: Math.max(0, Math.round(Number(sk.stimCost) || 0)),
+      facts,
+      desc: sk.desc || ""
+    };
+    const seen = facts.map((f) => f.text);
+    if (L < 5 && maxLv >= 5 && sk.milestoneLv5) info.lv5 = factsAt(5).filter((f) => seen.indexOf(f.text) < 0);
+    if (L < maxLv) info.next = { lv: L + 1, facts: factsAt(L + 1) };
+    return info;
+  }
+
+  // Penjelasan satu Bantuan (RAID_ASSISTS), bentuk sama dengan getSkillInfo. cost = isi meteran Dukungan.
+  function getAssistInfo(assistId, opts) {
+    const def = (getData().RAID_ASSISTS || {})[assistId];
+    if (!def) return null;
+    const owners = Array.isArray(def.owners) ? def.owners : [];
+    return {
+      id: assistId,
+      name: def.name || (def.uniqueSkill || def.id) + (owners.length ? " (" + owners.join("/") + ")" : ""),
+      cost: Number(def.supportGaugeCost) || 0,
+      facts: effectFacts(def.effects || [], { lv: 1, target: (opts && opts.target) || null, derived: null, assist: true }),
+      desc: owners.length ? "Bantuan " + joinNames(owners) + " dari " + String(def.guild || "").replace(/ \/ /g, " dan ") + "." : "Serangan bersama seluruh regu."
+    };
+  }
+
+  const STAT_LABEL = { might: "Might", agi: "Agility", end: "Endurance", ins: "Insight", res: "Resolve" };
+  // Stat turunan yang dipengaruhi tiap stat: [kunci getDerivedStats, label, satuan].
+  const STAT_DERIVED = {
+    might: [["atk", "ATK", ""]],
+    agi: [["spd", "SPD", ""], ["crit", "CRIT", "%"], ["eva", "EVA", "%"], ["atk", "ATK", ""]],
+    end: [["maxHp", "Max HP", ""], ["def", "DEF", ""]],
+    ins: [["crit", "CRIT", "%"]],
+    res: [["res", "RES", "%"], ["maxFp", "Max FP", ""]]
+  };
+
+  // Penjelasan satu stat tokoh (D145), dari STAT_RULES dan perhitungan stat yang dipakai tempur.
+  // add: poin yang sedang direncanakan di layar Karakter (belum dipakai). Hanya membaca.
+  // now = hasil stat sekarang, next = tambahan satu poin berikutnya dan bonus kelipatan berikutnya.
+  function getStatInfo(charId, stat, add) {
+    const st = ensureState();
+    const c = st && st.roster[charId];
+    if (!c || !STAT_LABEL[stat]) return null;
+    // Insight Sora tidak memberi angka tempur; angkanya sengaja tidak ditampilkan (D145).
+    if (charId === "sora" && stat === "ins") {
+      return { now: ["Memperluas cahaya lentera. Membuka sesuatu yang tersembunyi."], next: [] };
+    }
+    const R = getData().STAT_RULES;
+    const at = (extra) => {
+      const copy = deepClone(c);
+      copy.stats[stat] = (Number(copy.stats[stat]) || 0) + extra;
+      return { value: copy.stats[stat], d: computeDerivedStats(charId, copy) };
+    };
+    const plan = Math.max(0, Math.floor(Number(add) || 0));
+    const cur = at(plan);
+    const one = at(plan + 1);
+    const b = cur.d.statBonus, b1 = one.d.statBonus;
+
+    const now = STAT_DERIVED[stat].map((s) => s[1] + " " + fmtNum(cur.d[s[0]]) + s[2]);
+    const step = STAT_DERIVED[stat].map((s) => [s[1], one.d[s[0]] - cur.d[s[0]], s[2]]);
+    const next = [];
+    if (stat === "end") {
+      const cond = " selama HP minimal " + R.endurance.minHpPct + "%";
+      if (b.hpDmgPct) now.push("Damage +" + fmtNum(b.hpDmgPct) + "%" + cond);
+      step.push(["Damage", b1.hpDmgPct - b.hpDmgPct, "%" + cond]);
+    } else if (stat === "res") {
+      if (b.ripostePct) now.push("Serangan balik +" + fmtNum(b.ripostePct) + "%");
+      if (b.basicFp) now.push("Serangan dasar +" + b.basicFp + " FP");
+      step.push(["Serangan balik", b1.ripostePct - b.ripostePct, "%"]);
+    } else if (stat === "ins") {
+      now.push("Damage kritikal +" + fmtNum(b.critDmgPct) + "%");
+      step.push(["Damage kritikal", b1.critDmgPct - b.critDmgPct, "%"]);
+    }
+    const gains = step.filter((s) => Math.round(s[1] * 10) > 0).map((s) => s[0] + " +" + fmtNum(s[1]) + s[2]);
+    if (gains.length) next.push("+1 poin: " + gains.join(", "));
+
+    // Bonus berjenjang berikutnya: Max FP tiap maxFpEveryPoints poin, dan kelipatan milestoneStep.
+    const away = (pts, every) => every - (Math.floor(pts) % every);
+    if (stat === "res") {
+      const f = away(b.resPoints, R.resolve.maxFpEveryPoints);
+      if (f > 1) next.push(f + " poin lagi: Max FP +" + R.resolve.maxFpPerStep);
+      next.push(STAT_LABEL.res + " " + (cur.value + away(cur.value, R.milestoneStep)) + ": serangan dasar +" + R.resolve.basicFpPerMilestone + " FP");
+    } else if (stat === "ins") {
+      const m = away(cur.d.ins, R.milestoneStep);
+      next.push(STAT_LABEL.ins + " " + (cur.d.ins + m) + ": CRIT +" + R.insight.critPerMilestone + "%");
+    }
+    return { now, next };
+  }
+
   function learnOrUpgradeSkill(charId, skillId) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -2419,6 +2764,39 @@
     };
   }
 
+  // Kemungkinan grade hasil penilaian: naik satu tingkat dari grade minimal bila zona mendukung dan masih dalam
+  // batas layanannya. [{ id, chance }] dari grade terendah; dipakai appraiseItem dan getAppraisalOdds.
+  const APPRAISE_UPGRADE_CHANCE = 0.20;
+  const APPRAISE_SLOTS = ["weapon", "armor", "acc"];
+  function appraisalGrades(ainfo) {
+    const D = getData();
+    const min = ainfo.minGradeInfo;
+    const svc = getTownService(ainfo.serviceId);
+    const maxRank = gradeRank(svc && svc.appraiseMaxGrade) || gradeRank("RARE");
+    const nextId = D.GEAR_GRADE_ORDER[D.GEAR_GRADE_ORDER.indexOf(min.id) + 1];
+    const next = nextId ? D.GEAR_GRADES[nextId] : null;
+    if (!next || next.rank > maxRank || ainfo.zone < next.minZone) return [{ id: min.id, chance: 1 }];
+    return [{ id: min.id, chance: 1 - APPRAISE_UPGRADE_CHANCE }, { id: nextId, chance: APPRAISE_UPGRADE_CHANCE }];
+  }
+
+  // Kemungkinan hasil menilai satu relik, untuk kartu di tab Nilai. Hanya membaca.
+  // { ok, cost, zone, grades: [{ id, pct, effects }], slots: [weapon, armor, acc] (peluang sama besar) }.
+  function getAppraisalOdds(uid) {
+    const st = ensureState();
+    if (!st) return noActiveRun();
+    const D = getData();
+    const unapp = st.inventory.unappraised.find((u) => u.uid === uid);
+    if (!unapp) return { ok: false, message: "Item belum dinilai tidak ditemukan." };
+    const ainfo = getAppraisalInfo(unapp);
+    return {
+      ok: true, cost: ainfo.cost, zone: ainfo.zone,
+      grades: appraisalGrades(ainfo).map((g) => ({
+        id: g.id, pct: Math.round(g.chance * 100), effects: Number(D.GEAR_GRADES[g.id].uniqueSlots) || 0
+      })),
+      slots: APPRAISE_SLOTS.slice()
+    };
+  }
+
   function getDossierCost(boss) { return 400 * boss.zone; }
   function getMiniDungeonCoordsCost(md) { return 150 * md.zone; }
 
@@ -2782,19 +3160,11 @@
     st.world.coins -= cost;
     st.inventory.unappraised.splice(idx, 1);
 
-    // Peluang 20% naik 1 tingkat di atas minGrade jika zona mendukung dan masih dalam batas layanan.
-    let finalGrade = minGradeInfo.id;
-    const curRankIdx = D.GEAR_GRADE_ORDER.indexOf(finalGrade);
-    if (curRankIdx >= 0 && curRankIdx < D.GEAR_GRADE_ORDER.length - 1) {
-      const nextGradeKey = D.GEAR_GRADE_ORDER[curRankIdx + 1];
-      const nextInfo = D.GEAR_GRADES[nextGradeKey];
-      if (nextInfo && nextInfo.rank <= maxRank && z >= nextInfo.minZone && Math.random() < 0.20) {
-        finalGrade = nextGradeKey;
-      }
-    }
+    // Grade minimal, atau satu tingkat di atasnya (appraisalGrades).
+    const grades = appraisalGrades(ainfo);
+    const finalGrade = grades.length > 1 && Math.random() < grades[1].chance ? grades[1].id : grades[0].id;
 
-    const slots = ["weapon", "armor", "acc"];
-    const slot = slots[Math.floor(Math.random() * slots.length)];
+    const slot = APPRAISE_SLOTS[Math.floor(Math.random() * APPRAISE_SLOTS.length)];
     const weaponTypes = getUsableWeaponTypes();
     const subtype = slot === "weapon"
       ? weaponTypes[Math.floor(Math.random() * weaponTypes.length)]
@@ -2812,7 +3182,6 @@
     playSfx("forge");
     save();
     refreshHUD();
-    notifyUI("Appraisal selesai: " + gear.name + " (" + gear.grade + ")!", "success");
     return { ok: true, item: gear, spent: cost, service: serviceId };
   }
 
@@ -2927,7 +3296,6 @@
     playSfx("forge");
     save();
     refreshHUD();
-    notifyUI("Tempa berhasil: " + item.name + " (" + item.grade + ")!", "success");
     return { ok: true, item, spent: check.fee };
   }
 
@@ -3007,7 +3375,7 @@
     return { ok: true, spent: q.coins, taken: q.takes.map((m) => ({ id: m.id, qty: m.qty })), gained: q.gives };
   }
 
-  // 8 material U + 150 x zona koin -> 1 material E, sebanyak kali (bawaan 1).
+  // 8 material U + 250 x zona koin -> 1 material E, sebanyak kali (bawaan 1).
   function meltMaterial(zona, kali) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -5228,6 +5596,10 @@
     canLearnSkill,
     learnOrUpgradeSkill,
     getSkillPower,
+    getSkillInfo,
+    getAssistInfo,
+    getSkillShield,
+    getStatInfo,
     getRespecCost,
     respecCharacter,
 
@@ -5267,6 +5639,8 @@
     canForgeGear,
     forgeGear,
     getMeltQuote,
+    getAppraisalOdds,
+    getUniquePool,
     meltMaterial,
     meltGear,
     getReinforceCost,

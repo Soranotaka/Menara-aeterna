@@ -384,7 +384,7 @@ function tools() {
     out.q = [q.ok, q.coins, q.takes, q.gives, q.maxTimes]; out.q3 = [q3.ok, q3.coins, q3.takes[0].qty, q3.gives[0].qty]; out.q2 = [q2.ok, q2.coins, q2.gives[0].id];
     out.melt = S.meltMaterial(1, 3); out.left = [M.mat_z1_u, M.mat_z1_e, st.world.coins];
     out.few = [S.meltMaterial(1).ok, S.meltMaterial(1, 0).ok, S.meltMaterial(1, 1.5).ok, S.meltMaterial(1, -1).ok, S.meltMaterial(99).ok, S.getMeltQuote("mat_z1_l").ok, S.getMeltQuote("mat_z1_e").ok];
-    st.world.coins = 299; out.poor = S.meltMaterial(2); st.world.coins = 300; out.z2 = [S.meltMaterial(2).ok, M.mat_z2_e, st.world.coins];
+    st.world.coins = 499; out.poor = S.meltMaterial(2); st.world.coins = 500; out.z2 = [S.meltMaterial(2).ok, M.mat_z2_e, st.world.coins];
     // Gear.
     const g = {}; ["COMMON", "UNCOMMON", "RARE", "EPIC"].forEach((k) => { g[k] = gear(k, k === "RARE" ? { reinforce: 2 } : k === "UNCOMMON" ? { zone: 2 } : {}); });
     const mat = () => [M.mat_z1_u, M.mat_z1_e, M.mat_z2_u, M.mat_z2_e, st.world.coins], diff = (f) => { const a = mat(), r = f(), b = mat(); return [r.ok, b.map((v, i) => v - a[i]), st.inventory.gearBag.length]; };
@@ -394,12 +394,12 @@ function tools() {
     st.world.locationType = "VILLAGE"; const c = gear("COMMON"); M.mat_z1_u = 50; st.world.coins = 999; out.desa = [S.meltGear(c).ok, S.meltMaterial(1).ok, S.getMeltQuote({ zone: 1 }).coins, S.getMeltQuote(c).gives.length];
     return out;
   });
-  check("Lebur material: 8 U + 150 x zona -> 1 E, beberapa kali sekaligus", J(lebur.q) === J([true, 150, [{ id: "mat_z1_u", qty: 8, have: 30 }], [{ id: "mat_z1_e", qty: 1 }], 3]) && J(lebur.q3) === "[true,450,24,3]" && J(lebur.q2) === J([true, 300, "mat_z2_e"]) && lebur.melt.ok && J(lebur.left) === "[6,3,550]", lebur);
+  check("Lebur material: 8 U + 250 x zona (PERBAIKAN-1B) -> 1 E, beberapa kali sekaligus", J(lebur.q) === J([true, 250, [{ id: "mat_z1_u", qty: 8, have: 30 }], [{ id: "mat_z1_e", qty: 1 }], 3]) && J(lebur.q3) === "[true,750,24,3]" && J(lebur.q2) === J([true, 500, "mat_z2_e"]) && lebur.melt.ok && J(lebur.left) === "[6,3,250]", lebur);
   check("getMeltQuote hanya membaca", lebur.pure);
   check("Ditolak: material kurang, jumlah/zona tidak sah, material L dan E, koin kurang", lebur.few.every((x) => x === false) && !lebur.poor.ok && J(lebur.z2) === "[true,1,0]", lebur);
   check("Lebur gear: Common 1 U, Uncommon 2 U, Rare 1 U + 1 E zona gearnya, gratis; Epic ditolak", J(lebur.gear) === J([[true, [1, 0, 0, 0, 0], 3], [true, [0, 0, 2, 0, 0], 2], [true, [1, 1, 0, 0, 0], 1], [false, [0, 0, 0, 0, 0], 1]]), lebur.gear);
   check("Gear bernama dan gear terpasang tidak bisa dilebur", !lebur.named[0].ok && lebur.named[1] && !lebur.worn[0].ok && /terpasang/.test(lebur.worn[0].message) && lebur.worn[2] && !lebur.worn[3] && !lebur.worn[4], [lebur.named, lebur.worn]);
-  check("Di desa: ditolak, rinciannya tetap terbaca", J(lebur.desa) === "[false,false,150,1]", lebur.desa);
+  check("Di desa: ditolak, rinciannya tetap terbaca", J(lebur.desa) === "[false,false,250,1]", lebur.desa);
 
   const tempa = await ev(() => {
     const P = __p, S = Sistem, out = {}, need = AeternaData.GEAR_GRADES.EPIC.materials;

@@ -234,8 +234,8 @@ function startServer() {
   await enter("VILLAGE", 4);
   await press(4, "obj_fac_market_v4");
   const vill = await market();
-  check("kota tetap punya Tempa, desa tidak; katalog sama",
-    town.tabs.includes("TEMPA") && J(town.tabs.filter((x) => x !== "TEMPA")) === J(vill.tabs) && town.cat === vill.cat, { town: town.tabs, vill: vill.tabs });
+  check("kota punya Tempa dan Lebur, desa tidak; katalog sama",
+    ["TEMPA", "LEBUR"].every((x) => town.tabs.includes(x)) && J(town.tabs.filter((x) => x !== "TEMPA" && x !== "LEBUR")) === J(vill.tabs) && town.cat === vill.cat, { town: town.tabs, vill: vill.tabs });
   const forced = await page.evaluate(() => {
     UI.openPanel("market", "TEMPA");
     return { on: document.querySelector("#market-tabs button.on").dataset.tab, body: document.getElementById("market-body").innerText };
