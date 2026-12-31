@@ -810,17 +810,14 @@
     // D157: Stress dan Trust sudah tidak ada. Isian di save lama dibuang tanpa pesan.
     delete base.world.stress;
 
-    // v3.8 (D46): di Zona 1 companion tidak pernah gugur permanen. Companion alive:false dari save lama
-    // dengan world.zone = 1 dihidupkan lagi dengan HP 1.
-    if (base.world.zone === 1) {
-      Object.keys(base.roster).forEach((cid) => {
-        const c = base.roster[cid];
-        if (cid !== "sora" && c && c.alive === false) {
-          c.alive = true;
-          c.hp = 1;
-        }
-      });
-    }
+    // D156: companion tidak pernah gugur permanen. Yang alive:false di save lama dihidupkan lagi dengan HP 1.
+    Object.keys(base.roster).forEach((cid) => {
+      const c = base.roster[cid];
+      if (cid !== "sora" && c && c.alive === false) {
+        c.alive = true;
+        c.hp = 1;
+      }
+    });
 
     // v3.8: meta.parryAid pindah ke pengaturan PWA (localStorage aeterna_pwa_settings), lalu dihapus dari save.
     if (Object.prototype.hasOwnProperty.call(base.meta, "parryAid")) {
@@ -4192,14 +4189,8 @@
     const D = getData();
     const c = st.roster[charId];
     if (!c) return { ok: false, message: "Karakter tidak ditemukan." };
-    // Idempoten: companion yang sudah direkrut (termasuk yang gugur permanen) tidak diubah sama sekali.
-    if (c.recruited) {
-      return { ok: true, alreadyRecruited: true, fallen: c.alive === false && charId !== "sora" };
-    }
-    // Companion yang gugur permanen (Mode Aeterna, N34) tidak bisa direkrut ulang.
-    if (c.alive === false && charId !== "sora") {
-      return { ok: false, fallen: true, message: c.name + " telah gugur dan tidak bisa kembali." };
-    }
+    // Idempoten: companion yang sudah direkrut tidak diubah sama sekali.
+    if (c.recruited) return { ok: true, alreadyRecruited: true };
 
     c.recruited = true;
     c.alive = true;
@@ -4328,7 +4319,7 @@
   }
 
   // Penginapan (kota atau desa, P0 v3.6 Bab 9.2): bayar TOWN_SERVICES.inn.cost (Zona 1: 35), lalu HP/FP penuh
-  // roster hidup, ailment hilang, companion KO pulih (Mode Standar saja). TIDAK mengubah hari.
+  // roster hidup, ailment hilang, companion KO pulih. TIDAK mengubah hari.
   // Koin kurang = ditolak tanpa perubahan apa pun.
   function restAtTown() {
     const st = ensureState();
@@ -4431,18 +4422,15 @@
     return { ok: available, available, name: (inn && inn.name) || "Penginapan", cost, coins, canAfford, message };
   }
 
-  // Pemulihan bersama restAtTown & restStory. Mode Standar: companion KO dihidupkan lagi (perilaku lama).
-  // Mode Aeterna: hanya yang masih hidup yang pulih; alive:false (gugur permanen, N34) dilewati.
+  // Pemulihan bersama restAtTown & restStory, sama di semua mode: seluruh roster yang direkrut pulih, juga yang KO.
   // Ailment yang tersimpan di roster (bila ada) ikut dibersihkan.
   function restoreRecruitedVitals(st) {
     Object.keys(st.roster).forEach((cid) => {
       const c = st.roster[cid];
       if (!c.recruited) return;
-      if (c.alive || st.meta.mode === "STANDARD") {
-        c.alive = true;
-        syncCharacterVitals(cid, true);
-        if (Array.isArray(c.ailments)) c.ailments = [];
-      }
+      c.alive = true;
+      syncCharacterVitals(cid, true);
+      if (Array.isArray(c.ailments)) c.ailments = [];
     });
   }
 
@@ -4455,8 +4443,8 @@
     return n;
   }
 
-  // Istirahat dari adegan cerita: gratis. HP/FP penuh roster hidup, ailment hilang, companion KO pulih
-  // (Standar saja), hari dunia bertambah `days` (bawaan 1). SATU-SATUNYA jalan hari bertambah.
+  // Istirahat dari adegan cerita: gratis. HP/FP penuh roster hidup, ailment hilang, companion KO pulih,
+  // hari dunia bertambah `days` (bawaan 1). SATU-SATUNYA jalan hari bertambah.
   // Waktu dunia kembali ke "DAY" (D78).
   // Tidak memindah lokasi dan tidak mengisi pouch.
   // onceKey (opsional): lihat claimDays.
@@ -4480,91 +4468,14 @@
     return Object.keys(st.roster).filter((cid) => st.roster[cid].recruited && st.roster[cid].alive);
   }
 
-  // P0 v3.6 Bab 2.2 butir 6 (N34): gugur permanen berlaku hanya di Mode Aeterna (kode: IRONMAN)
-  // DAN setelah flag cerita PERMADEATH_ANNOUNCED menyala. Selain itu perilaku sama dengan Standar.
-  // Satu sumber syarat juga untuk "HP Sora 0 mengakhiri run" (PE-1 bagian B).
-  function isCompanionPermadeathActive() {
+  // Kematian Sora mengakhiri run (P0 Bab 2.2 butir 5): Mode Aeterna (kode IRONMAN) DAN flag PERMADEATH_ANNOUNCED
+  // menyala. Sebelum flag, perilakunya sama dengan Mode Standar. Companion HP 0 selalu hanya KO (D156).
+  // Satu sumber syarat untuk Sistem, Tempur, dan Cerita. Hanya membaca.
+  function isSoraDeathFinal() {
     const st = ensureState();
     if (!st) return false;
     const mode = String(st.meta && st.meta.mode || "").toUpperCase();
     return (mode === "IRONMAN" || mode === "AETERNA") && Boolean(st.flags && st.flags.PERMADEATH_ANNOUNCED);
-  }
-
-  // D46: di Zona 1 (world.zone = 1) companion HP 0 hanya KO, juga di Mode Aeterna setelah
-  // PERMADEATH_ANNOUNCED. Gugur permanen hanya bila world.zone >= 2.
-  function isZoneOneKoOnly(st) {
-    return getData().helpers.clampZone(st.world && st.world.zone) < 2;
-  }
-
-  // Laga yang sedang berjalan (Tempur.getState().sessionId), atau null: tidak ada laga atau hasilnya sudah keluar.
-  function runningBattleId() {
-    try {
-      const T = global.Tempur;
-      const b = T && typeof T.getState === "function" ? T.getState() : null;
-      return b && b.active && b.phase !== "ENDED" && b.sessionId !== undefined ? b.sessionId : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  // Companion yang gugur permanen di laga terakhir: { battleId, order (activeParty sebelum yang pertama gugur),
-  // ids }. Hanya di memori; dipakai undoCompanionFallen.
-  let battleFallen = null;
-
-  // Satu-satunya penulis status gugur companion. Dipanggil Tempur saat HP companion mencapai 0.
-  // Sora tidak lewat sini: kematian Sora di Mode Aeterna ditangani applyBattleResult (DEFEAT).
-  // Selama laga berjalan gugurnya masih bisa dibatalkan, jadi pesannya ditampilkan Tempur di akhir laga.
-  function markCompanionFallen(charId) {
-    const st = ensureState();
-    if (!st) return noActiveRun();
-    const c = st.roster[charId];
-    if (!c || charId === "sora") return { ok: false, permanent: false, message: "Bukan companion." };
-    if (!isCompanionPermadeathActive() || isZoneOneKoOnly(st)) {
-      // Standar / Aeterna sebelum pengumuman / Zona 1 (D46): KO biasa. Pulih lewat penginapan,
-      // istirahat cerita, Safe Spot, atau pemulihan setelah kalah.
-      return { ok: true, permanent: false };
-    }
-    if (c.alive === false) return { ok: true, permanent: true, already: true };
-
-    const battleId = runningBattleId();
-    if (battleId !== null) {
-      if (!battleFallen || battleFallen.battleId !== battleId) {
-        battleFallen = { battleId, order: (st.world.activeParty || []).slice(), ids: [] };
-      }
-      battleFallen.ids.push(charId);
-    }
-
-    c.alive = false;
-    c.hp = 0;
-    st.world.activeParty = (st.world.activeParty || []).filter((id) => id !== charId);
-    if (!st.world.activeParty.length && st.roster.sora && st.roster.sora.alive) {
-      st.world.activeParty = ["sora"];
-    }
-    save();
-    refreshHUD();
-    if (battleId === null) notifyUI(c.name + " gugur. Ia tidak akan kembali.", "danger");
-    return { ok: true, permanent: true, charId };
-  }
-
-  // Batalkan gugur permanen yang terjadi di laga yang SEDANG berjalan (Barang Kebangkitan). Hanya dipanggil Tempur.
-  // Companion hidup lagi di urutan party semula; HP dan FP dari Tempur (syncBattleVitals), minimal 1. Save ditulis.
-  function undoCompanionFallen(charId) {
-    const st = ensureState();
-    if (!st) return noActiveRun();
-    const c = st.roster[charId];
-    const battleId = runningBattleId();
-    if (!c || c.alive !== false || battleId === null || !battleFallen || battleFallen.battleId !== battleId ||
-        !battleFallen.ids.includes(charId)) {
-      return { ok: false, message: "Hanya untuk companion yang gugur di laga yang sedang berjalan." };
-    }
-    battleFallen.ids = battleFallen.ids.filter((id) => id !== charId);
-    c.alive = true;
-    c.hp = Math.max(1, Math.round(Number(c.hp) || 0));
-    const now = st.world.activeParty || [];
-    st.world.activeParty = battleFallen.order.filter((id) => id === charId || now.includes(id));
-    save();
-    refreshHUD();
-    return { ok: true, charId };
   }
 
   // Run Mode Aeterna berakhir: save dihapus dan state dikosongkan agar tidak ada jalur yang menulis lagi.
@@ -4620,14 +4531,12 @@
     return hits.length === 1 ? hits[0] : null;
   }
 
-  // D52: pemulihan setelah kalah biasa. Roster yang direkrut dan masih hidup (termasuk KO); companion yang
-  // gugur permanen (alive:false di luar Mode Standar) dilewati, sama dengan restoreRecruitedVitals.
+  // D52: pemulihan setelah kalah biasa: seluruh roster yang direkrut, juga yang KO.
   function recoverAfterDefeat(st) {
     const out = [];
     Object.keys(st.roster).forEach((cid) => {
       const c = st.roster[cid];
       if (!c || !c.recruited) return;
-      if (c.alive === false && st.meta.mode !== "STANDARD") return;
       c.alive = true;
       const d = getDerivedStats(cid);
       c.maxHp = d.maxHp;
@@ -4720,13 +4629,13 @@
     }
 
     if (res.outcome === "DEFEAT") {
-      const permadeath = isCompanionPermadeathActive();
+      const soraFinal = isSoraDeathFinal();
       const soraHp = Math.max(0, Number(st.roster.sora && st.roster.sora.hp) || 0);
 
       // Kalah lunak (adegan/encounter softLose): HP anggota party yang 0 naik ke 1, tanpa akibat lain.
       // Pengecualian: Aeterna + PERMADEATH_ANNOUNCED + HP Sora 0 tetap mengakhiri run.
       if (res.softLose) {
-        if (permadeath && soraHp <= 0) return endIronmanRun(st);
+        if (soraFinal && soraHp <= 0) return endIronmanRun(st);
         (st.world.activeParty || []).forEach((cid) => {
           const c = st.roster[cid];
           if (c && c.alive !== false && (Number(c.hp) || 0) <= 0) c.hp = 1;
@@ -4738,7 +4647,7 @@
 
       // Aturan Ironman (PE-1 B): HP Sora 0 mengakhiri run hanya setelah PERMADEATH_ANNOUNCED menyala.
       // Sebelum flag, kalah di Mode Aeterna diperlakukan persis seperti Mode Standar (save tidak dihapus).
-      if (permadeath) return endIronmanRun(st);
+      if (soraFinal) return endIronmanRun(st);
 
       // Kalah biasa (D52; Mode Standar dan Aeterna sebelum flag): HP & FP roster hidup = 50% maksimal
       // (dibulatkan ke atas, minimal 1), ailment hilang, companion KO ikut pulih. Tanpa denda: koin, barang,
@@ -5735,9 +5644,7 @@
     setPopulation,
     getAvailableAssists,
     getDefeatPoint,
-    isCompanionPermadeathActive,
-    markCompanionFallen,
-    undoCompanionFallen,
+    isSoraDeathFinal,
     applyBattleResult,
     mergeBattleSummaries,
     mergeLevelUps,

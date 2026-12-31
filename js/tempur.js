@@ -1791,31 +1791,6 @@
     return B.ironman && unit && unit.side === "ALLY" && unit.id === "sora" && !unit.alive;
   }
 
-  // N34: companion gugur dilaporkan ke Sistem; Sistem yang memutuskan permanen atau KO biasa
-  // (Mode Aeterna + flag PERMADEATH_ANNOUNCED) dan yang menulis status. Tempur tidak menulis alive di roster.
-  // Pesan gugur baru tampil di akhir laga (announceFallen): sampai saat itu rekan masih bisa dibangkitkan.
-  function reportCompanionFallen(unit) {
-    if (isDevTest() || !unit || unit.side !== "ALLY" || unit.id === "sora") return;
-    const sis = global.Sistem;
-    if (!sis || !sis.state || typeof sis.markCompanionFallen !== "function") return;
-    try {
-      const res = sis.markCompanionFallen(unit.id);
-      if (res && res.permanent) unit.permaFallen = true;
-    } catch (err) {
-      if (global.console) console.error("[Tempur] markCompanionFallen gagal:", err);
-    }
-  }
-
-  // Akhir laga: companion yang masih gugur permanen. Mengembalikan teks untuk #battle-log ("" bila tidak ada).
-  function announceFallen() {
-    const lines = B.allies.filter(function (a) { return a.permaFallen && !a.alive; })
-      .map(function (a) { return a.name + " gugur dan tidak akan kembali."; });
-    if (global.UI && typeof global.UI.toast === "function") {
-      lines.forEach(function (t) { global.UI.toast(t, "danger"); });
-    }
-    return lines.join(" ");
-  }
-
   // Anggota yang tumbang di laga ini. Yang sudah KO sebelum laga tidak pernah masuk B.allies.
   function getFallenAllies() {
     return B.allies.filter(function (a) { return !a.alive; });
@@ -1825,7 +1800,6 @@
   // persiapan hilang, jeda skill dan catatan sekali per laga tetap, satu token baru satu giliran penuh lagi.
   function reviveFallenAlly(u, pct) {
     u.alive = true;
-    u.permaFallen = false;
     u.hp = clamp(Math.round(u.maxHp * pct / 100), 1, u.maxHp);
     u.ailments = [];
     u.buffs = [];
@@ -1992,7 +1966,6 @@
       } else {
         spawnFloat(target, "TUMBANG!", "#ff4d4d", 16);
         getBattleSheet(target); // muat lebih awal untuk pose bangkit
-        reportCompanionFallen(target);
       }
       renderTimeline();
 
@@ -4396,10 +4369,6 @@
     // Barang Kebangkitan: hanya anggota yang tumbang di laga ini. Semua penolakan sebelum stok dikurangi.
     if (item.target === "FALLEN") {
       if (!actor.alive || getFallenAllies().indexOf(target) < 0) { setLog("Tidak ada rekan yang tumbang."); return; }
-      if (target.permaFallen && !(typeof sis.undoCompanionFallen === "function" && sis.undoCompanionFallen(target.id).ok)) {
-        setLog(target.name + " tidak bisa ditolong lagi.");
-        return;
-      }
     }
     if (!consumeBattleItem(sis, itemId)) {
       setLog("Stok " + itemName + " habis.");
@@ -4429,14 +4398,8 @@
       if (itemId === "antidote") spawnFloat(t, "PENAWAR", "#a8e6cf", 14);
       setLog(actor.name + (itemId === "antidote" ? " menetralkan racun/buta pada " : " membalut luka ") + t.name + ".");
     } else if (item.target === "FALLEN") {
-      const wasPerma = t.permaFallen;
       reviveFallenAlly(t, getItemData(itemId).revivePct);
       setLog(actor.name + " menolong " + t.name + " bangkit kembali.");
-      if (wasPerma) {
-        // Save dari undoCompanionFallen ditulis ulang dengan HP dan isi pouch yang sebenarnya.
-        updateHostHUD();
-        sis.save();
-      }
     }
 
     updateHostHUD();
@@ -6629,8 +6592,7 @@
       ? "MENANG!"
       : outcome === "FLEE" ? "Berhasil melarikan diri."
       : B.soraFellIronman ? "KALAH! Sora gugur. Perjalanan Mode Aeterna berakhir." : "KALAH! Seluruh regu tumbang.";
-    const fallenMsg = announceFallen();
-    setLog(msg + (fallenMsg ? " " + fallenMsg : ""));
+    setLog(msg);
     showBanner(outcome === "WIN" ? "MENANG" : outcome === "FLEE" ? "KABUR" : "KALAH", outcome === "WIN" ? "#69db7c" : "#ff6b6b");
     // Jingle (D119). Tanpa jingle: kabur, gelombang bukan terakhir (silentWin), kalah duel, dan kalah lunak
     // (kecuali kalah lunak itu mengakhiri run).
@@ -6691,13 +6653,13 @@
   }
 
   // encounter.retry saat DEFEAT: "SELF" (bawaan, laga diulang di sini) | "CALLER" (pemanggil yang mengulang) | "NONE".
-  // Tanpa pilihan: duel, kalah lunak, aturan gugur permanen aktif, dan tempur uji (kecuali isian retry ditulis).
+  // Tanpa pilihan: duel, kalah lunak, kematian Sora yang mengakhiri run, dan tempur uji (kecuali isian retry ditulis).
   function getRetryMode() {
     const enc = B.encounter || {};
     const sis = getSistemBridge();
     // Dibaca lagi di sini: flag bisa menyala di tengah laga (adegan fase bos).
-    const permadeath = B.ironman || (typeof sis.isCompanionPermadeathActive === "function" && sis.isCompanionPermadeathActive());
-    if (B.duel || permadeath || enc.softLose || !B.elActions || !B.allies.length) return "NONE";
+    const soraFinal = B.ironman || sis.isSoraDeathFinal();
+    if (B.duel || soraFinal || enc.softLose || !B.elActions || !B.allies.length) return "NONE";
     if (isDevTest() && !enc.retry) return "NONE";
     const mode = String(enc.retry || "SELF").toUpperCase();
     if (mode === "CALLER") return "CALLER";
@@ -6872,13 +6834,11 @@
       B.encounter = enc;
       B.onFinish = onFinish || null;
       if (!isDevTest() && typeof sis.takeBattleSnapshot === "function") B.retrySnapshot = sis.takeBattleSnapshot();
-      // Sora gugur = tempur berakhir hanya bila aturan gugur permanen aktif (Aeterna + PERMADEATH_ANNOUNCED).
+      // Sora gugur = tempur berakhir hanya di Mode Aeterna sesudah PERMADEATH_ANNOUNCED (Sistem.isSoraDeathFinal).
       // Sebelum flag, Mode Aeterna bertempur persis seperti Standar (PE-1 bagian B).
-      B.ironman = typeof sis.isCompanionPermadeathActive === "function"
-        ? !!sis.isCompanionPermadeathActive()
-        : !!(sis.state.meta && sis.state.meta.mode === "IRONMAN");
+      B.ironman = sis.isSoraDeathFinal();
       B.soraFellIronman = false;
-      // Mode permainan (bukan aturan gugur): IRONMAN / AETERNA = deathSave, selain itu revive (aoi_u_key).
+      // Mode permainan (bukan aturan kematian Sora): IRONMAN / AETERNA = deathSave, selain itu revive (aoi_u_key).
       const metaMode = String((sis.state.meta && sis.state.meta.mode) || "STANDARD").toUpperCase();
       B.gameMode = (metaMode === "IRONMAN" || metaMode === "AETERNA") ? "IRONMAN" : "STANDARD";
       B.floor = sis.state.world.floor || 1;
@@ -6913,7 +6873,7 @@
       B.downed = [];
       fullParty.forEach(function (cid, i) {
         if (partyIds.indexOf(cid) >= 0) return;
-        const u = buildPartyUnit(cid, i, fullParty.length, sis); // null: tidak ada di roster / gugur permanen
+        const u = buildPartyUnit(cid, i, fullParty.length, sis); // null: tidak ada di roster
         if (!u) return;
         u.partyIdx = i;
         u.alive = false;
@@ -7090,7 +7050,7 @@
       return {
         active: B.active,
         retryUp: Boolean(B.retryChoice), // pilihan Ulangi / Mundur sedang tampil
-        sessionId: B.sessionId, // berganti tiap laga (Sistem.undoCompanionFallen)
+        sessionId: B.sessionId, // berganti tiap laga
         phase: B.phase,
         turnCount: B.turnCount,
         supportGauge: B.supportGauge,

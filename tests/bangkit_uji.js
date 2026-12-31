@@ -33,7 +33,7 @@ function helpers() {
     if (ids.length > 1) Sistem.setActiveParty(ids, "DUNGEON");
     H.finished.length = 0; H.toasts.length = 0;
   };
-  // Aturan gugur permanen: Mode Aeterna, sesudah pengumuman, Zona 2.
+  // Mode Aeterna sesudah pengumuman, Zona 2 (D156: companion tetap hanya KO).
   H.perma = () => { H.fresh("IRONMAN"); Sistem.setFlag("PERMADEATH_ANNOUNCED", true); st().world.zone = 2; Sistem.save(); };
   H.fight = (extra) => {
     Tempur.start(Object.assign({ zone: 1, floor: 3, canFlee: true, enemies: [{ speciesId: "mon_z1_wolf", level: 3 }, { speciesId: "mon_z1_wolf", level: 3 }] }, extra || {}),
@@ -234,40 +234,34 @@ function helpers() {
   eq("Duel: pouch terkunci", s6.duel, [true, "Item terkunci", 1]);
   eq("Gelombang 2 = laga baru: yang tumbang di gelombang 1 bukan sasaran", s6.wave, [["sora", "nata"], 0, true]);
 
-  console.log("7. Gugur permanen dan undoCompanionFallen");
+  console.log("7. Mode Aeterna sesudah pengumuman: companion hanya KO (D156)");
   const s7 = await ev(async () => {
-    const H = __k, T = H.T, B = T.B, st = H.st, out = {}, party = () => st().world.activeParty.slice(), gone = (x) => /tidak akan kembali/.test(x);
-    H.perma(); st().inventory.pouch.revive_item = 3; out.outside = Sistem.undoCompanionFallen("toma").ok; H.fight();
-    out.living = Sistem.undoCompanionFallen("toma").ok; H.kill("toma");
-    out.now = [st().roster.toma.alive, party(), H.saved().roster.toma.alive, H.saved().world.activeParty]; out.quiet = !H.toasts.some(gone) && !gone(H.log());
-    H.kill("nata"); out.two = party(); H.turn("sora"); H.use("Nata"); out.one = party(); H.turn("nata"); H.use("Toma"); out.back = party();
-    const sv = H.saved(), t = H.a("toma"); out.saved = [sv.roster.toma.alive, sv.roster.toma.hp === t.hp && t.hp === Math.round(t.maxHp * 0.3), sv.world.activeParty, sv.inventory.pouch.revive_item];
-    out.twice = Sistem.undoCompanionFallen("toma").ok;
-    H.kill("toma"); H.win(); out.ended = [B.phase, Sistem.undoCompanionFallen("toma").ok]; out.msg = [H.log(), H.toasts.filter(gone)]; await H.done(); await H.sleep(50);
-    out.end = [H.finished[0].outcome, st().roster.toma.alive, st().roster.nata.alive, party(), Sistem.undoCompanionFallen("toma").ok];
-    H.fight(); out.next = [B.allies.map((a) => a.id), Sistem.undoCompanionFallen("toma").ok]; Tempur.stop();
-    // Dibangkitkan lalu menang: tidak ada pesan gugur.
-    H.perma(); H.fight(); H.kill("toma"); H.turn("nata"); H.use("Toma"); H.win(); out.clean = [st().roster.toma.alive, H.toasts.some(gone), gone(H.log())]; await H.done();
-    // Kabur: pesan juga tampil.
-    H.perma(); st().inventory.pouch.smoke_bomb = 1; H.fight(); H.kill("toma"); H.turn("sora"); T.useItem("sora", "smoke_bomb"); await H.done(); out.flee = [H.finished[0].outcome, H.toasts.filter(gone)];
-    // Di luar laga: tetap seketika dengan pesan. Zona 1: KO biasa.
-    H.perma(); out.direct = [Sistem.markCompanionFallen("toma").permanent, H.toasts.filter(gone).length, Sistem.undoCompanionFallen("toma").ok];
-    H.perma(); st().world.zone = 1; H.fight(); H.kill("toma"); out.z1 = [st().roster.toma.alive, Sistem.undoCompanionFallen("toma").ok]; H.turn("sora"); H.use("Toma"); out.z1.push(H.a("toma").alive); Tempur.stop();
+    const H = __k, T = H.T, B = T.B, st = H.st, out = {}, party = () => st().world.activeParty.slice(), gone = (x) => /gugur|tidak akan kembali/i.test(x);
+    H.perma(); st().inventory.pouch.revive_item = 3; H.fight(); H.kill("toma");
+    out.now = [st().roster.toma.alive, party()];
+    H.kill("nata"); H.turn("sora"); H.use("Nata"); H.turn("nata"); H.use("Toma");
+    const t = H.a("toma"); out.back = [t.alive, t.hp === Math.round(t.maxHp * 0.3), party(), st().inventory.pouch.revive_item];
+    H.kill("toma"); H.win(); out.msg = [gone(H.log()), H.toasts.some(gone)]; await H.done(); await H.sleep(50);
+    const c = st().roster.toma, sv = H.saved().roster.toma;
+    out.end = [H.finished[0].outcome, c.alive, c.hp, sv.alive, sv.hp, party()];
+    H.fight(); out.next = B.allies.map((a) => a.id); Tempur.stop();
+    Sistem.restStory(0); out.rest = c.hp === c.maxHp;
+    // Kabur sesudah companion tumbang: tetap KO biasa, tanpa pesan gugur.
+    H.perma(); st().inventory.pouch.smoke_bomb = 1; H.fight(); H.kill("toma"); H.turn("sora"); T.useItem("sora", "smoke_bomb"); await H.done(); out.flee = [H.finished[0].outcome, st().roster.toma.alive, H.toasts.some(gone)];
+    // Sora HP 0: run berakhir walaupun companion masih hidup.
+    H.perma(); H.fight(); H.kill("sora"); out.sora = [B.phase, B.allies.filter((a) => a.alive).length, B.retryChoice]; await H.done(); out.over = [H.finished[0].outcome, Sistem.state, localStorage.getItem("aeterna_pwa_save_v3")];
     H.fresh();
     return out;
   });
-  eq("Gugur dicatat seketika di state dan save", s7.now, [false, ["sora", "nata"], false, ["sora", "nata"]]);
-  check("Selama laga: tanpa pesan 'tidak akan kembali'", s7.quiet);
-  eq("Dua gugur, dibatalkan terbalik: urutan party semula", [s7.two, s7.one, s7.back], [["sora"], ["sora", "nata"], ["sora", "toma", "nata"]]);
-  eq("Save sesudah dibangkitkan: hidup, HP 30%, party, stok", s7.saved, [true, true, ["sora", "toma", "nata"], 1]);
-  eq("undoCompanionFallen ditolak: di luar laga, masih hidup, dua kali", [s7.outside, s7.living, s7.twice], [false, false, false]);
-  eq("undoCompanionFallen ditolak sesudah laga selesai dan di laga berikutnya", [s7.ended, s7.end[4], s7.next], [["ENDED", false], false, [["sora", "nata"], false]]);
-  check("Akhir laga: pesan gugur di log dan toast, sekali", /MENANG!.*Toma gugur dan tidak akan kembali\./.test(s7.msg[0]) && J(s7.msg[1]) === '["Toma gugur dan tidak akan kembali."]', s7.msg);
-  eq("Yang tidak ditolong tetap gugur permanen", s7.end.slice(0, 4), ["WIN", false, true, ["sora", "nata"]]);
-  eq("Dibangkitkan lalu menang: tanpa pesan gugur", s7.clean, [true, false, false]);
-  eq("Kabur: pesan gugur tampil", s7.flee, ["FLEE", ["Toma gugur dan tidak akan kembali."]]);
-  eq("markCompanionFallen di luar laga: seketika, dengan pesan", s7.direct, [true, 1, false]);
-  eq("Zona 1: KO biasa, tetap bisa dibangkitkan", s7.z1, [true, false, true]);
+  eq("Companion HP 0: alive tetap true, tetap di party", s7.now, [true, ["sora", "toma", "nata"]]);
+  eq("Dua KO dibangkitkan: HP 30%, party sama, stok berkurang 2", s7.back, [true, true, ["sora", "toma", "nata"], 1]);
+  eq("Akhir laga: tanpa pesan gugur", s7.msg, [false, false]);
+  eq("Yang tidak ditolong: KO (alive true, HP 0) di state dan save, tetap di party", s7.end, ["WIN", true, 0, true, 0, ["sora", "toma", "nata"]]);
+  eq("Laga berikutnya: yang KO tidak ikut bertempur", s7.next, ["sora", "nata"]);
+  check("Istirahat memulihkan companion KO", s7.rest);
+  eq("Kabur: KO biasa tanpa pesan", s7.flee, ["FLEE", true, false]);
+  eq("Sora HP 0: langsung kalah tanpa pilihan Ulangi, walaupun companion hidup", s7.sora, ["ENDED", 2, null]);
+  eq("Sora HP 0: run berakhir, save dihapus", s7.over, ["DEFEAT", null, null]);
 
   console.log("8. Jeda Potion dan obat saat Sora tumbang");
   const s8 = await ev(() => {

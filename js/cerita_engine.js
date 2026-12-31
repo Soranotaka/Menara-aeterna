@@ -839,7 +839,7 @@
   }
 
   // setParty adegan → Sistem.setActiveParty(ids, "SCENE"); bubar lewat resetSceneParty() saat adegan selesai.
-  // Companion yang belum direkrut / gugur dilewati Sistem tanpa error (tidak ada rekrut paksa).
+  // Companion yang belum direkrut dilewati Sistem tanpa error (tidak ada rekrut paksa).
   function execSetParty(cmd) {
     const sis = liveSistem();
     const ids = Array.isArray(cmd.charIds) ? cmd.charIds.slice(0, 4) : ["sora"];
@@ -1355,12 +1355,12 @@
     }
 
     // Kalah tanpa nextLose (PE-4c butir 8): Mode Standar, atau Ironman sebelum PERMADEATH_ANNOUNCED.
-    if (liveSistem() && !isPermadeathActive() && typeof liveSistem().getDefeatPoint === "function") {
+    if (liveSistem() && !liveSistem().isSoraDeathFinal() && typeof liveSistem().getDefeatPoint === "function") {
       relocateAfterDefeat();
       return;
     }
 
-    // Tanpa Sistem asli (uji mandiri), atau aturan gugur permanen aktif tanpa gameOver (tidak terjadi
+    // Tanpa Sistem asli (uji mandiri), atau kematian Sora mengakhiri run tetapi tanpa gameOver (tidak terjadi
     // dengan Sistem sekarang): perilaku lama, SEEN tidak dicatat lalu ke Kota.
     if (!applied) toast("Kalah bertempur. Kembali ke Kota Aman.", "warn");
     finishTop(OUTCOME.DEFEAT);
@@ -1370,14 +1370,6 @@
 
   function isDuelBattle(cmd, res, applied) {
     return Boolean((applied && applied.duel) || (res && res.duel) || (cmd.encounter && cmd.encounter.duel));
-  }
-
-  // Satu sumber dengan Sistem.isCompanionPermadeathActive (fungsi itu tidak diekspor): Mode Aeterna
-  // (kode IRONMAN) DAN flag PERMADEATH_ANNOUNCED.
-  function isPermadeathActive() {
-    const st = getState();
-    const mode = String((st.meta && st.meta.mode) || "").toUpperCase();
-    return (mode === "IRONMAN" || mode === "AETERNA") && Boolean(st.flags && st.flags.PERMADEATH_ANNOUNCED);
   }
 
   function hasTieredMap(mapId) {

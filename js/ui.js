@@ -3653,9 +3653,8 @@
     return ch.alive === false ? 0 : (Number(ch.statPoints) || 0) + (Number(ch.sp) || 0);
   }
 
-  // Gugur permanen (Mode Aeterna) dibedakan dari KO biasa (HP 0, pulih di kota).
+  // KO = HP 0, pulih di penginapan.
   function charStatusText(ch) {
-    if (ch.alive === false) return " · Gugur";
     if ((Number(ch.hp) || 0) <= 0) return " · KO";
     return ((Sis.state.world.activeParty) || []).indexOf(ch.id) !== -1 ? " · Ikut" : "";
   }
@@ -4517,8 +4516,8 @@
     head.innerHTML = "";
     head.appendChild(make("span", "", ch.name + " · Lv " + ch.lv));
     if (ch.id !== "sora") {
-      head.appendChild(make("small", "", ch.alive === false ? "Gugur permanen"
-        : ((st.world.activeParty || []).indexOf(ch.id) !== -1 ? "Sedang ikut party" : "Tidak ikut: 75% Reserve EXP")));
+      head.appendChild(make("small", "",
+        (st.world.activeParty || []).indexOf(ch.id) !== -1 ? "Sedang ikut party" : "Tidak ikut: 75% Reserve EXP"));
     }
 
     document.querySelectorAll("#char-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === uiState.charTab));

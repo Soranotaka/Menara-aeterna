@@ -158,18 +158,17 @@ function check(name, cond, info) {
     out.before = { gameOver: a.gameOver, live: !!S.state, hasSave: S.hasSave(), hp: S.state && S.state.roster.sora.hp };
     // Sesudah flag, Zona 1: companion HP 0 hanya KO.
     S.setFlag("PERMADEATH_ANNOUNCED", true);
-    out.permActive = S.isCompanionPermadeathActive();
+    out.soraFinal = S.isSoraDeathFinal();
     S.state.world.zone = 1;
     S.state.roster.toma.hp = 0;
-    const k = S.markCompanionFallen("toma");
-    out.z1 = { permanent: k.permanent, alive: S.state.roster.toma.alive };
     S.restAtTown && S.state.world.coins < 100 && (S.state.world.coins = 100);
     S.restStory(0);
     out.z1Rest = S.state.roster.toma.hp > 0;
-    // Zona 2: gugur permanen.
+    // Zona 2: sama, hanya KO (D156); save lama tidak lagi dibedakan menurut zona.
     S.state.world.zone = 2;
-    const k2 = S.markCompanionFallen("toma");
-    out.z2 = { permanent: k2.permanent, alive: S.state.roster.toma.alive };
+    S.state.roster.toma.hp = 0;
+    S.restStory(0);
+    out.z2 = { alive: S.state.roster.toma.alive, hp: S.state.roster.toma.hp };
     // Sora HP 0 sesudah flag: run berakhir.
     S.state.world.zone = 1;
     S.state.roster.sora.hp = 0;
@@ -178,8 +177,8 @@ function check(name, cond, info) {
     return out;
   });
   check("IRONMAN sebelum flag: kalah = pemulihan 50%, save tetap", iron.before.gameOver === false && iron.before.live && iron.before.hasSave && iron.before.hp > 0, iron.before);
-  check("IRONMAN + flag, Zona 1: companion HP 0 hanya KO (alive tetap true), pulih lewat istirahat", iron.permActive && iron.z1.permanent === false && iron.z1.alive === true && iron.z1Rest, iron);
-  check("IRONMAN + flag, Zona 2: companion gugur permanen", iron.z2.permanent === true && iron.z2.alive === false, iron.z2);
+  check("IRONMAN + flag, Zona 1: companion HP 0 hanya KO (alive tetap true), pulih lewat istirahat", iron.soraFinal && iron.z1Rest, iron);
+  check("IRONMAN + flag, Zona 2: companion juga hanya KO, pulih lewat istirahat", iron.z2.alive === true && iron.z2.hp > 0, iron.z2);
   check("IRONMAN sesudah flag: HP Sora 0 mengakhiri run (aturan lama)", iron.after.gameOver === true && !iron.after.live && !iron.after.hasSave, iron.after);
 
   // ---------------------------------------------------------------- 4. Migrasi save
@@ -205,14 +204,14 @@ function check(name, cond, info) {
     const setA = JSON.parse(localStorage.getItem(SET));
     out.a = { alive: S.state.roster.toma.alive, hp: S.state.roster.toma.hp, version: S.state.meta.version,
       hasParry: Object.prototype.hasOwnProperty.call(S.state.meta, "parryAid"), set: setA, perm: S.state.flags.PERMADEATH_ANNOUNCED };
-    // b) parryAid sudah ada di pengaturan: tidak ditimpa. Zona 2: alive false tetap.
+    // b) parryAid sudah ada di pengaturan: tidak ditimpa. Zona 2: alive false juga dihidupkan.
     const b = JSON.parse(JSON.stringify(raw));
     b.meta.version = "3.6"; b.meta.parryAid = false; b.world.zone = 2; b.world.floor = 12; b.world.highestFloor = 12;
     b.roster.shiori.alive = false; b.roster.shiori.hp = 0;
     localStorage.setItem(SET, JSON.stringify({ visualFx: "FULL", parryAid: true, mute: false, volume: 0.5 }));
     localStorage.setItem(KEY, JSON.stringify(b));
     S.load();
-    out.b = { alive: S.state.roster.shiori.alive, set: JSON.parse(localStorage.getItem(SET)), hasParry: Object.prototype.hasOwnProperty.call(S.state.meta, "parryAid") };
+    out.b = { alive: S.state.roster.shiori.alive, hp: S.state.roster.shiori.hp, set: JSON.parse(localStorage.getItem(SET)), hasParry: Object.prototype.hasOwnProperty.call(S.state.meta, "parryAid") };
     // c) tanpa parryAid: lewati tanpa galat.
     const c = JSON.parse(JSON.stringify(raw));
     c.meta.version = "3.6"; delete c.meta.parryAid;
@@ -227,7 +226,7 @@ function check(name, cond, info) {
   check("meta.version menjadi \"3.12\" setelah dimuat (PE-9a-1)", mig.a.version === "3.12" && mig.c.version === "3.12", [mig.a.version, mig.c.version]);
   check("meta.parryAid pindah ke aeterna_pwa_settings (kunci lain tetap) lalu dihapus dari save", mig.a.hasParry === false && mig.a.set.parryAid === false && mig.a.set.visualFx === "LITE", mig.a);
   check("parryAid yang sudah ada di pengaturan tidak ditimpa", mig.b.set.parryAid === true && mig.b.set.volume === 0.5 && mig.b.hasParry === false, mig.b);
-  check("Zona 2: companion alive:false tetap gugur", mig.b.alive === false, mig.b);
+  check("Zona 2: companion alive:false dihidupkan lagi, HP 1", mig.b.alive === true && mig.b.hp === 1, mig.b);
   check("Save tanpa meta.parryAid dimuat tanpa galat", mig.c.err === null && mig.c.ok, mig.c);
   check("Migrasi v3.5 lama tidak berjalan ulang untuk save 3.6 (PERMADEATH_ANNOUNCED tetap false)", mig.a.perm === false, mig.a);
 
