@@ -431,7 +431,7 @@ function installTools() {
       if (won) { calm = 0; await sleep(120); won.click(); continue; }
       if (scr === "BATTLE") { calm = 0; await fight(); continue; }
       if (scr === "ROAMING") {
-        const s = Roaming.getState(), still = s.engine !== "TIERED" || !Roaming.getRenderStats().player.moving;
+        const s = Roaming.getState(), still = !Roaming.getRenderStats().player.moving;
         const pos = Roaming.getPosition(), key = pos ? pos.mapId + pos.col + "," + pos.row : "-";
         if (s.active && !s.hold && !s.paused && !UI.isQuestBoxBlocking() && still && key === lastKey) { if (++calm > 14) return "map"; } else calm = 0;
         lastKey = key;
@@ -445,14 +445,8 @@ function installTools() {
   P.find = (id) => info().objects.find((o) => o.id === id);
   P.tapCell = (c, r) => {
     const cv = document.getElementById("roaming-canvas"), b = cv.getBoundingClientRect(), m = info();
-    let x, y;
-    if (m.engine === "TIERED") {
-      const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
-      x = b.left + ((c + 0.5) * 64 - cam.x) * k; y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
-    } else {
-      const cam = Roaming.getState().camera;
-      x = b.left + (c + 0.5) * 48 - cam.x; y = b.top + (r + 0.5) * 38 - cam.y;
-    }
+    const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
+    const x = b.left + ((c + 0.5) * 64 - cam.x) * k, y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
     cv.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, button: 0 }));
   };
   P.go = async (mapId, spawn) => { UI.closeModal(); UI.switchScreen("ROAMING"); Roaming.start(spawn ? { mapId, spawn } : { mapId }); return P.settle(); };
@@ -496,10 +490,10 @@ async function partPage() {
   console.log("\nH1. Mesin membaca peta");
   r = await ev(async (maps) => {
     const P = __p, out = {};
-    for (const id of maps) { P.fresh(["F2_PASS_CLEARED"]); if (id === "md_z1_1") Sistem.devUnlockMiniDungeon("md_z1_1"); await P.go(id); const mons = Roaming.getMapInfo().objects.filter((o) => o.type === "MONSTER"); out[id] = { ok: Roaming.checkReachability(id).ok, danger: Roaming.getState().dangerActive, enc: mons.map((o) => [o.id, Roaming._test.monsterEncounter(o.id).enemies.map((e) => (e.tier || "MOB") + e.level)]) }; }
+    for (const id of maps) { P.fresh(["F2_PASS_CLEARED"]); if (id === "md_z1_1") Sistem.devUnlockMiniDungeon("md_z1_1"); await P.go(id); const mons = Roaming.getMapInfo().objects.filter((o) => o.type === "MONSTER"); out[id] = { ok: Roaming.checkReachability(id).ok, enc: mons.map((o) => [o.id, Roaming._test.monsterEncounter(o.id).enemies.map((e) => (e.tier || "MOB") + e.level)]) }; }
     return out;
   }, ids.concat("md_z1_1"));
-  ids.concat("md_z1_1").forEach((id) => { const f = MAPS[id].floor, x = r[id]; check(id + ": semua sel dan objek terjangkau, tanpa Danger Gauge, level MOB " + f + " / ELITE " + (f + 1), x.ok && x.danger === false && x.enc.length === list(id, "MONSTER").length && x.enc.every((e) => e[1].every((v) => v === "MOB" + f || v === "ELITE" + (f + 1))), x); });
+  ids.concat("md_z1_1").forEach((id) => { const f = MAPS[id].floor, x = r[id]; check(id + ": semua sel dan objek terjangkau, level MOB " + f + " / ELITE " + (f + 1), x.ok && x.enc.length === list(id, "MONSTER").length && x.enc.every((e) => e[1].every((v) => v === "MOB" + f || v === "ELITE" + (f + 1))), x); });
 
   console.log("\nH2. Jejak cerita dan batu kosong");
   r = await ev(async (all) => {

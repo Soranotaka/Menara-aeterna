@@ -1,5 +1,5 @@
-/* Uji otomatis KARTU MONSTER DI PETA: objek MONSTER, pos istirahat (CAMP), balon pendek & langkah NPC, prasasti
- * berbalon, dan bar Danger Gauge. Kode asli; peta kecil test_mon* dibuat di halaman.
+/* Uji otomatis KARTU MONSTER DI PETA: objek MONSTER, pos istirahat (CAMP), balon pendek & langkah NPC, dan prasasti
+ * berbalon. Kode asli; peta kecil test_mon* dibuat di halaman.
  * Jalankan dari akar repo:  node tests/monster_uji.js   (Playwright + Chromium)
  *   MONSTER_FOTO=<folder>   simpan tangkapan layar test_obj 390x844
  */
@@ -296,21 +296,16 @@ async function partPeople(g) {
     await M.go({ mapId: "test_mon", spawn: { col: 12, row: 13, dir: "UP" } }); await M.sleep(80); document.getElementById("btn-roam-act").click(); await M.wait(() => Roaming.getTalkBalloon(), "bicara"); out.talk = Roaming.getTalkBalloon().text;
     document.getElementById("talk-layer").click(); await M.sleep(300); if (document.getElementById("talk-layer")) document.getElementById("talk-layer").click(); await M.free();
 
-    // Prasasti: peta bertingkat dan mesin lama.
+    // Prasasti.
     M.map("test_mon", { objects: [{ id: "i1", kind: "INSCRIPTION", col: 12, row: 12, talk: ["Baris satu.", "Baris dua."] }] }); await M.go({ mapId: "test_mon", spawn: { col: 12, row: 13, dir: "UP" } });
     const read = async (id) => { M.toasts.length = 0; M.R.useObject(id); const t = await M.wait(() => Roaming.getTalkBalloon(), "balon prasasti"); const x = [t.text, t.total, M.toasts.length, Roaming.getState().hold]; for (let i = 0; i < t.total; i++) { await M.sleep(300); document.getElementById("talk-layer").click(); } await M.free(); return x; };
     out.insc = await read("i1");
-    AeternaMaps.test_mon.danger = true;
-    // Bar gauge.
-    const bar = () => document.querySelector(".bar.danger").offsetParent !== null; out.bar = {}; const final9 = AeternaMaps.floor_9; delete AeternaMaps.floor_9; // mesin lama = peta generator (peta final PE-9b dilepas dulu)
-    for (const [k, cfg] of Object.entries({ off: { mapId: "dungeon_l5" }, town: { mapId: "town_z1" }, on: { mapId: "test_obj" }, legacy: { mapType: "FLOOR", floor: 9 }, test: { mapId: "test_mon" } })) { await M.go(cfg); out.bar[k] = bar(); }
-    AeternaMaps.floor_9 = final9; return out;
+    return out;
   });
   check("bark: muncul dalam 3 sel, satu baris di kanvas, tidak menahan gerak, hilang sekitar 3 detik", r.far === null && r.four === null && r.near === "Satu" && r.drawn && r.free && r.time > 2300 && r.time < 3600 && r.once === null, r);
   check("bark: muncul lagi hanya sesudah menjauh lebih dari 6 sel", r.six === null && r.back === "Dua", r);
   check("NPC yang berjalan tetap bisa diajak bicara", r.talk === "Obrolan.", r.talk);
   check("INSCRIPTION tanpa adegan memakai balon, bukan toast", J(r.insc) === '["Baris satu.",2,0,true]', r.insc);
-  check("Bar Danger Gauge: tersembunyi saat danger false, tampil saat true (kedua mesin)", J(r.bar) === J({ off: false, town: false, on: true, legacy: true, test: true }), r.bar);
 }
 
 // Langkah acak NPC. Hasilnya pasti: benih acak tetap (openGame) dan bingkai dijalankan satu per satu, 50 ms tiap bingkai,

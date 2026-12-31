@@ -83,6 +83,9 @@ function helpers() {
         b.disabled = false; b.click(); pressed++;
         const who = document.querySelector("#who-box [data-char=sora]"); // "Dipakai siapa?"
         if (who) { who.disabled = false; who.click(); pressed++; }
+        // Jual, buang, dan respec bertanya dulu (Perbaikan 2A): dijawab ya.
+        const yes = document.querySelector("#panel-confirm .btn.primary");
+        if (yes) { yes.click(); pressed++; }
       }
     });
     return pressed;

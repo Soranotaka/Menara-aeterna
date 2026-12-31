@@ -77,8 +77,7 @@ async function openGame(b, w, h) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  // zone1_tiles.png dihapus di TU-8 (P0 1.1) dan hanya diminta mesin lama yang di bawah sengaja dipaksa; berkas lain tetap dihitung.
-  page.on("response", (x) => { if (x.status() >= 400 && !/zone1_tiles\.png/.test(x.url())) errors.push(x.status() + " " + x.url()); });
+  page.on("response", (x) => { if (x.status() >= 400) errors.push(x.status() + " " + x.url()); });
   await page.goto("http://127.0.0.1:" + srv.address().port + "/");
   await page.waitForFunction(() => window.Sistem && window.Roaming && window.UI && window.Cerita && window.AeternaStory);
   await page.waitForTimeout(300);
@@ -184,11 +183,9 @@ async function partLight(g) {
   const r = await g.ev(async () => {
     __p.fresh(); const out = { mood: {}, light: {} };
     Object.keys(AeternaMaps).forEach((id) => { const m = AeternaMaps[id]; if (m && m.tiles && !/^test/.test(id)) out.light[id] = m.light; });
-    const final9 = AeternaMaps.floor_9; delete AeternaMaps.floor_9; // mesin lama: peta final Lantai 9 (PE-9b) dilepas dulu
     const maps = { town_z1: { mapId: "town_z1" }, village_2: { mapId: "village_2" }, floor_1: { mapId: "floor_1" }, floor_5: { mapId: "floor_5" }, floor_9: { mapType: "FLOOR", floor: 9 },
       md_z1_1: { mapId: "md_z1_1" }, md_z1_2: { mapType: "MINI_DUNGEON", floor: 7, mapId: "md_z1_2" }, dungeon_l5: { mapId: "dungeon_l5" }, labyrinth_l10: { mapType: "LABYRINTH", floor: 10 } };
     for (const id in maps) { out.mood[id] = ""; for (const t of ["DAY", "DUSK", "NIGHT"]) { __p.time(t); await __p.go(maps[id]); out.mood[id] += Roaming.getState().mood + " "; } }
-    AeternaMaps.floor_9 = final9;
     const N = Roaming._test.nightTint, isNight = (x) => x[0] === "rect" && x[1] === "rgba(" + [N.r, N.g, N.b, N.alpha].join(", ") + ")";
     const look = async (cfg, t, fx) => {
       Roaming.setVisualFx(fx); __p.time(t); await __p.go(cfg); await __p.sleep(150);
@@ -230,9 +227,8 @@ async function partNature(g) {
   console.log("4. Gerak alam");
   const r = await g.ev(async () => {
     const T = Roaming._test, out = { on: {} }; __p.fresh();
-    for (const [id, cfg] of Object.entries({ town: { mapId: "town_z1" }, desa: { mapId: "village_2" }, f1: { mapId: "floor_1" }, f9: { mapType: "FLOOR", floor: 9 }, f9b: { mapId: "floor_9" }, md: { mapId: "md_z1_1" }, dg: { mapId: "dungeon_l5" }, lab: { mapType: "LABYRINTH", floor: 10 } })) {
-      const keep9 = AeternaMaps.floor_9; if (id === "f9") delete AeternaMaps.floor_9; // f9 = mesin lama, f9b = peta final PE-9b
-      await __p.go(cfg); AeternaMaps.floor_9 = keep9; const n = T.nature(); out.on[id] = n.on + "/" + (n.birds.length > 1) + "/" + (n.tufts > 0);
+    for (const [id, cfg] of Object.entries({ town: { mapId: "town_z1" }, desa: { mapId: "village_2" }, f1: { mapId: "floor_1" }, f9: { mapId: "floor_9" }, md: { mapId: "md_z1_1" }, dg: { mapId: "dungeon_l5" }, lab: { mapType: "LABYRINTH", floor: 10 } })) {
+      await __p.go(cfg); const n = T.nature(); out.on[id] = n.on + "/" + (n.birds.length > 1) + "/" + (n.tufts > 0);
     }
     // Acak permainan tidak dipakai, save tidak berubah, sel yang bisa diinjak tidak berubah.
     // PE-9c: orang dan kawanan Lantai 1 berjalan; hanya sel yang sedang mereka tempati yang dianggap bebas di kedua sisi.
@@ -259,7 +255,7 @@ async function partNature(g) {
     await __p.go({ mapId: "floor_1" }); Roaming.pause(); const t0 = T.nature().t; await __p.sleep(300); out.stop = T.nature().t === t0; Roaming.resume(); await __p.sleep(200); out.run = T.nature().t > t0;
     return out;
   });
-  check("Aktif di kota, desa, dan lantai (kedua mesin); tidak di dungeon", J(r.on) === J({ town: "true/true/true", desa: "true/true/true", f1: "true/true/true", f9: "true/true/true", f9b: "true/true/true", md: "false/false/false", dg: "false/false/false", lab: "false/false/false" }), r.on);
+  check("Aktif di kota, desa, dan lantai; tidak di dungeon", J(r.on) === J({ town: "true/true/true", desa: "true/true/true", f1: "true/true/true", f9: "true/true/true", md: "false/false/false", dg: "false/false/false", lab: "false/false/false" }), r.on);
   check("Tidak memakai Math.random, tidak masuk save, sel yang bisa diinjak tidak berubah", r.random === 0 && r.save && r.walk, r);
   check("Burung jauh dari semua objek (termasuk kilauan) dan terbang pergi saat didekati", r.birdFar && r.sit === "SIT" && r.at && r.fly === "FLY" && r.away === "AWAY", r);
   check("FULL: 24 daun; LITE: 12 daun, tanpa awan, rumput, dan burung", ["DAY", "DUSK", "NIGHT"].every((t) => Math.abs(r[t + "FULL"].leaf - 24) <= 1 && Math.abs(r[t + "LITE"].leaf - 12) <= 0.6 && !r[t + "LITE"].cloud && !r[t + "LITE"].tuft && !r[t + "LITE"].bird && r[t + "FULL"].tuft > 0), r);

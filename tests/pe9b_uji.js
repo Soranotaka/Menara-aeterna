@@ -431,8 +431,8 @@ async function partPage(ids) {
 
   console.log("\nH1. Mesin membaca peta");
   for (const id of ids) {
-    r = await ev(async ([id, flags]) => { const P = __p; await P.open(id, flags); const s = Roaming.getState(), mons = Roaming.getMapInfo().objects.filter((o) => o.type === "MONSTER"); return { engine: s.engine, ok: Roaming.checkReachability(id).ok, danger: s.dangerActive, enc: mons.map((o) => [o.id, Roaming._test.monsterEncounter(o.id).enemies.map((e) => (e.tier || "MOB") + e.level)]) }; }, [id, flagsOf(id)]);
-    const f = MAPS[id].floor; check(id + ": terbaca mesin bertingkat, semua terjangkau, tanpa Danger Gauge, level MOB " + f + " / ELITE " + (f + 1), r.engine === "TIERED" && r.ok && r.danger === false && r.enc.length === listOf(id, "MONSTER").length && r.enc.every((e) => e[1].every((v) => v === "MOB" + f || v === "ELITE" + (f + 1))), r);
+    r = await ev(async ([id, flags]) => { const P = __p; await P.open(id, flags); const mons = Roaming.getMapInfo().objects.filter((o) => o.type === "MONSTER"); return { ok: Roaming.checkReachability(id).ok, enc: mons.map((o) => [o.id, Roaming._test.monsterEncounter(o.id).enemies.map((e) => (e.tier || "MOB") + e.level)]) }; }, [id, flagsOf(id)]);
+    const f = MAPS[id].floor; check(id + ": terbaca mesin, semua terjangkau, level MOB " + f + " / ELITE " + (f + 1), r.ok && r.enc.length === listOf(id, "MONSTER").length && r.enc.every((e) => e[1].every((v) => v === "MOB" + f || v === "ELITE" + (f + 1))), r);
   }
 
   console.log("\nH2. Bacaan");

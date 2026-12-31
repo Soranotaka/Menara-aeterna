@@ -161,7 +161,7 @@ const sections = {
     const a = await t.ev(async () => {
       const H = __u, T = H.T, out = {};
       await H.map("floor_3", 3, ["toma", "nata", "shiori"]);
-      Roaming._test.triggerEncounter(); await H.wait(() => T.B.active && T.B.phase !== "ENDED", "laga"); T.manual(true);
+      Roaming._test.useObject(Roaming.getMapInfo().objects.find((o) => o.type === "MONSTER" && o.visible).id); await H.wait(() => T.B.active && T.B.phase !== "ENDED", "laga"); T.manual(true);
       const at = performance.now(); T.killAllies(); T.manual(false); // jeda dihitung sejak kalah, bukan sesudah sleep (molor saat mesin sibuk)
       await H.sleep(200); const early = document.querySelectorAll("#battle-actions button");
       out.early = [...early].map((b) => b.disabled); out.text = H.id("battle-actions").textContent;

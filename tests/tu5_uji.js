@@ -165,9 +165,9 @@ function partD1() {
   check("Semua sfx, bgm, bg, potret, dan arena ada berkasnya", !lost.length, [...new Set(lost)]);
 
   const choices = cmds.filter(([, c]) => c.type === "choice");
-  check("Pilihan: 2-4 opsi, label maksimal 40 karakter, trust selalu daftar, opsi hanya label/trust/next",
+  check("Pilihan: 2-4 opsi, label maksimal 40 karakter, tanpa trust (D157), opsi hanya label/next",
     choices.every(([, c]) => c.options.length >= 2 && c.options.length <= 4 && c.options.every((o) => o.label.length <= 40 && o.next &&
-      (!o.trust || (Array.isArray(o.trust) && o.trust.every((t) => t.charId && Number.isFinite(t.delta)))) && Object.keys(o).every((x) => ["label", "trust", "next"].includes(x)))),
+      Object.keys(o).every((x) => ["label", "next"].includes(x)))),
     choices.filter(([, c]) => c.options.some((o) => o.label.length > 40)));
 
   const battles = cmds.filter(([, c]) => c.type === "battle");
@@ -283,7 +283,7 @@ function installTools() {
       if (scr === "BATTLE") { calm = 0; await fight(); continue; }
       if (scr === "TOWN") { if (++calm > 12) return "town"; continue; }
       if (scr === "ROAMING") {
-        const s = Roaming.getState(), still = s.engine !== "TIERED" || !Roaming.getRenderStats().player.moving;
+        const s = Roaming.getState(), still = !Roaming.getRenderStats().player.moving;
         const pos = Roaming.getPosition(), key = pos ? pos.mapId + pos.col + "," + pos.row : "-";
         if (s.active && !s.hold && !s.paused && !UI.isQuestBoxBlocking() && still && key === P.lastKey) { if (++calm > 14) return "map"; } else calm = 0;
         P.lastKey = key;
@@ -299,14 +299,8 @@ function installTools() {
   // Ketuk satu sel peta di kanvas, persis seperti jari pemain.
   P.tapCell = (c, r) => {
     const cv = document.getElementById("roaming-canvas"), b = cv.getBoundingClientRect(), m = info();
-    let x, y;
-    if (m.engine === "TIERED") {
-      const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
-      x = b.left + ((c + 0.5) * 64 - cam.x) * k; y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
-    } else {
-      const cam = Roaming.getState().camera;
-      x = b.left + (c + 0.5) * 48 - cam.x; y = b.top + (r + 0.5) * 38 - cam.y;
-    }
+    const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
+    const x = b.left + ((c + 0.5) * 64 - cam.x) * k, y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
     cv.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, button: 0 }));
   };
   const used = (id, from) => P.events.slice(from).some((e) => (e.type === "OBJECT_USED" && e.objectId === id) || (e.type === "TALK_NPC" && e.npcId === id));

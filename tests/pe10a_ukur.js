@@ -186,11 +186,13 @@ function pageCode() {
 
   // ------------------------------------------------------------------ satu laga
   // cond: { enemies: [isian musuh], profile, party: [companion], boss, sg, parry (0.85), focus: "LAST" = serang musuh
-  // terakhir dulu, floorEnc: lantai (komposisi acak ENCOUNTER_WEIGHTS seperti Roaming), jimat: simulasi Jimat Gema Sunyi,
+  // terakhir dulu, floorEnc: lantai (komposisi acak ENCOUNTER_WEIGHTS, dulu dipakai Danger Gauge), jimat: simulasi Jimat Gema Sunyi,
   // duel: encounter.duel ({ limitPct }); menang = lawan mencapai batas }
+  // Bobot komposisi laga acak: disalin dari data_master.js sebelum dihapus di AR-4.
+  const ENCOUNTER_WEIGHTS = [{ id: "LIGHT", weight: 0.45, composition: ["MOB", "MOB"] }, { id: "MIXED", weight: 0.35, composition: ["MOB", "MOB", "MOB_ALT"] }, { id: "HEAVY", weight: 0.2, composition: ["ELITE", "MOB"] }];
   const POOL = D.helpers.getZoneSpecies(1, "MOB");
   function floorEncounter(floor, rnd) {
-    const pick = () => POOL[Math.floor(rnd() * POOL.length)], W = D.ENCOUNTER_WEIGHTS;
+    const pick = () => POOL[Math.floor(rnd() * POOL.length)], W = ENCOUNTER_WEIGHTS;
     let roll = rnd() * W.reduce((a, w) => a + w.weight, 0), w = W[W.length - 1];
     for (let i = 0; i < W.length; i++) { roll -= W[i].weight; if (roll < 0) { w = W[i]; break; } }
     let m1 = null;

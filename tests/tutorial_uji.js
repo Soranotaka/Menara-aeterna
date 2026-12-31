@@ -107,13 +107,15 @@ const TEXT = {
   parry: ["Menangkis Serangan", "Ketuk TANGKIS tepat saat serangan kena, saat segitiga di atas kepala menyala. Berhasil, tanpa luka."],
   skill: ["Skill & Bilah FP", "Memakai skill mengurangi bilah FP. Kamu bisa mengisi ulang FP lewat menangkis dan serangan biasa."],
   break: ["Break Pertahanan", "Hanya skill ber-Break yang memecah pertahanan. Lebih cepat pecah jika jenis serangannya kelemahan musuh."],
-  stats: ["Naik Level & Stat", "Setelah naik level, ada poin stat dan SP untuk skill. Kamu bisa membaginya lewat Menu, bagian Karakter."],
+  stats: ["Poin Stat & Skill", "Naik level memberimu poin stat dan SP. Kamu bisa membagi poin stat dan memakai SP untuk mempelajari skill."],
   bag: ["Tas & Pouch", "Barang temuan masuk tas. Saat tempur hanya isi pouch bisa dipakai; pouch terisi di kota dan desa."],
   quest_board: ["Papan Quest", "Kamu bisa mengambil quest di papan quest. Setelah selesai, klaim hadiahnya di papan yang sama."],
-  market: ["Pasar & Gear", "Di tab Pasar, kamu bisa beli dan jual barang, serta menilai gear yang belum dinilai."],
-  forge: ["Menempa Gear", "Kamu bisa menempa dan memperkuat gear memakai bahan dan koin. Tempa gear hanya ada di kota."],
+  market: ["Membeli di Pasar", "Di tab Beli, kamu bisa membeli ramuan, obat, dan barang kebangkitan. Pasar juga menjual gear sampai Uncommon."],
+  forge: ["Menempa Gear", "Kamu bisa menempa dan memperkuat gear memakai bahan dan koin. Gear Rare hasil tempa mendapat 1 efek acak. Tempa gear hanya ada di kota."],
   warp: ["Pindah Cepat (Warp)", "Pilih tujuan untuk pindah cepat ke kota atau desa ber-warp yang sudah pernah kamu buka."]
 };
+// Judul di Panduan: sepuluh pelajaran di atas, lalu tujuh pelajaran Perbaikan 2A (diuji di perbaikan_2a_uji.js).
+const GUIDE = IDS.map((i) => TEXT[i][0]).concat(["Layanan Bangunan", "Atur Isi Pouch", "Memasang Gear", "Menjual Barang", "Menilai Relik", "Lebur Bahan & Gear", "Bantuan Regu"]);
 const MOVE_TAP = "Di mode Ketuk tujuan, kamu cukup mengetuk tanah untuk berjalan. Ketuk orang atau benda untuk memakainya.";
 const NO_AID = "Baca gerak musuh, lalu ketuk TANGKIS tepat saat serangan kena. Kilau menandai detik itu.";
 
@@ -292,15 +294,16 @@ S.push(["peta", on(["move"]), async (X) => {
     for (let i = 0; i < 4 && P.$("#quest-box"); i++) { out.kinds.push(P.$("#quest-box").dataset.kind || "quest"); out.kinds.push(P.up()); await P.sleep(450); P.$("#btn-quest-ok").click(); await P.sleep(5); }
     await P.lesson("stats"); return out;
   });
-  X.check("Tertunda karena kotak Level up dan kotak quest, lalu Naik Level & Stat", !a.before && a.box[0] === "level" && !a.box[1] && J(a.held) === '[null,{"shown":false}]' && a.kinds.every((k, i) => i % 2 === 0 || k === null), a);
+  X.check("Tertunda karena kotak Level up dan kotak quest, lalu Poin Stat & Skill", !a.before && a.box[0] === "level" && !a.box[1] && J(a.held) === '[null,{"shown":false}]' && a.kinds.every((k, i) => i % 2 === 0 || k === null), a);
   await X.look("stats", 1);
   const b = await X.ev(async () => {
-    const P = __u, out = {}; await P.close(); await P.sleep(150); out.stats = [P.up(), P.seen().join()];
+    // Pelajaran terpandu (Perbaikan 2A): ketukan biasa tidak menutupnya, tombol Lewati menutupnya.
+    const P = __u, out = {}; await P.close(); await P.sleep(150); out.tapped = P.up(); P.$(".tut-skip").click(); await P.sleep(150); out.stats = [P.up(), P.seen().join()];
     Sistem.addExp(4000, false, 1); await P.wait(() => P.$("#quest-box"), "Level up kedua"); while (P.$("#quest-box")) { await P.sleep(450); P.$("#btn-quest-ok").click(); } await P.sleep(250); out.again = P.up();
     await P.go("floor_1"); Roaming._test.useObject("obj_glint_f1_1"); await P.sleep(300); out.coins = P.up();
     Roaming._test.useObject("obj_glint_f1_2"); await P.sleep(60); out.first = [UI.hasLootLabels(), P.up()]; await P.lesson("bag"); out.labels = UI.hasLootLabels(); return out;
   });
-  X.check("Naik level kedua tanpa pelajaran; koin bukan pemicu Tas; ramuan: sesudah labelnya selesai", J(b.stats) === '[null,"move,stats"]' && !b.again && !b.coins && b.first[0] && !b.first[1] && !b.labels, b);
+  X.check("Naik level kedua tanpa pelajaran; koin bukan pemicu Tas; ramuan: sesudah labelnya selesai", b.tapped === "stats" && J(b.stats) === '[null,"move,stats"]' && !b.again && !b.coins && b.first[0] && !b.first[1] && !b.labels, b);
   await X.look("bag", 1);
   const c = await X.ev(async () => { const P = __u; await P.close(); Roaming._test.useObject("obj_glint_f1_3"); await P.sleep(300); await P.wait(() => !UI.hasLootLabels(), "label habis"); await P.sleep(200); return [P.up(), P.seen().join()]; });
   X.check("Tas & Pouch sekali saja", J(c) === '[null,"move,stats,bag"]', c);
@@ -308,7 +311,7 @@ S.push(["peta", on(["move"]), async (X) => {
 
 S.push(["panel", on(["move"]), async (X) => {
   await X.ev(async () => { const P = __u; Sistem.newGame("STANDARD"); await P.go("town_z1"); await P.sleep(100); });
-  for (const [id, obj, n] of [["quest_board", "obj_fac_quest", 1], ["market", "obj_fac_market", 3], ["forge", "obj_fac_forge", 1], ["warp", "obj_warp_1", 1]]) {
+  for (const [id, obj, n] of [["quest_board", "obj_fac_quest", 1], ["market", "obj_fac_market", 2], ["forge", "obj_fac_forge", 1], ["warp", "obj_warp_1", 1]]) {
     await X.ev(async ([id, obj]) => { const P = __u; Roaming._test.useObject(obj); await P.lesson(id); }, [id, obj]);
     await X.look(id, n);
     const r = await X.ev(async ([id, obj]) => {
@@ -342,7 +345,7 @@ for (const [name, set] of [["mati", { tutorial: false, tutorialSeen: [] }], ["sa
     out.closed = Array.from(document.querySelectorAll("#panel-guide p")).every((p) => p.hidden); rows[0].click(); rows[8].click();
     out.open = Array.from(document.querySelectorAll("#panel-guide p")).filter((p) => !p.hidden).map((p) => p.textContent); out.up = P.up(); return out;
   });
-  X.check("Pengaturan dari layar judul: sakelar menyala; Panduan sepuluh judul, teks terbuka tanpa sorotan", b.off === false && b.on === true && J(b.titles) === J(IDS.map((i) => TEXT[i][0])) && b.closed && J(b.open) === J([TEXT.move[1], TEXT.forge[1]]) && !b.up, b);
+  X.check("Pengaturan dari layar judul: sakelar menyala; Panduan tujuh belas judul, teks terbuka tanpa sorotan", b.off === false && b.on === true && J(b.titles) === J(GUIDE) && b.closed && J(b.open) === J([TEXT.move[1], TEXT.forge[1]]) && !b.up, b);
   await X.shot("panduan");
 }]);
 

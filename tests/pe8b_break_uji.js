@@ -180,11 +180,10 @@ function check(name, cond, info) {
   // Sumber kode: tidak ada angka Break tertulis
   const code = fs.readFileSync(path.join(ROOT, "js", "tempur.js"), "utf8");
   const dm = fs.readFileSync(path.join(ROOT, "js", "data_master.js"), "utf8");
-  const noFallback = code.replace(/const FALLBACK_[A-Z_]+ = \{[\s\S]*?\n {2}\};\n/g, "");
-  const literalBreakField = noFallback.match(/breakGauge\s*:\s*\d|maxBreak\s*[:=]\s*\d|slots\s*:\s*\d/g) || [];
+  const literalBreakField = code.match(/breakGauge\s*:\s*\d|maxBreak\s*[:=]\s*\d|slots\s*:\s*\d/g) || [];
   const zoneRule = /Z\s*>=\s*9\s*\?\s*5|zone\s*>=\s*9\s*\?\s*5/.test(code) || /zone\s*>=\s*9\s*\?\s*5/.test(dm);
   const callLines = code.split("\n").filter((l) => /applyBreakDamage\(\s*[^,()]+,\s*\d+\s*[,)]/.test(l) && !/function applyBreakDamage|isBreakImmune\(u\) && guard/.test(l)); // kecuali kait uji _test.forceBroken
-  check("Tidak ada angka Break/slot tertulis di kode tempur (di luar data cadangan)", literalBreakField.length === 0, literalBreakField);
+  check("Tidak ada angka Break/slot tertulis di kode tempur", literalBreakField.length === 0, literalBreakField);
   check("Aturan 'EXTRA_BOSS zona >= 9 jadi 5' tidak ada lagi (tempur.js dan helper data)", !zoneRule);
   check("Tidak ada pengurang Break berangka di kode", callLines.length === 0, callLines);
 

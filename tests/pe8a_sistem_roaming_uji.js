@@ -158,18 +158,17 @@ function check(name, cond, info) {
     out.before = { gameOver: a.gameOver, live: !!S.state, hasSave: S.hasSave(), hp: S.state && S.state.roster.sora.hp };
     // Sesudah flag, Zona 1: companion HP 0 hanya KO.
     S.setFlag("PERMADEATH_ANNOUNCED", true);
-    out.permActive = S.isCompanionPermadeathActive();
+    out.soraFinal = S.isSoraDeathFinal();
     S.state.world.zone = 1;
     S.state.roster.toma.hp = 0;
-    const k = S.markCompanionFallen("toma");
-    out.z1 = { permanent: k.permanent, alive: S.state.roster.toma.alive };
     S.restAtTown && S.state.world.coins < 100 && (S.state.world.coins = 100);
     S.restStory(0);
     out.z1Rest = S.state.roster.toma.hp > 0;
-    // Zona 2: gugur permanen.
+    // Zona 2: sama, hanya KO (D156); save lama tidak lagi dibedakan menurut zona.
     S.state.world.zone = 2;
-    const k2 = S.markCompanionFallen("toma");
-    out.z2 = { permanent: k2.permanent, alive: S.state.roster.toma.alive };
+    S.state.roster.toma.hp = 0;
+    S.restStory(0);
+    out.z2 = { alive: S.state.roster.toma.alive, hp: S.state.roster.toma.hp };
     // Sora HP 0 sesudah flag: run berakhir.
     S.state.world.zone = 1;
     S.state.roster.sora.hp = 0;
@@ -178,8 +177,8 @@ function check(name, cond, info) {
     return out;
   });
   check("IRONMAN sebelum flag: kalah = pemulihan 50%, save tetap", iron.before.gameOver === false && iron.before.live && iron.before.hasSave && iron.before.hp > 0, iron.before);
-  check("IRONMAN + flag, Zona 1: companion HP 0 hanya KO (alive tetap true), pulih lewat istirahat", iron.permActive && iron.z1.permanent === false && iron.z1.alive === true && iron.z1Rest, iron);
-  check("IRONMAN + flag, Zona 2: companion gugur permanen", iron.z2.permanent === true && iron.z2.alive === false, iron.z2);
+  check("IRONMAN + flag, Zona 1: companion HP 0 hanya KO (alive tetap true), pulih lewat istirahat", iron.soraFinal && iron.z1Rest, iron);
+  check("IRONMAN + flag, Zona 2: companion juga hanya KO, pulih lewat istirahat", iron.z2.alive === true && iron.z2.hp > 0, iron.z2);
   check("IRONMAN sesudah flag: HP Sora 0 mengakhiri run (aturan lama)", iron.after.gameOver === true && !iron.after.live && !iron.after.hasSave, iron.after);
 
   // ---------------------------------------------------------------- 4. Migrasi save
@@ -205,14 +204,14 @@ function check(name, cond, info) {
     const setA = JSON.parse(localStorage.getItem(SET));
     out.a = { alive: S.state.roster.toma.alive, hp: S.state.roster.toma.hp, version: S.state.meta.version,
       hasParry: Object.prototype.hasOwnProperty.call(S.state.meta, "parryAid"), set: setA, perm: S.state.flags.PERMADEATH_ANNOUNCED };
-    // b) parryAid sudah ada di pengaturan: tidak ditimpa. Zona 2: alive false tetap.
+    // b) parryAid sudah ada di pengaturan: tidak ditimpa. Zona 2: alive false juga dihidupkan.
     const b = JSON.parse(JSON.stringify(raw));
     b.meta.version = "3.6"; b.meta.parryAid = false; b.world.zone = 2; b.world.floor = 12; b.world.highestFloor = 12;
     b.roster.shiori.alive = false; b.roster.shiori.hp = 0;
     localStorage.setItem(SET, JSON.stringify({ visualFx: "FULL", parryAid: true, mute: false, volume: 0.5 }));
     localStorage.setItem(KEY, JSON.stringify(b));
     S.load();
-    out.b = { alive: S.state.roster.shiori.alive, set: JSON.parse(localStorage.getItem(SET)), hasParry: Object.prototype.hasOwnProperty.call(S.state.meta, "parryAid") };
+    out.b = { alive: S.state.roster.shiori.alive, hp: S.state.roster.shiori.hp, set: JSON.parse(localStorage.getItem(SET)), hasParry: Object.prototype.hasOwnProperty.call(S.state.meta, "parryAid") };
     // c) tanpa parryAid: lewati tanpa galat.
     const c = JSON.parse(JSON.stringify(raw));
     c.meta.version = "3.6"; delete c.meta.parryAid;
@@ -227,7 +226,7 @@ function check(name, cond, info) {
   check("meta.version menjadi \"3.12\" setelah dimuat (PE-9a-1)", mig.a.version === "3.12" && mig.c.version === "3.12", [mig.a.version, mig.c.version]);
   check("meta.parryAid pindah ke aeterna_pwa_settings (kunci lain tetap) lalu dihapus dari save", mig.a.hasParry === false && mig.a.set.parryAid === false && mig.a.set.visualFx === "LITE", mig.a);
   check("parryAid yang sudah ada di pengaturan tidak ditimpa", mig.b.set.parryAid === true && mig.b.set.volume === 0.5 && mig.b.hasParry === false, mig.b);
-  check("Zona 2: companion alive:false tetap gugur", mig.b.alive === false, mig.b);
+  check("Zona 2: companion alive:false dihidupkan lagi, HP 1", mig.b.alive === true && mig.b.hp === 1, mig.b);
   check("Save tanpa meta.parryAid dimuat tanpa galat", mig.c.err === null && mig.c.ok, mig.c);
   check("Migrasi v3.5 lama tidak berjalan ulang untuk save 3.6 (PERMADEATH_ANNOUNCED tetap false)", mig.a.perm === false, mig.a);
 
@@ -282,7 +281,7 @@ function check(name, cond, info) {
   check("getAvailableAssists dengan UNIQUE_AWAKENED = 6 assist", misc.assistAwake.length === 6, misc.assistAwake);
 
   // ---------------------------------------------------------------- 6. Isian encounter Roaming
-  console.log("6. Isian encounter Roaming (Danger Gauge, mini bos, bos, Trap Zone, arenaId)");
+  console.log("6. Isian encounter Roaming (kawanan MONSTER, mini bos, bos, Trap Zone, arenaId)");
   // Tiruan Cerita (tanpa adegan) dan Tempur (meneruskan hasil ke Sistem.applyBattleResult seperti Tempur).
   await page.evaluate(() => {
     const H = window.__pe8 = { encs: [], toasts: [], events: [], outcome: "DEFEAT", battleEndInfo: null, realTempurStart: Tempur.start };
@@ -310,7 +309,7 @@ function check(name, cond, info) {
   });
   const waitFree = () => page.waitForFunction(() => { const s = Roaming.getState(); return s.active && !s.hold; }, null, { timeout: 8000 });
   const goMap = async (cfg) => { await page.evaluate((c) => __pe8.go(c), cfg); await waitFree(); };
-  const gauge = async () => page.evaluate(() => Roaming._test.buildEncounter());
+  const gauge = async () => page.evaluate(() => { const o = Roaming.getMapInfo().objects.find((x) => x.type === "MONSTER"); return o ? Roaming._test.monsterEncounter(o.id) : null; });
   const flags = (e) => e ? [e.isBoss, e.isRaid, e.isDungeon, e.canFlee, e.supportGauge].map((b) => b ? 1 : 0).join("") : null;
 
   await goMap({ mapType: "FLOOR", floor: 3 });
@@ -318,17 +317,17 @@ function check(name, cond, info) {
   await goMap({ mapType: "FLOOR", floor: 4 });
   const gF4 = await gauge();
   const mobs = await page.evaluate(() => AeternaData.helpers.getZoneSpecies(1, "MOB"));
-  // Banyak sampel: semua musuh punya speciesId MOB Zona 1; ELITE bertier ELITE.
-  const many = await page.evaluate(() => { const a = []; for (let i = 0; i < 60; i++) a.push(Roaming._test.buildEncounter()); return a; });
-  const allSpecies = many.every((e) => e.enemies.every((x) => mobs.indexOf(x.speciesId) !== -1 && x.archetypeId));
+  // Semua kawanan peta itu: semua musuh punya speciesId MOB Zona 1; ELITE bertier ELITE.
+  const many = await page.evaluate(() => { return Roaming.getMapInfo().objects.filter((o) => o.type === "MONSTER").map((o) => Roaming._test.monsterEncounter(o.id)); });
+  const allSpecies = many.length > 0 && many.every((e) => e.enemies.every((x) => mobs.indexOf(x.speciesId) !== -1 && x.archetypeId));
   const elites = [].concat.apply([], many.map((e) => e.enemies)).filter((x) => x.tier === "ELITE");
-  check("Danger Gauge Zona Lantai: false/false/false/true/false, tanpa assists", flags(gF3) === "00010" && gF3.assists === null, gF3);
-  check("Danger Gauge: speciesId MOB Zona 1 di setiap musuh (60 sampel), ELITE bertier ELITE level lantai+1", allSpecies && elites.every((x) => x.level === 5), { elites: elites.length });
+  check("Kawanan Zona Lantai: false/false/false/true/false, tanpa assists", flags(gF3) === "00010" && !gF3.assists, gF3);
+  check("Kawanan Lantai 4: speciesId MOB Zona 1 di setiap musuh, ELITE bertier ELITE level lantai+1", allSpecies && elites.length > 0 && elites.every((x) => x.level === 5), { elites: elites.length });
   check("arenaId Zona Lantai: L3 = z1_forest, L4 = z1_plains", gF3.arenaId === "z1_forest" && gF4.arenaId === "z1_plains", [gF3.arenaId, gF4.arenaId]);
 
   await goMap({ mapType: "MINI_DUNGEON", floor: 3, mapId: "md_z1_1" });
   const gMd = await gauge();
-  check("Danger Gauge Mini Dungeon: false/false/true/true/false, arena z1_dungeon", flags(gMd) === "00110" && gMd.arenaId === "z1_dungeon", gMd);
+  check("Kawanan Mini Dungeon: false/false/true/true/false, arena z1_dungeon", flags(gMd) === "00110" && gMd.arenaId === "z1_dungeon", gMd);
   // Mini bos mini dungeon (peta final PE-9a-2, objek BOSS): speciesId dan level dari peta, tier MINI_BOSS.
   await page.evaluate(() => { __pe8.encs.length = 0; __pe8.outcome = "FLEE"; Roaming._test.useObject("obj_mboss_md1"); });
   await page.waitForFunction(() => __pe8.encs.length === 1);
@@ -336,28 +335,25 @@ function check(name, cond, info) {
   const mb = await page.evaluate(() => { const e = __pe8.encs[0]; return { f: [e.isBoss, e.isRaid, e.isDungeon, e.canFlee, e.supportGauge], arenaId: e.arenaId, en: e.enemies[0], assists: e.assists }; });
   check("Mini bos mini dungeon: false/false/true/false/false, speciesId bossSpeciesId, tier MINI_BOSS, level 5",
     JSON.stringify(mb.f) === "[false,false,true,false,false]" && mb.en.speciesId === "mon_z1_raider_chief" && mb.en.tier === "MINI_BOSS" && mb.en.level === 5 && mb.arenaId === "z1_dungeon" && mb.assists === undefined, mb);
-  // Mesin lama (MINIBOSS) diuji di md_z1_2; peta finalnya (PE-9b) dilepas dulu.
-  await page.evaluate(() => { window.__md2 = AeternaMaps.md_z1_2; delete AeternaMaps.md_z1_2; });
   await goMap({ mapType: "MINI_DUNGEON", floor: 7, mapId: "md_z1_2" });
-  await page.evaluate(() => { __pe8.encs.length = 0; __pe8.outcome = "FLEE"; Roaming._test.useObject("mini_boss"); });
-  await page.waitForFunction(() => __pe8.encs.length === 1);
-  await waitFree();
-  const mbOld = await page.evaluate(() => { const e = __pe8.encs[0]; return { f: [e.isBoss, e.isRaid, e.isDungeon, e.canFlee, e.supportGauge], arenaId: e.arenaId, en: e.enemies[0], want: AeternaData.MINI_DUNGEONS.md_z1_2.bossSpeciesId, assists: e.assists }; });
-  check("Mini bos mini dungeon mesin lama (md_z1_2): false/false/true/false/false, speciesId bossSpeciesId, tier MINI_BOSS, level L+2",
-    JSON.stringify(mbOld.f) === "[false,false,true,false,false]" && mbOld.en.speciesId === mbOld.want && mbOld.en.tier === "MINI_BOSS" && mbOld.en.level === 9 && mbOld.arenaId === "z1_dungeon" && mbOld.assists === undefined, mbOld);
-  await page.evaluate(() => { AeternaMaps.md_z1_2 = window.__md2; });
+  const mb2 = await page.evaluate(() => { const o = Roaming.getMapInfo().objects.find((x) => x.type === "BOSS"); return { e: Roaming._test.bossEncounter(o.id), want: AeternaData.MINI_DUNGEONS.md_z1_2.bossSpeciesId }; });
+  check("Mini bos md_z1_2: false/false/true/false/false, speciesId bossSpeciesId, tier MINI_BOSS",
+    flags(mb2.e) === "00100" && mb2.e.enemies[0].speciesId === mb2.want && mb2.e.enemies[0].tier === "MINI_BOSS" && mb2.e.arenaId === "z1_dungeon", mb2);
 
   await goMap({ mapType: "DUNGEON_L5", floor: 5 });
-  const gL5 = await gauge();
+  await page.evaluate(() => { __pe8.encs.length = 0; __pe8.outcome = "WIN"; Roaming._test.useObject("obj_trap_d5_1", { stepped: true }); });
+  await page.waitForFunction(() => __pe8.encs.length === 2);
+  await waitFree();
+  const gL5 = await page.evaluate(() => __pe8.encs[0]);
   const bL5 = await page.evaluate(() => Roaming._test.bossEncounter("obj_boss_d5"));
   check("Extra Boss eboss_l5: true/false/true/false/true, arena z1_boss, assists [assist_squad]",
     flags(bL5) === "10101" && bL5.enemies[0].bossId === "eboss_l5" && bL5.arenaId === "z1_boss" && JSON.stringify(bL5.assists) === "[\"assist_squad\"]", bL5);
-  check("Danger Gauge Dungeon L5: isDungeon & supportGauge, arena z1_dungeon", flags(gL5) === "00111" && gL5.arenaId === "z1_dungeon", gL5);
+  check("Trap Zone Dungeon L5: isDungeon & supportGauge, tanpa kabur, arena z1_dungeon", flags(gL5) === "00101" && gL5.arenaId === "z1_dungeon", gL5);
 
   await goMap({ mapType: "LABYRINTH", floor: 10 });
   const gLab = await gauge();
   const bLab = await page.evaluate(() => Roaming._test.bossEncounter("obj_boss_l10"));
-  check("Danger Gauge Labirin: false/false/true/true/true, assists [assist_squad], arena z1_dungeon",
+  check("Kawanan Labirin: false/false/true/true/true, assists [assist_squad], arena z1_dungeon",
     flags(gLab) === "00111" && JSON.stringify(gLab.assists) === "[\"assist_squad\"]" && gLab.arenaId === "z1_dungeon", gLab);
   check("Bos Labirin boss_l10: true/true/true/false/true, arena z1_boss, assists [assist_squad]",
     flags(bLab) === "11101" && bLab.enemies[0].bossId === "boss_l10" && bLab.arenaId === "z1_boss" && JSON.stringify(bLab.assists) === "[\"assist_squad\"]", bLab);
@@ -405,7 +401,7 @@ function check(name, cond, info) {
 
   // ---------------------------------------------------------------- 7. Pemindahan setelah kalah (Roaming)
   console.log("7. Roaming: pindah ke titik aman setelah kalah");
-  // Danger Gauge di Lantai 3 -> village_3 lewat enterSafeMap, posisi tersimpan, ENTER_MAP dikirim.
+  // Kawanan di Lantai 3 -> village_3 lewat enterSafeMap, posisi tersimpan, ENTER_MAP dikirim.
   await page.evaluate(() => {
     // Kalimat layar hitam Mundur (#defeat-notice) yang terakhir tampil.
     new MutationObserver(() => { const p = document.querySelector("#defeat-notice p"); if (p) __pe8.notice = p.textContent; }).observe(document.body, { childList: true, subtree: true });
@@ -417,7 +413,7 @@ function check(name, cond, info) {
     st.inventory.bag.potion = 5; st.inventory.pouch.potion = 0;
     __pe8.coins = st.world.coins; __pe8.day = st.world.day;
     __pe8.encs.length = 0; __pe8.toasts.length = 0; __pe8.events.length = 0; __pe8.outcome = "DEFEAT";
-    Roaming._test.triggerEncounter();
+    Roaming._test.useObject(Roaming.getMapInfo().objects.find((o) => o.type === "MONSTER" && o.visible).id);
   });
   await page.waitForFunction(() => Roaming.getState().mapId === "village_3", null, { timeout: 8000 });
   await waitFree();
@@ -428,18 +424,18 @@ function check(name, cond, info) {
       pouch: st.inventory.pouch.potion, coins: st.world.coins === __pe8.coins, day: st.world.day === __pe8.day, events: __pe8.events.slice(), toasts: __pe8.toasts.slice(),
       hp: st.roster.sora.hp, half: Math.ceil(Sistem.getDerivedStats("sora").maxHp * 0.5), screen: UI.getScreen() };
   });
-  check("Gauge kalah di Lantai 3 -> village_3 (VILLAGE), posisi tersimpan otomatis", d1.loc === "VILLAGE" && d1.pos === "village_3" && d1.savedPos === "village_3" && d1.screen === "ROAMING", d1);
+  check("Kalah dari kawanan di Lantai 3 -> village_3 (VILLAGE), posisi tersimpan otomatis", d1.loc === "VILLAGE" && d1.pos === "village_3" && d1.savedPos === "village_3" && d1.screen === "ROAMING", d1);
   check("Masuk desa lewat enterSafeMap: pouch diisi dari tas", d1.pouch > 0, d1.pouch);
   check("ENTER_MAP dikirim di peta tujuan; kalimat layar hitam dari DEFEAT_TEXTS, tanpa toast lama (P0 8.10)", d1.events.indexOf("ENTER_MAP:village_3") !== -1 && d1.toasts.indexOf("Kau tersadar di tempat yang aman.") === -1 && d1.notice === d1.noticeWant && Boolean(d1.notice), d1);
   check("Tanpa denda (koin & hari tetap), HP 50%", d1.coins && d1.day && d1.hp === d1.half, d1);
 
   // Lantai 5 (FLOOR) -> town_z1.
   await goMap({ mapType: "FLOOR", floor: 5 });
-  await page.evaluate(() => Roaming._test.triggerEncounter());
+  await page.evaluate(() => Roaming._test.useObject(Roaming.getMapInfo().objects.find((o) => o.type === "MONSTER" && o.visible).id));
   await page.waitForFunction(() => Roaming.getState().mapId === "town_z1", null, { timeout: 8000 });
   await waitFree();
   const d5 = await page.evaluate(() => Sistem.state.world.locationType);
-  check("Gauge kalah di Lantai 5 -> town_z1 (TOWN)", d5 === "TOWN", d5);
+  check("Kalah dari kawanan di Lantai 5 -> town_z1 (TOWN)", d5 === "TOWN", d5);
 
   // Mini bos mini dungeon kalah -> village_3; mini bos tidak tercatat kalah.
   await goMap({ mapType: "MINI_DUNGEON", floor: 3, mapId: "md_z1_1" });
@@ -493,7 +489,7 @@ function check(name, cond, info) {
   console.log("8. Ujung ke ujung: Tempur asli, kalah di Lantai 2 -> village_2");
   await page.evaluate(() => { __pe8.notice = null; Tempur.start = __pe8.realTempurStart; Sistem.resetParty(); });
   await goMap({ mapType: "FLOOR", floor: 2 });
-  await page.evaluate(() => { __pe8.toasts.length = 0; Roaming._test.triggerEncounter(); });
+  await page.evaluate(() => { __pe8.toasts.length = 0; Roaming._test.useObject(Roaming.getMapInfo().objects.find((o) => o.type === "MONSTER" && o.visible).id); });
   await page.waitForFunction(() => Tempur._test.B.active && Tempur._test.B.allies.length > 0, null, { timeout: 8000 });
   const realEnc = await page.evaluate(() => {
     const T = Tempur._test;
@@ -526,8 +522,7 @@ function check(name, cond, info) {
   // ---------------------------------------------------------------- 9. Konsol & 404
   console.log("9. Konsol dan 404");
   check("Tidak ada galat konsol / pageerror", consoleErrors.length === 0, consoleErrors);
-  // zone1_tiles.png dihapus di TU-8 (P0 1.1); hanya diminta mesin lama yang di bagian 6 sengaja dipaksa di md_z1_2.
-  const nonAudio = bad.filter((b) => !/assets\/(sfx|bgm)\//.test(b) && !/assets\/tilesets\/zone1_tiles\.png/.test(b));
+  const nonAudio = bad.filter((b) => !/assets\/(sfx|bgm)\//.test(b));
   check("Tidak ada 404 di luar audio (assets/sfx, assets/bgm belum ada di repo)", nonAudio.length === 0, nonAudio);
   const audio = Array.from(new Set(bad.filter((b) => /assets\/(sfx|bgm)\//.test(b)).map((b) => b.replace(/^\S+ /, "").replace(/\?.*$/, ""))));
   console.log("  404 audio (berkas audio belum ada di repo): " + (audio.join(", ") || "(tidak ada)"));

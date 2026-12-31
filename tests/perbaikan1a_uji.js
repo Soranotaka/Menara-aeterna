@@ -370,7 +370,7 @@ function tools() {
   check("Koin per laga: 30 / 30 (3 biasa) / 65 (ada elite) / 130 (ada mini bos) / 240 Extra Boss / 65 (elite Lv 11 di Zona 1)", J(eko.coins) === "[30,30,65,130,240,65]", eko.coins);
   check("Duel tanpa koin; Koin Drop gear dikalikan sesudahnya", eko.duel === 0 && eko.mult > 1 && eko.gear === Math.round(65 * eko.mult), eko);
   check("relicDropPct: ELITE 35, MINI_BOSS 100, lainnya 0", J(eko.relicPct) === J([["MOB", 0], ["ELITE", 35], ["MINI_BOSS", 100], ["EXTRA_BOSS", 0], ["LABYRINTH_BOSS", 0]]), eko.relicPct);
-  check("Relik: elite 35%, mini bos selalu, biasa tidak; Uncommon, zona laga, nama resmi", J(eko.elite) === "[1,0,0]" && eko.mini.length === 1 && eko.mini[0].minGrade === "UNCOMMON" && eko.mini[0].name === "Relik Belum Dinilai" && eko.mini[0].zone === 1 && eko.lv11.zone === 1, eko);
+  check("Relik: elite 35%, mini bos selalu, biasa tidak; Uncommon, zona laga, nama resmi", J(eko.elite) === "[1,0,0]" && eko.mini.length === 1 && eko.mini[0].minGrade === "UNCOMMON" && eko.mini[0].name === "Relik Samar Lembah Batu" && eko.mini[0].zone === 1 && eko.lv11.zone === 1, eko);
   check("Tas penuh: relik mini bos tetap masuk, relik elite tertinggal", J(eko.full) === J([[[["Relik Belum Dinilai", 1, "UNCOMMON"]], 0], [[], 1]]), eko.full);
   check("Penilaian 60 x zona: Uncommon, sekitar 20% Rare dengan 1 efek, senjata hanya jenis yang bisa dipakai", !eko.nilai.bad.length && eko.nilai.n.RARE > 45 && eko.nilai.n.RARE < 120 && eko.nilai.z3 === 180, eko.nilai);
 

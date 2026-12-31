@@ -283,12 +283,12 @@ function tools() {
     out.gearButtons = [...Q.body().querySelectorAll("button")].filter((b) => b.textContent === "Lebur").length;
     click("^\\+$"); await Q.frame(); const c0 = st.world.coins; click("^Lebur 2x"); await Q.frame();
     out.melt2 = [M.mat_z1_u, M.mat_z1_e, c0 - st.world.coins];
-    // Gear: ditanya dulu; Batal tidak mengubah apa pun, Lanjutkan melebur, dan tab Lebur terbuka lagi.
+    // Gear: ditanya dulu; Batal tidak mengubah apa pun, tombol Lebur melebur, dan tab Lebur terbuka lagi.
     const has = () => st.inventory.gearBag.some((g) => g.uid === plain.uid), panel = () => document.querySelector("#panel-confirm");
     click("^Lebur$"); await Q.frame(); out.ask = [Boolean(panel().offsetParent), has(), panel().textContent.includes(plain.name)];
     click("^Batal", panel()); await Q.frame(); out.no = [has(), Boolean(Q.body().offsetParent), Q.tabs().length];
     const u0 = M.mat_z1_u, gain = Sistem.getMeltQuote({ uid: plain.uid }).gives[0].qty;
-    click("^Lebur$"); await Q.frame(); click("^Lanjutkan", panel()); await Q.frame(); out.yes = [has(), M.mat_z1_u - u0 === gain, Boolean(Q.body().offsetParent)];
+    click("^Lebur$"); await Q.frame(); click("^Lebur$", panel()); await Q.frame(); out.yes = [has(), M.mat_z1_u - u0 === gain, Boolean(Q.body().offsetParent)];
 
     await go("APPRAISER"); out.empty = Q.body().textContent;
     st.inventory.unappraised.push({ uid: "relik_uji", name: "Relik Belum Dinilai", zone: 1, minGrade: "UNCOMMON" });
@@ -318,7 +318,7 @@ function tools() {
   check("Tab Lebur dan Tempa hanya di kota, Nilai selalu ada", ["APPRAISER", "TEMPA", "LEBUR"].every((t) => pasar.town.includes(t)) && pasar.field[0] === false && pasar.field[1].includes("APPRAISER") && !pasar.field[1].includes("LEBUR") && !pasar.field[1].includes("TEMPA"), [pasar.town, pasar.field]);
   check("Lebur material: biaya dari getMeltQuote, 2x = 16 U dan 500 koin menjadi 2 E", pasar.mat[0] && pasar.mat[1] === 250 && J(pasar.melt2) === "[10,2,500]", [pasar.mat, pasar.melt2]);
   check("Gear bernama dan gear terpasang tidak ditawarkan", pasar.namedQuote === false && !pasar.namedShown && pasar.gearButtons === 1 && pasar.worn.length > 0 && pasar.worn.every((x) => x === false), pasar);
-  check("Melebur gear selalu ditanya: Batal tidak mengubah apa pun, Lanjutkan melebur", pasar.ask.every(Boolean) && pasar.no[0] && pasar.no[1] && !pasar.yes[0] && pasar.yes[1] && pasar.yes[2], [pasar.ask, pasar.no, pasar.yes]);
+  check("Melebur gear selalu ditanya: Batal tidak mengubah apa pun, Lebur melebur", pasar.ask.every(Boolean) && pasar.no[0] && pasar.no[1] && !pasar.yes[0] && pasar.yes[1] && pasar.yes[2], [pasar.ask, pasar.no, pasar.yes]);
   check("Nilai kosong memakai kalimat kartu", pasar.empty.includes("Belum ada relik. Musuh elite dan mini bos bisa menjatuhkannya."), pasar.empty);
   check("Relik menampilkan biaya dan kemungkinan hasil (jumlah 100%)", pasar.odds.ok && pasar.odds.grades.reduce((a, g) => a + g.pct, 0) === 100 && pasar.relic.includes("biaya " + pasar.odds.cost + " K") && pasar.odds.grades.every((g) => pasar.relic.includes(g.pct + "% ")), [pasar.odds, pasar.relic]);
   check("Sesudah dinilai: nama, stat, dan efeknya tampil", pasar.got[0] === 1 && pasar.gotUi && pasar.gotUi.includes(pasar.got[1]) && /\+\d/.test(pasar.gotUi) && /Efek:|Tanpa efek/.test(pasar.gotUi), [pasar.got, pasar.gotUi]);

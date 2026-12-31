@@ -324,25 +324,16 @@ async function partMinimap(g) {
   check("Tangga naik muncul sesudah petaknya terungkap, lalu tetap", r.near.includes("STAIRS_NEXT:obj_stairs_1") && r.back.includes("STAIRS_NEXT:obj_stairs_1"), [r.near, r.back]);
   check("Peti, kilauan, dan jebakan tidak pernah ditandai", !r.secret.length, r.secret);
   check("MD_GATE tetap mengikuti aturan lama", r.md[0] && !r.md[1], r.md);
-  check("Dungeon L5, Labirin, dan desa tidak berubah dan tidak dicatat", r.others.every((x) => J(x[0]) === J(x[1])) && r.others[1][0].length === 5 && J(r.keys) === '["floor_1","floor_3"]', r);
+  check("Dungeon L5, Labirin, dan desa tidak berubah dan tidak dicatat", r.others.every((x) => J(x[0]) === J(x[1])) && r.others[1][0].filter((m) => !/^STORY:/.test(m)).length === 5 && J(r.keys) === '["floor_1","floor_3"]', r);
 
   r = await g.ev(async () => {
-    // Peta lantai hasil generator (Lantai 6): aturan yang sama. PE-9b: peta final dilepas dulu supaya generator dipakai.
-    const final6 = AeternaMaps.floor_6; delete AeternaMaps.floor_6; __p.fresh(); const out = {};
-    await __p.go({ floor: 6, mapType: "FLOOR" });
-    const p = Roaming.getPosition(); out.engine = Roaming.getState().engine;
-    out.list = [Sistem.getExplored("floor_6"), __p.want([[p.col, p.row]], 48, 48)]; out.shape = await __p.checkMinimap(out.list[1]);
-    const n = out.list[0].length; let q = p; for (let i = 0; i < 8 && Math.floor(q.row / 4) === Math.floor(p.row / 4); i++) q = await __p.step("Down");
-    out.grow = Sistem.getExplored("floor_6").length > n;
-    Sistem.markExplored("floor_6", Array.from({ length: 144 }, (_, i) => i)); await __p.go({ floor: 6, mapType: "FLOOR" });
-    out.full = await __p.checkMinimap(Array.from({ length: 144 }, (_, i) => i));
     // Peta uji berjenis FLOOR: terungkap selama sesi, tanpa catatan di save.
+    __p.fresh(); const out = {};
     await __p.go({ mapId: "test_f1" }); const t = Roaming.getPosition(); out.test = await __p.checkMinimap(__p.want([[t.col, t.row]], 24, 32));
-    out.keys = Object.keys(__p.W().exploredMaps); AeternaMaps.floor_6 = final6;
+    out.keys = Object.keys(__p.W().exploredMaps);
     return out;
   });
-  check("Peta generator (Lantai 6): radius, bentuk, dan penambahan petak sama", r.engine === "LEGACY" && J(r.list[0]) === J(r.list[1]) && r.shape.ok && r.grow && r.full.ok, r);
-  check("Peta uji berjenis FLOOR: minimap terungkap, tidak dicatat di save", r.test.ok && J(r.keys) === '["floor_6"]', [r.test, r.keys]);
+  check("Peta uji berjenis FLOOR: minimap terungkap, tidak dicatat di save", r.test.ok && !r.keys.length, [r.test, r.keys]);
 }
 
 // ---------------------------------------------------------------------------- 3. Kilauan
@@ -381,21 +372,21 @@ async function partGlint(g) {
   check("Koin dan material selalu muat walau tas penuh", J(r.always) === "[40,2,false]", r.always);
 
   r = await g.ev(async () => {
-    // Kilauan digambar di kedua mesin; LITE diam, FULL bergerak.
+    // Kilauan digambar; LITE diam, FULL bergerak.
     const out = {}, P = CanvasRenderingContext2D.prototype, draw = P.drawImage; let log = null;
     P.drawImage = function (img) { if (log && this.canvas.id === "roaming-canvas" && img.width === 152 && img.height === 152) log.gem++; if (log && this.canvas.id === "roaming-canvas" && img.width === 80 && img.height === 80 && img.tagName === "CANVAS" && arguments.length === 5) log.star.add(Math.round(arguments[3] * 10)); return draw.apply(this, arguments); };
     const watch = async () => { log = { gem: 0, star: new Set() }; await __p.sleep(900); const x = [log.gem > 0, log.star.size]; log = null; return x; };
-    const final6 = AeternaMaps.floor_6; delete AeternaMaps.floor_6; // peta lama = generator (peta final Lantai 6 dari PE-9b dilepas dulu)
     for (const fx of ["FULL", "LITE"]) {
       Roaming.setVisualFx(fx); __p.fresh();
       await __p.go({ mapId: "floor_1", spawn: { col: 14, row: 61 } }); out[fx] = [await watch()];
-      await __p.go({ floor: 6, mapType: "FLOOR" }); const o = Roaming.getMapInfo().objects.find((x) => x.type === "MATERIAL");
-      await __p.go({ floor: 6, mapType: "FLOOR", spawn: { col: o.c, row: o.r } }); out[fx].push(await watch()); out.label6 = document.getElementById("btn-roam-act").textContent;
+      await __p.go({ mapId: "floor_6" }); const o = Roaming.getMapInfo().objects.find((x) => x.type === "MATERIAL" && x.visible);
+      const m6 = Roaming.getMapInfo(), at = [[0, 1, "UP"], [1, 0, "LEFT"], [-1, 0, "RIGHT"], [0, -1, "DOWN"]].find(([x, y]) => m6.walkable[o.r + y][o.c + x] === "." && m6.heights[o.r + y][o.c + x] === m6.heights[o.r][o.c]);
+      await __p.go({ mapId: "floor_6", spawn: { col: o.c + at[0], row: o.r + at[1], dir: at[2] } }); out[fx].push(await watch()); out.label6 = document.getElementById("btn-roam-act").textContent;
     }
-    Roaming.setVisualFx("FULL"); P.drawImage = draw; AeternaMaps.floor_6 = final6;
+    Roaming.setVisualFx("FULL"); P.drawImage = draw;
     return out;
   });
-  check("Kilauan digambar di peta bertingkat dan peta lama; efek LITE tanpa animasi", r.FULL.every((x) => x[0] && x[1] > 10) && r.LITE.every((x) => x[0] && x[1] === 0) && r.label6 === "Ambil", r);
+  check("Kilauan digambar di Lantai 1 dan Lantai 6; efek LITE tanpa animasi", r.FULL.every((x) => x[0] && x[1] > 10) && r.LITE.every((x) => x[0] && x[1] === 0) && r.label6 === "Ambil", r);
   // Hanya cahaya: tanpa permata; terlihat di tanah terang (setapak) dan tanah lain, di FULL dan LITE.
   r = await g.ev(async () => {
     const out = {}, tiles = { p: "setapak", d: "tanah", c: "batu", g: "rumput", b: "rumput kering", f: "bunga" };

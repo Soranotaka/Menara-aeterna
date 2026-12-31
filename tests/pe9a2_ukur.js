@@ -3,8 +3,8 @@
  *
  * Cara hitung: jalur terpendek di peta asli (BFS aturan langkah mesin), lalu simulasi Danger Gauge per langkah:
  * 48 (mendatar) atau 38 (tegak) x laju peta, mulai lagi dari 0 sesudah tiap laga, masa tenang 1,6 dtk di awal peta dan
- * 2,4 dtk sesudah laga. Angka EXP dan ENCOUNTER_WEIGHTS dari data_master.js; laju dan waktu langkah disalin dari
- * roaming.js. Semua laga dianggap menang tanpa kabur.
+ * 2,4 dtk sesudah laga. Angka EXP dari data_master.js. Danger Gauge dihapus di AR-4: bobot, laju,
+ * dan aturannya disimpan di berkas ini. Semua laga dianggap menang tanpa kabur.
  * Laga di penghadang belum ada naskahnya: dianggap 3 MOB (120 EXP) masing-masing.
  */
 "use strict";
@@ -19,8 +19,9 @@ const D = global.AeternaData, MAPS = global.AeternaMaps, RUNS = Number(process.a
 const src = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
 const num = (re) => { const m = re.exec(src); if (!m) throw new Error("tidak ketemu di roaming.js: " + re); return m.slice(1).map(Number); };
 const [STEP] = num(/const STEP_TIME = ([\d.]+)/);
-const [TW] = num(/const TILE_W = (\d+)/), [TH] = num(/const TILE_H = (\d+)/);
-const [RATE_L5, RATE_FLOOR, RATE_MD] = num(/return state\.mapType === 'DUNGEON_L5' \? ([\d.]+) : \(state\.mapType === 'FLOOR' \? ([\d.]+) : ([\d.]+)\)/);
+// Aturan Danger Gauge terakhir sebelum dihapus (AR-4): jarak per langkah, laju per jenis peta, bobot komposisi.
+const TW = 48, TH = 38, RATE_L5 = 0.032, RATE_FLOOR = 0.041, RATE_MD = 0.055;
+const ENCOUNTER_WEIGHTS = [{ weight: 0.45, composition: ["MOB", "MOB"] }, { weight: 0.35, composition: ["MOB", "MOB", "MOB_ALT"] }, { weight: 0.2, composition: ["ELITE", "MOB"] }];
 const EXP = {}; ["MOB", "ELITE", "MINI_BOSS"].forEach((t) => { EXP[t] = D.ENEMY_CLASS_MULTS[t].expPerZone; });
 const compExp = (c) => c.reduce((a, x) => a + (x === "ELITE" ? EXP.ELITE : EXP.MOB), 0);
 
@@ -65,7 +66,7 @@ function tour(id, from, last) {
 // stray = pengali panjang jalur (1,3 = 30% langkah berputar, diulang dari awal jalur).
 function simulate(p, stray) {
   const rate = p.m.mapType === "FLOOR" ? RATE_FLOOR : p.m.mapType === "DUNGEON_L5" ? RATE_L5 : RATE_MD;
-  let w = D.ENCOUNTER_WEIGHTS; if (p.id === "floor_1") w = w.filter((x) => !x.composition.includes("ELITE"));
+  let w = ENCOUNTER_WEIGHTS; if (p.id === "floor_1") w = w.filter((x) => !x.composition.includes("ELITE"));
   const tot = w.reduce((a, x) => a + x.weight, 0); let n = 0, exp = 0;
   if (p.m.danger) p.legs.forEach((steps) => {
     let danger = 0, grace = 1.6;

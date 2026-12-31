@@ -1459,8 +1459,7 @@
           "tag": "PASSIVE_HOOK",
           "trigger": "STAT_MOD",
           "resPctPerLv": 10,
-          "dotDmgReducePctPerLv": 20,
-          "stressReducePctLv3": 20
+          "dotDmgReducePctPerLv": 20
         }
       ]
     },
@@ -5415,33 +5414,6 @@
     "material": {"from":"U","to":"E","needQty":8,"coinPerZone":250},
     "gear": {"COMMON":{"U":1},"UNCOMMON":{"U":2},"RARE":{"U":1,"E":1}}
   },
-  "ENCOUNTER_WEIGHTS": [
-    {
-      "id": "LIGHT",
-      "weight": 0.45,
-      "composition": [
-        "MOB",
-        "MOB"
-      ]
-    },
-    {
-      "id": "MIXED",
-      "weight": 0.35,
-      "composition": [
-        "MOB",
-        "MOB",
-        "MOB_ALT"
-      ]
-    },
-    {
-      "id": "HEAVY",
-      "weight": 0.2,
-      "composition": [
-        "ELITE",
-        "MOB"
-      ]
-    }
-  ],
   "MONSTER_ARCHETYPES": {
     "arch_beast": {
       "id": "arch_beast",
@@ -7972,7 +7944,6 @@
       "rewards": {
         "coins": 150,
         "exp": 200,
-        "trust": 1,
         "sp": 1
       }
     },
@@ -7987,7 +7958,6 @@
       "rewards": {
         "coins": 300,
         "exp": 420,
-        "trust": 1,
         "sp": 1
       }
     },
@@ -8002,7 +7972,6 @@
       "rewards": {
         "coins": 320,
         "exp": 400,
-        "trust": 1,
         "sp": 1,
         "setFlag": {
           "AKANE_ACTIVE": true
@@ -8091,20 +8060,6 @@
       "Hamparan luas di lantai ini membuat langit terasa begitu dekat dengan tanah.",
       "Banyak yang terpesona oleh lapangnya pandangan, hingga lupa memeriksa bekal di punggungnya."
     ]
-  },
-  // Bicara NPC kota dan desa buatan generator peta (Zona 2-10). {floor} = nomor lantai, {town} = nama kota zona itu.
-  "GENERATED_NPC_LINES": {
-    "merchant_town": "Selamat datang! Ramuan dan perlengkapan ada di Pasar.",
-    "blacksmith_town": "Bawa material, nanti kutempa jadi senjata yang layak.",
-    "innkeeper_town": "Kamar selalu siap. Istirahatlah sebelum naik lagi.",
-    "guard_town_1": "Di balik gerbang ini Lantai {floor}. Hati-hati di luar sana.",
-    "guard_town_2": "{town} aman selama kami berjaga.",
-    "elder_village": "Selamat datang di desa Lantai {floor}. Beristirahatlah sebelum melanjutkan.",
-    "innkeeper_village": "Kamar kecil, tapi hangat. Mau menginap?",
-    "villager_village": "Jalan keluar desa ada di selatan.",
-    "elder_stopover": "Selamat datang di Desa Singgah Lantai {floor}. Istirahatlah, pouch-mu sudah kami isi ulang!",
-    "scout_stopover_z1": "Jalur utara menuju tangga naik.",
-    "scout_stopover": "Jalur utara menuju tangga naik, sementara barat dan timur menyimpan peti serta pintu dungeon."
   }
 };
 

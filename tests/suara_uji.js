@@ -78,7 +78,7 @@ async function panel(browser, S, height) {
   check("Teks minimal 14 px", await ev(() => [...document.querySelectorAll("#opt-sound-row *")].every((e) => parseFloat(getComputedStyle(e).fontSize) >= 14 || e.tagName === "INPUT")));
   let s = await ev(state);
   check("Awal: angka = getVolumes, tidak bisu", s.bgmText === Math.round(s.v.bgm * 100) + "%" && s.sfxText === Math.round(s.v.sfx * 100) + "%" && !s.m && !s.mute, s);
-  check("Langkah 10%", await ev(() => ["opt-bgm", "opt-sfx"].every((i) => { const e = document.getElementById(i); return e.min === "0" && e.max === "100" && e.step === "10"; })));
+  check("Langkah Musik 5%, Efek suara 10%", await ev(() => [["opt-bgm", "5"], ["opt-sfx", "10"]].every(([i, step]) => { const e = document.getElementById(i); return e.min === "0" && e.max === "100" && e.step === step; })));
 
   const sfx0 = s.v.sfx;
   await drag(t, "#opt-bgm", 0.3);

@@ -336,7 +336,7 @@ function installTools() {
       }
       if (scr === "BATTLE") { calm = 0; await fight(); continue; }
       if (scr === "ROAMING") {
-        const s = Roaming.getState(), still = s.engine !== "TIERED" || !Roaming.getRenderStats().player.moving;
+        const s = Roaming.getState(), still = !Roaming.getRenderStats().player.moving;
         const pos = Roaming.getPosition(), key = pos ? pos.mapId + pos.col + "," + pos.row : "-";
         if (s.active && !s.hold && !s.paused && !UI.isQuestBoxBlocking() && still && key === lastKey) { if (++calm > 14) return "map"; } else calm = 0;
         lastKey = key;
@@ -350,14 +350,8 @@ function installTools() {
   P.find = (id) => info().objects.find((o) => o.id === id);
   P.tapCell = (c, r) => {
     const cv = document.getElementById("roaming-canvas"), b = cv.getBoundingClientRect(), m = info();
-    let x, y;
-    if (m.engine === "TIERED") {
-      const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
-      x = b.left + ((c + 0.5) * 64 - cam.x) * k; y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
-    } else {
-      const cam = Roaming.getState().camera;
-      x = b.left + (c + 0.5) * 48 - cam.x; y = b.top + (r + 0.5) * 38 - cam.y;
-    }
+    const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
+    const x = b.left + ((c + 0.5) * 64 - cam.x) * k, y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
     cv.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, button: 0 }));
   };
   const used = (id, from) => P.events.slice(from).some((e) => (e.type === "OBJECT_USED" && e.objectId === id) || (e.type === "TALK_NPC" && e.npcId === id));
@@ -371,7 +365,7 @@ function installTools() {
       const r = await P.settle(opts);
       if (r !== "map" || used(id, from) || Roaming.getState().mapId !== map) return r;
     }
-    throw new Error("tidak sampai ke " + id + " di " + map + " " + JSON.stringify({ pos: Roaming.getPosition(), obj: P.find(id), screen: P.screen(), engine: info().engine, cam: Roaming.getState().camera }));
+    throw new Error("tidak sampai ke " + id + " di " + map + " " + JSON.stringify({ pos: Roaming.getPosition(), obj: P.find(id), screen: P.screen(), cam: Roaming.getRenderStats().camera }));
   };
   P.hunt = async (done) => {
     for (let i = 0; i < 200; i++) {
@@ -395,9 +389,9 @@ function installTools() {
     return others.filter((s) => { const b = P.rect(s); return a && b && a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5; });
   };
   P.inView = (sel) => { const a = P.rect(sel); return !!a && a.l >= 0 && a.t >= 0 && a.r <= innerWidth + 0.5 && a.b <= innerHeight + 0.5; };
-  // Tekan arah, ketuk peta, dan tombol aksi: posisi dan Danger Gauge tidak boleh berubah.
+  // Tekan arah, ketuk peta, dan tombol aksi: posisi tidak boleh berubah.
   P.frozen = async () => {
-    const snap = () => J2([Roaming.getPosition(), Roaming.getState().danger]);
+    const snap = () => J2(Roaming.getPosition());
     const J2 = JSON.stringify, before = snap(), p = Roaming.getPosition(), events = P.events.length;
     for (const code of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {
       window.dispatchEvent(new KeyboardEvent("keydown", { code }));
@@ -434,11 +428,11 @@ async function partPage() {
   console.log("7. Mesin membaca peta");
   let r = await ev(async () => {
     const P = __p; P.fresh(["SEEN_z1_f2_dusk_arrival"]); await P.go({ mapId: "floor_2" });
-    const out = { reach: Roaming.checkReachability("floor_2"), danger: Roaming.getState().dangerActive, mons: Roaming._test.actors().filter((a) => a.type === "MONSTER").length };
+    const out = { reach: Roaming.checkReachability("floor_2"), mons: Roaming._test.actors().filter((a) => a.type === "MONSTER").length };
     out.enc = ["obj_mon_f2_1", "obj_mon_f2_9"].map((id) => { const e = Roaming._test.monsterEncounter(id); return e.enemies.map((x) => x.speciesId + ":" + x.level + ":" + (x.tier || "")); });
     return out;
   });
-  check("Keterjangkauan menurut mesin, tanpa Danger Gauge, sepuluh kawanan", r.reach.ok && r.danger === false && r.mons === 10, r);
+  check("Keterjangkauan menurut mesin, sepuluh kawanan", r.reach.ok && r.mons === 10, r);
   check("Level dari mesin: MOB 2, ELITE 3", J(r.enc[0].map((x) => x.split(":")[1])) === '["2","2"]' && /:3:ELITE$/.test(r.enc[1][0]) && r.enc[1][1].split(":")[1] === "2", r.enc);
 
   console.log("8. Jejak cerita dan jalan pintas");
@@ -498,7 +492,7 @@ async function partPage() {
         for (const id of ["obj_insc_f2_1", "obj_insc_f2_2", "obj_insc_town1_bell"]) {
           const town = /town/.test(id), k = [fx, story ? "cerita" : "biasa", id].join(" ");
           await P.go({ mapId: town ? "town_z1" : "floor_2" }); const o = P.find(id), m = Roaming.getMapInfo();
-          const cx = m.engine === "TIERED" ? (o.c + 0.5) * 64 : (o.c + 0.5) * 48;
+          const cx = (o.c + 0.5) * 64;
           const spot = [[0, 1], [0, -1], [-1, 0], [1, 0]].map(([x, y]) => [o.c + x, o.r + y]).find(([c, r]) => m.walkable[r][c] === "." && !m.objects.some((q) => q.c === c && q.r === r));
           await P.go({ mapId: town ? "town_z1" : "floor_2", spawn: { col: spot[0], row: spot[1] } }); out[k + " dekat"] = sum(await watch(), cx);
           if (!town) { await P.go({ mapId: "floor_2", spawn: { col: o.c - 3, row: o.r + 2 } }); out[k + " jauh"] = sum(await watch(), cx); }

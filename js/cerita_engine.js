@@ -84,7 +84,7 @@
     return dom;
   }
 
-  // State hanya dibaca dari Sistem. Tanpa permainan (uji mandiri / belum mulai) dipakai objek kosong
+  // State hanya dibaca dari Sistem. Tanpa permainan (belum mulai) dipakai objek kosong
   // beku: cerita tetap bisa diputar, tetapi tidak ada yang ditulis (P0 v3.6: Sistem satu-satunya penulis).
   const EMPTY_STATE = Object.freeze({
     meta: Object.freeze({ mode: "STANDARD" }),
@@ -578,9 +578,9 @@
     } catch (err) { console.error("[Cerita] reset party adegan gagal:", err); }
   }
 
-  // Sistem ada tetapi state-nya null di tengah adegan = run sudah berakhir.
+  // state null di tengah adegan = run sudah berakhir.
   function isRunEnded() {
-    return Boolean(global.Sistem && !global.Sistem._isDummy && !global.Sistem.state);
+    return !global.Sistem.state;
   }
 
   // ===========================================================================
@@ -822,26 +822,6 @@
     }
   }
 
-  // Stress dibekukan (P0 v3.6): isian stress pada choice/puzzle diabaikan tanpa error.
-  function applyStress() {}
-
-  // Kepercayaan companion lewat Sistem.adjustTrust. Bentuk baku: daftar [{charId, delta}];
-  // objek tunggal dari naskah lama tetap diterima.
-  function applyTrust(trustSpec) {
-    if (!trustSpec) return;
-    const sis = liveSistem();
-    const list = Array.isArray(trustSpec) ? trustSpec : [trustSpec];
-    list.forEach((item) => {
-      if (!item || !item.charId) return;
-      const d = Number(item.delta || 0);
-      const res = sis && typeof sis.adjustTrust === "function" ? sis.adjustTrust(item.charId, d) : null;
-      if (sis && (!res || !res.ok)) return;
-      const ch = getState().roster[item.charId];
-      const name = (ch && ch.name) || item.charId;
-      toast("Kepercayaan " + name + " " + (d >= 0 ? "+" + d : d), d >= 0 ? "success" : "warn");
-    });
-  }
-
   function execRecruit(cmd) {
     if (!cmd.charId) return;
     // Rekrut dicatat oleh Sistem (P0 Bab 3.5: hanya Sistem yang menulis state). Idempoten.
@@ -859,7 +839,7 @@
   }
 
   // setParty adegan → Sistem.setActiveParty(ids, "SCENE"); bubar lewat resetSceneParty() saat adegan selesai.
-  // Companion yang belum direkrut / gugur dilewati Sistem tanpa error (tidak ada rekrut paksa).
+  // Companion yang belum direkrut dilewati Sistem tanpa error (tidak ada rekrut paksa).
   function execSetParty(cmd) {
     const sis = liveSistem();
     const ids = Array.isArray(cmd.charIds) ? cmd.charIds.slice(0, 4) : ["sora"];
@@ -1199,8 +1179,6 @@
           d.choices.innerHTML = "";
 
           if (opt.setFlag) applyFlagsInput(opt.setFlag);
-          if (opt.stress) applyStress(opt.stress);
-          if (opt.trust) applyTrust(opt.trust);
           if (opt.reward) execReward(opt.reward);
 
           if (!isLive(s)) return;
@@ -1376,36 +1354,13 @@
       return;
     }
 
-    // Kalah tanpa nextLose (PE-4c butir 8): Mode Standar, atau Ironman sebelum PERMADEATH_ANNOUNCED.
-    if (liveSistem() && !isPermadeathActive() && typeof liveSistem().getDefeatPoint === "function") {
-      relocateAfterDefeat();
-      return;
-    }
-
-    // Tanpa Sistem asli (uji mandiri), atau aturan gugur permanen aktif tanpa gameOver (tidak terjadi
-    // dengan Sistem sekarang): perilaku lama, SEEN tidak dicatat lalu ke Kota.
-    if (!applied) toast("Kalah bertempur. Kembali ke Kota Aman.", "warn");
-    finishTop(OUTCOME.DEFEAT);
-    switchScreen("TOWN");
-    pump();
+    // Kalah tanpa nextLose (PE-4c butir 8): Mode Standar, atau Mode Aeterna sebelum PERMADEATH_ANNOUNCED.
+    // Kematian Sora yang mengakhiri run sudah ditangani di atas (gameOver).
+    relocateAfterDefeat();
   }
 
   function isDuelBattle(cmd, res, applied) {
     return Boolean((applied && applied.duel) || (res && res.duel) || (cmd.encounter && cmd.encounter.duel));
-  }
-
-  // Satu sumber dengan Sistem.isCompanionPermadeathActive (fungsi itu tidak diekspor): Mode Aeterna
-  // (kode IRONMAN) DAN flag PERMADEATH_ANNOUNCED.
-  function isPermadeathActive() {
-    const st = getState();
-    const mode = String((st.meta && st.meta.mode) || "").toUpperCase();
-    return (mode === "IRONMAN" || mode === "AETERNA") && Boolean(st.flags && st.flags.PERMADEATH_ANNOUNCED);
-  }
-
-  function hasTieredMap(mapId) {
-    const M = global.AeternaMaps;
-    const src = M && typeof mapId === "string" && Object.prototype.hasOwnProperty.call(M, mapId) ? M[mapId] : null;
-    return Boolean(src && Array.isArray(src.tiles) && Array.isArray(src.heights));
   }
 
   // Peta tempat pemain berada saat tempur adegan dimulai: { mapId, mapType } dari Roaming, atau dari
@@ -1439,11 +1394,10 @@
       floor: point.floor,
       zone: point.zone,
       mapType: point.mapType,
+      mapId: point.mapId,
       spawn: point.spawn || "default",
       onExitTown: buildRoamingConfig({}).onExitTown
     };
-    // Lantai lama tanpa sumber bertingkat tidak boleh menerima mapId (customMapId = benih peta lama).
-    if (point.mapType !== "FLOOR" || hasTieredMap(point.mapId)) cfg.mapId = point.mapId;
     switchScreen("ROAMING");
     global.Roaming.start(cfg);
   }
@@ -1535,51 +1489,25 @@
       });
     };
 
-    if (global.Tempur && typeof global.Tempur.start === "function") {
-      if (global.Sistem && !global.Sistem._isDummy && !global.Sistem.state) {
-        // Tempur.start keluar diam-diam tanpa permainan aktif (callback tidak pernah dipanggil).
-        if (s.startedWithRun) { endForRunEnd(); return; }
-        console.error("[Cerita] battle: tidak ada permainan aktif, adegan dihentikan:", s.arcId + "/" + s.sceneId);
-        toast("Tidak ada permainan aktif. Adegan dihentikan.", "warn");
-        endScene(OUTCOME.ERROR);
-        return;
-      }
-      s.inBattle = true;
-      try {
-        global.Tempur.start(encounter, handleResult);
-      } catch (err) {
-        s.inBattle = false;
-        console.error("[Cerita] Tempur.start gagal:", err);
-        if (isLive(s)) {
-          toast("Pertempuran gagal dimulai. Adegan dihentikan.", "warn");
-          endScene(OUTCOME.ERROR);
-        }
-      }
-      return;
-    }
-
-    if (global.Sistem && !global.Sistem._isDummy) {
-      // Permainan asli tanpa tempur.js: tidak ada hasil simulasi yang boleh masuk ke save.
-      console.error("[Cerita] Modul tempur belum dimuat.");
-      toast("Modul tempur belum dimuat. Adegan dihentikan.", "warn");
+    if (!global.Sistem.state) {
+      // Tempur.start keluar diam-diam tanpa permainan aktif (callback tidak pernah dipanggil).
+      if (s.startedWithRun) { endForRunEnd(); return; }
+      console.error("[Cerita] battle: tidak ada permainan aktif, adegan dihentikan:", s.arcId + "/" + s.sceneId);
+      toast("Tidak ada permainan aktif. Adegan dihentikan.", "warn");
       endScene(OUTCOME.ERROR);
       return;
     }
-
-    // Fallback Standalone Test (tanpa sistem.js dan tempur.js): hasil simulasi tidak menulis state.
     s.inBattle = true;
-    addChoicePrompt(d, "Modul tempur.js belum dimuat. Pilih hasil simulasi untuk melanjutkan cerita:");
-    const makeSimBtn = (label, outcome) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "btn choice-btn";
-      b.textContent = label;
-      b.addEventListener("click", () => handleResult({ outcome: outcome }));
-      d.choices.appendChild(b);
-    };
-    makeSimBtn("Simulasi: Menang Pertempuran", "WIN");
-    makeSimBtn("Simulasi: Kalah Pertempuran", "DEFEAT");
-    makeSimBtn("Simulasi: Kabur", "FLEE");
+    try {
+      global.Tempur.start(encounter, handleResult);
+    } catch (err) {
+      s.inBattle = false;
+      console.error("[Cerita] Tempur.start gagal:", err);
+      if (isLive(s)) {
+        toast("Pertempuran gagal dimulai. Adegan dihentikan.", "warn");
+        endScene(OUTCOME.ERROR);
+      }
+    }
   }
 
   // goto ROAMING (P0 Bab 4.2/4.3): roamingConfig hanya { mapType, floor, zone, mapId?, spawn? }.
@@ -1622,17 +1550,11 @@
     finishTop(OUTCOME.RELOCATED);
 
     if (targetScreen === "ROAMING") {
-      if (global.Roaming && typeof global.Roaming.start === "function") {
-        // Cerita memindahkan pemain ke lantai ini: catat sebagai lantai yang sudah dicapai (lewat Sistem).
-        if (global.Sistem && global.Sistem.state && typeof global.Sistem.reachFloor === "function") {
-          global.Sistem.reachFloor(roamCfg.floor);
-        }
-        roamCfg.openScreen = true; // layar berpindah di balik kartu tempat
-        global.Roaming.start(roamCfg);
-      } else {
-        switchScreen("ROAMING");
-        toast("Menuju eksplorasi (roaming.js belum dimuat).", "info");
-      }
+      // Cerita memindahkan pemain ke lantai ini: catat sebagai lantai yang sudah dicapai (lewat Sistem).
+      // Petanya belum dibuat (D158): tidak dicatat, dan Roaming.start menahan pemain di tempatnya.
+      if (global.Sistem.state && global.Roaming.hasMap(roamCfg)) global.Sistem.reachFloor(roamCfg.floor);
+      roamCfg.openScreen = true; // layar berpindah di balik kartu tempat
+      global.Roaming.start(roamCfg);
     } else {
       moveToScreen(targetScreen);
     }
@@ -1827,8 +1749,8 @@
           { type: "sfx", id: "ui_click" },
           { type: "dialog", speaker: "Toma", portrait: "toma_serius", text: "Hei {name}, kau juga tidak bisa menemukan tombol log out?" },
           { type: "choice", options: [
-            { label: "Periksa alun-alun dengan tenang", setFlag: { CALM_START: true }, trust: { charId: "toma", delta: 1 }, next: "demo_calm" },
-            { label: "Langsung lari ke gerbang kota", stress: 6, next: "demo_rush" },
+            { label: "Periksa alun-alun dengan tenang", setFlag: { CALM_START: true }, next: "demo_calm" },
+            { label: "Langsung lari ke gerbang kota", next: "demo_rush" },
             { label: "Analisis pola lonceng [Syarat INS 10]", reqStat: { stat: "ins", min: 10 }, next: "demo_calm" }
           ]}
         ],
@@ -2210,7 +2132,7 @@
   function playTestScene(sceneId, needsRun) {
     const panel = document.getElementById("dev-panel");
     if (panel) panel.hidden = true;
-    if (needsRun && global.Sistem && !global.Sistem._isDummy && !global.Sistem.state) {
+    if (needsRun && !global.Sistem.state) {
       toast("Mulai game baru atau muat save dulu.", "warn");
       return;
     }

@@ -93,7 +93,7 @@ S.push(["data", QUIET, "", async (X) => {
     }
     out.toma = P.T.computeRipostePower({ mode: "SINGLE", beats: [], cfg: { riposteBasePower: 1 } }, Object.assign({}, P.T.B.allies[0], { id: "toma", stance: "VANGUARD", stanceTier: 3 }));
     Tempur.stop();
-    out.talk = Object.keys(D.SAFE_NPC_TALK).length; out.lines = D.GENERATED_NPC_LINES;
+    out.talk = Object.keys(D.SAFE_NPC_TALK).length;
     await P.map("town_z1"); const m = Roaming.getMapInfo().objects.find((o) => o.id === "npc_merchant_town1"); out.merchant = Boolean(m);
     out.bond = ["bq_toma_1", "bq_shiori_1", "bq_akane_1"].map((q) => Boolean(D.QUEST_CATALOG[q].objective));
     return out;
@@ -105,7 +105,7 @@ S.push(["data", QUIET, "", async (X) => {
   const near = (a, b) => Math.abs(a / r.rip.bal - b) < 1e-9;
   X.check("K4: serangan balik Vanguard I/II/III = x1 / x1,15 / x1,20; bukan Sora = x1", near(r.rip.v1, 1) && near(r.rip.v2, 1.15) && near(r.rip.v3, 1.2) && near(r.toma, 1), [r.rip, r.toma]);
   const roam = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
-  X.check("K6: obrolan NPC kota/desa ada di data, tidak lagi di roaming.js", r.talk === 19 && Object.keys(r.lines).length === 11 && !/Cari perbekalan|Selamat datang|Kamar selalu siap/.test(roam) && r.merchant, [r.talk, Object.keys(r.lines)]);
+  X.check("K6: obrolan NPC kota/desa ada di data, tidak lagi di roaming.js", r.talk === 19 && !/Cari perbekalan|Selamat datang|Kamar selalu siap/.test(roam) && r.merchant, r.talk);
   X.check("K5: tiga quest BOND masih tanpa objective (isinya belum ada di data; dilaporkan)", J(r.bond) === "[false,false,false]", r.bond);
 }]);
 

@@ -173,7 +173,7 @@ async function partA(browser, base) {
         { id: "k", kind: "ROOM_DOOR", col: 12, row: 11, target: { mapId: "village_3", spawn: "default" }, reqFlag: "KU_9", lockedText: "Terkunci dulu." }] });
     await K.go("village_3");
     const m = Roaming.getMapInfo();
-    out.map = [m.engine, m.mapId];
+    out.map = m.mapId;
     out.fac = m.objects.filter((o) => o.type === "FACILITY").map((o) => [o.id, o.foot, o.solid]);
     out.walk = [4, 5, 6].map((c) => m.walkable[5][c] + m.walkable[6][c]).join("");
     out.lampWalk = m.walkable[5][2];
@@ -215,15 +215,17 @@ async function partA(browser, base) {
     await K.until(() => Roaming.getState().mapId === "village_9"); const p = Roaming.getPosition();
     out.door = [Boolean(cover), p.mapId, p.col, p.row, p.dir]; await K.until(() => !document.querySelector(".roam-room-fade")); out.fade = Date.now() - t0;
     AeternaMaps.village_9_hall = room; AeternaMaps.village_9 = V9; if (!room) delete AeternaMaps.village_9_hall; if (!V9) delete AeternaMaps.village_9;
-    // Zona 2: tetap pembangun peta lama.
-    Sistem.state.world.highestFloor = 20; await K.go("town_z2"); out.z2 = Roaming.getState().engine;
-    await K.go("village_12"); out.z2v = Roaming.getState().engine;
+    // Zona 2 belum dibuat: tetap di tempat, tanpa mengubah state (D158).
+    Sistem.state.world.highestFloor = 20; await K.go("town_z1"); __p.toasts.length = 0; const w0 = JSON.stringify(Sistem.state);
+    out.z2 = [];
+    for (const id of ["town_z2", "village_12"]) { Roaming.start({ mapId: id }); await K.sleep(300); out.z2.push([Roaming.getState().mapId, Roaming.getState().hold]); }
+    out.z2Same = JSON.stringify(Sistem.state) === w0; out.z2Toast = __p.toasts.slice();
     // Info ruangan
     out.info = Sistem.getSafeMapInfo("village_9_hall"); out.parentInfo = Sistem.getSafeMapInfo("village_9");
     out.junk = [Sistem.getSafeMapInfo("village_8_hall"), Sistem.getSafeMapInfo("village_9_x")];
     return out;
   });
-  check("Peta desa bertingkat dipakai mesin TIERED", J(r.map) === J(["TIERED", "village_3"]), r.map);
+  check("Peta desa terbuka", r.map === "village_3", r.map);
   check("Layanan: tapak bawaan 3x2 dan padat; Tempa di desa dan serviceId asing tidak dipasang", J(r.fac) === J([["obj_fac_market_v3", { w: 3, h: 2 }, true]]) && r.walk === "######", [r.fac, r.walk]);
   check("Lampu dinding tidak menghalangi jalan", r.lampWalk === ".", r.lampWalk);
   check("Layanan bisa dibuka dari setiap sel yang menempel tapaknya (" + r.cells + " sel)", r.cells === 9 && r.openAll.every((x) => x[2] === "Masuk Pasar" && x[3] === "panel-market"), r.openAll);
@@ -235,7 +237,7 @@ async function partA(browser, base) {
   check("Uji keterjangkauan dihitung per suasana", r.reach0 === true && r.reach1 === false, [r.reach0, r.reach1]);
   check("INDOOR: suasana tetap siang, senja, malam, FULL, LITE; tanpa gerak alam", r.indoor.every((x) => J(x) === J(["INDOOR", false, 0])), r.indoor);
   check("ROOM_DOOR: layar gelap singkat, lalu titik muncul tujuan", J(r.door) === J([true, "village_9", 3, 9, "DOWN"]) && r.fade < 1500, [r.door, r.fade]);
-  check("Kota dan desa Zona 2 tetap memakai pembangun lama", r.z2 === "LEGACY" && r.z2v === "LEGACY", [r.z2, r.z2v]);
+  check("Kota dan desa Zona 2 belum dibuat: tetap di kota, state sama, toast (D158)", J(r.z2) === J([["town_z1", false], ["town_z1", false]]) && r.z2Same && J(r.z2Toast) === J(["Peta ini belum tersedia.", "Peta ini belum tersedia."]), [r.z2, r.z2Same, r.z2Toast]);
   check("getSafeMapInfo ruangan: induk village_9, mapId ruangan, desa Lantai 9", r.info.mapId === "village_9_hall" && r.info.parentMapId === "village_9" && r.info.mapType === "VILLAGE" && r.info.floor === 9 && r.info.name === "Aula Desa Lantai 9" && !r.parentInfo.parentMapId && r.junk.every((x) => x === null), [r.info, r.junk]);
   // Peringatan wajar dari peta uji: layanan yang tidak tersedia dan peta yang sengaja ditutup orang.
   const e = g.errors.filter((x) => !/x_forge|x_aneh|Peta village_3: uji keterjangkauan gagal/.test(x));
@@ -306,7 +308,7 @@ async function partB(browser, base) {
       for (const set of sets) {
         K.fresh(set); await K.go(id);
         const m = Roaming.getMapInfo(), c = Roaming.checkReachability(id);
-        out.push({ engine: m.engine, reach: { ok: c.ok, un: c.unreachable, bad: c.objectsBad }, objs: m.objects, props: m.props, heights: m.heights, walkable: m.walkable, spawns: m.spawns });
+        out.push({ reach: { ok: c.ok, un: c.unreachable, bad: c.objectsBad }, objs: m.objects, props: m.props, heights: m.heights, walkable: m.walkable, spawns: m.spawns });
       }
       return out;
     }, [id, sets]);
@@ -316,7 +318,7 @@ async function partB(browser, base) {
       const seen = src[id].npcs.filter((n) => (!n.reqFlag || set.includes(n.reqFlag)) && !(n.hideFlag && set.includes(n.hideFlag)));
       const people = r.objs.filter((o) => o.type === "NPC" && o.visible), crowd = people.filter((o) => !STORY.includes(o.id));
       row.push(crowd.length);
-      check(tag + ": semua terjangkau", r.engine === "TIERED" && r.reach.ok, r.reach);
+      check(tag + ": semua terjangkau", r.reach.ok, r.reach);
       const okN = p.nAt ? crowd.length === p.nAt[i] : crowd.length >= p.n[0] && crowd.length <= p.n[1];
       check(tag + ": " + crowd.length + " orang", okN, crowd.map((o) => o.id));
       // Letak menurut data (orang yang berjalan sudah bergerak di peta).
@@ -523,7 +525,6 @@ async function partF(browser, base) {
     out.board = (Sistem.getAvailableBoardQuests() || []).map((q) => q.id); out.boardId = Sistem.getBoardMapId && Sistem.getBoardMapId();
     out.boardArg = (Sistem.getAvailableBoardQuests("village_9_hall") || []).map((q) => q.id); out.boardParent = (Sistem.getAvailableBoardQuests("village_9") || []).map((q) => q.id);
     out.defeat = Sistem.getDefeatPoint();
-    out.gauge = Roaming.getState().dangerActive;
     await K.go("village_9_hall", { col: 8, row: 17, dir: "DOWN" }); st().inventory.pouch.potion = 0; st().inventory.bag.potion = 20; __p.toasts.length = 0;
     out.label2 = await K.press("Keluar"); await K.until(() => Roaming.getState().mapId === "village_9"); await K.sleep(400);
     out.out = pos(); out.pouchOut = [pouch(), bag()]; out.toastOut = __p.toasts.slice();
@@ -537,7 +538,7 @@ async function partF(browser, base) {
   check("Masuk Aula: (8,17) menghadap atas", r.label === "Masuk Aula" && J(r.in) === J(["village_9_hall", 8, 17, "UP"]), [r.label, r.in]);
   check("Masuk ruangan: pouch tidak diisi, tanpa pesan tiba", J(r.pouchIn) === J([0, 20]) && !r.toastIn.length, [r.pouchIn, r.toastIn]);
   check("ENTER_MAP memakai mapId ruangan", r.enter && r.enter.mapId === "village_9_hall" && r.enter.mapType === "VILLAGE" && r.enter.floor === 9, r.enter);
-  check("Lokasi tetap desa Lantai 9; papan dan klaim tetap village_9", r.loc[0] === "VILLAGE" && r.loc[1] === 9 && r.boardId === "village_9" && r.board.length > 0 && J(r.board) === J(r.boardParent) && J(r.boardArg) === J(r.boardParent) && !r.gauge, [r.loc, r.board, r.boardArg, r.boardParent, r.boardId]);
+  check("Lokasi tetap desa Lantai 9; papan dan klaim tetap village_9", r.loc[0] === "VILLAGE" && r.loc[1] === 9 && r.boardId === "village_9" && r.board.length > 0 && J(r.board) === J(r.boardParent) && J(r.boardArg) === J(r.boardParent), [r.loc, r.board, r.boardArg, r.boardParent, r.boardId]);
   check("Titik Mundur dari ruangan: village_9 default", r.defeat && r.defeat.mapId === "village_9" && r.defeat.spawn === "default" && r.defeat.mapType === "VILLAGE", r.defeat);
   check("Keluar: (12,9) menghadap bawah, pouch tetap", r.label2 === "Keluar" && J(r.out) === J(["village_9", 12, 9, "DOWN"]) && J(r.pouchOut) === J([0, 20]) && !r.toastOut.length, [r.out, r.pouchOut, r.toastOut]);
   check("Pintu bisa dipakai lagi", J(r.in2) === J(["village_9_hall", 8, 17, "UP"]), r.in2);

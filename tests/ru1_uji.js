@@ -246,7 +246,9 @@ const eq = (name, got, want) => check(name, J(got) === J(want), { got, want });
   });
   const apex = cast.sora[0].nodes.find((x) => x[0] === "sora_apex");
   check("terkunci level: tampil redup beserta syaratnya", apex && apex[1] && apex[2].includes("Minimal Level 20."), apex);
-  check("cabang terkunci level (Toma) tetap tampil", cast.toma.length === 2 && cast.toma[1].nodes.every((x) => x[1] && /Level 15/.test(x[2])), cast.toma[1]);
+  // P0 3.1: cabang yang terkunci level tidak ditampilkan sama sekali, tanpa tab dan gembok.
+  const tomaLocked = await ev(() => Object.keys(AeternaData.SKILL_TREES.toma).filter((b) => !Sistem.isSkillBranchOpen("toma", b)).map((b) => [b, AeternaData.SKILL_BRANCHES.toma[b].name, AeternaData.SKILL_TREES.toma[b]]));
+  check("cabang terkunci level (Toma) tidak ada di DOM", tomaLocked.length === 1 && cast.toma.length === 1 && cast.toma.every((br) => br.id !== tomaLocked[0][0] && !br.html.includes(tomaLocked[0][1]) && !br.nodes.some((x) => tomaLocked[0][2].includes(x[0]))), [tomaLocked, cast.toma]);
   const gone = await ev(() => {
     Sistem.state.roster.nata.alive = false;
     UI.openPanel("character", "SKILL"); document.querySelector('#char-picker [data-char="nata"]').click();
@@ -278,27 +280,31 @@ const eq = (name, got, want) => check(name, J(got) === J(want), { got, want });
   await page.click('#char-picker [data-char="shiori"]');
   check("Insight companion: CRIT dan damage kritikal dari getStatInfo", /^CRIT [\d,]+% · Damage kritikal \+[\d,]+%$/.test(await insight()), await insight());
   await ev(() => { Sistem.state.world.coins = 500; UI.openPanel("skills"); document.querySelector('#char-picker [data-char="sora"]').click(); document.getElementById("btn-skill-respec").click(); });
-  eq("respec", await ev(() => [Sistem.state.roster.sora.stats.might, Sistem.state.roster.sora.skills.sora_heavy || 0]), [5, 0]);
+  const kept = await ev(() => Sistem.state.roster.sora.stats.might);
+  await page.click("#panel-confirm .btn.primary"); // Respec bertanya dulu (Perbaikan 2A)
+  eq("respec: ditanya dulu, lalu stat dan skill kembali", await ev((k) => [k, Sistem.state.roster.sora.stats.might, Sistem.state.roster.sora.skills.sora_heavy || 0], kept), [6, 5, 0]);
 
   console.log("G. Tas: pindah, buang, saringan, belum dinilai");
-  const bagOps = await ev(() => {
+  const bagOps = await ev(async () => {
+    // Buang bertanya dulu (Perbaikan 2A): barang masih utuh sampai disetujui, lalu tas terbuka lagi.
+    const agree = async (left) => { const a = left(); document.querySelector("#panel-confirm .btn.primary").click(); await new Promise((ok) => setTimeout(ok, 60)); return a; };
     const inv = Sistem.state.inventory, out = [], btn = (t) => [...document.querySelectorAll("#bag-detail button")].find((b) => b.textContent === t);
     Object.assign(inv.bag, { potion: 3 }); Object.assign(inv.pouch, { potion: 2 }); inv.materials.mat_z1_u = 4;
     Sistem.addUnappraised(1, "RARE", "Relik Uji");
     UI.openPanel("gear");
     const n = () => [inv.bag.potion, inv.pouch.potion];
     document.querySelector('[data-key="c:potion"]').click();
-    btn("Ke pouch").click(); out.push(n()); btn("Ke tas").click(); out.push(n()); btn("Buang").click(); out.push(n());
+    btn("Ke pouch").click(); out.push(n()); btn("Ke tas").click(); out.push(n()); btn("Buang").click(); out.push(await agree(n)); out.push(n());
     document.getElementById("btn-auto-refill").click(); out.push(n());
     const kinds = ["ITEM", "GEAR", "MATERIAL"].map((k) => { document.querySelector('[data-bag="' + k + '"]').click(); return [...new Set([...document.querySelectorAll("#gear-bag .slot")].map((s) => s.dataset.key[0]))].sort().join(""); });
     document.querySelector('[data-bag="GEAR"]').click();
     [...document.querySelectorAll("#gear-bag .slot")].find((s) => s.dataset.key[0] === "u").click();
-    const relic = document.getElementById("bag-detail").textContent; btn("Buang").click();
-    return { out, kinds, relic, left: inv.unappraised.length };
+    const relic = document.getElementById("bag-detail").textContent; btn("Buang").click(); const asked = await agree(() => inv.unappraised.length);
+    return { out, kinds, relic, asked, left: inv.unappraised.length };
   });
-  eq("ke pouch, ke tas, buang, isi ulang", bagOps.out, [[2, 3], [3, 2], [2, 2], [0, 4]]);
+  eq("ke pouch, ke tas, buang (ditanya dulu), isi ulang", bagOps.out, [[2, 3], [3, 2], [3, 2], [2, 2], [0, 4]]);
   eq("saringan Barang, Gear, Material", bagOps.kinds, ["c", "gu", "m"]);
-  check("barang belum dinilai tampil dan bisa dibuang", /Belum dinilai/.test(bagOps.relic) && bagOps.left === 0, bagOps);
+  check("barang belum dinilai tampil dan bisa dibuang sesudah ditanya", /Belum dinilai/.test(bagOps.relic) && bagOps.asked === 1 && bagOps.left === 0, bagOps);
 
   console.log("H. pickParty");
   const pick = await ev(() => {

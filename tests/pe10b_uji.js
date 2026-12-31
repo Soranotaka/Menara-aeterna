@@ -82,9 +82,6 @@ const ATK = { MOB: 1.7, ELITE: 2.3, MINI_BOSS: 2.75, EXTRA_BOSS: 3.4, LABYRINTH_
   const expAtk = {}; Object.keys(ATK).forEach((k) => { expAtk[k] = Math.round((18 + 5 * 4.2) * ATK[k]); });
   check("ENEMY_CLASS_MULTS.atk: MOB 1,7 (FIX-5), ELITE 2,3, MINI_BOSS 2,75, EXTRA_BOSS 3,4, LABYRINTH_BOSS 2,45", J(a3.data) === J(ATK), a3.data);
   check("ATK musuh Lv 5 di tempur = ATK dasar x pengali (" + Object.values(expAtk).join("/") + ")", Object.keys(ATK).every((k) => a3.battle[k] === expAtk[k]), a3.battle);
-  const src = fs.readFileSync(path.join(__dirname, "../js/tempur.js"), "utf8").split("const FALLBACK_CLASS_MULTS = ")[1].split("};")[0] + "}";
-  const fb = new Function("return " + src)();
-  check("Tabel cadangan tempur.js: atk dan matEDropPct sama dengan data", Object.keys(ATK).every((k) => fb[k].atk === ATK[k]) && fb.ELITE.matEDropPct === 25 && fb.MINI_BOSS.matEDropPct === 50, fb);
 
   console.log("A4. Drop mat_z<Z>_e"); // relik (Perbaikan 1A) diuji di tests/perbaikan1a_uji.js
   const a4 = await ev(() => {

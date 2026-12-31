@@ -13,7 +13,7 @@
 <!--
   Menara Aeterna PWA v3.0 - index.html (kerangka UI, patuh P0 v3.0)
   Hook DOM untuk modul lain:
-  Roaming: #roaming-canvas, #minimap, #danger-fill, #btn-roam-act
+  Roaming: #roaming-canvas, #minimap, #btn-roam-act
   Tempur : #battle-canvas, #battle-timeline, #battle-log, #battle-actions, #battle-parry
   Cerita : #story-bg, #story-portrait, #story-speaker, #story-text, #story-choices, #story-next
   Atribut: [data-go="TOWN"] pindah layar, [data-open="character"] buka panel, [data-close] tutup panel
@@ -66,7 +66,6 @@
       <canvas id="roaming-canvas" aria-label="Peta eksplorasi"></canvas>
       <div id="roaming-overlay">
         <canvas id="minimap" width="96" height="96" aria-label="Mini-map"></canvas>
-        <div class="bar danger" title="Danger Gauge"><i id="danger-fill"></i></div>
         <p id="roam-place"><b></b><span></span></p>
       </div>
       <div id="roaming-controls" class="joy-row">
@@ -307,7 +306,7 @@
   <div id="toast-root" aria-live="polite"></div>
 
   <!-- Hanya mode pengembang: ketuk tulisan versi di layar judul 5 kali (ui.js) -->
-  <button id="dev-toggle" hidden aria-label="Panel uji standalone">TES</button>
+  <button id="dev-toggle" hidden aria-label="Panel uji">TES</button>
   <div id="dev-panel" hidden></div>
 
 </div>
