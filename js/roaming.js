@@ -2325,6 +2325,7 @@
       retry: run.snap ? 'CALLER' : 'NONE', holdResult: true,
       silentWin: idx + 1 < waves.length, // jingle menang hanya di gelombang terakhir
       skipStartFp: idx > 0, // FP Awal gear hanya di gelombang pertama
+      saveSnapshot: run.snap, // save di tengah gelombang = keadaan sebelum gelombang pertama
       isBoss: false, isRaid: false, isDungeon: isDungeonScale(state.mapType), canFlee: false,
       supportGauge: mapHasSupportGauge(), zone: state.zone, floor: state.floor,
       arenaId: pickEncounterArena(null, false),

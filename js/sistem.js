@@ -684,12 +684,16 @@
     return typeof id === "string" && OBSOLETE_QUEST_PREFIXES.some((p) => id.indexOf(p) === 0);
   }
 
+  // Syarat save sah, dipakai bersama oleh load / impor (validateAndMigrateState) dan ringkasan judul (getSaveSummary).
+  function isValidSave(raw) {
+    return isPlainObject(raw) && isPlainObject(raw.world) && isPlainObject(raw.roster) && isPlainObject(raw.roster.sora) &&
+      (raw.inventory === undefined || isPlainObject(raw.inventory));
+  }
+
   // Muat save + migrasi ke skema v3.6 (Bab 2.1 & 2.2 butir 9). Mengembalikan state baru atau null bila
   // save tidak sah. Tidak menulis localStorage: save ditulis ulang saat pemain melakukan aksi yang menyimpan.
   function validateAndMigrateState(raw) {
-    if (!isPlainObject(raw)) return null;
-    if (!isPlainObject(raw.world) || !isPlainObject(raw.roster) || !isPlainObject(raw.roster.sora)) return null;
-    if (raw.inventory !== undefined && !isPlainObject(raw.inventory)) return null;
+    if (!isValidSave(raw)) return null;
 
     const D = getData();
     const rawMeta = isPlainObject(raw.meta) ? raw.meta : {};
@@ -923,12 +927,36 @@
     } catch (_) {}
   }
 
+  // Laga yang sedang berjalan: { state, snap } dengan snap = takeBattleSnapshot sebelum laga. Diisi Tempur saat laga
+  // dimulai; kosong begitu hasilnya diterapkan atau laganya dihentikan.
+  let battleHold = null;
+
+  function holdBattleSave(snap) {
+    battleHold = currentState && snap && snap.members && snap.pouch ? { state: currentState, snap } : null;
+  }
+
+  function releaseBattleSave() {
+    battleHold = null;
+  }
+
+  // Isi save. Selama laga berjalan, HP, FP, KO, efek status, dan pouch ditulis seperti sebelum laga, supaya app yang
+  // ditutup di tengah laga tidak menghabiskan barang. Flag dan lainnya apa adanya; state di memori tidak berubah.
+  function stateToSave() {
+    if (!battleHold || battleHold.state !== currentState) return currentState;
+    const { members, pouch } = battleHold.snap;
+    const roster = Object.assign({}, currentState.roster);
+    Object.keys(members).forEach((cid) => {
+      if (roster[cid]) roster[cid] = Object.assign({}, roster[cid], members[cid]);
+    });
+    return Object.assign({}, currentState, { roster, inventory: Object.assign({}, currentState.inventory, { pouch }) });
+  }
+
   function save() {
     if (!currentState) return false;
     try {
       currentState.meta.savedAt = Date.now();
       if (global.localStorage) {
-        global.localStorage.setItem(SAVE_KEY, JSON.stringify(currentState));
+        global.localStorage.setItem(SAVE_KEY, JSON.stringify(stateToSave()));
       }
       return true;
     } catch (err) {
@@ -985,7 +1013,7 @@
 
   // Ringkasan save untuk layar judul (RU-3): { floor, lv, dateText, mode, flags }, atau null bila save tidak
   // ada / rusak. Hanya membaca: Sistem.state tidak diisi dan tidak ada yang ditulis. Karena itu tidak memakai
-  // validateAndMigrateState (migrasi bisa menulis pengaturan PWA); syarat sah dan nilai bawaannya disamakan.
+  // validateAndMigrateState (migrasi bisa menulis pengaturan PWA); syarat sahnya sama (isValidSave) dan nilai bawaannya disamakan.
   function getSaveSummary() {
     let raw = null;
     try {
@@ -993,8 +1021,7 @@
     } catch (_) {
       return null;
     }
-    if (!isPlainObject(raw) || !isPlainObject(raw.world) || !isPlainObject(raw.roster) || !isPlainObject(raw.roster.sora)) return null;
-    if (raw.inventory !== undefined && !isPlainObject(raw.inventory)) return null;
+    if (!isValidSave(raw)) return null;
     const mode = String((isPlainObject(raw.meta) && raw.meta.mode) || "STANDARD").toUpperCase();
     return {
       floor: toInt(raw.world.floor, 1, 1, 100),
@@ -3622,9 +3649,8 @@
     }
 
     st.world.coins -= cost;
-    st.flags["SERVICE_" + key + "_ACTIVE"] = true;
     playSfx("coin");
-    save();
+    setFlag("SERVICE_" + key + "_ACTIVE", true); // terakhir: sekaligus menulis save
     refreshHUD();
     return { ok: true, service: key, spent: cost };
   }
@@ -4200,11 +4226,9 @@
     }
 
     syncCharacterVitals(charId, true);
-    if (charId === "akane") {
-      st.flags.AKANE_ACTIVE = true;
-    }
-
-    save();
+    // Terakhir, sesudah gear dan level lengkap: setFlag sekaligus menulis save.
+    if (charId === "akane") setFlag("AKANE_ACTIVE", true);
+    else save();
     refreshHUD();
     notifyUI(c.name + " bergabung ke daftar Companion!", "success");
     return { ok: true, char: c };
@@ -4597,6 +4621,7 @@
   function applyBattleResult(result) {
     const st = ensureState();
     if (!st) return noActiveRun();
+    releaseBattleSave();
     const D = getData();
     const res = result || {};
 
@@ -5639,6 +5664,8 @@
     mergeLevelUps,
     takeBattleSnapshot,
     restoreBattleSnapshot,
+    holdBattleSave,
+    releaseBattleSave,
     getDateString,
 
     // PE-1: satu pintu penulisan state (loot, tas, HP, objek peta, lokasi, adegan)

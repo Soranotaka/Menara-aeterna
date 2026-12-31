@@ -6540,7 +6540,11 @@
       B.pendingAction = null;
       B.encounter = enc;
       B.onFinish = onFinish || null;
-      if (!isDevTest() && typeof sis.takeBattleSnapshot === "function") B.retrySnapshot = sis.takeBattleSnapshot();
+      if (!isDevTest()) {
+        B.retrySnapshot = sis.takeBattleSnapshot();
+        // Trap Zone: semua gelombang = satu laga, jadi yang dipakai keadaan sebelum gelombang pertama (enc.saveSnapshot).
+        sis.holdBattleSave(enc.saveSnapshot || B.retrySnapshot);
+      }
       // Sora gugur = tempur berakhir hanya di Mode Aeterna sesudah PERMADEATH_ANNOUNCED (Sistem.isSoraDeathFinal).
       // Sebelum flag, Mode Aeterna bertempur persis seperti Standar (PE-1 bagian B).
       B.ironman = sis.isSoraDeathFinal();
@@ -6720,6 +6724,7 @@
 
     stop: function () {
       B.sessionId++;
+      getSistemBridge().releaseBattleSave();
       dropLesson();
       clearAllTimers();
       if (B.rafId) {
