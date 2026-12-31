@@ -1459,8 +1459,7 @@
           "tag": "PASSIVE_HOOK",
           "trigger": "STAT_MOD",
           "resPctPerLv": 10,
-          "dotDmgReducePctPerLv": 20,
-          "stressReducePctLv3": 20
+          "dotDmgReducePctPerLv": 20
         }
       ]
     },
@@ -7972,7 +7971,6 @@
       "rewards": {
         "coins": 150,
         "exp": 200,
-        "trust": 1,
         "sp": 1
       }
     },
@@ -7987,7 +7985,6 @@
       "rewards": {
         "coins": 300,
         "exp": 420,
-        "trust": 1,
         "sp": 1
       }
     },
@@ -8002,7 +7999,6 @@
       "rewards": {
         "coins": 320,
         "exp": 400,
-        "trust": 1,
         "sp": 1,
         "setFlag": {
           "AKANE_ACTIVE": true

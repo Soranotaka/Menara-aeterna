@@ -822,26 +822,6 @@
     }
   }
 
-  // Stress dibekukan (P0 v3.6): isian stress pada choice/puzzle diabaikan tanpa error.
-  function applyStress() {}
-
-  // Kepercayaan companion lewat Sistem.adjustTrust. Bentuk baku: daftar [{charId, delta}];
-  // objek tunggal dari naskah lama tetap diterima.
-  function applyTrust(trustSpec) {
-    if (!trustSpec) return;
-    const sis = liveSistem();
-    const list = Array.isArray(trustSpec) ? trustSpec : [trustSpec];
-    list.forEach((item) => {
-      if (!item || !item.charId) return;
-      const d = Number(item.delta || 0);
-      const res = sis && typeof sis.adjustTrust === "function" ? sis.adjustTrust(item.charId, d) : null;
-      if (sis && (!res || !res.ok)) return;
-      const ch = getState().roster[item.charId];
-      const name = (ch && ch.name) || item.charId;
-      toast("Kepercayaan " + name + " " + (d >= 0 ? "+" + d : d), d >= 0 ? "success" : "warn");
-    });
-  }
-
   function execRecruit(cmd) {
     if (!cmd.charId) return;
     // Rekrut dicatat oleh Sistem (P0 Bab 3.5: hanya Sistem yang menulis state). Idempoten.
@@ -1199,8 +1179,6 @@
           d.choices.innerHTML = "";
 
           if (opt.setFlag) applyFlagsInput(opt.setFlag);
-          if (opt.stress) applyStress(opt.stress);
-          if (opt.trust) applyTrust(opt.trust);
           if (opt.reward) execReward(opt.reward);
 
           if (!isLive(s)) return;
@@ -1827,8 +1805,8 @@
           { type: "sfx", id: "ui_click" },
           { type: "dialog", speaker: "Toma", portrait: "toma_serius", text: "Hei {name}, kau juga tidak bisa menemukan tombol log out?" },
           { type: "choice", options: [
-            { label: "Periksa alun-alun dengan tenang", setFlag: { CALM_START: true }, trust: { charId: "toma", delta: 1 }, next: "demo_calm" },
-            { label: "Langsung lari ke gerbang kota", stress: 6, next: "demo_rush" },
+            { label: "Periksa alun-alun dengan tenang", setFlag: { CALM_START: true }, next: "demo_calm" },
+            { label: "Langsung lari ke gerbang kota", next: "demo_rush" },
             { label: "Analisis pola lonceng [Syarat INS 10]", reqStat: { stat: "ins", min: 10 }, next: "demo_calm" }
           ]}
         ],

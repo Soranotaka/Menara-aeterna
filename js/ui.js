@@ -1168,7 +1168,6 @@
       const label = typeof g === "string" ? gearLabel(g) : (g && g.name);
       rows.push({ icon: gearIconId(g), name: label || "Perlengkapan baru", qty: 1 });
     });
-    if (r.trust) rows.push({ icon: "", name: "Kepercayaan", qty: "+" + r.trust });
     return rows;
   }
 

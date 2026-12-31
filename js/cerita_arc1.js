@@ -35,8 +35,8 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Sora", portrait: "sora_normal", text: "Bukan soal VR-nya. Punggungmu terlalu tegang, makanya ayunannya telat." },
     { type: "dialog", speaker: "Toma", portrait: "toma_normal", text: "Eh, kelihatan sejauh itu? Boleh minta tips sedikit? Aku tidak mau seharian cuma jatuh bangun di rumput." },
     { type: "choice", prompt: "(Toma menatap penuh harap, menunggu tanggapanmu.)", options: [
-      { label: "Ayo kulihat langsung gerakmu.", trust: [{ charId: "toma", delta: 1 }], next: "z1_f1_intro_toma_a" },
-      { label: "Kendurkan bahu, jangan terlalu kaku.", trust: [{ charId: "toma", delta: 1 }], next: "z1_f1_intro_toma_b" },
+      { label: "Ayo kulihat langsung gerakmu.", next: "z1_f1_intro_toma_a" },
+      { label: "Kendurkan bahu, jangan terlalu kaku.", next: "z1_f1_intro_toma_b" },
       { label: "Aku juga masih menyesuaikan diri.", next: "z1_f1_intro_toma_c" }
     ] }
   ],
@@ -86,7 +86,7 @@ window.AeternaStory.arc1 = {
     { type: "narasi", text: "Aku dan Toma serempak menggeser jari membuka panel sistem. Di dasar daftar pengaturan, ruang tempat tombol keluar seharusnya berada benar-benar kosong." },
     { type: "dialog", speaker: "Toma", portrait: "toma_terkejut", text: "Lho, kok beneran tidak ada?! Padahal jam lima sore nanti aku harus bantu ibu di toko..." },
     { type: "choice", prompt: "(Toma menatap panel menunya yang kosong dengan wajah mulai gelisah.)", options: [
-      { label: "Pasti cuma bug hari pertama.", trust: [{ charId: "toma", delta: 1 }], next: "z1_f1_intro_bug_a" },
+      { label: "Pasti cuma bug hari pertama.", next: "z1_f1_intro_bug_a" },
       { label: "Tunggu dulu, ini agak janggal.", next: "z1_f1_intro_bug_b" }
     ] }
   ],
@@ -150,9 +150,9 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Sora", portrait: "sora_serius", text: "Kau sendiri barusan hampir jatuh bangun menghadapi dua ekor. Kau mau menolong mereka dengan apa?" },
     { type: "dialog", speaker: "Toma", portrait: "toma_normal", text: "Dengan tips yang baru kau ajarkan tadi. Aku tetap di kota sebentar untuk menenangkan dan membantu mereka yang panik. Nanti... aku pasti menyusulmu." },
     { type: "choice", prompt: "(Toma berdiri tegak di tengah kerumunan yang kacau, tidak goyah sedikit pun.)", options: [
-      { label: "Kau terlalu baik untuk tempat ini.", trust: [{ charId: "toma", delta: 2 }], next: "z1_f1_intro_end_a" },
-      { label: "Terserah kau. Jangan sampai mati.", trust: [{ charId: "toma", delta: 1 }], next: "z1_f1_intro_end_b" },
-      { label: "Baik. Aku tunggu di lantai atas.", trust: [{ charId: "toma", delta: 1 }], next: "z1_f1_intro_end_c" }
+      { label: "Kau terlalu baik untuk tempat ini.", next: "z1_f1_intro_end_a" },
+      { label: "Terserah kau. Jangan sampai mati.", next: "z1_f1_intro_end_b" },
+      { label: "Baik. Aku tunggu di lantai atas.", next: "z1_f1_intro_end_c" }
     ] }
   ],
   "z1_f1_intro_end_a": [
@@ -311,9 +311,9 @@ window.AeternaStory.arc1 = {
     { type: "narasi", text: "Dia terlalu fokus pada satu serigala di depannya. Di sisi gelap belakang punggungnya, dua Serigala Padang lain sudah merunduk, siap menerjang bersamaan." },
     { type: "choice", options: [
       { label: "Amati gerak mereka sejenak", next: "z1_f2_dusk_observe" },
-      { label: "Alihkan perhatian dua serigala", trust: [{ charId: "nata", delta: 1 }], next: "z1_f2_dusk_distract" },
-      { label: "Langsung menerjang dari samping", trust: [{ charId: "nata", delta: 1 }], next: "z1_f2_dusk_charge" },
-      { label: "Peringatkan sergapan di belakangnya!", trust: [{ charId: "nata", delta: 2 }], next: "z1_f2_dusk_warn" }
+      { label: "Alihkan perhatian dua serigala", next: "z1_f2_dusk_distract" },
+      { label: "Langsung menerjang dari samping", next: "z1_f2_dusk_charge" },
+      { label: "Peringatkan sergapan di belakangnya!", next: "z1_f2_dusk_warn" }
     ] }
   ],
   "z1_f2_dusk_observe": [
@@ -397,9 +397,9 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Nata", portrait: "nata_normal", text: "Kami bertiga memang teman lama di dunia nyata, dan sudah sering main game bareng sejak dulu." },
     { type: "dialog", speaker: "Nata", portrait: "nata_sedih", text: "Tadinya kami semangat sekali mau menjelajahi Aeterna dari lantai pertama sampai puncak. Tapi siapa sangka... kenyataannya malah jadi seperti ini." },
     { type: "choice", options: [
-      { label: "Wajar kalau masih terasa berat", trust: [{ charId: "nata", delta: 2 }], next: "z1_f2_inn_sympathy" },
-      { label: "Lebih baik kita istirahat dulu", trust: [{ charId: "nata", delta: 1 }], next: "z1_f2_inn_divert" },
-      { label: "Jangan paksakan diri di luar sana", trust: [{ charId: "nata", delta: 1 }], next: "z1_f2_inn_advice" },
+      { label: "Wajar kalau masih terasa berat", next: "z1_f2_inn_sympathy" },
+      { label: "Lebih baik kita istirahat dulu", next: "z1_f2_inn_divert" },
+      { label: "Jangan paksakan diri di luar sana", next: "z1_f2_inn_advice" },
       { label: "Dunia ini tak menunggu kita siap", next: "z1_f2_inn_realist" }
     ] }
   ],
@@ -681,9 +681,9 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Shiori", portrait: "shiori_serius", text: "Waktu kau berteriak \"tahan setengah detik, lalu lompat ke kiri\", monster kedua itu masih tertutup semak dari sudut pandangmu." },
     { type: "dialog", speaker: "Shiori", portrait: "shiori_serius", text: "Bahkan aku yang berdiri tepat di depannya baru sadar itu lompatan tunda setelah hampir terlambat. Dari mana kau tahu jeda serangnya sepresisi itu?" },
     { type: "choice", options: [
-      { label: "Tubuhnya menegang sebelum melompat.", trust: [{ charId: "shiori", delta: 2 }], next: "z1_f3_forest_entry_opt1" },
+      { label: "Tubuhnya menegang sebelum melompat.", next: "z1_f3_forest_entry_opt1" },
       { label: "Cuma naluri, tidak ada yang istimewa.", next: "z1_f3_forest_entry_opt2" },
-      { label: "Kenapa kau masuk hutan ini sendirian?", trust: [{ charId: "shiori", delta: 1 }], next: "z1_f3_forest_entry_opt3" }
+      { label: "Kenapa kau masuk hutan ini sendirian?", next: "z1_f3_forest_entry_opt3" }
     ] }
   ],
   "z1_f3_forest_entry_opt1": [
@@ -744,9 +744,9 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Shiori", portrait: "shiori_serius", text: "Bukan cuma cepat, tapi rinciannya terlalu kebetulan. Pemain solo, merobohkan tiga Penjarah Padang tanpa tertipu jeda ayunannya." },
     { type: "dialog", speaker: "Shiori", portrait: "shiori_serius", text: "Mirip sekali dengan seseorang yang tadi siang menebak lompatan tunda Lendir Embun dari balik semak. Menurutmu bagaimana, Sora?" },
     { type: "choice", options: [
-      { label: "Rumor selalu dibesar-besarkan orang.", trust: [{ charId: "shiori", delta: 1 }], next: "z1_f3_village_arrive_opt1" },
+      { label: "Rumor selalu dibesar-besarkan orang.", next: "z1_f3_village_arrive_opt1" },
       { label: "Bukan urusanku siapa orang itu.", next: "z1_f3_village_arrive_opt2" },
-      { label: "Kau ikut percaya gosip seperti itu?", trust: [{ charId: "shiori", delta: 1 }], next: "z1_f3_village_arrive_opt3" }
+      { label: "Kau ikut percaya gosip seperti itu?", next: "z1_f3_village_arrive_opt3" }
     ] }
   ],
   "z1_f3_village_arrive_opt1": [
@@ -858,9 +858,9 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Shiori", portrait: "shiori_serius", text: "Anggap saja ini pertanyaan biasa. Andaikan benar ada seseorang yang tahu pola menara ini lebih dulu dari orang lain…" },
     { type: "dialog", speaker: "Shiori", portrait: "shiori_serius", text: "Menurutmu, apakah dia wajib turun dan menggendong semua pemain di bawah, atau cukup menjaga jalan naik tetap terbuka?" },
     { type: "choice", options: [
-      { label: "Membuka jalan ke atas itu yang utama.", trust: [{ charId: "shiori", delta: 2 }], next: "z1_f3_inn_talk_opt1" },
-      { label: "Semua orang harus belajar bertahan.", trust: [{ charId: "shiori", delta: 1 }], next: "z1_f3_inn_talk_opt2" },
-      { label: "Aku tak bisa memikul semua orang.", trust: [{ charId: "shiori", delta: 2 }], next: "z1_f3_inn_talk_opt3" }
+      { label: "Membuka jalan ke atas itu yang utama.", next: "z1_f3_inn_talk_opt1" },
+      { label: "Semua orang harus belajar bertahan.", next: "z1_f3_inn_talk_opt2" },
+      { label: "Aku tak bisa memikul semua orang.", next: "z1_f3_inn_talk_opt3" }
     ] }
   ],
   "z1_f3_inn_talk_opt1": [
@@ -953,9 +953,9 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Sora", portrait: "sora_terkejut", text: "…Kau sempat melihat itu sambil bertarung?" },
     { type: "dialog", speaker: "Shiori", portrait: "shiori_serius", text: "Cara kakimu bergeser setengah langkah sebelum memutus bahu lawan—terlalu terlatih, terlalu rapi. Itu jelas bukan kebetulan." },
     { type: "choice", options: [
-      { label: "Aku memang berlatih pedang sebelumnya.", trust: [{ charId: "shiori", delta: 2 }], next: "z1_f3_north_clear_opt1" },
+      { label: "Aku memang berlatih pedang sebelumnya.", next: "z1_f3_north_clear_opt1" },
       { label: "Yang penting jalurnya sudah terbuka.", next: "z1_f3_north_clear_opt2" },
-      { label: "Gerakan rapier-mu juga tidak amatir.", trust: [{ charId: "shiori", delta: 2 }], next: "z1_f3_north_clear_opt3" }
+      { label: "Gerakan rapier-mu juga tidak amatir.", next: "z1_f3_north_clear_opt3" }
     ] }
   ],
   "z1_f3_north_clear_opt1": [
@@ -1083,8 +1083,8 @@ window.AeternaStory.arc1 = {
     { type: "sfx", id: "telegraph" },
     { type: "dialog", speaker: "Kensei", portrait: "kensei_serius", text: "Dia ancang-ancang lagi. Bagaimana maumu ambil posisi?" },
     { type: "choice", options: [
-      { label: "Tahan depan, aku incar sampingnya", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f4_cliff_entry_flank" },
-      { label: "Aku ikuti aba-aba perisaimu saja", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f4_cliff_entry_sync" },
+      { label: "Tahan depan, aku incar sampingnya", next: "z1_f4_cliff_entry_flank" },
+      { label: "Aku ikuti aba-aba perisaimu saja", next: "z1_f4_cliff_entry_sync" },
       { label: "Biar aku pancing hantamannya dulu", next: "z1_f4_cliff_entry_bait" }
     ] }
   ],
@@ -1162,8 +1162,8 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Kensei", portrait: "kensei_serius", text: "Semakin tinggi lantai, semakin sedikit orang yang berani naik. Saat badan lelah dan jalan buntu, rumor selalu jadi tempat paling gampang untuk melampiaskan panik." },
     { type: "dialog", speaker: "Kensei", portrait: "kensei_normal", text: "Kau sendiri bagaimana? Di bawah juga sudah ramai soal kabar Beta Tester itu?" },
     { type: "choice", options: [
-      { label: "Rumor cuma bikin orang makin panik", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f4_village_arrival_calm" },
-      { label: "Wajar mereka kesal, lantai ini keras", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f4_village_arrival_empathy" },
+      { label: "Rumor cuma bikin orang makin panik", next: "z1_f4_village_arrival_calm" },
+      { label: "Wajar mereka kesal, lantai ini keras", next: "z1_f4_village_arrival_empathy" },
       { label: "Aku tidak peduli soal kabar angin", next: "z1_f4_village_arrival_aloof" }
     ] }
   ],
@@ -1264,8 +1264,8 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Kensei", portrait: "kensei_senyum", text: "Habisnya, mencurigai sesama pemain tidak membuat kita lebih dekat ke Lantai 100." },
     { type: "dialog", speaker: "Kensei", portrait: "kensei_normal", text: "Ngomong-ngomong, gerak langkahmu di tebing siang tadi terlalu rapi untuk orang yang baru tiga hari memegang pedang. Kenapa kau tetap memilih naik sendirian?" },
     { type: "choice", options: [
-      { label: "Jalan sendiri lebih gampang jaga ritme", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f4_inn_night_rhythm" },
-      { label: "Aku belum mau membebani orang lain", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f4_inn_night_burden" },
+      { label: "Jalan sendiri lebih gampang jaga ritme", next: "z1_f4_inn_night_rhythm" },
+      { label: "Aku belum mau membebani orang lain", next: "z1_f4_inn_night_burden" },
       { label: "Aku memang lebih cocok bergerak solo", next: "z1_f4_inn_night_solo" }
     ] }
   ],
@@ -1312,8 +1312,8 @@ window.AeternaStory.arc1 = {
     { type: "narasi", text: "Penjaga Batu Lonceng mengetukkan tameng batunya ke lantai reruntuhan. Dua Penjarah Padang di sisi pilar ikut menegakkan tombak mereka." },
     { type: "dialog", speaker: "Kensei", portrait: "kensei_serius", text: "Mereka mulai sadar ada gerakan di sini. Mau ambil pembagian seperti apa, Sora?" },
     { type: "choice", options: [
-      { label: "Kau tahan batu, aku sikat Penjarah", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f4_north_ruins_split" },
-      { label: "Pancing maju, kita habisi satu-satu", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f4_north_ruins_lure" },
+      { label: "Kau tahan batu, aku sikat Penjarah", next: "z1_f4_north_ruins_split" },
+      { label: "Pancing maju, kita habisi satu-satu", next: "z1_f4_north_ruins_lure" },
       { label: "Biar aku patahkan sisi Penjarah dulu", next: "z1_f4_north_ruins_rush" }
     ] }
   ],
@@ -1510,9 +1510,9 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Toma", portrait: "toma_serius", text: "Hei, jangan asal menuduh! Sora cuma orang yang fokus bertarung daripada panik di tempat!" },
     { type: "dialog", speaker: "Kensei", portrait: "kensei_serius", text: "Semua tenang dulu. Di depan kita ada gerbang yang belum pernah ditembus siapa pun. Sora, biar tidak ada ganjalan sebelum kita masuk, apa jawabanmu?" },
     { type: "choice", options: [
-      { label: "Fokus selamat, rumor urusan nanti.", trust: [{ charId: "kensei", delta: 1 }, { charId: "shiori", delta: 1 }], next: "z1_f5_gate_reunion_a" },
-      { label: "Aku cuma baca pola di depan mata.", trust: [{ charId: "shiori", delta: -1 }, { charId: "toma", delta: 1 }], next: "z1_f5_gate_reunion_b" },
-      { label: "Kalau ragu, jaga sisimu sendiri.", trust: [{ charId: "kensei", delta: -1 }], next: "z1_f5_gate_reunion_c" }
+      { label: "Fokus selamat, rumor urusan nanti.", next: "z1_f5_gate_reunion_a" },
+      { label: "Aku cuma baca pola di depan mata.", next: "z1_f5_gate_reunion_b" },
+      { label: "Kalau ragu, jaga sisimu sendiri.", next: "z1_f5_gate_reunion_c" }
     ] }
   ],
   "z1_f5_gate_reunion_a": [
@@ -1565,8 +1565,8 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Nata", portrait: "nata_serius", text: "Riku dan Mina sudah pegang potion cadangan di tangan. Kami siap bergerak mengikuti irama depan." },
     { type: "dialog", speaker: "Kensei", portrait: "kensei_serius", text: "Ingat, tidak ada penginapan di dalam sini. Jaga napas, hemat barang, dan jangan sampai ada yang tumbang. Sora, kau di ujung depan—bagaimana arahanmu sebelum kita masuk lorong utama?" },
     { type: "choice", options: [
-      { label: "Siap. Jaga jarak, jangan terpancing.", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f5_dungeon_enter_a" },
-      { label: "Jangan buang potion terlalu cepat.", trust: [{ charId: "shiori", delta: 1 }], next: "z1_f5_dungeon_enter_b" },
+      { label: "Siap. Jaga jarak, jangan terpancing.", next: "z1_f5_dungeon_enter_a" },
+      { label: "Jangan buang potion terlalu cepat.", next: "z1_f5_dungeon_enter_b" },
       { label: "Ayo cepat selesaikan tempat ini.", next: "z1_f5_dungeon_enter_c" }
     ] }
   ],
@@ -1610,9 +1610,9 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Goro", portrait: "goro_normal", text: "Iya, iya, cerewet betul. Aku cuma butuh celah sedetik." },
     { type: "dialog", speaker: "Kensei", portrait: "kensei_serius", text: "Sora, regu depan bergerak ikut komandomu. Penjaga ini cuma pembuka sebelum ruang bos—jangan habiskan semua tenaga di sini!" },
     { type: "choice", options: [
-      { label: "Tunggu dentangnya, baru potong!", trust: [{ charId: "shiori", delta: 1 }], next: "z1_f5_gatekeeper_a" },
-      { label: "Kunci perisainya, jangan kepung rapat!", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f5_gatekeeper_b" },
-      { label: "Maju sekarang, aku buka duluan!", trust: [{ charId: "toma", delta: 1 }], next: "z1_f5_gatekeeper_c" }
+      { label: "Tunggu dentangnya, baru potong!", next: "z1_f5_gatekeeper_a" },
+      { label: "Kunci perisainya, jangan kepung rapat!", next: "z1_f5_gatekeeper_b" },
+      { label: "Maju sekarang, aku buka duluan!", next: "z1_f5_gatekeeper_c" }
     ] }
   ],
   "z1_f5_gatekeeper_a": [
@@ -1684,9 +1684,9 @@ window.AeternaStory.arc1 = {
     { type: "dialog", speaker: "Goro", portrait: "goro_normal", text: "Tenang saja! Hei, pemain solo—jangan sampai kau kalah cepat denganku mengurus kepala besar di tengah itu!" },
     { type: "dialog", speaker: "Kensei", portrait: "kensei_serius", text: "Sora, regu inti ikut komandomu untuk menjatuhkan Raja Serigala Lembah. Kita habisi sekarang!" },
     { type: "choice", options: [
-      { label: "Jangan sampai kepungannya bocor!", trust: [{ charId: "kensei", delta: 1 }], next: "z1_f5_extra_boss_a" },
-      { label: "Serahkan kepalanya pada kami.", trust: [{ charId: "toma", delta: 1 }], next: "z1_f5_extra_boss_b" },
-      { label: "Tunggu jeda setelah terkamannya.", trust: [{ charId: "shiori", delta: 1 }], next: "z1_f5_extra_boss_c" }
+      { label: "Jangan sampai kepungannya bocor!", next: "z1_f5_extra_boss_a" },
+      { label: "Serahkan kepalanya pada kami.", next: "z1_f5_extra_boss_b" },
+      { label: "Tunggu jeda setelah terkamannya.", next: "z1_f5_extra_boss_c" }
     ] }
   ],
   "z1_f5_extra_boss_a": [
@@ -1771,9 +1771,9 @@ window.AeternaStory.arc1 = {
     { type: "narasi", text: "Tatapan tajam Shiori menembus lurus ke mataku, seolah sedang menyusun kepingan terakhir dari sebuah teka-teki." },
     { type: "dialog", speaker: "Shiori", portrait: "shiori_serius", text: "Katakan yang jujur padaku, Sora. Apa kau sudah pernah melihat isi lantai-lantai ini... sebelum tanggal 6 November?" },
     { type: "choice", options: [
-      { label: "Anggap saja aku cepat belajar pola.", trust: [{ charId: "shiori", delta: 1 }], next: "z1_f5_aftermath_a" },
+      { label: "Anggap saja aku cepat belajar pola.", next: "z1_f5_aftermath_a" },
       { label: "Semua orang punya masa lalu sendiri.", next: "z1_f5_aftermath_b" },
-      { label: "Yang penting tidak ada yang mati.", trust: [{ charId: "shiori", delta: 1 }], next: "z1_f5_aftermath_c" }
+      { label: "Yang penting tidak ada yang mati.", next: "z1_f5_aftermath_c" }
     ] }
   ],
   "z1_f5_aftermath_a": [

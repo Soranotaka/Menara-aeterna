@@ -346,8 +346,6 @@
       if (charId === "sora") {
         charObj.stance = "BALANCED";
         charObj.leftHand = "FREE_HAND";
-      } else {
-        charObj.trust = 1;
       }
 
       roster[charId] = charObj;
@@ -397,7 +395,6 @@
         exploredMaps: {},
         population: 10000,
         coins: 150,
-        stress: 0,
         activeArc: "arc1",
         activeParty: ["sora"],
         partyContext: null,
@@ -727,8 +724,6 @@
         exploredMaps: normalizeExploredMaps(rw.exploredMaps),
         population: Number.isFinite(Number(rw.population)) ? Math.max(0, Math.floor(Number(rw.population))) : 10000,
         coins: Math.max(0, Math.floor(Number(rw.coins) || 0)),
-        // Stress dibekukan di v3.6: save apa pun dengan stress > 0 direset ke 0.
-        stress: 0,
         activeArc: typeof rw.activeArc === "string" && rw.activeArc ? rw.activeArc : "arc1",
         activeParty: Array.isArray(rw.activeParty) ? rw.activeParty.slice() : ["sora"],
         partyContext: PARTY_CONTEXTS.includes(rw.partyContext) ? rw.partyContext : null,
@@ -793,7 +788,7 @@
     base.flags.PERMADEATH_ANNOUNCED = Boolean(base.flags.PERMADEATH_ANNOUNCED);
     base.flags.GUILD_ACCESS = Boolean(base.flags.GUILD_ACCESS);
 
-    // Pastikan seluruh karakter roster ada dan lengkap (skin bawaan 1, companion punya trust).
+    // Pastikan seluruh karakter roster ada dan lengkap (skin bawaan 1).
     const freshRoster = buildFreshRoster();
     Object.keys(D.ROSTER_TEMPLATES).forEach((cid) => {
       const savedChar = raw.roster[cid];
@@ -805,13 +800,15 @@
         });
         const skin = Math.floor(Number(c.skin));
         c.skin = Number.isFinite(skin) && skin >= 1 ? skin : 1;
-        if (cid !== "sora") c.trust = Math.max(0, Number.isFinite(Number(c.trust)) ? Number(c.trust) : 1);
+        delete c.trust;
         base.roster[cid] = c;
       } else {
         base.roster[cid] = freshRoster[cid];
       }
     });
     base.roster.sora.name = "Sora";
+    // D157: Stress dan Trust sudah tidak ada. Isian di save lama dibuang tanpa pesan.
+    delete base.world.stress;
 
     // v3.8 (D46): di Zona 1 companion tidak pernah gugur permanen. Companion alive:false dari save lama
     // dengan world.zone = 1 dihidupkan lagi dengan HP 1.
@@ -1057,7 +1054,7 @@
     if (raw.world === undefined) return missing("world");
     if (!isPlainObject(raw.world)) return wrongType("world bukan objek");
     const w = raw.world;
-    const wErr = badNum(w, ["day", "zone", "floor", "highestFloor", "coins", "population", "stress"], "world") ||
+    const wErr = badNum(w, ["day", "zone", "floor", "highestFloor", "coins", "population"], "world") ||
       badArr(w, ["warps", "activeParty", "unlockedMiniDungeons", "clearedDungeons", "revealedObjects"], "world");
     if (wErr) return wrongType(wErr);
     if (w.exploredMaps !== undefined && w.exploredMaps !== null && !isPlainObject(w.exploredMaps)) {
@@ -1205,7 +1202,7 @@
   function sumOwnPassiveMods(D, charId, charObj) {
     const p = {
       atkPct: 0, defPct: 0, maxHpPct: 0, spd: 0, crit: 0, eva: 0, res: 0, ins: 0,
-      ignoreDefPct: 0, bluntDmgPct: 0, dotDmgReducePct: 0, stressReducePct: 0,
+      ignoreDefPct: 0, bluntDmgPct: 0, dotDmgReducePct: 0,
       windowMs: 0, ripostePct: 0, feintSlowPct: 0, reflectPct: 0
     };
     forEachOwnPassiveEffect(D, charId, charObj, (e, lv) => {
@@ -1221,7 +1218,6 @@
         p.ignoreDefPct += passiveLvValue(e, "ignoreDefPct", lv);
         p.bluntDmgPct += passiveLvValue(e, "bluntDmgPct", lv);
         p.dotDmgReducePct += passiveLvValue(e, "dotDmgReducePct", lv);
-        p.stressReducePct += passiveLvGateValue(e, "stressReducePct", lv);
       } else if (e.tag === "PARRY_MOD") {
         p.windowMs += passiveLvValue(e, "windowMs", lv);
         p.ripostePct += passiveLvValue(e, "ripostePowerPct", lv);
@@ -1334,7 +1330,6 @@
     let startFpBonus = 0;
     let coinDropPct = 0;
     let dotDmgReducePct = 0;
-    let stressReducePct = 0;
     let detectTrap = false;
     let detectSecret = false;
     let preBattleRationPct = 0;
@@ -1390,7 +1385,6 @@
     ignoreDefPct += pas.ignoreDefPct;
     bluntDmgBonusPct += pas.bluntDmgPct;
     dotDmgReducePct += pas.dotDmgReducePct;
-    stressReducePct += pas.stressReducePct;
     parryWindowBonus += pas.windowMs;
     riposteBonusPct += pas.ripostePct;
     feintSlowPct += pas.feintSlowPct;
@@ -1497,7 +1491,6 @@
       startFpBonus,
       coinDropMult: 1 + coinDropPct / 100,
       dotDmgMult: Math.max(0.2, 1 - dotDmgReducePct / 100),
-      stressGainMult: Math.max(0.5, 1 - stressReducePct / 100),
       detectTrap,
       detectSecret,
       preBattleRationPct,
@@ -4030,9 +4023,6 @@
         }
         granted.sp = r.sp;
       }
-      if (r.trust && def.charId && st.roster[def.charId]) {
-        st.roster[def.charId].trust = (st.roster[def.charId].trust || 1) + r.trust;
-      }
       if (r.setFlag) {
         if (typeof r.setFlag === "string") {
           setFlag(r.setFlag, true);
@@ -4338,8 +4328,8 @@
   }
 
   // Penginapan (kota atau desa, P0 v3.6 Bab 9.2): bayar TOWN_SERVICES.inn.cost (Zona 1: 35), lalu HP/FP penuh
-  // roster hidup, ailment hilang, companion KO pulih (Mode Standar saja). TIDAK mengubah hari dan TIDAK
-  // mengubah Stress. Koin kurang = ditolak tanpa perubahan apa pun.
+  // roster hidup, ailment hilang, companion KO pulih (Mode Standar saja). TIDAK mengubah hari.
+  // Koin kurang = ditolak tanpa perubahan apa pun.
   function restAtTown() {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -4575,11 +4565,6 @@
     save();
     refreshHUD();
     return { ok: true, charId };
-  }
-
-  // Stress dibekukan (P0 v3.6): Stress selalu 0 di Zona 1. Tidak mengubah apa pun.
-  function adjustStress() {
-    return { ok: true, frozen: true };
   }
 
   // Run Mode Aeterna berakhir: save dihapus dan state dikosongkan agar tidak ada jalur yang menulis lagi.
@@ -5593,17 +5578,6 @@
     return { ok: true };
   }
 
-  // Kepercayaan companion (naskah cerita). Tidak pernah di bawah 0.
-  function adjustTrust(charId, delta) {
-    const st = ensureState();
-    if (!st) return noActiveRun();
-    const c = st.roster[charId];
-    if (!c || charId === "sora") return { ok: false, message: "Companion tidak dikenal." };
-    c.trust = Math.max(0, (Number(c.trust) || 0) + (Number(delta) || 0));
-    save();
-    return { ok: true, charId, trust: c.trust };
-  }
-
   function setActiveArc(arcId) {
     const st = ensureState();
     if (!st) return noActiveRun();
@@ -5764,7 +5738,6 @@
     isCompanionPermadeathActive,
     markCompanionFallen,
     undoCompanionFallen,
-    adjustStress,
     applyBattleResult,
     mergeBattleSummaries,
     mergeLevelUps,
@@ -5784,7 +5757,6 @@
     markDungeonCleared,
     setLocation,
     syncBattleVitals,
-    adjustTrust,
     setActiveArc,
     setAutoTiming,
     resetParty,

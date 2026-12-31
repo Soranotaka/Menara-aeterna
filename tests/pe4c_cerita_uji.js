@@ -87,7 +87,7 @@ function installHarness() {
     ],
     defeat_soft: [{ type: "battle", encounter: enc, nextLose: "soft_after" }],
     soft_after: [{ type: "setFlag", key: "T4C_SOFT_AFTER", val: true }],
-    stress: [{ type: "choice", options: [{ label: "A", stress: 5 }] }, { type: "setFlag", key: "T4C_STRESS_OK", val: true }]
+    stress: [{ type: "choice", options: [{ label: "A", stress: 5, trust: [{ charId: "toma", delta: 1 }] }] }, { type: "setFlag", key: "T4C_STRESS_OK", val: true }]
   };
   H.useTriggers = function (list) {
     AeternaStory.triggers.length = 0;
@@ -480,7 +480,7 @@ function installHarness() {
     await new Promise((ok) => setTimeout(ok, 100));
     return { n: r.n, flag: !!Sistem.state.flags.T4C_STRESS_OK, portraitRun: __portraitRun.n };
   });
-  check("Isian stress di naskah diabaikan tanpa galat; onComplete 1×", t8.n === 1 && t8.flag && t8.portraitRun === 1, t8);
+  check("Isian stress dan trust di naskah lama diabaikan tanpa galat; onComplete 1×", t8.n === 1 && t8.flag && t8.portraitRun === 1, t8);
 
   // ---------------------------------------------------------------- 9. Tombol uji & galat konsol
   check("Nol galat konsol sepanjang uji", consoleErrors.length === 0, consoleErrors);

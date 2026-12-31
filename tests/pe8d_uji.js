@@ -22,6 +22,9 @@ const { chromium } = require("playwright");
 
 const ROOT = path.resolve(__dirname, "..");
 const SNAP = JSON.parse(fs.readFileSync(path.join(__dirname, "pe8d_snapshot_sebelum.json"), "utf8"));
+// AR-4: stressGainMult (kolom terakhir snapshot) sudah dihapus dari game; kolom lain tetap dibandingkan persis.
+if (SNAP.fields.pop() !== "stressGainMult") throw new Error("kolom terakhir snapshot bukan stressGainMult");
+Object.keys(SNAP.derived).forEach((k) => { SNAP.derived[k] = SNAP.derived[k].split(" ").slice(0, SNAP.fields.length).join(" "); });
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".webp": "image/webp", ".ogg": "audio/ogg", ".mp3": "audio/mpeg" };
 

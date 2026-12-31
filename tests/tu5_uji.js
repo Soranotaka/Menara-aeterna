@@ -165,9 +165,9 @@ function partD1() {
   check("Semua sfx, bgm, bg, potret, dan arena ada berkasnya", !lost.length, [...new Set(lost)]);
 
   const choices = cmds.filter(([, c]) => c.type === "choice");
-  check("Pilihan: 2-4 opsi, label maksimal 40 karakter, trust selalu daftar, opsi hanya label/trust/next",
+  check("Pilihan: 2-4 opsi, label maksimal 40 karakter, tanpa trust (D157), opsi hanya label/next",
     choices.every(([, c]) => c.options.length >= 2 && c.options.length <= 4 && c.options.every((o) => o.label.length <= 40 && o.next &&
-      (!o.trust || (Array.isArray(o.trust) && o.trust.every((t) => t.charId && Number.isFinite(t.delta)))) && Object.keys(o).every((x) => ["label", "trust", "next"].includes(x)))),
+      Object.keys(o).every((x) => ["label", "next"].includes(x)))),
     choices.filter(([, c]) => c.options.some((o) => o.label.length > 40)));
 
   const battles = cmds.filter(([, c]) => c.type === "battle");
