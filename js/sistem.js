@@ -548,7 +548,6 @@
    * per baris dari kiri atas (petak tepi boleh tidak penuh); petak n = bit (n mod 8, dari bit terkecil) byte ke
    * floor(n / 8). */
   const EXPLORE_PATCH = 4;     // sel per sisi petak
-  const GENERATED_FLOOR = 48;  // sisi peta lantai hasil generator Roaming (lantai tanpa AeternaMaps)
   const MAX_FLOOR_SIDE = 96;   // batas sisi peta lantai; sama dengan MAX_FLOOR_SIDE di roaming.js
   const EXPLORED_CODE = /^[A-Za-z0-9+/]{1,96}={0,2}$/; // 96x96 sel = 576 petak = 72 byte = 96 huruf
 
@@ -556,12 +555,17 @@
     return /^floor_\d+$/.test(String(id || "")) && isOfficialMapId(id);
   }
 
-  // Jumlah petak peta lantai, dari ukuran peta yang sekarang.
-  function explorePatchCount(mapId) {
+  // Data peta di AeternaMaps. null = peta itu belum dibuat (aksesnya diblokir, P0 Bab 8.3).
+  function getMapSource(mapId) {
     const maps = global.AeternaMaps;
-    const src = maps && Object.prototype.hasOwnProperty.call(maps, mapId) ? maps[mapId] : null;
+    return maps && Object.prototype.hasOwnProperty.call(maps, mapId) && isPlainObject(maps[mapId]) ? maps[mapId] : null;
+  }
+
+  // Jumlah petak peta lantai, dari ukuran peta yang sekarang. Peta yang belum dibuat = 0.
+  function explorePatchCount(mapId) {
+    const src = getMapSource(mapId);
     const size = (v) => Math.ceil(clamp(Math.floor(Number(v)) || 1, 1, MAX_FLOOR_SIDE) / EXPLORE_PATCH);
-    return src ? size(src.w) * size(src.h) : size(GENERATED_FLOOR) * size(GENERATED_FLOOR);
+    return src ? size(src.w) * size(src.h) : 0;
   }
 
   // Isi save: hanya teks base64 milik peta lantai. Kecocokan panjang diperiksa saat dibaca (readExploredBytes).
@@ -2203,29 +2207,14 @@
     return Math.max(0, status.medMax - status.medUsed);
   }
 
-  // Sementara, hilang di PE-9: Roaming lama memanggil autoRefillPouch() tanpa konteks dari Desa Singgah
-  // (petak aman di peta FLOOR) dan Safe Alcove. Panggilan saat peta Roaming sedang berjalan (tidak dijeda
-  // menu/adegan/tempur) dianggap berasal dari salah satunya. Hanya membaca Roaming.getState().
-  function isLegacyRoamingSafeCall() {
-    try {
-      const R = global.Roaming;
-      if (!R || typeof R.getState !== "function") return false;
-      const rs = R.getState();
-      return Boolean(rs && rs.active && !rs.paused);
-    } catch (_) {
-      return false;
-    }
-  }
-
   // Zona aman (Bab 11): locationType TOWN/VILLAGE, atau Safe Spot yang checkpoint-nya aktif di peta tempat
-  // pemain berada (checkpoint.mapId === position.mapId). Ditambah jalur sementara Roaming lama (lihat atas).
+  // pemain berada (checkpoint.mapId === position.mapId).
   function isSafeZone() {
     const st = ensureState();
     if (!st) return false;
     const w = st.world;
     if (SAFE_LOCATION_TYPES.includes(w.locationType)) return true;
-    if (w.checkpoint && w.position && w.checkpoint.mapId && w.checkpoint.mapId === w.position.mapId) return true;
-    return isLegacyRoamingSafeCall();
+    return Boolean(w.checkpoint && w.position && w.checkpoint.mapId && w.checkpoint.mapId === w.position.mapId);
   }
 
   function rejectOutsideSafeZone(what) {
@@ -5249,6 +5238,7 @@
   }
 
   // Daftar tujuan warp dari world.warps: [{ floor, mapId, name }], urut lantai. Hanya membaca.
+  // Kota atau desa yang petanya belum dibuat tidak muncul (catatannya di world.warps tetap).
   function getWarpList() {
     const st = ensureState();
     if (!st || !Array.isArray(st.world.warps)) return [];
@@ -5259,7 +5249,8 @@
       .map((f) => {
         const info = getSafeMapInfo(f);
         return { floor: f, mapId: info.mapId, name: info.name };
-      });
+      })
+      .filter((dest) => getMapSource(dest.mapId));
   }
 
   /* --------------------------------------------------------------------------
@@ -5339,8 +5330,7 @@
     let m;
     if (id) {
       if (/^test_/.test(id)) {
-        const maps = global.AeternaMaps;
-        const src = maps && isPlainObject(maps[id]) ? maps[id] : null;
+        const src = getMapSource(id);
         const floor = toInt(src && src.floor, toInt(w.floor, 1, 1, 100), 1, 100);
         const type = src && MAP_TYPES.includes(src.mapType) ? src.mapType : (MAP_TYPES.includes(w.locationType) ? w.locationType : "FLOOR");
         return { mapType: type, floor, zone: D.helpers.clampZone((src && src.zone) || w.zone || D.helpers.floorToZone(floor)), mapId: id };
@@ -5381,8 +5371,7 @@
 
   // Nama titik muncul pertama yang ada di peta mapId (AeternaMaps); tidak ada = "default".
   function pickMapSpawn(mapId, names) {
-    const maps = global.AeternaMaps;
-    const src = maps && isPlainObject(maps[mapId]) ? maps[mapId] : null;
+    const src = getMapSource(mapId);
     const spawns = src && isPlainObject(src.spawns) ? src.spawns : {};
     for (let i = 0; i < names.length; i++) {
       if (isPlainObject(spawns[names[i]])) return names[i];

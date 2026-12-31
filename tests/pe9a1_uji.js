@@ -93,7 +93,10 @@ function installTools() {
       bgm: "explore", light: "DAY"
     }, more || {});
   };
-  P.unmap = () => Object.keys(AeternaMaps).filter((k) => !/^(test_|LEGEND)/.test(k)).forEach((k) => delete AeternaMaps[k]);
+  // Kembalikan peta asli (peta tiruan dibuang).
+  const ORIG = Object.assign({}, AeternaMaps);
+  P.unmap = () => { Object.keys(AeternaMaps).filter((k) => !/^(test_|LEGEND)/.test(k)).forEach((k) => delete AeternaMaps[k]); Object.assign(AeternaMaps, ORIG); };
+  P.portal = () => Roaming.getMapInfo().objects.find((o) => o.type === "PORTAL_EXIT").id;
   P.flags = (o) => Object.keys(o).forEach((k) => Sistem.setFlag(k, o[k]));
   P.ins = (n) => { Sistem.state.roster.sora.stats.ins = n; };
 }
@@ -116,17 +119,18 @@ function installTools() {
   console.log("A. Sambungan peta");
   const a0 = await ev(async () => {
     const P = __p, out = {};
-    const type = () => { const s = Roaming.getState(); return s.engine + "|" + s.mapType + "|" + s.floor; };
-    P.fresh(); P.unmap();
-    await P.go({ mapId: "town_z1", spawn: "default" }); await P.use("obj_tgate_1"); out.town = type();
-    await P.use("stairs_up"); out.f2 = type(); out.f2hi = Sistem.state.world.highestFloor;
-    await P.go({ mapId: "village_2", spawn: "default" }); await P.use("obj_vexit_2"); out.vexit = type();
-    await P.go({ mapType: "FLOOR", floor: 4, zone: 1 }); Sistem.state.world.partyContext = "DUNGEON"; await P.use("stairs_up"); out.f5 = type();
-    await P.go({ mapType: "FLOOR", floor: 9, zone: 1 }); Sistem.state.world.partyContext = "DUNGEON"; await P.use("stairs_up"); out.f10 = type();
-    return out;
+    // Peta tujuan belum dibuat: akses diblokir sebelum apa pun berubah (D158).
+    P.fresh(); Object.keys(AeternaMaps).filter((k) => /^floor_|^dungeon_|^labyrinth_/.test(k)).forEach((k) => delete AeternaMaps[k]);
+    const tryUse = async (id) => { const s0 = JSON.stringify(Sistem.state), m0 = Roaming.getState().mapId; P.labels.length = 0; Roaming._test.useObject(id); await new Promise((r) => setTimeout(r, 400));
+      return [JSON.stringify(Sistem.state) === s0, Roaming.getState().mapId === m0, Roaming.getState().hold]; };
+    await P.go({ mapId: "town_z1", spawn: "default" }); out.town = await tryUse("obj_tgate_1");
+    await P.go({ mapId: "village_2", spawn: "default" }); out.vexit = await tryUse("obj_vexit_2");
+    P.map("floor_4", "FLOOR", 4, [{ id: "up", type: "STAIRS_NEXT", col: 8, row: 2 }]); await P.go({ mapId: "floor_4" }); out.f5 = await tryUse("up");
+    P.map("floor_5", "FLOOR", 5, [{ id: "g", type: "DUNGEON_GATE", col: 8, row: 2 }]); await P.go({ mapId: "floor_5" }); out.d5 = await tryUse("g");
+    P.map("floor_9", "FLOOR", 9, [{ id: "up", type: "STAIRS_NEXT", col: 8, row: 2 }]); await P.go({ mapId: "floor_9" }); out.f10 = await tryUse("up");
+    P.unmap(); return out;
   });
-  check("Tanpa peta floor_: gerbang kota, tangga, dan pintu desa tetap memakai generator lama", a0.town === "LEGACY|FLOOR|1" && a0.f2 === "LEGACY|FLOOR|2" && a0.vexit === "LEGACY|FLOOR|2" && a0.f2hi === 2, a0);
-  check("Tanpa peta floor_5: tangga Lantai 4 tetap ke Dungeon L5; Lantai 9 tetap ke Labirin", a0.f5 === "LEGACY|DUNGEON_L5|5" && a0.f10 === "LEGACY|LABYRINTH|10", a0);
+  check("Peta tujuan tidak ada: gerbang kota, pintu desa, tangga, gerbang Dungeon L5, dan tangga Labirin tidak memindahkan; state sama, kendali bebas", Object.values(a0).length === 5 && Object.values(a0).every((x) => J(x) === "[true,true,false]"), a0);
 
   const a1 = await ev(async () => {
     const P = __p, out = {}, pos = () => { const p = Sistem.state.world.position; return p && [p.mapId, p.col, p.row].join("|"); };
@@ -148,8 +152,8 @@ function installTools() {
     await P.use("down"); out.toTown = Roaming.getState().mapId; const g = Roaming.getMapInfo().spawns.from_floor, p = Roaming.getPosition(); out.fromFloor = p.col === g.c && p.row === g.r;
     await P.go({ mapId: "floor_3", spawn: "default" }); await P.use("vg"); const v = Roaming.getMapInfo().spawns.from_village, vp = Roaming.getPosition();
     out.village = [Roaming.getState().mapId, vp.col === v.c && vp.row === v.r]; await P.use("obj_vexit_3"); out.vback = P.at();
-    await P.go({ mapType: "DUNGEON_L5", floor: 5 }); await P.use("dungeon_exit"); out.dungeon = P.at();
-    await P.go({ mapType: "MINI_DUNGEON", floor: 3, mapId: "md_z1_1" }); await P.use("dungeon_exit"); out.md = P.at();
+    await P.go({ mapType: "DUNGEON_L5", floor: 5 }); await P.use(P.portal()); out.dungeon = P.at();
+    await P.go({ mapType: "MINI_DUNGEON", floor: 3, mapId: "md_z1_1" }); await P.use(P.portal()); out.md = P.at();
     await P.go({ mapType: "FLOOR", floor: 7, zone: 1 }); out.implied = P.at();
     await P.go({ mapId: "floor_5" }); Sistem.setPlayerPosition({ mapType: "FLOOR", floor: 5, zone: 1, mapId: "floor_5", col: 9, row: 9, dir: "UP" });
     const rp = Sistem.getResumePoint(); await P.go({ floor: rp.floor, zone: rp.zone, mapType: rp.mapType, customMapId: rp.customMapId, spawn: rp.spawn }); out.resume = P.at();
@@ -175,8 +179,7 @@ function installTools() {
       { id: "c2", type: "CHEST", col: 5, row: 12, rarity: "COMMON" },
       { id: "m1", type: "MATERIAL", col: 7, row: 12, materialId: "mat_z1_l", qty: 4 },
       { id: "m2", type: "MATERIAL", col: 9, row: 12, tier: "e" },
-      { id: "md", type: "MD_GATE", col: 11, row: 12, mdId: "md_z1_1" },
-      { id: "old", type: "MINI_DUNGEON_GATE", col: 13, row: 12, mdId: "md_z1_1" }
+      { id: "md", type: "MD_GATE", col: 11, row: 12, mdId: "md_z1_1" }
     ], { npcs: [{ id: "n1", col: 3, row: 9, name: "Warga", talk: ["Baris satu.", "Baris dua."] }, { id: "n2", col: 5, row: 9, name: "Lain", fallbackText: "Cadangan." }] });
     await P.go({ mapId: "floor_3" });
     st().inventory.bag.potion = 9; const c0 = st().world.coins;
@@ -188,11 +191,10 @@ function installTools() {
     const m = Object.assign({}, st().inventory.materials); P.clear(); await P.use("m1");
     out.mat = [st().inventory.materials.mat_z1_l - m.mat_z1_l, P.obj("m1").visible, P.obj("m1").solid];
     await P.use("m2"); out.matOld = [st().inventory.materials.mat_z1_e - m.mat_z1_e, Object.keys(st().inventory.materials).filter((k) => /_\d+$/.test(k))];
-    out.mdHidden = [P.obj("md"), P.obj("old")].map((o) => [o.visible, o.solid]);
+    out.mdHidden = [P.obj("md")].map((o) => [o.visible, o.solid]);
     Sistem.devUnlockMiniDungeon("md_z1_1"); await P.go({ mapId: "floor_3" });
-    out.mdShown = [P.obj("md"), P.obj("old")].map((o) => [o.visible, o.solid]);
+    out.mdShown = [P.obj("md")].map((o) => [o.visible, o.solid]);
     P.clear(); await P.use("md"); out.md = [Roaming.getState().mapId, st().world.activeParty.join(), P.events[0].type + ":" + P.events[0].objectId];
-    await P.go({ mapId: "floor_3" }); await P.use("old"); out.old = Roaming.getState().mapId;
     // talk
     await P.go({ mapId: "floor_3", spawn: { col: 3, row: 10 } }); await P.step("UP"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); out.talk = await P.balloon(); await P.free();
     P.played = "TALK_NPC"; P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); out.talkScene = await P.balloon(); await P.free(); P.played = null;
@@ -206,8 +208,8 @@ function installTools() {
   check("CHEST lama tanpa loot tetap seperti sebelumnya (45 koin + 1 potion)", J(b1.oldChest) === J([45, 3]), b1.oldChest);
   check("MATERIAL materialId + qty; titik habis hilang dan tidak solid", J(b1.mat) === J([4, false, false]), b1.mat);
   check("MATERIAL tanpa materialId di peta bertingkat: tingkat dari data, tidak ada ID salah", b1.matOld[0] === 1 && !b1.matOld[1].length, b1.matOld);
-  check("MD_GATE dan MINI_DUNGEON_GATE belum terlihat: tidak tampil, tidak solid; terbuka: tampil, solid", J(b1.mdHidden) === "[[false,false],[false,false]]" && J(b1.mdShown) === "[[true,true],[true,true]]", b1);
-  check("MD_GATE: OBJECT_USED, lalu masuk md_z1_1 solo; nama lama tetap jalan", J(b1.md) === J(["md_z1_1", "sora", "OBJECT_USED:md"]) && b1.old === "md_z1_1", b1);
+  check("MD_GATE belum terlihat: tidak tampil, tidak solid; terbuka: tampil, solid", J(b1.mdHidden) === "[[false,false]]" && J(b1.mdShown) === "[[true,true]]", b1);
+  check("MD_GATE: OBJECT_USED, lalu masuk md_z1_1 solo", J(b1.md) === J(["md_z1_1", "sora", "OBJECT_USED:md"]), b1);
   check("NPC talk tampil bila tanpa adegan, diam bila ada adegan; fallbackText lama tetap", J(b1.talk) === J(["Warga: Baris satu.", "Warga: Baris dua."]) && !b1.talkScene.length && J(b1.talkOld) === J(["Lain: Cadangan."]), b1);
   check("STAIRS_DOWN di luar zona lantai tidak memindahkan pemain", b1.downLab === "labyrinth_l10", b1.downLab);
 
@@ -231,23 +233,6 @@ function installTools() {
   check("Batal atau lembar ditutup: tetap di sel sebelumnya, tanpa event, jebakan masih aktif", J(b2.no) === J(["floor_3|3|11", 0, 0, false]) && J(b2.closed) === J(["floor_3|3|11", 0]), b2);
   check("Ya: melangkah, OBJECT_USED sekali, dua gelombang, tercatat selesai", J(b2.yes) === J(["floor_3|3|10", ["OBJECT_USED:t1"], true, false]), b2.yes);
   check("TRAP visible tanpa confirmText: langsung terpicu seperti sebelumnya", J(b2.plain) === J([null, "floor_3|6|10"]), b2.plain);
-
-  // ------------------------------------------------------------------ C
-  console.log("C. Kumpulan monster per lantai");
-  const c1 = await ev(async () => {
-    const P = __p, out = {}; P.fresh(); P.unmap();
-    const sample = () => { const sp = {}, lv = {}; let elite = 0, n = 0; for (let i = 0; i < 600; i++) Roaming._test.buildEncounter().enemies.forEach((e) => { n++; sp[e.speciesId] = 1; if (e.tier === "ELITE") elite++; lv[(e.tier || "MOB") + e.level] = 1; }); return { sp: Object.keys(sp).sort().join(), elite: elite > 0, lv: Object.keys(lv).sort().join() }; };
-    for (const f of [1, 2, 3, 7]) { await P.go({ mapType: "FLOOR", floor: f, zone: 1 }); out["l" + f] = sample(); }
-    P.map("floor_1", "FLOOR", 1, []); await P.go({ mapId: "floor_1" }); out.t1 = sample(); P.unmap();
-    await P.go({ mapType: "MINI_DUNGEON", floor: 3, mapId: "md_z1_1" }); out.md = sample();
-    await P.go({ mapType: "MINI_DUNGEON", floor: 7, mapId: "md_z1_2" }); out.md2 = sample();
-    return out;
-  });
-  const ALL = "mon_z1_raider,mon_z1_sentinel,mon_z1_slime,mon_z1_wolf";
-  check("Lantai 1 (peta lama dan bertingkat): hanya serigala, tanpa ELITE, level 1", [c1.l1, c1.t1].every((x) => x.sp === "mon_z1_wolf" && !x.elite && x.lv === "MOB1"), c1);
-  check("Lantai 2: serigala, penjarah, lendir; ELITE ada (level +1)", c1.l2.sp === "mon_z1_raider,mon_z1_slime,mon_z1_wolf" && c1.l2.elite && c1.l2.lv === "ELITE3,MOB2", c1.l2);
-  check("Lantai 3 ke atas dan mini dungeon tanpa aturan sendiri (md_z1_2): keempat spesies", c1.l3.sp === ALL && c1.l7.sp === ALL && c1.md2.sp === ALL && c1.l3.elite, c1);
-  check("md_z1_1 (PE-9a-2): hanya serigala dan penjarah, ELITE ada", c1.md.sp === "mon_z1_raider,mon_z1_wolf" && c1.md.elite, c1.md);
 
   // ------------------------------------------------------------------ D
   console.log("D. Rahasia peta");
@@ -338,11 +323,6 @@ function installTools() {
     P.fresh(); P.ins(5); await P.go({ mapId: "floor_7", spawn: { col: 10, row: 8 } }); P.clear(); P.tap(14, 8); await P.wait(() => P.encs.length === 1, "jebakan tersembunyi dilewati"); await P.free(); out.tapHidden = P.at();
     // showFlag: rahasia yang belum ada di peta tidak ditemukan.
     P.fresh(); P.ins(30); AeternaMaps.floor_7.objects[1].showFlag = "UJI_ADA"; await P.go({ mapId: "floor_7", spawn: { col: 10, row: 8 } }); out.flag = [n(), Sistem.state.world.revealedObjects.length];
-    // Mesin lama Lantai 7: gerbang md_z1_2 juga tertutup batu; dekat saja tidak cukup, harus diperiksa.
-    const legacy = async (ins) => { P.unmap(); P.fresh(); P.ins(ins); await P.go({ mapType: "FLOOR", floor: 7, zone: 1 }); const g = P.obj("gate_md"); await P.go({ mapType: "FLOOR", floor: 7, zone: 1, spawn: { col: g.c, row: g.r + 1 } });
-      const r = [P.obj("gate_md").state.cover, n()]; Roaming._test.useObject("gate_md"); await new Promise((ok) => setTimeout(ok, 40)); r.push((await P.balloon()).length); await P.free(); r.push(P.obj("gate_md").state.cover); return r; };
-    out.leg13 = await legacy(13); out.leg14 = await legacy(14); await P.use("gate_md"); out.legIn = Roaming.getState().mapId;
-    await P.go({ mapType: "FLOOR", floor: 3, zone: 1 }); out.leg3 = P.obj("gate_md").visible;
     return out;
   });
   check("MD_GATE HIDDEN: tidak muncul sendiri walau Insight tinggi dan tepat di depannya, tanpa toast, tetap batu solid", J(d2.gate) === J(["floor_7|10|14", true, true, 0, 0]), d2.gate);
@@ -354,7 +334,6 @@ function installTools() {
   check("Ketuk untuk jalan: memutari jebakan yang tampil, kecuali selnya yang diketuk", d2.tapEnc === 0 && !d2.tap.includes("floor_7|12|8") && d2.tap[d2.tap.length - 1] === "floor_7|14|8" && d2.tapOn, d2);
   check("Ketuk untuk jalan tidak membocorkan jebakan yang belum ditemukan", d2.tapHidden === "floor_7|12|8", d2.tapHidden);
   check("Rahasia yang tertutup showFlag tidak ditemukan", J(d2.flag) === "[0,0]", d2.flag);
-  check("Mesin lama: gerbang Lantai 7 tertutup batu, terbuka hanya bila diperiksa dengan Insight 14; gerbang Lantai 3 tertutup sampai questnya ada", J(d2.leg13) === "[true,0,1,true]" && J(d2.leg14) === "[true,0,1,false]" && d2.legIn === "md_z1_2" && !d2.leg3, d2);
 
   const src = ["data_master", "sistem", "roaming", "ui", "cerita_engine", "peta_z1"].map((f) => fs.readFileSync(path.join(ROOT, "js", f + ".js"), "utf8")).join("\n");
   check("Teks lama soal Insight dan rahasia serta detectNearSecret sudah hilang", !/Insight tinggi (mendeteksi|membantumu)|Rahasia Terdeteksi|detectNearSecret/.test(src));
@@ -366,8 +345,10 @@ function installTools() {
     const vis = async (m) => { await P.go({ mapId: m || "village_2" }); return ids.map((i) => { const o = P.obj(i); return o ? o.visible : null; }); };
     out.before = await vis(); const cell = Roaming.getMapInfo().objects.filter((o) => ids.includes(o.id)).map((o) => [o.c, o.r]), w = Roaming.getMapInfo().walkable;
     out.near = Math.abs(cell[0][0] - cell[1][0]) + Math.abs(cell[0][1] - cell[1][1]); out.open = cell.every(([c, r]) => w[r][c] === ".");
-    const talk = async (i) => { await P.go({ mapId: "village_2", spawn: { col: cell[i][0], row: cell[i][1] } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); const lines = await P.balloon(); await P.free(); return [P.events.filter((e) => e.type === "TALK_NPC").map((e) => e.npcId).join(), lines[0]]; };
-    await P.go({ mapId: "village_2", spawn: { col: cell[0][0], row: cell[0][1] } }); await new Promise((r) => setTimeout(r, 80)); const lbl = document.getElementById("btn-roam-act").textContent; out.hiddenTalk = /Pemain/.test(lbl);
+    // Orang di peta padat: berdiri di sel sebelahnya sambil menghadap.
+    const beside = ([c, r]) => { const m = Roaming.getMapInfo(), s = [[0, 1, "UP"], [-1, 0, "RIGHT"], [1, 0, "LEFT"], [0, -1, "DOWN"]].find(([x, y]) => m.walkable[r + y][c + x] === "." && m.heights[r + y][c + x] === m.heights[r][c]); return { col: c + s[0], row: r + s[1], dir: s[2] }; };
+    const talk = async (i) => { await P.go({ mapId: "village_2", spawn: beside(cell[i]) }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); const lines = await P.balloon(); await P.free(); return [P.events.filter((e) => e.type === "TALK_NPC").map((e) => e.npcId).join(), lines[0]]; };
+    await P.go({ mapId: "village_2", spawn: beside(cell[0]) }); await new Promise((r) => setTimeout(r, 80)); const lbl = document.getElementById("btn-roam-act").textContent; out.hiddenTalk = /Pemain/.test(lbl);
     Sistem.setFlag("SEEN_z1_f2_village_night", true); out.night = await vis(); out.t = [await talk(0), await talk(1)];
     Sistem.setFlag("SEEN_z1_f2_day2_players", true); out.day2 = await vis(); out.v3 = await vis("village_3");
     return out;

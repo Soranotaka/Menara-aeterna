@@ -1372,12 +1372,6 @@
     return Boolean((applied && applied.duel) || (res && res.duel) || (cmd.encounter && cmd.encounter.duel));
   }
 
-  function hasTieredMap(mapId) {
-    const M = global.AeternaMaps;
-    const src = M && typeof mapId === "string" && Object.prototype.hasOwnProperty.call(M, mapId) ? M[mapId] : null;
-    return Boolean(src && Array.isArray(src.tiles) && Array.isArray(src.heights));
-  }
-
   // Peta tempat pemain berada saat tempur adegan dimulai: { mapId, mapType } dari Roaming, atau dari
   // world.position / locationType (adegan di luar peta). mapId null = getDefeatPoint() memakai posisi tercatat.
   function currentMapRef() {
@@ -1409,11 +1403,10 @@
       floor: point.floor,
       zone: point.zone,
       mapType: point.mapType,
+      mapId: point.mapId,
       spawn: point.spawn || "default",
       onExitTown: buildRoamingConfig({}).onExitTown
     };
-    // Lantai lama tanpa sumber bertingkat tidak boleh menerima mapId (customMapId = benih peta lama).
-    if (point.mapType !== "FLOOR" || hasTieredMap(point.mapId)) cfg.mapId = point.mapId;
     switchScreen("ROAMING");
     global.Roaming.start(cfg);
   }
@@ -1594,7 +1587,8 @@
     if (targetScreen === "ROAMING") {
       if (global.Roaming && typeof global.Roaming.start === "function") {
         // Cerita memindahkan pemain ke lantai ini: catat sebagai lantai yang sudah dicapai (lewat Sistem).
-        if (global.Sistem && global.Sistem.state && typeof global.Sistem.reachFloor === "function") {
+        // Petanya belum dibuat (D158): tidak dicatat, dan Roaming.start menahan pemain di tempatnya.
+        if (global.Roaming.hasMap(roamCfg) && global.Sistem && global.Sistem.state && typeof global.Sistem.reachFloor === "function") {
           global.Sistem.reachFloor(roamCfg.floor);
         }
         roamCfg.openScreen = true; // layar berpindah di balik kartu tempat

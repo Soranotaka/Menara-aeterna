@@ -8,7 +8,7 @@
  *           desa: town_z1, village_2..4, village_6..9, dan ruangan dalam village_9_hall (paling bawah).
  *
  * Format peta AeternaMaps[mapId]:
- *   id, mapType, zone, floor, name, w, h, danger,
+ *   id, mapType, zone, floor, name, w, h, danger (tidak dibaca mesin lagi; boleh tetap ada),
  *   tiles   : h baris teks, tiap baris w huruf menurut AeternaMaps.LEGEND.z1 ("." = kosong, langit)
  *   heights : h baris angka 0, 1, atau 2 (tingkat permukaan sel)
  *   stairs  : [{ col, row }] = sel BAWAH tangga; tangga naik satu tingkat ke UTARA (row - 1)
@@ -198,7 +198,7 @@
   // PE-6b: peta uji objek (Labirin uji, Lantai 10). Dibuka dari tombol TES "Buka peta uji objek".
   // Selatan: tuas -> pintu (TEST_DOOR), Safe Spot, peti, dua NPC ber-flag, jebakan HP tersembunyi,
   // portal keluar, gerbang Dungeon L5. Utara (lewat pintu atau penghadang): Trap Zone dua gelombang,
-  // mini bos, ELITE, tangga naik bersyarat TEST_STAIRS. Danger Gauge aktif sampai checkpoint Safe Spot.
+  // mini bos, ELITE, tangga naik bersyarat TEST_STAIRS.
   AeternaMaps.test_obj = {
     id: 'test_obj',
     mapType: 'LABYRINTH',
@@ -207,7 +207,7 @@
     name: 'Peta Uji Objek',
     w: 24,
     h: 32,
-    danger: true,
+    danger: false,
     legend: 'z1',
     tiles: [
       "........................",

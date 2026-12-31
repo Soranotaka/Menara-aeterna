@@ -931,7 +931,7 @@
 
   // --- Kotak quest (FIX-3): "Quest selesai" / "Quest baru" di tengah layar, satu per satu ---
   // Dipanggil Sistem (UI.questNotice). Ditunda selama adegan, tempur, atau layar judul; hanya tertutup lewat
-  // tombol "Lanjut". Roaming membaca UI.isQuestBoxBlocking() untuk menahan gerak dan Danger Gauge.
+  // tombol "Lanjut". Roaming membaca UI.isQuestBoxBlocking() untuk menahan gerak.
   const questBox = { queue: [], current: null, el: null, timer: 0, calm: 0, shownAt: 0, skipped: {}, state: null, cancelJingle: null };
   const QUEST_POLL_MS = 100;
   const QUEST_TAP_GUARD_MS = 300;
@@ -3088,32 +3088,44 @@
   }
 
   // --- 1. Panel Explore ---
+  // Peta yang bisa dipilih di lantai f. Peta yang belum dibuat tidak ditawarkan (D158); mini dungeon tidak dipilih
+  // dari sini (D15): hanya lewat gerbangnya di peta.
+  function exploreTypes(f) {
+    const mod = f % 10;
+    const types = mod === 0 ? [{ id: "LABYRINTH", label: "Labirin & Raid L" + f }]
+      : (mod === 5 ? [{ id: "DUNGEON_L5", label: "Dungeon L" + f }] : []).concat({ id: "FLOOR", label: "Lantai Reguler" });
+    return types.filter((t) => global.Roaming.hasMap({ floor: f, mapType: t.id }));
+  }
+
+  function exploreFloors(maxFloor) {
+    const list = [];
+    for (let f = 1; f <= maxFloor; f++) if (exploreTypes(f).length) list.push(f);
+    return list;
+  }
+
+  function stepExploreFloor(dir) {
+    playClick();
+    const floors = exploreFloors(Math.min(100, Sis.state.world.highestFloor || 1));
+    uiState.exploreFloor = floors[floors.indexOf(uiState.exploreFloor) + dir] || uiState.exploreFloor;
+    renderExplorePanel();
+  }
+
   function renderExplorePanel() {
     const st = Sis.state;
     if ($("btn-go-floor")) $("btn-go-floor").disabled = !st;
     if (!st) return;
     const maxFloor = Math.max(1, Math.min(100, st.world.highestFloor || 1));
-    uiState.exploreFloor = Math.max(1, Math.min(maxFloor, uiState.exploreFloor || st.world.floor || 1));
+    const floors = exploreFloors(maxFloor);
+    const want = uiState.exploreFloor || st.world.floor || 1;
+    uiState.exploreFloor = floors.filter((n) => n <= want).pop() || floors[0];
 
     const f = uiState.exploreFloor;
     const zone = Math.ceil(f / 10);
-    const mod = f % 10;
+    const types = exploreTypes(f);
 
     if ($("floor-sel")) $("floor-sel").textContent = String(f);
-    if ($("floor-prev")) $("floor-prev").disabled = f <= 1;
-    if ($("floor-next")) $("floor-next").disabled = f >= maxFloor;
-
-    const types = [];
-    if (mod === 0) {
-      types.push({ id: "LABYRINTH", label: "Labirin & Raid L" + f });
-    } else if (mod === 5) {
-      types.push({ id: "DUNGEON_L5", label: "Dungeon L" + f });
-      types.push({ id: "FLOOR", label: "Lantai Reguler" });
-    } else {
-      types.push({ id: "FLOOR", label: "Lantai Reguler" });
-    }
-
-    // Mini dungeon tidak dipilih dari sini (D15): hanya lewat gerbangnya di peta.
+    if ($("floor-prev")) $("floor-prev").disabled = f <= floors[0];
+    if ($("floor-next")) $("floor-next").disabled = f >= floors[floors.length - 1];
 
     if (!types.some((t) => t.id === uiState.exploreMapType)) {
       uiState.exploreMapType = types[0].id;
@@ -5485,8 +5497,8 @@
     }
 
     // Panel Explore
-    if ($("floor-prev")) $("floor-prev").addEventListener("click", () => { playClick(); uiState.exploreFloor -= 1; renderExplorePanel(); });
-    if ($("floor-next")) $("floor-next").addEventListener("click", () => { playClick(); uiState.exploreFloor += 1; renderExplorePanel(); });
+    if ($("floor-prev")) $("floor-prev").addEventListener("click", () => stepExploreFloor(-1));
+    if ($("floor-next")) $("floor-next").addEventListener("click", () => stepExploreFloor(1));
     if ($("btn-go-floor")) $("btn-go-floor").addEventListener("click", () => { playClick(); launchExplore(); });
 
     // Tab Quest & Market

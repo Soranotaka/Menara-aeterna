@@ -283,7 +283,7 @@ function installTools() {
       if (scr === "BATTLE") { calm = 0; await fight(); continue; }
       if (scr === "TOWN") { if (++calm > 12) return "town"; continue; }
       if (scr === "ROAMING") {
-        const s = Roaming.getState(), still = s.engine !== "TIERED" || !Roaming.getRenderStats().player.moving;
+        const s = Roaming.getState(), still = !Roaming.getRenderStats().player.moving;
         const pos = Roaming.getPosition(), key = pos ? pos.mapId + pos.col + "," + pos.row : "-";
         if (s.active && !s.hold && !s.paused && !UI.isQuestBoxBlocking() && still && key === P.lastKey) { if (++calm > 14) return "map"; } else calm = 0;
         P.lastKey = key;
@@ -299,14 +299,8 @@ function installTools() {
   // Ketuk satu sel peta di kanvas, persis seperti jari pemain.
   P.tapCell = (c, r) => {
     const cv = document.getElementById("roaming-canvas"), b = cv.getBoundingClientRect(), m = info();
-    let x, y;
-    if (m.engine === "TIERED") {
-      const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
-      x = b.left + ((c + 0.5) * 64 - cam.x) * k; y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
-    } else {
-      const cam = Roaming.getState().camera;
-      x = b.left + (c + 0.5) * 48 - cam.x; y = b.top + (r + 0.5) * 38 - cam.y;
-    }
+    const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
+    const x = b.left + ((c + 0.5) * 64 - cam.x) * k, y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
     cv.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, button: 0 }));
   };
   const used = (id, from) => P.events.slice(from).some((e) => (e.type === "OBJECT_USED" && e.objectId === id) || (e.type === "TALK_NPC" && e.npcId === id));

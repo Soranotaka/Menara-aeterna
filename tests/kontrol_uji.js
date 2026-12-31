@@ -89,12 +89,8 @@ async function main() {
   // Titik tengah sel di layar.
   const cellXY = (c, r) => ev(([c, r]) => {
     const cv = document.getElementById("roaming-canvas"), b = cv.getBoundingClientRect(), m = Roaming.getMapInfo();
-    if (m.engine === "TIERED") {
-      const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
-      return { x: b.left + ((c + 0.5) * 64 - cam.x) * k, y: b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k };
-    }
-    const cam = Roaming.getState().camera;
-    return { x: b.left + (c + 0.5) * 48 - cam.x, y: b.top + (r + 0.5) * 38 - cam.y };
+    const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
+    return { x: b.left + ((c + 0.5) * 64 - cam.x) * k, y: b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k };
   }, [c, r]);
   // Pasang pemain di awal lorong lurus sepanjang n sel bebas (datar, tanpa objek); hasil { c, r, dir, dx, dy }.
   const corridor = async (cfg, n) => {
@@ -105,7 +101,8 @@ async function main() {
       m.objects.forEach((o) => { for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) busy.add((o.c + dc) + "," + (o.r + dr)); });
       const h = (c, r) => (m.heights ? m.heights[r][c] : "0");
       const free = (c, r) => m.walkable[r] && m.walkable[r][c] === "." && !busy.has(c + "," + r);
-      for (let r = 2; r < m.walkable.length - 2; r++) for (let c = 2; c < m.walkable[r].length - 2; c++) {
+      // Peta besar: bukan di tepi utara, supaya sel yang diketuk tidak tertutup HUD.
+      for (let r = m.walkable.length > 40 ? 12 : 2; r < m.walkable.length - 2; r++) for (let c = 2; c < m.walkable[r].length - 2; c++) {
         for (const [dir, dx, dy] of [["RIGHT", 1, 0], ["LEFT", -1, 0], ["DOWN", 0, 1], ["UP", 0, -1]]) {
           let ok = true;
           for (let i = 0; i <= n && ok; i++) ok = free(c + dx * i, r + dy * i) && h(c + dx * i, r + dy * i) === h(c, r);
@@ -119,7 +116,7 @@ async function main() {
     return found;
   };
   const along = (l, p) => (p.c - l.c) * l.dx + (p.r - l.r) * l.dy;
-  const TOWN = { mapId: "town_z1" }, LEGACY = { mapType: "FLOOR", floor: 7, zone: 1 };
+  const TOWN = { mapId: "town_z1" }, FLOOR6 = { mapId: "floor_6" };
   const ORIGIN = { x: 130, y: 480 };
   const drag = async (l, len = 50, id = 1) => { await down(ORIGIN.x, ORIGIN.y, id); await move(ORIGIN.x + l.dx * len, ORIGIN.y + l.dy * len, id); };
 
@@ -136,10 +133,9 @@ async function main() {
   check("BUILD sah, minimal v3.13-84", require("./bantu_uji_umum.js").buildMin(84));
 
   // ---------------------------------------------------------------- 2 dan 5
-  for (const [name, cfg] of [["bertingkat", TOWN], ["lama", LEGACY]]) {
-    console.log("2/5. Joystick, mesin " + name);
+  for (const [name, cfg] of [["kota", TOWN], ["lantai", FLOOR6]]) {
+    console.log("2/5. Joystick, " + name);
     let l = await corridor(cfg, 4);
-    check("Mesin yang diuji benar (" + name + ")", await ev(() => Roaming.getState().engine) === (name === "lama" ? "LEGACY" : "TIERED"));
     await down(ORIGIN.x, ORIGIN.y);
     check("Belum digeser: joystick belum muncul", !(await joyShown()));
     await move(ORIGIN.x + 5, ORIGIN.y + 4); await sleep(250);
@@ -244,8 +240,8 @@ async function main() {
 
   // ---------------------------------------------------------------- 4 dan 5
   await mode("TAP");
-  for (const [name, cfg] of [["bertingkat", TOWN], ["lama", LEGACY]]) {
-    console.log("4/5. Ketuk tujuan, mesin " + name);
+  for (const [name, cfg] of [["kota", TOWN], ["lantai", FLOOR6]]) {
+    console.log("4/5. Ketuk tujuan, " + name);
     l = await corridor(cfg, 4);
     await drag(l); await sleep(300);
     check("Mode TAP tanpa joystick", !(await joyShown()));
@@ -286,14 +282,14 @@ async function main() {
   const at = await pos();
   check("Ketuk orang jauh = berjalan ke tetangganya lalu bicara", (await talking()) && Math.abs(at.c - npc.c) + Math.abs(at.r - npc.r) === 1, { far, at, npc });
 
-  l = await corridor(LEGACY, 4);
+  l = await corridor(FLOOR6, 4);
   const chestL = await ev(([c, r]) => Roaming.getMapInfo().objects.filter((o) => o.type === "CHEST" && o.visible)
     .sort((a, b) => Math.abs(a.c - c) + Math.abs(a.r - r) - Math.abs(b.c - c) - Math.abs(b.r - r)).map((o) => ({ id: o.id, c: o.c, r: o.r })), [l.c, l.r]);
   let opened = null;
   for (const o of chestL) {
     let start = null;
     for (const [x, y] of [[0, 3], [0, -3], [3, 0], [-3, 0], [0, 2], [2, 0], [-2, 0], [0, -2]]) {
-      await go(Object.assign({}, LEGACY, { spawn: { col: o.c + x, row: o.r + y } }));
+      await go(Object.assign({}, FLOOR6, { spawn: { col: o.c + x, row: o.r + y } }));
       const p = await pos();
       if (p.c === o.c + x && p.r === o.r + y) { start = p; break; }
     }
@@ -306,7 +302,7 @@ async function main() {
     opened = { o, end, open: await ev((id) => Roaming.getMapInfo().objects.find((x) => x.id === id).opened, o.id) };
     break;
   }
-  check("Mesin lama: ketuk peti = berhenti di tetangga lalu membukanya", opened && opened.open && Math.abs(opened.end.c - opened.o.c) + Math.abs(opened.end.r - opened.o.r) === 1, opened);
+  check("Lantai 6: ketuk peti = berhenti di tetangga lalu membukanya", opened && opened.open && Math.abs(opened.end.c - opened.o.c) + Math.abs(opened.end.r - opened.o.r) === 1, opened);
 
   // Monster mulai mengejar: jalan otomatis berhenti. Cari titik awal di luar jangkauan dan tujuan di dekat kawanan.
   // Peta asli pertama yang punya kawanan monster.

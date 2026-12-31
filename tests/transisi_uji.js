@@ -222,7 +222,7 @@ const PARTS = {
       out(name + ": satu BGM laga", count(log, "bgm", "battle") === 1 && count(log, "bgm") === 1, log.filter((e) => e[1] === "bgm"));
       await ev(() => __t.until(() => Tempur._test.B.time > 0 && (Tempur._test.B.turnTimerId || Tempur._test.B.phase !== "IDLE"), "laga berjalan"));
     };
-    await run("Danger Gauge", () => { __t.clear(); Math.random = () => 0.01; Roaming._test.triggerEncounter(); }, await ev(() => { const r = Math.random; Math.random = () => 0.01; const e = Roaming._test.buildEncounter(); Math.random = r; return { name: AeternaData.MONSTER_SPECIES[e.enemies[0].speciesId].name, lines: [e.enemies.length + " musuh"] }; }));
+    await run("Kawanan di peta", () => { __t.clear(); Roaming._test.useObject(Roaming.getMapInfo().objects.find((o) => o.type === "MONSTER" && o.visible).id); }, await ev(() => { const e = Roaming._test.monsterEncounter(Roaming.getMapInfo().objects.find((o) => o.type === "MONSTER" && o.visible).id); return { name: AeternaData.MONSTER_SPECIES[e.enemies[0].speciesId].name, lines: [e.enemies.length + " musuh"] }; }));
     // Kembali ke peta: memudar, tanpa kartu tempat.
     await ev(() => { __t.clear(); return __t.win(); }); await p.page.waitForTimeout(450);
     const back = await p.see(), log = await p.log(), leave = back.filter((s) => s.leaving);
@@ -311,7 +311,7 @@ const PARTS = {
     const p = await open(size, out), ev = p.ev;
     await ev(() => __t.map("floor_2"));
     await ev(async () => {
-      UI.confirm = (text, cb) => cb(true); __t.clear(); Roaming._test.triggerEncounter(); await __t.intro(); await __t.until(() => Tempur._test.B.turnTimerId || Tempur._test.B.phase !== "IDLE", "laga");
+      UI.confirm = (text, cb) => cb(true); __t.clear(); Roaming._test.useObject(Roaming.getMapInfo().objects.find((o) => o.type === "MONSTER" && o.visible).id); await __t.intro(); await __t.until(() => Tempur._test.B.turnTimerId || Tempur._test.B.phase !== "IDLE", "laga");
       Tempur._test.killAllies(); let b; await __t.until(() => { b = [...document.querySelectorAll("#battle-actions button")].find((x) => /^Mundur/.test(x.textContent) && !x.disabled); if (b) b.click(); return document.getElementById("defeat-notice"); }, "Mundur"); __t.clear();
       await __t.until(() => !document.getElementById("defeat-notice"), "layar Mundur"); await __t.free(); await __t.sleep(500);
     });

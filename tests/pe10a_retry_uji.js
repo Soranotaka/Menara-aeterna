@@ -173,7 +173,7 @@ function helpers() {
     out.out = { applied: H.applied.slice(), gains: H.gains() === g1, used: Sistem.isObjectUsed("test_obj", "trap_test_obj_wave"), map: Roaming.getState().mapId, hp: st().roster.sora.hp === Math.ceil(st().roster.sora.maxHp / 2) };
     // Laga biasa di peta: Mundur pindah ke titik aman (lantai 3 -> desa)
     Sistem.setActiveParty(["sora"], null); Roaming.start({ zone: 1, mapType: "FLOOR", floor: 3 }); await free(); H.clear();
-    Roaming._test.triggerEncounter(); await battle(); T.manual(true); sid = T.B.sessionId; H.lose(); await H.choice(); H.btn("battle-retry").click(); T.manual(true);
+    Roaming._test.useObject(Roaming.getMapInfo().objects.find((o) => o.type === "MONSTER" && o.visible).id); await battle(); T.manual(true); sid = T.B.sessionId; H.lose(); await H.choice(); H.btn("battle-retry").click(); T.manual(true);
     out.floorRetry = [T.B.active, Roaming.getState().mapId]; H.lose(); await H.choice(); H.withdraw(); await free();
     out.floorOut = [H.applied.slice(), Roaming.getState().mapId];
     return out;
@@ -182,7 +182,7 @@ function helpers() {
   check("Trap Zone Ulangi: keadaan saat jebakan dipicu kembali, mulai dari gelombang pertama, tanpa hasil dan save", s5.retry.vitals && s5.retry.applied === 0 && s5.retry.gains && s5.retry.first === s5.first && s5.retry.saves === 0, s5);
   check("Trap Zone menang: " + s5.waves + " hasil gelombang diterapkan setelah gelombang terakhir, jebakan ditandai", s5.beforeEnd === 0 && s5.end.applied.length === s5.waves && s5.end.applied.every((x) => x === "WIN") && s5.end.gains && s5.end.used, s5);
   check("Trap Zone Mundur di peta test_*: tetap di peta uji, DEFEAT sekali, hasil gelombang 1 hangus, jebakan aktif", J(s5.out) === J({ applied: ["DEFEAT"], gains: true, used: false, map: "test_obj", hp: true }), s5.out);
-  check("Laga Danger Gauge: Ulangi mengulang di tempat, Mundur pindah ke titik aman (village_3)", J(s5.floorRetry) === '[true,"floor_3"]' && J(s5.floorOut) === '[["DEFEAT"],"village_3"]', s5);
+  check("Laga kawanan di peta: Ulangi mengulang di tempat, Mundur pindah ke titik aman (village_3)", J(s5.floorRetry) === '[true,"floor_3"]' && J(s5.floorOut) === '[["DEFEAT"],"village_3"]', s5);
 
   console.log("6. Naskah tanpa nextLose (Cerita)");
   const s6 = await ev(async () => {

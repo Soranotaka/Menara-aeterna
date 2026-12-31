@@ -165,8 +165,8 @@ function partD1() {
   ["F8_DUEL_WON", "F9_READY_L10"].forEach((f) => flagUsed.push(f));
   const noSet = [...new Set(flagUsed)].filter((f) => /^SEEN_/.test(f) ? !ARC[f.slice(5)] && !window.AeternaStory.arc1[f.slice(5)] : !setBy.has(f));
   check("Semua ID peta, NPC, objek, dan quest ada; setiap flag syarat ada yang menyalakan", !lostId.length && !noSet.length, [lostId, noSet]);
-  const npcSrc = (id, flag) => new RegExp("id: '" + id + "'[^}]*hideFlag: '" + flag + "'").test(roaming);
-  check("NPC masaru (F8_DUEL_WON) dan kensei (F9_READY_L10) ada di generator desa", npcSrc("masaru", "F8_DUEL_WON") && npcSrc("kensei", "F9_READY_L10"));
+  const npcSrc = (map, id, flag) => MAPS[map].npcs.some((n) => n.id === id && n.hideFlag === flag);
+  check("NPC masaru (F8_DUEL_WON) dan kensei (F9_READY_L10) ada di peta desa", npcSrc("village_8", "masaru", "F8_DUEL_WON") && npcSrc("village_9_hall", "kensei", "F9_READY_L10"));
 
   const LEGAL = ["bgm", "sfx", "bg", "narasi", "dialog", "choice", "setFlag", "setParty", "rest", "skipDays", "setTime", "setPopulation", "notice", "quest", "battle", "puzzle", "goto", "jump"];
   check("Hanya perintah sah; tanpa stress, reward, recruit", cmds.every(([, c]) => LEGAL.includes(c.type)) && !/"stress"|"reward"/.test(J(ARC)), [...new Set(cmds.map(([, c]) => c.type))]);

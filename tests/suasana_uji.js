@@ -124,7 +124,7 @@ async function screens() {
     check(s + ": memudar sekitar 0,5 detik lalu hening; kembali ke peta: berbunyi lagi", mid.amb_birds > 0.01 && mid.amb_birds < 0.16 && J(off) === "{}" && same(await t.now(), DAY), [mid, off, await t.now()]);
   }
   // Tempur dan adegan sungguhan
-  await t.ev(() => Roaming._test.triggerEncounter()); await t.wait(800); let r = [await t.ev(() => UI.getScreen()), await t.now()];
+  await t.ev(() => Roaming._test.useObject(Roaming.getMapInfo().objects.find((o) => o.type === "MONSTER" && o.visible).id)); await t.wait(800); let r = [await t.ev(() => UI.getScreen()), await t.now()];
   check("Tempur sungguhan: hening", J(r) === '["BATTLE",{}]', r);
   await t.ev(() => { Tempur.stop(); UI.switchScreen("ROAMING"); Roaming.start({ mapId: "floor_1" }); }); await t.wait(1800);
   await t.ev(() => { AeternaStory._ts = { a: [{ type: "narasi", text: "x" }] }; Cerita.play("_ts", "a", () => {}); }); await t.wait(800); r = [await t.ev(() => UI.getScreen()), await t.now()];

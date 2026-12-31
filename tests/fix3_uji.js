@@ -1,4 +1,4 @@
-/* Uji otomatis FIX-3 (keterbacaan): balon obrolan NPC, kotak quest, baris tujuan, penanda peta, Danger Gauge,
+/* Uji otomatis FIX-3 (keterbacaan): balon obrolan NPC, kotak quest, baris tujuan, penanda peta,
  * teks skill dan gear, dan tombol "Ke kota" hanya di panel TES. Alur New Game sampai Desa Lantai 2 dijalankan
  * dengan mengetuk layar seperti pemain (hasil laga dipaksa lewat Tempur._test), di layar 390x844 dan 360x780.
  * Jalankan dari akar repo:  node tests/fix3_uji.js   (Playwright + Chromium)
@@ -38,7 +38,6 @@ function partData() {
   check("EXP per zona: MOB 40, ELITE 95 (PE-9c), MINI_BOSS tetap 220", J([M.MOB.expPerZone, M.ELITE.expPerZone, M.MINI_BOSS.expPerZone]) === "[40,95,220]");
   check("Koin per zona tidak berubah (MOB 30, ELITE 65)", M.MOB.coinPerZone === 30 && M.ELITE.coinPerZone === 65);
   const roam = fs.readFileSync(path.join(ROOT, "js/roaming.js"), "utf8");
-  check("Danger Gauge (FIX-4): 0,032 / 0,041 / 0,055", roam.includes("? 0.032 : (state.mapType === 'FLOOR' ? 0.041 : 0.055)"));
   check("BUILD sah, minimal v3.13-81 (Kartu Jelajah)", require("./bantu_uji_umum.js").buildMin(81));
   check("index.html dan roaming.js tanpa tombol btn-roam-exit", !/btn-roam-exit/.test(roam + fs.readFileSync(path.join(ROOT, "index.html"), "utf8")));
 }
@@ -92,7 +91,7 @@ function installTools() {
       }
       if (scr === "BATTLE") { calm = 0; await fight(); continue; }
       if (scr === "ROAMING") {
-        const s = Roaming.getState(), still = s.engine !== "TIERED" || !Roaming.getRenderStats().player.moving;
+        const s = Roaming.getState(), still = !Roaming.getRenderStats().player.moving;
         const pos = Roaming.getPosition(), key = pos ? pos.mapId + pos.col + "," + pos.row : "-";
         if (s.active && !s.hold && !s.paused && !UI.isQuestBoxBlocking() && still && key === lastKey) { if (++calm > 14) return "map"; } else calm = 0;
         lastKey = key;
@@ -106,14 +105,8 @@ function installTools() {
   P.find = (id) => info().objects.find((o) => o.id === id);
   P.tapCell = (c, r) => {
     const cv = document.getElementById("roaming-canvas"), b = cv.getBoundingClientRect(), m = info();
-    let x, y;
-    if (m.engine === "TIERED") {
-      const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
-      x = b.left + ((c + 0.5) * 64 - cam.x) * k; y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
-    } else {
-      const cam = Roaming.getState().camera;
-      x = b.left + (c + 0.5) * 48 - cam.x; y = b.top + (r + 0.5) * 38 - cam.y;
-    }
+    const cam = Roaming.getRenderStats().camera, k = b.width / 720, h = +m.heights[r][c] || 0;
+    const x = b.left + ((c + 0.5) * 64 - cam.x) * k, y = b.top + ((r + 0.5) * 64 - h * 64 - cam.y) * k;
     cv.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, button: 0 }));
   };
   const used = (id, from) => P.events.slice(from).some((e) => (e.type === "OBJECT_USED" && e.objectId === id) || (e.type === "TALK_NPC" && e.npcId === id));
@@ -127,7 +120,7 @@ function installTools() {
       const r = await P.settle(opts);
       if (r !== "map" || used(id, from) || Roaming.getState().mapId !== map) return r;
     }
-    throw new Error("tidak sampai ke " + id + " di " + map + " " + JSON.stringify({ pos: Roaming.getPosition(), obj: P.find(id), screen: P.screen(), engine: info().engine, cam: Roaming.getState().camera }));
+    throw new Error("tidak sampai ke " + id + " di " + map + " " + JSON.stringify({ pos: Roaming.getPosition(), obj: P.find(id), screen: P.screen(), cam: Roaming.getRenderStats().camera }));
   };
   P.hunt = async (done) => {
     for (let i = 0; i < 200; i++) {
@@ -154,9 +147,9 @@ function installTools() {
     return others.filter((s) => { const b = P.rect(s); return a && b && a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5; });
   };
   P.inView = (sel) => { const a = P.rect(sel); return !!a && a.l >= 0 && a.t >= 0 && a.r <= innerWidth + 0.5 && a.b <= innerHeight + 0.5; };
-  // Tekan arah, ketuk peta, dan tombol aksi: posisi dan Danger Gauge tidak boleh berubah.
+  // Tekan arah, ketuk peta, dan tombol aksi: posisi tidak boleh berubah.
   P.frozen = async () => {
-    const snap = () => J2([Roaming.getPosition(), Roaming.getState().danger]);
+    const snap = () => J2(Roaming.getPosition());
     const J2 = JSON.stringify, before = snap(), p = Roaming.getPosition(), events = P.events.length;
     for (const code of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {
       window.dispatchEvent(new KeyboardEvent("keydown", { code }));
@@ -226,7 +219,7 @@ async function partFlow(browser, base, size) {
     return out;
   });
   check("Kotak quest muncul sesudah adegan pembuka, di dalam layar, berjudul dan bertujuan", r && r.kind === "new" && /Quest utama baru/.test(r.text) && /Pemanasan di Padang/.test(r.text) && /Kalahkan seekor Serigala Padang/.test(r.text) && r.inView && !r.playing && r.screen === "ROAMING", r);
-  check("Selama kotak terbuka: gerak, aksi, dan Danger Gauge ditahan", r && r.frozen.same, r && r.frozen);
+  check("Selama kotak terbuka: gerak dan aksi ditahan", r && r.frozen.same, r && r.frozen);
   check("Kotak hanya tertutup lewat tombol", r && r.stays);
   await g.shot("kotak_quest_baru");
 
@@ -245,15 +238,15 @@ async function partFlow(browser, base, size) {
   r = await g.ev(async () => {
     const q = document.getElementById("quest-line"), main = Sistem.state.quests.active.filter((x) => AeternaData.QUEST_CATALOG[x.id].type === "MAIN").pop();
     const def = AeternaData.QUEST_CATALOG[main.id];
-    const out = { text: q.textContent, want: def.desc || def.title, inView: __p.inView("#quest-line"), over: __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud"]), h: q.offsetHeight };
+    const out = { text: q.textContent, want: def.desc || def.title, inView: __p.inView("#quest-line"), over: __p.overlaps("#quest-line", ["#minimap", "#hud"]), h: q.offsetHeight };
     // Tinggi minimal 44 px (target sentuh), jadi yang dihitung barisnya.
     const cs = getComputedStyle(q); out.lines = (q.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / parseFloat(cs.lineHeight);
     q.click(); out.open = [q.classList.contains("open"), q.scrollWidth <= q.clientWidth + 1, q.offsetHeight];
-    out.overOpen = __p.overlaps("#quest-line", ["#minimap", "#roaming-overlay .bar.danger", "#hud"]);
+    out.overOpen = __p.overlaps("#quest-line", ["#minimap", "#hud"]);
     return out;
   });
   check("Baris tujuan: hanya tujuan quest MAIN aktif (FIX-4), maksimal 2 baris", r.text === r.want && r.inView && r.h <= 44 && r.lines > 0 && r.lines <= 2.2, r);
-  check("Baris tujuan tidak menutupi Danger Gauge, minimap, HUD, (juga saat dibuka)", !r.over.length && !r.overOpen.length, r);
+  check("Baris tujuan tidak menutupi minimap, HUD, (juga saat dibuka)", !r.over.length && !r.overOpen.length, r);
   check("Ketuk baris tujuan: teks lengkap terbaca", r.open[0] && r.open[1], r.open);
   await g.shot("baris_tujuan_terbuka");
   await g.ev(() => document.getElementById("quest-line").click());

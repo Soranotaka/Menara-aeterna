@@ -77,7 +77,6 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 .bar.fp i{background:var(--fp)}
 .bar.exp i{background:var(--exp)}
 .bar.tall{height:22px}.bar.tall span{display:flex;justify-content:space-between;align-items:center;padding:0 8px;font-size:14px}
-.bar.danger{height:10px}.bar.danger i{background:linear-gradient(var(--warn),var(--hp));width:0}
 /* HUD (P0 5.9c): panel hanya di sudut, peta sampai tepi atas. #hud setinggi 0; isinya mengambang. */
 #hud{position:absolute;top:0;left:0;right:0;height:0;z-index:6;pointer-events:none}
 .hud-me{position:absolute;top:calc(var(--st) + 8px);left:8px;display:none;gap:8px;width:calc(100% - 128px);max-width:260px;padding:6px;
@@ -128,10 +127,9 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
 /* Eksplorasi */
 #roaming-canvas,#battle-canvas{display:block;width:100%;background:#050407}
 #roaming-canvas{position:absolute;inset:0;height:100%}
-/* Kolom kanan atas: minimap, Danger Gauge, nama tempat dan waktu, tombol menu */
+/* Kolom kanan atas: minimap, nama tempat dan waktu, tombol menu */
 #roaming-overlay{position:absolute;top:calc(var(--st) + 8px);right:8px;z-index:4;width:104px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
 #minimap{width:104px;height:104px;border:1px solid var(--line-soft);background:rgba(0,0,0,.6)}
-#roaming-overlay .bar{width:100%}
 #roam-place{width:100%;margin:0;padding:3px 4px;border:1px solid var(--line-soft);border-radius:var(--r);background:rgba(8,26,48,.82);
   font-size:14px;line-height:1.2;text-align:center}
 #roam-place b{display:block;font-family:var(--serif);font-weight:400;font-size:18px;line-height:1.1}#roam-place span{color:var(--muted)}

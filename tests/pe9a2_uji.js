@@ -238,7 +238,7 @@ function installTools() {
   check("ID tidak berulang antar peta", new Set(allIds).size === allIds.length);
   const texts = []; (function walk(x) { if (typeof x === "string") texts.push(x); else if (x && typeof x === "object") Object.keys(x).forEach((k) => { if (["name", "talk", "lockedText", "fallbackText", "confirmText", "customName", "useText"].includes(k) || Array.isArray(x)) walk(x[k]); else if (typeof x[k] === "object") walk(x[k]); }); })(IDS.map((k) => ({ name: maps[k].name, objects: maps[k].objects, npcs: maps[k].npcs })));
   const SECRET = /jebakan|insight|tersembunyi|rahasia|hidden|mini dungeon|prasasti/i;
-  check("Tidak ada teks peta yang menyebut jebakan, hidden dungeon, atau Insight; md_z1_1 hanya punya coretan kartu PE-9c", texts.length > 20 && !texts.some((t) => SECRET.test(t)) && maps.md_z1_1.objects.filter((o) => o.type === "INSCRIPTION").map((o) => o.id).join() === "obj_insc_md1_1", texts.filter((t) => SECRET.test(t)));
+  check("Tidak ada teks peta yang menyebut jebakan, hidden dungeon, atau Insight; md_z1_1 hanya punya coretan kartu PE-9c", texts.length > 20 && !texts.some((t) => SECRET.test(t)) && maps.md_z1_1.objects.filter((o) => o.kind === "INSCRIPTION").map((o) => o.id).join() === "obj_insc_md1_1", texts.filter((t) => SECRET.test(t)));
 
   // ------------------------------------------------------------------ Jalur
   console.log("Keterjangkauan dan jalur");
@@ -374,20 +374,12 @@ function installTools() {
   check("Gear dari peti: Tameng Common dan aksesori Uncommon, tanpa Rare", J(loot.gear) === J(["off_z1_c_shield|offhand|COMMON", "acc_z1_u_acc|acc|UNCOMMON"]), loot.gear);
 
   const enc = await ev(async () => {
-    const P = __p, out = {}; P.fresh();
-    for (const id of ["floor_1", "floor_2", "floor_3", "floor_4", "floor_5", "md_z1_1"]) {
-      await P.go({ mapId: id }); const sp = {}, ar = {}; let elite = false;
-      for (let i = 0; i < 400; i++) { const e = Roaming._test.buildEncounter(); ar[e.arenaId] = 1; e.enemies.forEach((x) => { sp[x.speciesId.replace("mon_z1_", "")] = 1; if (x.tier === "ELITE") elite = true; }); }
-      out[id] = [Object.keys(sp).sort().join(), elite, Object.keys(ar).join()];
-    }
-    out.mb = Roaming._test.bossEncounter("obj_mboss_md1"); await P.go({ mapId: "dungeon_l5" }); out.danger = Roaming.getState().dangerActive;
+    const P = __p, out = {}; P.fresh(); await P.go({ mapId: "md_z1_1" });
+    out.mb = Roaming._test.bossEncounter("obj_mboss_md1"); await P.go({ mapId: "dungeon_l5" });
     out.mb5 = Roaming._test.bossEncounter("obj_mboss_d5"); out.boss = Roaming._test.bossEncounter("obj_boss_d5");
     P.clear(); await P.use("obj_trap_d5_1", { stepped: true }); out.tz = P.encs.map((e) => e.enemies.map((x) => x.speciesId + x.level).join()); out.sheet = P.sheet();
     return out;
   });
-  const four = "raider,sentinel,slime,wolf";
-  check("Pertemuan acak per lantai dan arena sesuai", J(enc.floor_1) === J(["wolf", false, "z1_plains"]) && J(enc.floor_2) === J(["raider,slime,wolf", true, "z1_forest"]) && J(enc.floor_3) === J([four, true, "z1_forest"]) && J(enc.floor_4) === J([four, true, "z1_plains"]) && J(enc.floor_5) === J([four, true, "z1_plains"]), enc);
-  check("md_z1_1: pertemuan acak hanya serigala dan penjarah; dungeon_l5 tanpa pertemuan acak", J(enc.md_z1_1) === J(["raider,wolf", true, "z1_dungeon"]) && enc.danger === false, enc);
   const e0 = (x) => x && x.enemies[0];
   check("Mini bos dan bos: spesies, level, nama, arena", e0(enc.mb).speciesId === "mon_z1_raider_chief" && e0(enc.mb).level === 5 && e0(enc.mb).breakGauge === 5 && e0(enc.mb5).level === 6 && e0(enc.mb5).customName === "Penjaga Lonceng Tua" && e0(enc.boss).bossId === "eboss_l5" && enc.boss.arenaId === "z1_boss", enc);
   check("Trap Zone dungeon: dua gelombang, tanpa peringatan", J(enc.tz) === J(["mon_z1_wolf5,mon_z1_wolf5", "mon_z1_wolf5,mon_z1_raider5"]) && enc.sheet === null, enc.tz);
@@ -420,27 +412,21 @@ function installTools() {
   };
   const talk = await ev(async (list) => {
     const P = __p, out = { t: {}, vil: [] }; P.fresh();
-    // Kota dan desa bertingkat: orangnya padat, jadi berdiri di sel sebelahnya sambil menghadap (peta lama Zona 2: di selnya).
-    const beside = (o) => { const m = Roaming.getMapInfo(); if (m.engine !== "TIERED") return { col: o.c, row: o.r }; const s = [[0, 1, "UP"], [-1, 0, "RIGHT"], [1, 0, "LEFT"], [0, -1, "DOWN"]].find(([x, y]) => m.walkable[o.r + y][o.c + x] === "." && m.heights[o.r + y][o.c + x] === m.heights[o.r][o.c]); return { col: o.c + s[0], row: o.r + s[1], dir: s[2] }; };
-    const say = async (map, id) => { const o = P.obj(id); await P.go({ mapId: map, spawn: beside(o) }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); const lines = await P.balloon(); await P.free(); return lines; };
+    // Kota dan desa bertingkat: orangnya padat, jadi berdiri di sel sebelahnya sambil menghadap.
+    const beside = (o) => { const m = Roaming.getMapInfo(); const s = [[0, 1, "UP"], [-1, 0, "RIGHT"], [1, 0, "LEFT"], [0, -1, "DOWN"]].find(([x, y]) => m.walkable[o.r + y][o.c + x] === "." && m.heights[o.r + y][o.c + x] === m.heights[o.r][o.c]); return { col: o.c + s[0], row: o.r + s[1], dir: s[2] }; };
+    const say = async (map, id) => { const o = P.obj(id); await P.go({ mapId: map, spawn: beside(o) }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); const lines = await P.balloon(); await new Promise((r) => setTimeout(r, 60)); UI.closeModal(); /* pedagang dan pandai besi membuka panelnya */ await P.free(); return lines; };
     for (const map of Object.keys(list)) { await P.go({ mapId: map }); if (Roaming.getMapInfo().objects.some((o) => /^npc_villager_f\d+$/.test(o.id))) out.vil.push(map); for (const id of Object.keys(list[map])) out.t[id] = await say(map, id); }
-    await P.go({ mapId: "village_12" }); out.z2 = [P.obj("npc_villager_f12") !== undefined, await say("village_12", "npc_elder_f12")];
     return out;
   }, TALK);
   const wrong = []; Object.keys(TALK).forEach((m) => Object.keys(TALK[m]).forEach((id) => { const [first, n] = TALK[m][id], t = talk.t[id] || []; if (t.length !== n || !t[0].includes(": " + first) || (/elder/.test(id) && !/^Sesepuh Desa: /.test(t[0])) || t.some((x) => SECRET.test(x))) wrong.push([id, t]); }));
   check("Lima NPC kota dan 14 NPC desa Zona 1 memakai talk baru; Sesepuh Desa; tanpa npc_villager lama", !wrong.length && !talk.vil.length, [wrong, talk.vil]);
-  check("Zona 2 tidak berubah: Tetua Desa, teks lama, dan warga masih ada", talk.z2[0] && J(talk.z2[1]) === J(["Tetua Desa: Selamat datang di desa Lantai 12. Beristirahatlah sebelum melanjutkan."]), talk.z2);
 
   // ------------------------------------------------------------------ H
   console.log("H. Bersih-bersih");
   const src = (f) => fs.readFileSync(path.join(ROOT, "js", f + ".js"), "utf8");
   check("Glass Ledger tidak lagi menjual koordinat mini dungeon", !/Koordinat Mini Dungeon|MD_COORDS|buyMiniDungeonCoords/.test(src("ui")));
   check("PORTAL_EXIT memakai z1_portal; nama lama z1_portal_exit hilang", !/z1_portal_exit/.test(src("roaming")) && fs.existsSync(path.join(ROOT, "assets/props/z1_portal.webp")));
-  const f9 = await ev(async () => { const P = __p, out = [], keep = {}; P.fresh(); for (const f of [6, 7, 8, 9]) { keep["floor_" + f] = AeternaMaps["floor_" + f]; delete AeternaMaps["floor_" + f]; } /* generator lama: peta final PE-9b dilepas dulu */ for (const f of [6, 7, 8, 9]) { await P.go({ mapType: "FLOOR", floor: f, zone: 1 }); const o = P.obj("village_scout"); if (!o) continue; await P.go({ mapType: "FLOOR", floor: f, zone: 1, spawn: { col: o.c, row: o.r } }); await P.wait(() => !document.getElementById("btn-roam-act").disabled, "tombol"); P.clear(); document.getElementById("btn-roam-act").click(); await new Promise((r) => setTimeout(r, 60)); out.push((await P.balloon()).join(" ")); await P.free(); } Object.assign(AeternaMaps, keep); return out; });
-  check("Pemandu lantai lama Zona 1 tidak menyebut pintu dungeon", f9.length > 0 && f9.every((t) => /Jalur utara menuju tangga naik\.$/.test(t)), f9);
-
-  // zone2_tiles.png (desa Zona 2, hanya dibuka untuk pembanding di bagian G) memang belum ada di repo.
-  const lost = [...missing].filter((x) => !/zone2_tiles/.test(x) && !/zone1_tiles/.test(x)); // zone1_tiles dihapus di TU-8 (P0 1.1), hanya diminta generator lama yang di atas sengaja dipaksa
+  const lost = [...missing];
   check("Semua gambar yang diminta ada (tanpa 404)", !lost.length, lost);
   check("Tanpa galat atau peringatan konsol", !errors.length, errors.slice(0, 5));
   await browser.close();
