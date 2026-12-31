@@ -5633,7 +5633,7 @@
       if (switched) return;
       switched = true;
       const modal = $("modal-root");
-      const idle = currentScreen === "TITLE" && !(Sis && Sis.state) && (!modal || modal.hidden);
+      const idle = currentScreen === "TITLE" && !Sis.state && (!modal || modal.hidden);
       if (idle) {
         // Belum ada permainan berjalan: aman memuat ulang ke build baru sekarang.
         global.location.reload();

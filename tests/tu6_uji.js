@@ -273,7 +273,9 @@ const STEPS = [
   ["prasasti gerbang utama", W("obj_insc_l10_main"), ["z1_f10_seal_puzzle"]],
   ["Ksatria Penjaga", W("obj_mboss_l10"), ["z1_f10_gatekeeper_intro", "z1_f10_gatekeeper_win"]],
   ["Safe Spot", W("obj_safe_10"), ["z1_f10_safe_spot"]],
-  ["Alpha Padang", W("obj_boss_l10"), ["z1_f10_boss_intro", "z1_f10_boss_phase2", "z1_f10_makoto_fall", "z1_f10_interlude_chronicle"]]
+  ["Alpha Padang", W("obj_boss_l10"), ["z1_f10_boss_intro", "z1_f10_boss_phase2", "z1_f10_makoto_fall"]],
+  // Interlude dimulai dari tangga Labirin sesudah ditanya (Perbaikan 2B).
+  ["tangga penutup zona", W("obj_stairs_10"), ["z1_f10_interlude_chronicle"]]
 ];
 const STORY = [].concat(...STEPS.map((s) => s[2]));
 const ROOTS = new Set(SPEC.map((s) => s[0]));
@@ -363,7 +365,7 @@ async function partD2(browser, base, save) {
     J(once.filter((x) => x !== "z1_f9_briefing_gate")) === J(STORY.filter((x) => x !== "z1_f10_seal_puzzle")) && roots.filter((x) => x === "z1_f10_seal_puzzle").length === 2, roots);
   const mustSeen = STORY.concat(["z1_f10_labyrinth_entry"]).filter((x) => !end.flags.includes("SEEN_" + x));
   check("Flag SEEN tercatat untuk semua adegan akar", !mustSeen.length, mustSeen);
-  check("Lantai 6: tangga dan jebakan baru muncul lewat cerita; kawanan ditanya dulu, dua gelombang", lock.stairs6 === true && log.confirms.length === 1 && /2 gelombang/.test(log.confirms[0]) &&
+  check("Lantai 6: tangga dan jebakan baru muncul lewat cerita; kawanan ditanya dulu, dua gelombang", lock.stairs6 === true && log.confirms.filter((x) => /gelombang/.test(x)).length === 1 && /2 gelombang/.test(log.confirms[0]) &&
     log.battles.filter((b) => b.scene === "|" || /trap_ambush/.test(b.scene)).length >= 2 && at["cekungan utara L6"].flags.includes("F6_TRAP_CLEARED"), [lock.stairs6, log.confirms]);
   check("Lantai 7: penghadang disentuh sebelum cerita hanya memberi pesan", lock.block7.ok && lock.block7.touched, lock.block7);
   check("Lantai 8: tangga terkunci sampai menginap; Masaru hilang dari alun-alun sesudah duel", lock.stairs8.ok && lock.stairs8.touched && lock.gone8 && at["Pemilik Penginapan L8"].flags.includes("F8_INN_RESTED") && !at["duel Masaru"].flags.includes("F8_INN_RESTED"), lock);
@@ -380,8 +382,8 @@ async function partD2(browser, base, save) {
 
   const notDone = QUEST17.filter((x) => end.done.filter((y) => y === x).length !== 1);
   check("17 quest utama Arc 2 selesai, masing-masing sekali; tidak ada yang tertinggal aktif", !notDone.length && !end.active.some((x) => /^mq_/.test(x)), [notDone, end.active]);
-  const days = ["tangga ke Lantai 6", "Pemilik Penginapan L6", "Pemilik Penginapan L7", "Pemilik Penginapan L8", "lapor lalu rapat besar", "Alpha Padang"].map((n) => at[n].day);
-  check("Hari cerita 4, 5, 6, 7, 8, lalu 12 sesudah Interlude; populasi 9812", J(days) === "[4,5,6,7,8,12]" && end.pop === 9812, [days, end.pop]);
+  const days = ["tangga ke Lantai 6", "Pemilik Penginapan L6", "Pemilik Penginapan L7", "Pemilik Penginapan L8", "lapor lalu rapat besar", "Alpha Padang", "tangga penutup zona"].map((n) => at[n].day);
+  check("Hari cerita 4, 5, 6, 7, 8, lalu 12 sesudah Interlude (ditanya dulu di tangga); populasi 9812", J(days) === "[4,5,6,7,8,8,12]" && end.pop === 9812 && log.confirms.length === 2 && /penutup zona/.test(log.confirms[1]), [days, end.pop, log.confirms]);
   const title = QUESTS.mq_z1_labyrinth_l10.title;
   const nt = log.notices.filter((x) => x.includes("Quest utama selesai" + title));
   check("L10D: quest Labirin diberitakan satu kali (notice), tanpa kotak \"Quest selesai\" untuk quest yang sama", nt.length === 1 && !log.boxes.some((b) => b.kind === "done" && b.quest === "mq_z1_labyrinth_l10") && !log.toasts.some((t) => t.includes(title) && /selesai/i.test(t)), [log.notices, log.boxes.slice(-4), log.toasts.filter((t) => t.includes(title))]);
@@ -478,6 +480,7 @@ async function partD3(browser, base, save) {
     console.log("    sesudah Mundur dari " + step + ": " + J(times.map((t) => t.map + " party " + t.party)));
     if (step === "Ksatria Penjaga") await g.go("Safe Spot");
   }
+  await g.go("tangga penutup zona");
   check("Pembuka bos dan pembuka penjaga hanya sekali walau diulang", (await count("z1_f10_boss_intro")) === 1 && (await count("z1_f10_gatekeeper_intro")) === 1 && (await count("z1_f10_boss_phase2")) === 1);
   s = await g.snap();
   const left = QUEST17.filter((x) => !s.done.includes(x));
@@ -525,6 +528,7 @@ async function partD4(browser, base, save) {
     check("Ditutup di " + scene + ": cerita bisa diteruskan" + (auto ? " (terulang sendiri saat dimuat)" : ""), !seen || s.flags.includes("SEEN_" + seen), [s.map, s.active]);
     at = i + 1;
   }
+  await g.go("tangga penutup zona");
   s = await g.snap();
   const left = QUEST17.filter((x) => !s.done.includes(x));
   check("Sesudah 14 kali muat ulang: 17 quest selesai dan Interlude terputar", !left.length && s.flags.includes("SEEN_z1_f10_interlude_chronicle"), [left, s.map]);
@@ -552,7 +556,10 @@ async function partD4(browser, base, save) {
   h = await from("Alpha Padang", "obj_boss_l10", "z1_f10_hollow_birth");
   await h.reload();
   s = await h.snap();
-  check("Ditutup di tengah adegan Makoto gugur: rangkaian L10D dan Interlude terputar lagi sendiri", s.flags.includes("SEEN_z1_f10_interlude_chronicle") && s.day === 12 && s.done.includes("mq_z1_labyrinth_l10"), [s.map, s.day]);
+  const again = s.flags.includes("SEEN_z1_f10_makoto_fall") && !s.flags.includes("SEEN_z1_f10_interlude_chronicle");
+  await h.go("tangga penutup zona");
+  s = await h.snap();
+  check("Ditutup di tengah adegan Makoto gugur: rangkaian L10D terputar lagi sendiri, Interlude menyusul di tangga", again && s.flags.includes("SEEN_z1_f10_interlude_chronicle") && s.day === 12 && s.done.includes("mq_z1_labyrinth_l10"), [again, s.map, s.day]);
   await h.close();
 
   // Rapat besar L9B-L10A: satu rangkaian panjang sejak F9_BRIEFING_STARTED. Ditutup di mana pun sebelum F9_READY_L10,

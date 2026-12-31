@@ -204,8 +204,8 @@ async function about() {
   check("Musik judul, jingle, dan suara suasana ada", ["Fantasy Choir 1", "gearfox98", "Spring Spring", "SketchMan3", "isaiah658"].every((s) => txt.includes(s)), txt);
   check("victory ditulis lengkap", txt.includes('"Won!", spuispuin, CC-BY 4.0'), txt);
   check("Kalimat \"Semua audio berlisensi CC0\" hilang, juga di kode", !/semua(nya)?( audio berlisensi)? CC0/i.test(txt + fs.readFileSync(path.join(ROOT, "js/ui.js"), "utf8")));
-  const fit = await t.ev(() => { const p = document.getElementById("panel-about"), b = p.querySelector("button").getBoundingClientRect(); return [p.scrollWidth <= p.clientWidth, document.documentElement.scrollWidth <= 360, b.bottom <= 760]; });
-  check("Muat di 360x760", fit.every(Boolean), fit);
+  const fit = await t.ev(() => { const p = document.getElementById("panel-about"), s = document.getElementById("sheet-body"); s.scrollTop = 99999; const b = p.querySelector("button").getBoundingClientRect(); return [p.scrollWidth <= p.clientWidth, document.documentElement.scrollWidth <= 360, b.bottom <= 760 && b.top >= s.getBoundingClientRect().top]; });
+  check("Muat di 360x760 (daftarnya digulir sampai tombol Tutup)", fit.every(Boolean), fit);
   if (process.argv[2]) await t.page.screenshot({ path: path.resolve(process.argv[2], "tentang.png") });
   check("Tanpa galat konsol", !t.errors.length, t.errors); await t.close();
 }

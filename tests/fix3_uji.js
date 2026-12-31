@@ -375,7 +375,7 @@ async function partFlow(browser, base, size) {
     // Nyalakan semua syarat pemicu agar sebanyak mungkin "!" tampil.
     AeternaStory.triggers.forEach((t) => { if (t.reqFlag) Sistem.setFlag(t.reqFlag, true); });
     ["L5_BOSS_CLEARED", "F2_PASS_CLEARED", "F3_PATH_CLEARED", "F4_GATE_CLEARED"].forEach((f) => Sistem.setFlag(f, true));
-    const allowed = ["STAIRS_NEXT", "STAIRS_DOWN", "VILLAGE_GATE", "VILLAGE_EXIT", "DUNGEON_GATE", "PORTAL_EXIT", "STORY"];
+    const allowed = ["STAIRS_NEXT", "STAIRS_DOWN", "TOWN_GATE", "VILLAGE_GATE", "VILLAGE_EXIT", "DUNGEON_GATE", "PORTAL_EXIT", "STORY"];
     const storyTypes = ["NPC", "FACILITY", "BLOCKER", "BOSS", "INSCRIPTION", "DOOR", "SWITCH", "WARP", "STAIRS", "STAIRS_NEXT", "DUNGEON_GATE", "VILLAGE_GATE", "VILLAGE_EXIT", "TOWN_GATE"];
     const bad = [], seen = {}, buttons = [];
     // Kartu Jelajah: semua petak lantai dibuka agar semua penanda yang boleh tampil ikut diperiksa.
@@ -441,7 +441,7 @@ async function partFlow(browser, base, size) {
     const s = Sistem.state;
     return [s.inventory.gearBag.find((x) => x.uid === "g_lama"), s.inventory.unappraised.find((x) => x.uid === "u_lama"), s.roster.sora.equip.accessory].map((x) => x && [x.name, x.baseId || x.uid]);
   });
-  check("Save lama: nama gear tanpa akhiran zona, ID tetap", J(r) === J([["Pedang Rintis Padang", "wea_z1_c_sword"], ["Relik [Belum Dinilai]", "u_lama"], ["Cincin Guild", "acc_z1_c_ring"]]), r);
+  check("Save lama: nama gear tanpa akhiran zona, relik memakai nama resminya, ID tetap", J(r) === J([["Pedang Rintis Padang", "wea_z1_c_sword"], ["Relik Samar Lembah Batu", "u_lama"], ["Cincin Guild", "acc_z1_c_ring"]]), r);
 
   check("Tidak ada error atau warning konsol", !errors.length, errors.slice(0, 8));
   await g.close();
