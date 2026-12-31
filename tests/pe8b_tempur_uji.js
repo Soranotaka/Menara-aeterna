@@ -132,7 +132,7 @@ function check(name, cond, info) {
     out.def = JSON.stringify(AeternaData.RAID_ASSISTS.assist_squad.effects);
     Tempur.stop();
     __pe8b.rng(null);
-    out.noFallbackInSource = !/FALLBACK_RAID_ASSISTS/.test(Tempur.start.toString());
+    
     return out;
   });
   check("Bos tanpa encounter.assists: tanpa assist & tanpa Support Gauge", as.noField.on === false && as.noField.assists.length === 0 && as.noField.gauge === 0, as.noField);

@@ -1,8 +1,8 @@
 /**
- * Menara Aeterna PWA (v3.0) — Global UI Controller, Panels & Standalone Fallback
+ * Menara Aeterna PWA (v3.0) — Global UI Controller & Panels
  * File   : js/ui.js
  * Global : window.UI
- * Kontrak: P0 Bab 3.1 (window.UI), Bab 5.2 (Standalone Test), index.html DOM Hooks
+ * Kontrak: P0 Bab 3.1 (window.UI), index.html DOM Hooks
  * Delegasi: [data-go], [data-open], [data-close]
  */
 (function (global) {
@@ -46,19 +46,6 @@
     MENU:    "screen-menu"
   };
 
-  const TOWNS = {
-    1:  { name: "Firstbell" },
-    2:  { name: "Ironhaven" },
-    3:  { name: "Verdant Gate" },
-    4:  { name: "Cinderport" },
-    5:  { name: "Mirrorhold" },
-    6:  { name: "Frostwatch" },
-    7:  { name: "Gilded Spire" },
-    8:  { name: "Ashen Ward" },
-    9:  { name: "Obsidian Rest" },
-    10: { name: "Crown Sanctum" }
-  };
-
   const MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
   // Penjelasan tiap stat: Sistem.getStatInfo.
@@ -69,183 +56,6 @@
     { key: "ins",   label: "Insight" },
     { key: "res",   label: "Resolve" }
   ];
-
-  // --- Standalone Fallback Sistem (P0 Bab 5.2) ---
-  // Hanya aktif bila js/sistem.js TIDAK dimuat (uji mandiri ui.js). State dummy hidup di memori saja:
-  // tidak membaca dan tidak menulis save (localStorage) agar tidak pernah tercampur dengan permainan asli.
-  function createDummyState(mode) {
-    return {
-      meta: { version: "3.0", mode: mode || "STANDARD", autoTiming: false, savedAt: Date.now() },
-      world: {
-        day: 1, zone: 1, floor: 1, highestFloor: 5, locationType: "TOWN",
-        population: 10000, coins: 250, stress: 12, activeArc: "arc1",
-        activeParty: ["sora"], activeDossier: null,
-        unlockedMiniDungeons: ["md_z1_1"], clearedDungeons: []
-      },
-      roster: {
-        sora: {
-          id: "sora", name: "Sora", alive: true, recruited: true,
-          lv: 1, exp: 40, statPoints: 3, sp: 2,
-          hp: 120, maxHp: 120, fp: 8, maxFp: 8,
-          stance: "BALANCED", leftHand: "FREE_HAND",
-          stats: { might: 5, agi: 5, end: 5, ins: 6, res: 5 },
-          skills: { sora_thrust: 1 },
-          equip: { weapon: "wpn_z1_c_sword", offhand: null, armor: "arm_z1_c_vest", acc: null }
-        },
-        toma: {
-          id: "toma", name: "Toma", alive: true, recruited: true, trust: 2,
-          lv: 1, exp: 30, statPoints: 0, sp: 1,
-          hp: 130, maxHp: 130, fp: 8, maxFp: 8,
-          stats: { might: 7, agi: 4, end: 6, ins: 3, res: 5 },
-          skills: { comp_strike: 1 },
-          equip: { weapon: "wpn_z1_c_club", offhand: null, armor: "arm_z1_c_vest", acc: null }
-        },
-        shiori: {
-          id: "shiori", name: "Shiori", alive: true, recruited: false, trust: 1,
-          lv: 1, exp: 0, statPoints: 0, sp: 1,
-          hp: 100, maxHp: 100, fp: 8, maxFp: 8,
-          stats: { might: 3, agi: 7, end: 4, ins: 7, res: 4 },
-          skills: { comp_strike: 1 },
-          equip: { weapon: null, offhand: null, armor: null, acc: null }
-        }
-      },
-      inventory: {
-        pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 0, revive_item: 1 },
-        bag: { potion: 3, high_potion: 1, antidote: 1, bandage: 2, smoke_bomb: 1, revive_item: 0 },
-        materials: { mat_z1_u: 3, mat_z1_e: 1, mat_z1_l: 0 },
-        gearBag: [
-          { uid: "g_demo_1", baseId: "wpn_z1_u_blade", name: "Pedang Baja Firstbell", slot: "weapon", zone: 1, grade: "Uncommon", reinforce: 0, atk: 18, uniqueEffect: null },
-          { uid: "g_demo_2", baseId: "shd_z1_c_buckler", name: "Buckler Kayu", slot: "offhand", zone: 1, grade: "Common", reinforce: 0, def: 6, isShield: true, uniqueEffect: null }
-        ],
-        unappraised: [
-          { uid: "u_demo_1", name: "Bilah Berkarat Misterius", zone: 1, minGrade: "Uncommon" }
-        ]
-      },
-      quests: {
-        active: [
-          { id: "mq_z1_first_step", type: "MAIN", title: "Langkah Pertama di Firstbell", progress: 0, target: 1 },
-          { id: "bq_z1_wolves", type: "BOARD", title: "Perburuan Serigala Gerbang", progress: 1, target: 3 }
-        ],
-        completed: []
-      },
-      flags: {
-        UNIQUE_AWAKENED: false, DUAL_WIELDER: false,
-        JINPEI_ACTIVE: false, AKANE_ACTIVE: false,
-        HOLLOW_TITLE: false, KAGEROU_MET: false
-      }
-    };
-  }
-
-  function ensureSistemFallback() {
-    if (global.Sistem) return;
-    const dummy = {
-      _isDummy: true,
-      state: createDummyState("STANDARD"),
-
-      newGame: function (mode) {
-        this.state = createDummyState(mode || "STANDARD");
-        this.save();
-        return this.state;
-      },
-
-      save: function () { return true; },
-
-      hasSave: function () { return false; },
-
-      load: function () { return false; },
-
-      exportCode: function () {
-        try {
-          return btoa(unescape(encodeURIComponent(JSON.stringify(this.state))));
-        } catch (_) { return JSON.stringify(this.state); }
-      },
-
-      importCode: function (code) {
-        try {
-          const txt = String(code || "").trim();
-          const jsonStr = txt.startsWith("{") ? txt : decodeURIComponent(escape(atob(txt)));
-          const parsed = JSON.parse(jsonStr);
-          if (!parsed || !parsed.world || !parsed.roster) return false;
-          this.state = parsed;
-          return true;
-        } catch (_) { return false; }
-      },
-
-      getDerivedStats: function (charId) {
-        const ch = this.state.roster[charId];
-        const pouch = (global.AeternaData && global.AeternaData.BAG_LIMITS && global.AeternaData.BAG_LIMITS.pouch) || {};
-        const potBase = pouch.potion || 0, medBase = pouch.med || 0, pouchReviveMax = pouch.revive || 0;
-        if (!ch) return { maxHp: 100, maxFp: 8, atk: 10, def: 5, spd: 100, crit: 5, eva: 5, res: 5, lanternRadius: 3, pouchPotMax: potBase, pouchMedMax: medBase, pouchReviveMax };
-        const s = ch.stats || { might: 5, agi: 5, end: 5, ins: 5, res: 5 };
-        const pouchBonus = (ch.skills && ch.skills.sora_pouch) || 0;
-        const maxHp = 80 + (ch.lv * 10) + (s.end * 8);
-        const maxFp = 6 + Math.floor(s.res * 0.5);
-        return {
-          maxHp: maxHp,
-          maxFp: maxFp,
-          atk: 12 + (s.might * 3) + (s.agi * 1) + (ch.lv * 2),
-          def: 6 + (s.end * 2) + ch.lv,
-          spd: 90 + (s.agi * 4),
-          crit: Math.min(60, 5 + Math.floor(s.agi * 1.2)),
-          eva: Math.min(45, 3 + Math.floor(s.agi * 0.8)),
-          res: Math.min(75, s.end * 2 + s.res),
-          lanternRadius: 3 + Math.floor(s.ins / 3),
-          pouchPotMax: potBase + pouchBonus,
-          pouchMedMax: medBase + pouchBonus,
-          pouchReviveMax
-        };
-      },
-
-      addExp: function (amount) {
-        const amt = Number(amount || 0);
-        if (amt <= 0) return;
-        const active = this.state.world.activeParty || ["sora"];
-        Object.keys(this.state.roster).forEach((id) => {
-          const ch = this.state.roster[id];
-          if (!ch || !ch.recruited || ch.alive === false) return;
-          const mult = active.indexOf(id) !== -1 ? 1.0 : 0.75;
-          ch.exp = (ch.exp || 0) + Math.round(amt * mult);
-          while (ch.exp >= 200 * ch.lv && ch.lv < 100) {
-            ch.exp -= 200 * ch.lv;
-            ch.lv += 1;
-            ch.statPoints = (ch.statPoints || 0) + 3;
-            ch.sp = (ch.sp || 0) + 1;
-            const d = this.getDerivedStats(id);
-            ch.maxHp = d.maxHp; ch.hp = d.maxHp;
-            ch.maxFp = d.maxFp; ch.fp = d.maxFp;
-          }
-        });
-        this.save();
-      },
-
-      autoRefillPouch: function () {
-        const d = this.getDerivedStats("sora");
-        const p = this.state.inventory.pouch;
-        const s = this.state.inventory.bag;
-        const fillGroup = (keys, cap) => {
-          let cur = keys.reduce((acc, k) => acc + (p[k] || 0), 0);
-          keys.forEach((k) => {
-            while (cur < cap && (s[k] || 0) > 0) {
-              p[k] = (p[k] || 0) + 1;
-              s[k] -= 1;
-              cur += 1;
-            }
-          });
-        };
-        fillGroup(["potion", "high_potion"], d.pouchPotMax);
-        fillGroup(["antidote", "bandage", "smoke_bomb"], d.pouchMedMax);
-        fillGroup(["revive_item"], d.pouchReviveMax);
-        this.save();
-        return { ok: true, totalMoved: 0, message: "Pouch diisi ulang (uji mandiri)." };
-      },
-
-      setFlag: function (k, v) { this.state.flags[k] = v; },
-      hasFlag: function (k) { return Boolean(this.state.flags && this.state.flags[k]); },
-      enterZone: function (z) { this.state.world.zone = z; }
-    };
-
-    global.Sistem = dummy;
-  }
 
   // --- Penjaga pertarungan (satu untuk semua menu & panel) ---
   // Semua kode UI memanggil Sistem lewat Sis. Selama pertarungan, termasuk layar Ulangi / Mundur, hanya fungsi baca
@@ -373,11 +183,7 @@
 
   // Ada tidaknya tombol Lanjutkan hanya memakai Sistem.hasSave() (P0 Bab 2.2 butir 3).
   function hasSavedGame() {
-    if (Sis && typeof Sis.hasSave === "function") {
-      try { return Boolean(Sis.hasSave()); }
-      catch (_) { return false; }
-    }
-    try { return Boolean(localStorage.getItem(SAVE_KEY)); }
+    try { return Boolean(Sis.hasSave()); }
     catch (_) { return false; }
   }
 
@@ -1282,7 +1088,6 @@
   }
 
   function updateHUD() {
-    ensureSistemFallback();
     const st = Sis.state;
     renderQuestLine();
     watchBag();
@@ -2750,7 +2555,6 @@
   }
 
   function switchScreen(screenName) {
-    ensureSistemFallback();
     const key = String(screenName || "TITLE").toUpperCase();
     if (key === "TOWN") {
       openTownMap();
@@ -2771,7 +2575,7 @@
     }
 
     // Kembali ke TITLE dari layar permainan saat Sistem.state null = run Ironman berakhir (Bab 2.2 butir 5).
-    const runEnded = key === "TITLE" && currentScreen !== "TITLE" && !Sis._isDummy && !Sis.state;
+    const runEnded = key === "TITLE" && currentScreen !== "TITLE" && !Sis.state;
     if (runEnded) {
       prevScreen = "TOWN";
     }
@@ -2832,11 +2636,6 @@
       return;
     }
     const zone = Math.max(1, Math.min(10, Math.floor(Number(S.state.world.zone) || 1)));
-    if (!global.Roaming || typeof global.Roaming.start !== "function") {
-      switchScreen("ROAMING");
-      toast("Peta kota butuh roaming.js (mode standalone).", "info");
-      return;
-    }
     global.Roaming.start({
       mapId: townMapIdForZone(zone),
       spawn: "default",
@@ -2851,11 +2650,6 @@
     const info = S && typeof S.getSafeMapInfo === "function" ? S.getSafeMapInfo(mapId) : null;
     const zone = info ? info.zone : ((S && S.state && S.state.world.zone) || 1);
     closeModal({ keepPaused: true });
-    if (!global.Roaming || typeof global.Roaming.start !== "function") {
-      switchScreen("ROAMING");
-      toast("Warp butuh roaming.js (mode standalone).", "info");
-      return;
-    }
     global.Roaming.start({ mapId: mapId, spawn: spawn || "default", openScreen: true, onExitTown: makeExitToTown(zone) });
   }
 
@@ -3032,7 +2826,6 @@
   // RU-1: openPanel("character", "STATUS" | "GEAR" | "SKILL"). Alias: "party" = tab Status ("SORA" = pilih Sora),
   // "skills" = tab Skill. openPanel("gear", saringan): "ALL" | "ITEM" | "GEAR" | "MATERIAL".
   function openPanel(rawName, tab) {
-    ensureSistemFallback();
     const raw = String(rawName || "").toLowerCase();
     const name = PANEL_ALIAS[raw];
     if (!name) {
@@ -3087,6 +2880,10 @@
     showPanelTutorial();
   }
 
+  function townName(zone) {
+    return global.AeternaData.ZONES[zone].townName;
+  }
+
   // --- 1. Panel Explore ---
   // Peta yang bisa dipilih di lantai f. Peta yang belum dibuat tidak ditawarkan (D158); mini dungeon tidak dipilih
   // dari sini (D15): hanya lewat gerbangnya di peta.
@@ -3131,10 +2928,9 @@
       uiState.exploreMapType = types[0].id;
     }
 
-    const town = TOWNS[zone] || TOWNS[1];
     const info = $("floor-info");
     if (info) {
-      info.textContent = "Zona " + zone + " (" + town.name + ") · Target Lv " + (zone * 10)
+      info.textContent = "Zona " + zone + " (" + townName(zone) + ") · Target Lv " + (zone * 10)
         + " · Tertinggi: L" + maxFloor;
     }
 
@@ -3162,7 +2958,7 @@
       // Sistem.setLocation(TOWN) mengisi ulang pouch dari tas dan memberi toast sendiri bila ada yang terisi.
       if (typeof Sis.setLocation === "function") Sis.setLocation({ locationType: "TOWN" });
       switchScreen("TOWN");
-      toast("Kembali ke " + (TOWNS[zone] ? TOWNS[zone].name : "Kota") + ".", "info");
+      toast("Kembali ke " + townName(zone) + ".", "info");
     };
   }
 
@@ -3190,18 +2986,13 @@
     }
     closeModal({ keepPaused: true });
 
-    if (global.Roaming && typeof global.Roaming.start === "function") {
-      global.Roaming.start({
-        floor: floor,
-        zone: zone,
-        mapType: mapType,
-        openScreen: true,
-        onExitTown: makeExitToTown(zone)
-      });
-    } else {
-      switchScreen("ROAMING");
-      toast("Masuk Lantai " + floor + " (" + mapType + ") — roaming.js belum dimuat.", "info");
-    }
+    global.Roaming.start({
+      floor: floor,
+      zone: zone,
+      mapType: mapType,
+      openScreen: true,
+      onExitTown: makeExitToTown(zone)
+    });
   }
 
   // Posisi pemain saat menekan Simpan (Bab 2.4): hanya bila sedang di peta (atau menu dibuka dari peta).
@@ -5233,7 +5024,7 @@
     box.querySelectorAll("[data-move]").forEach((b) => b.classList.toggle("on", b.dataset.move === cur));
   }
 
-  // --- Standalone Test Dev Panel (P0 Bab 5.2) ---
+  // --- Panel TES (P0 Bab 5.2) ---
   // Tombol uji tambahan dari modul lain (khusus uji), ikut digambar ulang tiap panel TES dibuka.
   const extraDevActions = [];
   function registerDevAction(label, fn) {
@@ -5245,17 +5036,13 @@
   function renderDevPanel() {
     const panel = $("dev-panel");
     if (!panel) return;
-    const isDummy = Boolean(Sis && Sis._isDummy);
-    panel.innerHTML = "<small>Mode: " + (isDummy ? "Standalone Dummy" : "Sistem Live") + "</small>";
+    panel.innerHTML = "<small>Mode: Sistem Live</small>";
 
     const actions = [
       { label: "Layar TITLE", fn: () => switchScreen("TITLE") },
       { label: "Layar TOWN",  fn: () => switchScreen("TOWN") },
       { label: "Layar ROAM",  fn: () => switchScreen("ROAMING") },
-      { label: "Tes VN Demo", fn: () => {
-        if (global.Cerita) global.Cerita.runSample();
-        else toast("cerita_engine.js belum dimuat.", "warn");
-      }},
+      { label: "Tes VN Demo", fn: () => global.Cerita.runSample() },
       { label: "+300 Koin & +200 EXP", fn: () => {
         if (!Sis.state) { toast("Mulai atau lanjutkan permainan dulu.", "warn"); return; }
         // Tombol uji lewat Sistem.grantLoot sumber SCRIPT (bukan tulis state langsung).
@@ -5694,9 +5481,7 @@
         playClick();
         const area = $("save-code");
         const res = area && Sis.importCode(area.value);
-        // Sistem.importCode mengembalikan { ok }, dummy uji mengembalikan boolean.
-        const ok = res === true || Boolean(res && res.ok);
-        if (ok) {
+        if (res && res.ok) {
           toast("Kode cadangan berhasil diimpor!", "success");
           updateHUD();
           renderSettingsPanel();
@@ -5719,7 +5504,7 @@
 
     if ($("title-ver")) $("title-ver").addEventListener("click", tapVersion);
 
-    // Standalone Dev Toggle (P0 Bab 5.2)
+    // Tombol panel TES (P0 Bab 5.2)
     if ($("dev-toggle")) {
       $("dev-toggle").addEventListener("click", function () {
         const panel = $("dev-panel");
@@ -5730,9 +5515,28 @@
     }
   }
 
+  // Semua modul permainan wajib ada (P0 Bab 5.2). Bila satu saja tidak termuat, permainan tidak dimulai: menu judul
+  // ditutup dan pesannya tetap tampil. Pembaruan aplikasi tetap berjalan supaya pembukaan berikutnya bisa pulih.
+  const GAME_MODULES = ["AeternaData", "AeternaMaps", "Sistem", "AeternaStory", "Cerita", "Roaming", "Tempur", "AudioFX"];
+  const MIXED_FILES_TEXT = "File game tercampur antar versi. Tutup app lalu buka lagi.";
+
+  function blockBrokenGame() {
+    const missing = GAME_MODULES.filter(function (name) { return !global[name]; });
+    // cerita_engine.js ikut membuat AeternaStory: naskahnya diperiksa per arc.
+    const story = global.AeternaStory || {};
+    if (!story.arc1 || !story.arc2) missing.push("naskah AeternaStory");
+    if (!missing.length) return false;
+    console.error("[UI] Modul tidak termuat: " + missing.join(", "));
+    $("screen-title").classList.add("gated");
+    $("download-title").textContent = MIXED_FILES_TEXT;
+    $("download").hidden = false;
+    registerServiceWorker();
+    return true;
+  }
+
   function init() {
     loadFonts();
-    ensureSistemFallback();
+    if (blockBrokenGame()) return;
     bindBackKey(); // sebelum pendengar lain yang bisa menahan tombol dan ketukan
     bindGlobalEvents();
     refreshDevMode();
@@ -5777,7 +5581,7 @@
       let tried = false;
       try { tried = sessionStorage.getItem(RELOAD_KEY) === "1"; sessionStorage.setItem(RELOAD_KEY, "1"); } catch (_) { tried = true; }
       if (!tried) { global.location.reload(); return true; }
-      toast("File game tercampur antar versi. Tutup app lalu buka lagi.", "danger");
+      toast(MIXED_FILES_TEXT, "danger");
       return false;
     }
     try { sessionStorage.removeItem(RELOAD_KEY); } catch (_) { /* ignore */ }
@@ -5829,7 +5633,7 @@
       if (switched) return;
       switched = true;
       const modal = $("modal-root");
-      const idle = currentScreen === "TITLE" && !Sis.state && (!modal || modal.hidden);
+      const idle = currentScreen === "TITLE" && !(Sis && Sis.state) && (!modal || modal.hidden);
       if (idle) {
         // Belum ada permainan berjalan: aman memuat ulang ke build baru sekarang.
         global.location.reload();

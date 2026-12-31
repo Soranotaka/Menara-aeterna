@@ -29,46 +29,6 @@
   const MON_SHEET_COLS = 4;
   const MON_SHEET_ROWS = 4;
 
-  const FALLBACK_ARCHETYPES = [
-    { id: 'arch_beast', name: 'Serigala Predator', zones: [1, 3, 6, 9], color: '#c47a47' },
-    { id: 'arch_skirmisher', name: 'Penjarah Menara', zones: [1, 2, 5], color: '#6ca859' },
-    { id: 'arch_ooze', name: 'Lendir Rawa', zones: [1, 2, 4], color: '#45c7a8' },
-    { id: 'arch_armored', name: 'Penjaga Berzirah', zones: [1, 3, 6, 7], color: '#8f9fb3' },
-    { id: 'arch_insect', name: 'Kalajengking Menara', zones: [2, 3, 5], color: '#b89442' },
-    { id: 'arch_undead', name: 'Penjaga Makam', zones: [2, 4, 8], color: '#a89fc2' },
-    { id: 'arch_avian', name: 'Harpy Langit', zones: [3, 5, 9], color: '#6ba8d9' },
-    { id: 'arch_brute', name: 'Raksasa Batu', zones: [3, 6, 9], color: '#8c725e' },
-    { id: 'arch_mech', name: 'Automaton', zones: [4, 7, 10], color: '#d4944c' },
-    { id: 'arch_phantom', name: 'Bayangan Rekaman', zones: [4, 8, 10], color: '#9c6ade' },
-    { id: 'arch_pk', name: 'Crimson Chime', zones: [2, 5, 7, 8], color: '#d94c5c' },
-    { id: 'arch_colossus', name: 'Wyvern Menara', zones: [5, 6, 9, 10], color: '#c95b42' }
-  ];
-
-  const FALLBACK_LABYRINTH_BOSSES = {
-    1: { id: 'boss_l10', name: 'Alpha Padang', arch: 'arch_beast' },
-    2: { id: 'boss_l20', name: 'Ratu Rawa', arch: 'arch_ooze' },
-    3: { id: 'boss_l30', name: 'Penjaga Reruntuhan', arch: 'arch_armored' },
-    4: { id: 'boss_l40', name: 'Arsitek Terbalik', arch: 'arch_phantom' },
-    5: { id: 'boss_l50', name: 'Leviathan Langit', arch: 'arch_colossus' },
-    6: { id: 'boss_l60', name: 'Raja Beku', arch: 'arch_brute' },
-    7: { id: 'boss_l70', name: 'Mesin Pembelajar', arch: 'arch_mech' },
-    8: { id: 'boss_l80', name: 'Rekaman Kagerou', arch: 'arch_phantom' },
-    9: { id: 'boss_l90', name: 'Penjaga Sunyi', arch: 'arch_colossus' },
-    10: { id: 'boss_l100', name: 'Penguasa Tower', arch: 'arch_colossus' }
-  };
-
-  const FALLBACK_L5_BOSSES = {
-    1: { id: 'eboss_l5', name: 'Raja Serigala Lembah', arch: 'arch_beast' },
-    2: { id: 'eboss_l15', name: 'Penjaga Sumur Lumpur', arch: 'arch_ooze' },
-    3: { id: 'eboss_l25', name: 'Kalajengking Pasir Purba', arch: 'arch_insect' },
-    4: { id: 'eboss_l35', name: 'Ksatria Jam Terbalik', arch: 'arch_armored' },
-    5: { id: 'eboss_l45', name: 'Ratu Harpy Awan', arch: 'arch_avian' },
-    6: { id: 'eboss_l55', name: 'Yeti Puncak Beku', arch: 'arch_brute' },
-    7: { id: 'eboss_l65', name: 'Golem Inti Roda Gigi', arch: 'arch_mech' },
-    8: { id: 'eboss_l75', name: 'Bayangan Regu Pertama', arch: 'arch_phantom' },
-    9: { id: 'eboss_l85', name: 'Wyvern Cakrawala', arch: 'arch_colossus' }
-  };
-
   const CHAR_PALETTES = {
     sora: { cloak: '#1d2436', trim: '#cbd5e1', hair: '#12151f', skin: '#f2d2b6', weapon: '#94a3b8', accent: '#38bdf8' },
     shiori: { cloak: '#1e4e5f', trim: '#6ee7b7', hair: '#2b2438', skin: '#f5d6c1', weapon: '#cbd5e1', accent: '#34d399' },
@@ -86,74 +46,14 @@
   };
 
   // ==========================================================================
-  // 2. FALLBACK STANDALONE AMAN & INTEGRASI TOMBOL TES (P0 Bab 5.2)
+  // 2. SISTEM, POSISI & PENGHUBUNG UI
   // ==========================================================================
-  let _dummySistem = null;
-
-  function createDummySistem() {
-    return {
-      _isDummy: true,
-      state: {
-        meta: { version: '3.1', mode: 'STANDARD', autoTiming: false },
-        world: {
-          day: 1, zone: 1, floor: 1, highestFloor: 1, locationType: 'FLOOR',
-          population: 10000, coins: 250, stress: 0, activeArc: 'arc1',
-          activeParty: ['sora', 'shiori', 'toma'],
-          unlockedMiniDungeons: ['md_z1_f2'],
-          clearedDungeons: []
-        },
-        roster: {
-          sora: {
-            id: 'sora', name: 'Sora', alive: true, recruited: true,
-            lv: 3, exp: 0, hp: 140, maxHp: 140, fp: 8, maxFp: 8,
-            stats: { might: 6, agi: 6, end: 5, ins: 8, res: 5 }
-          },
-          shiori: { id: 'shiori', name: 'Shiori', alive: true, recruited: true, hp: 110, maxHp: 110, fp: 8, maxFp: 8 },
-          toma: { id: 'toma', name: 'Toma', alive: true, recruited: true, hp: 130, maxHp: 130, fp: 8, maxFp: 8 }
-        },
-        inventory: {
-          pouch: { potion: 4, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 1, revive_item: 1 },
-          bag: { potion: 6, high_potion: 0, antidote: 2, bandage: 2, smoke_bomb: 1, revive_item: 0 },
-          materials: { mat_z1_u: 2, mat_z1_e: 0, mat_z1_l: 0 },
-          gearBag: [],
-          unappraised: []
-        },
-        quests: { active: [], completed: [] },
-        flags: {}
-      },
-      getDerivedStats: function (charId) {
-        const ch = (this.state.roster && this.state.roster[charId]) || this.state.roster.sora;
-        const ins = (ch && ch.stats && ch.stats.ins) ? ch.stats.ins : 6;
-        const pouch = (global.AeternaData && global.AeternaData.BAG_LIMITS && global.AeternaData.BAG_LIMITS.pouch) || {};
-        return {
-          maxHp: (ch && ch.maxHp) || 120,
-          maxFp: (ch && ch.maxFp) || 8,
-          atk: 26, def: 15, spd: 105, crit: 10, eva: 8, res: 5,
-          lanternRadius: 135 + ins * 9,
-          pouchPotMax: pouch.potion || 0, pouchMedMax: pouch.med || 0, pouchReviveMax: pouch.revive || 0
-        };
-      },
-      save: function () {},
-      autoRefillPouch: function () { return true; },
-      hasFlag: function (k) { return Boolean(this.state.flags[k]); },
-      setFlag: function (k, v) { this.state.flags[k] = v; },
-      enterZone: function (z) { this.state.world.zone = z; },
-      reachFloor: function (f) {
-        if (f > (this.state.world.highestFloor || 1)) this.state.world.highestFloor = f;
-        return { ok: true };
-      }
-    };
-  }
-
-  // Dummy HANYA untuk uji mandiri tanpa sistem.js (P0 Bab 5.2), tidak pernah menyimpan.
-  // Bila sistem.js dimuat, Sistem asli selalu dipakai: state null = tidak ada permainan (roaming tidak dimulai).
+  // state null = tidak ada permainan (roaming tidak dimulai).
   function getSistem() {
-    if (global.Sistem) return global.Sistem;
-    if (!_dummySistem) _dummySistem = createDummySistem();
-    return _dummySistem;
+    return global.Sistem;
   }
 
-  // Panggil fungsi penulis milik Sistem bila ada (dummy uji mandiri tidak punya: tidak menulis apa pun).
+  // Panggil fungsi penulis milik Sistem. Tanpa permainan (state null) = null, tidak menulis apa pun.
   function callSistem(name) {
     const sistem = getSistem();
     if (!sistem.state || typeof sistem[name] !== 'function') return null;
@@ -172,28 +72,9 @@
   }
 
   // Info peta kota/desa { mapId, mapType, zone, floor, name, hasWarp } dari ID resmi atau nomor lantai.
-  // Sumber tunggal: Sistem.getSafeMapInfo. Tafsir lokal di bawah HANYA untuk uji mandiri tanpa sistem.js.
+  // Sumber tunggal: Sistem.getSafeMapInfo.
   function getSafeMapInfo(ref) {
-    const sistem = getSistem();
-    if (typeof sistem.getSafeMapInfo === 'function') return sistem.getSafeMapInfo(ref);
-    const s = String(ref === undefined || ref === null ? '' : ref);
-    let m = /^town_z(\d+)$/.exec(s);
-    let floor = null;
-    let mapType = null;
-    if (s === 'village_9_hall') {
-      return Object.assign(getSafeMapInfo('village_9'), { mapId: s, parentMapId: 'village_9', name: 'Aula Desa Lantai 9' });
-    }
-    if (m) { mapType = 'TOWN'; floor = (Number(m[1]) - 1) * 10 + 1; }
-    else if ((m = /^village_(\d+)$/.exec(s))) { mapType = 'VILLAGE'; floor = Number(m[1]); }
-    if (!mapType || !(floor >= 1 && floor <= 100) || floor % 10 === 0 || floor % 10 === 5) return null;
-    if (mapType === 'VILLAGE' && floor % 10 === 1) return null;
-    const zone = Math.ceil(floor / 10);
-    return {
-      mapId: mapType === 'TOWN' ? 'town_z' + zone : 'village_' + floor,
-      mapType: mapType, zone: zone, floor: floor,
-      name: mapType === 'TOWN' ? getTownName(zone) : 'Desa Lantai ' + floor,
-      hasWarp: floor % 5 === 1
-    };
+    return getSistem().getSafeMapInfo(ref);
   }
 
   // Peta kota/desa yang dituju cfg Roaming.start: ID resmi (cfg.mapId / cfg.customMapId), atau
@@ -272,30 +153,7 @@
   }
 
   function uiToast(msg, type) {
-    if (global.UI && typeof global.UI.toast === 'function') {
-      global.UI.toast(msg, type || 'info');
-      return;
-    }
-    let host = document.getElementById('roaming-fallback-toast');
-    if (!host) {
-      host = document.createElement('div');
-      host.id = 'roaming-fallback-toast';
-      Object.assign(host.style, {
-        position: 'fixed', top: '14px', left: '50%', transform: 'translateX(-50%)',
-        zIndex: '9999', padding: '8px 14px', borderRadius: '8px',
-        fontFamily: 'var(--sans)', fontSize: '13px', fontWeight: '600',
-        color: '#f8fafc', background: 'rgba(15,23,42,0.92)',
-        border: '1px solid rgba(148,163,184,0.35)', boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
-        pointerEvents: 'none', transition: 'opacity 0.25s ease', maxWidth: '88vw', textAlign: 'center'
-      });
-      document.body.appendChild(host);
-    }
-    const colors = { info: '#38bdf8', success: '#4ade80', warn: '#facc15', danger: '#f87171' };
-    host.style.borderColor = colors[type] || colors.info;
-    host.textContent = msg;
-    host.style.opacity = '1';
-    clearTimeout(host._t);
-    host._t = setTimeout(function () { host.style.opacity = '0'; }, 2500);
+    global.UI.toast(msg, type || 'info');
   }
 
   function uiUpdateHUD() {
@@ -342,10 +200,9 @@
     }
   }
 
-  // Permainan masih berjalan? Sistem asli dengan state null = run Ironman/Aeterna berakhir.
+  // Permainan masih berjalan? Sistem dengan state null = belum ada permainan atau run Ironman/Aeterna berakhir.
   function isRunLive() {
-    const S = global.Sistem;
-    return !S || Boolean(S._isDummy) || Boolean(S.state);
+    return Boolean(global.Sistem.state);
   }
 
   // ==========================================================================
@@ -564,68 +421,14 @@
     logControl('RUN_ENDED');
   }
 
-  function startBattleWithFallback(encounter, onFinish) {
-    if (global.Tempur && typeof global.Tempur.start === 'function') {
-      // Tempur yang memindah layar, di balik transisi masuk laga (P0 5.10 C). Hasil sudah diterapkan oleh Tempur lewat Sistem.applyBattleResult (K2); di sini hanya diteruskan.
-      global.Tempur.start(encounter, function (result, applied) {
-        if (global.UI && typeof global.UI.switchScreen === 'function') {
-          // DEFEAT: pemanggil yang memindahkan. RETRY: pemanggil langsung memulai laga lagi.
-          if (!result || (result.outcome !== 'DEFEAT' && result.outcome !== 'RETRY')) {
-            global.UI.switchScreen('ROAMING');
-          }
-        }
-        onFinish(result || { outcome: 'WIN', expTotal: 0, coinsTotal: 0, drops: [] }, applied || null);
-      });
-      return;
-    }
-
-    const names = (encounter.enemies || []).map(function (e) {
-      return e.customName || e.bossId || e.archetypeId;
-    }).join(', ');
-
-    const overlay = document.createElement('div');
-    Object.assign(overlay.style, {
-      position: 'fixed', inset: '0', zIndex: '9998',
-      background: 'rgba(8, 12, 22, 0.88)', display: 'flex',
-      alignItems: 'center', justifyContent: 'center', padding: '16px',
-      fontFamily: 'var(--sans)', color: '#e2e8f0'
+  // Tempur yang memindah layar, di balik transisi masuk laga (P0 5.10 C). Hasil sudah diterapkan oleh Tempur
+  // lewat Sistem.applyBattleResult (K2); di sini hanya diteruskan.
+  function startBattle(encounter, onFinish) {
+    global.Tempur.start(encounter, function (result, applied) {
+      // DEFEAT: pemanggil yang memindahkan. RETRY: pemanggil langsung memulai laga lagi.
+      if (!result || (result.outcome !== 'DEFEAT' && result.outcome !== 'RETRY')) global.UI.switchScreen('ROAMING');
+      onFinish(result || { outcome: 'WIN', expTotal: 0, coinsTotal: 0, drops: [] }, applied || null);
     });
-    const box = document.createElement('div');
-    Object.assign(box.style, {
-      background: '#1e293b', border: '1px solid #475569', borderRadius: '12px',
-      padding: '18px', maxWidth: '340px', width: '100%', textAlign: 'center',
-      boxShadow: '0 12px 30px rgba(0,0,0,0.65)'
-    });
-    const z = state.zone || 1;
-    box.innerHTML =
-      '<div style="font-size:11px;color:#facc15;letter-spacing:1px;margin-bottom:4px;">[STANDALONE BATTLE SIM]</div>' +
-      '<div style="font-size:16px;font-weight:700;margin-bottom:8px;">' + (encounter.isBoss ? 'BOSS ENCOUNTER!' : 'MUSUH MENGHADANG!') + '</div>' +
-      '<div style="font-size:13px;color:#cbd5e1;margin-bottom:14px;">' + names + '</div>' +
-      '<div style="display:flex;gap:8px;justify-content:center;">' +
-        '<button id="_sim_win" style="flex:1;padding:10px;border:none;border-radius:8px;background:#22c55e;color:#052e16;font-weight:700;cursor:pointer;">Menang</button>' +
-        (encounter.canFlee ? '<button id="_sim_flee" style="flex:1;padding:10px;border:none;border-radius:8px;background:#eab308;color:#422006;font-weight:700;cursor:pointer;">Kabur</button>' : '') +
-      '</div>';
-    overlay.appendChild(box);
-    document.body.appendChild(overlay);
-
-    const bossObj = (encounter.enemies || []).find(function (e) { return Boolean(e.bossId); });
-    box.querySelector('#_sim_win').onclick = function () {
-      overlay.remove();
-      onFinish({
-        outcome: 'WIN',
-        expTotal: (encounter.isBoss ? 300 : 80) * z,
-        coinsTotal: (encounter.isBoss ? 180 : 60) * z,
-        drops: [{ type: 'material', id: 'mat_z' + z + '_u', qty: 1 }],
-        bossClearedId: bossObj ? bossObj.bossId : undefined
-      });
-    };
-    const btnFlee = box.querySelector('#_sim_flee');
-    if (btnFlee) {
-      btnFlee.onclick = function () {
-        overlay.remove();
-        onFinish({ outcome: 'FLEE', expTotal: 0, coinsTotal: 0, drops: [] });
-      };
-    }
   }
 
   // Pemicu cerita (P0 Bab 3.3 & 4.3, K3): Roaming hanya mengirim event ke Cerita.trigger.
@@ -883,22 +686,18 @@
   // Layanan yang dibuka NPC (isian opens): SERVICES. null = tidak punya, atau tidak tersedia di sini (balon saja).
   function npcService(obj) {
     const sv = SERVICES[obj.opens];
-    if (!sv || !isUiPanelAvailable(sv.panel) || !callSistem('isServiceAvailable', obj.opens)) return null;
+    if (!sv || !callSistem('isServiceAvailable', obj.opens)) return null;
     return sv.townOnly && !callSistem('isForgeLocation') ? null : sv;
   }
 
   function openNpcService(sv) {
-    if (panelHandoff(function () { openUiPanel(sv.panel, sv.tab, sv.label); }) !== HANDOFF) returnControl();
+    if (panelHandoff(function () { openUiPanel(sv.panel, sv.tab); }) !== HANDOFF) returnControl();
   }
 
   // Panel UI dari objek peta (Pasar, Tempa, Quest): UI.openPanel yang sudah ada. Roaming dijeda selama
-  // modal terbuka dan dilanjutkan saat modal ditutup. Tanpa ui.js (uji mandiri): hanya toast.
-  function openUiPanel(panelName, tabName, label) {
+  // modal terbuka dan dilanjutkan saat modal ditutup.
+  function openUiPanel(panelName, tabName) {
     const UI = global.UI;
-    if (!UI || typeof UI.openPanel !== 'function') {
-      uiToast((label || panelName) + ' (mode standalone)', 'info');
-      return;
-    }
     const modalRoot = document.getElementById('modal-root');
     Roaming.pause();
     UI.openPanel(panelName, tabName);
@@ -917,20 +716,8 @@
     }
   }
 
-  // Panel UI dikenal (PE-5b: "warp" dan "inn")? Tanpa ui.js (uji mandiri) = false.
-  function isUiPanelAvailable(name) {
-    const UI = global.UI;
-    if (!UI || typeof UI.openPanel !== 'function') return false;
-    if (typeof UI.hasPanel === 'function') return Boolean(UI.hasPanel(name));
-    return Boolean(document.getElementById('panel-' + name));
-  }
-
-  function isWarpPanelAvailable() {
-    return isUiPanelAvailable('warp');
-  }
-
   // Titik warp (hanya di kota/desa): sentuhan pertama mendaftarkan warp lewat Sistem.unlockWarp
-  // (aman dipanggil berulang), lalu membuka panel "warp" bila sudah ada.
+  // (aman dipanggil berulang), lalu membuka panel "warp".
   function useWarpPoint(obj) {
     const res = callSistem('unlockWarp', obj.warpFloor);
     if (res && res.ok && res.added) {
@@ -940,29 +727,13 @@
       uiToast(res.message || 'Warp gagal.', 'warn');
       return;
     }
-    if (!isWarpPanelAvailable()) {
-      uiToast('Panel warp belum tersedia', 'info');
-      return;
-    }
-    openUiPanel('warp', null, 'Warp');
+    openUiPanel('warp', null);
   }
 
   // Penginapan (P0 Bab 9.2, PE-5b): buka kotak konfirmasi UI (panel "inn": biaya dari Sistem, tombol
-  // Menginap/Batal; Menginap = Sistem.restAtTown). Tanpa panel itu (uji mandiri): langsung restAtTown.
-  // Harga & syarat sepenuhnya milik Sistem.
-  function useInn(obj) {
-    if (isUiPanelAvailable('inn')) {
-      openUiPanel('inn', null, 'Penginapan');
-      return;
-    }
-    const res = callSistem('restAtTown');
-    if (!res) {
-      uiToast('Penginapan (mode standalone)', 'info');
-      return;
-    }
-    if (res.ok) addFloatingText(obj.c, obj.r, 'HP & FP pulih!', '#4ade80');
-    uiToast(res.message || (res.ok ? 'Beristirahat di penginapan.' : 'Tidak bisa menginap.'), res.ok ? 'success' : 'warn');
-    uiUpdateHUD();
+  // Menginap/Batal; Menginap = Sistem.restAtTown). Harga & syarat sepenuhnya milik Sistem.
+  function useInn() {
+    openUiPanel('inn', null);
   }
 
   // Gerbang fase bos (K4): adegan diputar lewat Cerita.trigger; resume tempur = done.
@@ -1091,16 +862,14 @@
   }
 
   // --------------------------------------------------------------------------
-  // Pencarian data resmi (window.AeternaData). Jika AeternaData ada, data
-  // cadangan modul ini tidak dipakai sama sekali (tidak dicampur), termasuk
-  // saat satu entri tidak ketemu: entri yang hilang dilaporkan di konsol.
+  // Pencarian data resmi (window.AeternaData). Entri yang hilang dilaporkan di konsol.
   // --------------------------------------------------------------------------
   const missingReported = {};
   function reportMissingData(kind, id) {
     const key = kind + ':' + id;
     if (missingReported[key]) return;
     missingReported[key] = true;
-    if (global.console) console.warn('[Roaming] ' + kind + " '" + id + "' tidak ada di AeternaData. Data cadangan tidak dipakai.");
+    if (global.console) console.warn('[Roaming] ' + kind + " '" + id + "' tidak ada di AeternaData.");
   }
 
   // Mini dungeon resmi di lantai tertentu (MINI_DUNGEONS: md_z1_1, md_z1_2, ...). null jika tidak ada.
@@ -1131,18 +900,6 @@
     }
     reportMissingData('Mini Dungeon Zona', String(zone));
     return null;
-  }
-
-  function getTownName(zone) {
-    const z = clamp(zone || 1, 1, 10);
-    const D = global.AeternaData;
-    if (D) {
-      const zd = D.ZONES && D.ZONES[String(z)];
-      if (zd && zd.townName) return zd.townName;
-      reportMissingData('Nama kota zona', String(z));
-      return 'Kota Zona ' + z;
-    }
-    return 'Kota Zona ' + z;
   }
 
   // ==========================================================================
@@ -1365,8 +1122,7 @@
     return state.mapType === 'DUNGEON_L5' || state.mapType === 'LABYRINTH';
   }
 
-  // assists = Sistem.getAvailableAssists() (PE-8a) bila supportGauge true. Tanpa fungsi itu (uji mandiri),
-  // isian assists tidak diisi dan Tempur memakai daftar bawaannya.
+  // assists = Sistem.getAvailableAssists() (PE-8a) bila supportGauge true.
   function attachAssists(encounter) {
     if (!encounter.supportGauge) return encounter;
     const S = getSistem();
@@ -1471,18 +1227,7 @@
       callSistem('save');
       return;
     }
-    // Tanpa Sistem asli (uji mandiri): sesi peta berakhir, ke Kota Aman (perilaku lama).
-    state.active = false;
-    if (typeof state.config.onExitTown === 'function') {
-      state.config.onExitTown();
-    } else if (global.UI && typeof global.UI.switchScreen === 'function') {
-      global.UI.switchScreen('TOWN');
-    } else {
-      Roaming.start({
-        floor: 1, zone: state.zone, mapType: 'TOWN',
-        onExitTown: state.config.onExitTown
-      });
-    }
+    global.UI.switchScreen('TOWN');
   }
 
   // ==========================================================================
@@ -2076,8 +1821,8 @@
   const OBJECT_BEHAVIORS = {
     FACILITY: function (obj) {
       return panelHandoff(function () {
-        if (obj.facility === 'inn') useInn(obj);
-        else openUiPanel(obj.panel, obj.tab, obj.label);
+        if (obj.facility === 'inn') useInn();
+        else openUiPanel(obj.panel, obj.tab);
       });
     },
 
@@ -2338,7 +2083,7 @@
     playSFX('hit');
     const enc = buildMonsterEncounter(obj);
     logControl('BATTLE', { source: 'MONSTER', objectId: obj.id, enc: encounterSummary(enc) });
-    startBattleWithFallback(enc, function (result, applied) {
+    startBattle(enc, function (result, applied) {
       const outcome = (result && result.outcome) || 'WIN';
       if (session === state.sessionId) {
         if (outcome === 'WIN') obj.defeated = true;
@@ -2455,7 +2200,7 @@
     const session = state.sessionId;
     holdControl();
     logControl('BATTLE', { objectId: obj.id, enc: encounterSummary(enc) });
-    startBattleWithFallback(enc, function (result, applied) {
+    startBattle(enc, function (result, applied) {
       afterObjectBattle(obj, result, applied, session);
     });
   }
@@ -2593,7 +2338,7 @@
     }
     holdControl();
     logControl('BATTLE', { objectId: obj.id, wave: idx + 1, waves: waves.length, enc: encounterSummary(enc) });
-    startBattleWithFallback(enc, function (result, applied) {
+    startBattle(enc, function (result, applied) {
       if ((applied && applied.gameOver) || !isRunLive()) {
         stopForRunEnd();
         if (global.UI && typeof global.UI.switchScreen === 'function') global.UI.switchScreen('TITLE');
@@ -2872,29 +2617,10 @@
   // ==========================================================================
   // 13. PENGIKATAN DOM, SENTUHAN PETA & KEYBOARD
   // ==========================================================================
-  function ensureFallbackControlsIfMissing() {
-    if (document.getElementById('btn-roam-act')) return;
-    const wrap = document.createElement('div');
-    wrap.id = 'roaming-controls';
-    Object.assign(wrap.style, {
-      position: 'fixed', bottom: '18px', right: '16px', zIndex: '9980'
-    });
-    wrap.innerHTML =
-      '<button id="btn-roam-act" style="padding:12px 16px;border-radius:10px;border:1px solid #facc15;background:rgba(15,23,42,0.75);color:#fef08a;font-weight:700;">Periksa</button>';
-    document.body.appendChild(wrap);
-  }
 
   function bindDOM() {
-    let canvas = document.getElementById('roaming-canvas');
-    if (!canvas) {
-      canvas = document.createElement('canvas');
-      canvas.id = 'roaming-canvas';
-      Object.assign(canvas.style, {
-        position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'block'
-      });
-      document.body.appendChild(canvas);
-      ensureFallbackControlsIfMissing();
-    }
+    const canvas = document.getElementById('roaming-canvas');
+    if (!canvas) return false;
 
     canvas.style.touchAction = 'none';
     state.dom.canvas = canvas;
@@ -6234,7 +5960,7 @@
 
     const safeInfo = isSafeMapType(tm.mapType) ? getSafeMapInfo(tm.id) : null;
     if (safeInfo) {
-      if (callSistem('enterSafeMap', tm.id, { keepPouch: Boolean(cfg.viaRoom) }) === null && typeof sistem.autoRefillPouch === 'function') sistem.autoRefillPouch();
+      callSistem('enterSafeMap', tm.id, { keepPouch: Boolean(cfg.viaRoom) });
     } else {
       callSistem('setLocation', { floor: tm.floor, zone: tm.zone, locationType: tm.mapType });
     }

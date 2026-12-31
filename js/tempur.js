@@ -44,201 +44,6 @@
     10: { bgTop: "#0c0910", bgBot: "#1a1221", floor: "#24192e", line: "rgba(235,190,120,0.20)", tint: "#e3b366", accent: "#ffe1a8" }
   };
 
-  // -------------------------------------------------------------------------
-  // DATA CADANGAN (MODE UJI MANDIRI SAJA)
-  // Dipakai HANYA jika window.AeternaData tidak ada sama sekali. Jika data resmi
-  // ada, seluruh pencarian membaca AeternaData dan data di bawah ini diabaikan
-  // (tidak pernah dicampur). Skema & nama field mengikuti data_master.js.
-  // -------------------------------------------------------------------------
-  const FALLBACK_DYNAMIC_SCALING = { "1": 1.0, "2": 1.55, "3": 2.05, "4": 2.5 };
-
-  const FALLBACK_CLASS_MULTS = {
-    MOB:            { hp: 1.0, atk: 1.70, def: 1.0,  spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 40,  coinPerZone: 30  },
-    ELITE:          { hp: 2.1, atk: 2.30, def: 1.15, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 95,  coinPerZone: 65,  matEDropPct: 25, relicDropPct: 35 },
-    MINI_BOSS:      { hp: 4.2, atk: 2.75, def: 1.20, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 220, coinPerZone: 130, matEDropPct: 50, relicDropPct: 100 },
-    EXTRA_BOSS:     { hp: 6.5, atk: 3.40, def: 1.25, spdBase: 95,  spdPerZone: 5, spdPerIndex: 3, expPerZone: 420, coinPerZone: 240 },
-    LABYRINTH_BOSS: { hp: 8.5, atk: 2.45, def: 1.30, spdBase: 103, spdPerZone: 5, spdPerIndex: 3, expPerZone: 750, coinPerZone: 400 }
-  };
-
-  // Aturan Break, dorongan, dan giliran beruntun (P0 v3.10), salinan AeternaData.BREAK_RULES. Angka per tingkat
-  // (ENEMY_TIER_DEFAULTS) sengaja TIDAK disalin ke sini: tanpa data = tanpa Break Gauge, 1 slot, tanpa zirah.
-  const FALLBACK_BREAK_RULES = { maxPerAction: 2, weakBonus: 1, maxBrokenPerBattle: 2, brokenPushPct: 15, brokenDamagePct: 40, maxEnemyStreak: 3, maxSingleTargetStreak: 2 };
-
-  // Cadangan uji mandiri saja (tanpa AeternaData): angka resmi di GUARD_CONFIG, STANCES, dan AILMENTS.
-  const FALLBACK_GUARD_CONFIG = { dmgTakenMult: 0.60, windowMs: 25, fp: 1 };
-  const FALLBACK_STANCES = {
-    BALANCED: { tiers: { "1": { dmgMult: 1, dmgTakenMult: 1 } } },
-    VANGUARD: { tiers: { "1": { dmgMult: 0.85, dmgTakenMult: 0.75 } } },
-    ASSAULT: { tiers: { "1": { dmgMult: 1.3, dmgTakenMult: 1.35 } } },
-    TEMPEST: { tiers: { "1": { dmgTakenOnFailParryMult: 1.15, critChainGain: 2, chainDmgBonus: [0, 0.15, 0.25, 0.35] } } }
-  };
-  const FALLBACK_AILMENTS = {
-    BLEED: { dotPct: 0.08, bossDotPct: 0.03, maxTurns: 3, blockRegen: true },
-    POISON: { dotPct: 0.07, bossDotPct: 0.03, defPct: -0.1, maxTurns: 3 },
-    BLIND: { missPct: 25, maxTurns: 2 },
-    WOUNDED: { atkPct: -0.15, healRecvPct: -0.25, maxTurns: 2 }
-  };
-
-  const FALLBACK_ARCHETYPES = {
-    arch_beast:      { id: "arch_beast",      name: "Serigala Liar",     weak: ["SLASH"],                 resist: ["BLUNT"],           aiTags: ["AGGRO_HIGH", "BLEED"] },
-    arch_skirmisher: { id: "arch_skirmisher", name: "Penjarah Goblin",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLIND"] },
-    arch_ooze:       { id: "arch_ooze",       name: "Lendir Rawa",       weak: ["BLUNT"],                 resist: ["PIERCE"],          aiTags: ["AOE_3T", "POISON"] },
-    arch_armored:    { id: "arch_armored",    name: "Penjaga Berzirah",  weak: ["BLUNT"],  resist: ["SLASH", "PIERCE"], aiTags: ["AGGRO_HIGH", "DEF_PLUS_25"], defBonusPct: 25 },
-    arch_insect:     { id: "arch_insect",     name: "Kalajengking",      weak: ["BLUNT"],                 resist: ["SLASH"],           aiTags: ["HP_LOW", "POISON"] },
-    arch_undead:     { id: "arch_undead",     name: "Penjaga Makam",     weak: ["BLUNT"],                 resist: ["PIERCE"],          aiTags: ["AGGRO_HIGH", "WOUNDED"] },
-    arch_avian:      { id: "arch_avian",      name: "Harpy Langit",      weak: ["PIERCE"],                resist: ["BLUNT"],           aiTags: ["EVA_PLUS_15", "AOE_3T"],     evaBonusPct: 15 },
-    arch_brute:      { id: "arch_brute",      name: "Raksasa Batu",      weak: ["PIERCE"],                resist: ["BLUNT"],           aiTags: ["TELEGRAPH_3T", "WOUNDED"] },
-    arch_mech:       { id: "arch_mech",       name: "Automaton",         weak: ["BLUNT"],  resist: ["SLASH"],           aiTags: ["ADAPT_DEF", "AOE_3T"] },
-    arch_phantom:    { id: "arch_phantom",    name: "Bayangan Rekaman",  weak: ["SLASH", "PIERCE"],       resist: ["BLUNT"],           aiTags: ["HP_LOW", "DRAIN_FP"] },
-    arch_pk:         { id: "arch_pk",         name: "Pemburu Crimson",   weak: ["PIERCE"],                resist: ["SLASH"],           aiTags: ["HP_LOW", "BLEED", "POISON"] },
-    arch_colossus:   { id: "arch_colossus",   name: "Wyvern Darat",      weak: ["PIERCE"], resist: ["SLASH"],           aiTags: ["TELEGRAPH_3T", "AOE_3T"] }
-  };
-
-  const FALLBACK_BOSSES = {
-    boss_l10:  { id: "boss_l10",  name: "Alpha Padang",       zone: 1,  archetypeId: "arch_beast",    weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [50],         specialRules: ["PHASE_CUTSCENE_50_HOLLOW"] },
-    boss_l20:  { id: "boss_l20",  name: "Ratu Rawa",          zone: 2,  archetypeId: "arch_ooze",     weak: ["SLASH", "BLUNT"],       resist: ["PIERCE"], phaseGates: [50],        specialRules: ["POISON_MIST_AOE_3T"],           breakGauge: 4, slots: 2 },
-    boss_l30:  { id: "boss_l30",  name: "Penjaga Reruntuhan", zone: 3,  archetypeId: "arch_armored",  weak: ["BLUNT"], resist: ["SLASH"],  phaseGates: [50],       specialRules: ["MONOLITH_SEALS_3"],             breakGauge: 5, slots: 2 },
-    boss_l40:  { id: "boss_l40",  name: "Arsitek Terbalik",   zone: 4,  archetypeId: "arch_phantom",  weak: ["PIERCE"],               resist: ["BLUNT"],  phaseGates: [50],        specialRules: ["ARENA_FLIP_AV_3T"],             breakGauge: 5, slots: 2 },
-    boss_l50:  { id: "boss_l50",  name: "Leviathan Langit",   zone: 5,  archetypeId: "arch_colossus", weak: ["PIERCE"],               resist: ["SLASH"],  phaseGates: [66, 33],         specialRules: ["RAID_PRESSURE_DIVE"],           breakGauge: 5, slots: 2 },
-    boss_l60:  { id: "boss_l60",  name: "Raja Beku",          zone: 6,  archetypeId: "arch_brute",    weak: ["BLUNT", "SLASH"],       resist: ["PIERCE"], phaseGates: [66, 33],        specialRules: ["BLIZZARD_DMG_PLUS_10"],         breakGauge: 5, slots: 2 },
-    boss_l70:  { id: "boss_l70",  name: "Mesin Pembelajar",   zone: 7,  archetypeId: "arch_mech",     weak: ["BLUNT"], resist: ["SLASH"],  phaseGates: [66, 33],       specialRules: ["ADAPTIVE_DEF_REPEAT_SKILL"],    breakGauge: 5, slots: 2 },
-    boss_l80:  { id: "boss_l80",  name: "Rekaman Kagerou",    zone: 8,  archetypeId: "arch_phantom",  weak: ["SLASH", "PIERCE"],      resist: ["BLUNT"],  phaseGates: [66, 33], specialRules: ["MIMIC_COPY"],                   breakGauge: 5, slots: 2 },
-    boss_l90:  { id: "boss_l90",  name: "Penjaga Sunyi",      zone: 9,  archetypeId: "arch_pk",       weak: ["SLASH"],                resist: ["BLUNT"],  phaseGates: [66, 33],    specialRules: ["ISOLATION_1V1_AT_50"],          breakGauge: 6, slots: 2 },
-    boss_l100: { id: "boss_l100", name: "Penguasa Tower",     zone: 10, archetypeId: "arch_colossus", weak: ["SLASH"],                resist: [],         phaseGates: [66, 33], specialRules: ["WEAKNESS_ROTATION_PER_PHASE"],  breakGauge: 6, slots: 3 }
-  };
-
-  const FALLBACK_SKILLS = {
-    // --- SORA: Ranting 1 (Seni Pedang) ---
-    sora_heavy: {
-      id: "sora_heavy", owner: "sora", name: "Tebasan Pembelah", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.35 }, { tag: "BREAK", val: 1 }],
-      milestoneLv5: { extraEffects: [{ tag: "DEBUFF", stat: "DEF", pct: -15, turns: 2, target: "ENEMY" }] },
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [] }
-    },
-    sora_cleave: {
-      id: "sora_cleave", owner: "sora", name: "Tebasan Sapuan", kind: "ACTIVE", fpCost: 2, cd: 1,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "AOE", hits: 1, power: 1.15, flags: ["ANTI_FLANK"] }],
-      milestoneLv5: { extraEffects: [{ tag: "BREAK", val: 1, target: "ALL_ENEMIES" }] },
-      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "AV_SHIFT", target: "SELF", pct: -15 }] }
-    },
-    sora_parry_skill: {
-      id: "sora_parry_skill", owner: "sora", name: "Tangkisan Balas", kind: "ACTIVE", fpCost: 2, cd: 2,
-      effects: [{ tag: "COUNTER", turns: 1, power: 1.30, dmgType: "SLASH" }, { tag: "PARRY_MOD", windowMs: 60, turns: 1 }],
-      milestoneLv5: { extraEffects: [{ tag: "BREAK", val: 1 }, { tag: "RESOURCE", type: "FP", delta: 1 }] },
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 100, turns: 1, target: "SELF" }] }
-    },
-    sora_thrust: {
-      id: "sora_thrust", owner: "sora", name: "Tusukan Presisi", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.30, ignoreDefPct: 15, critBonusPct: 15 }, { tag: "BREAK", val: 1 }],
-      milestoneLv5: { extraEffects: [{ tag: "AILMENT", type: "BLEED", chance: 70, turns: 3, target: "ENEMY" }] },
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "BLEED", chance: 100, turns: 3, target: "ENEMY" }] }
-    },
-    sora_guardbreak: {
-      id: "sora_guardbreak", owner: "sora", name: "Pengendali Jarak", kind: "ACTIVE", fpCost: 2, cd: 1,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.20, flags: ["GUARD_BREAK"] }, { tag: "BREAK", val: 1 }, { tag: "DISPEL", target: "ENEMY", count: 1 }],
-      milestoneLv5: { extraEffects: [{ tag: "BREAK", val: 1, target: "ALL_ENEMIES" }] },
-      qte: { hits: 1, pattern: "HOLD_RELEASE", perfectBonus: [{ tag: "AV_SHIFT", target: "ENEMY", pct: 25 }] }
-    },
-    sora_apex: {
-      id: "sora_apex", owner: "sora", name: "Teknik Puncak Pedang", kind: "ACTIVE", fpCost: 3, cd: 2,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.95 }, { tag: "BREAK", val: 1 }],
-      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "RESOURCE", type: "FP", delta: 1 }] }
-    },
-    // --- SORA: Ranting 4 (Dual Wielder) ---
-    sora_dw_cross: {
-      id: "sora_dw_cross", owner: "sora", name: "Tebasan Silang", kind: "ACTIVE", fpCost: 2, cd: 1, activeWhenLeftHand: "DUAL",
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 2, power: 0.80 }, { tag: "RESOURCE", type: "CHAIN", delta: 2 }],
-      milestoneLv5: { extraEffects: [{ tag: "AV_SHIFT", target: "SELF", pct: -15 }] },
-      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [] }
-    },
-    sora_dw_connect: {
-      id: "sora_dw_connect", owner: "sora", name: "Double Connect", kind: "ACTIVE", fpCost: 3, cd: 2, activeWhenLeftHand: "DUAL", reqChain: 3, consumeChain: true,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 2, power: 1.25 }, { tag: "BREAK", val: 1 }],
-      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "CANCEL_TELEGRAPH", cancelNonUltTelegraph: true }] }
-    },
-    sora_dw_deflect: {
-      id: "sora_dw_deflect", owner: "sora", name: "Tangkis Bilah Ganda", kind: "ACTIVE", fpCost: 2, cd: 2, activeWhenLeftHand: "DUAL",
-      effects: [{ tag: "COUNTER", turns: 1, power: 1.35, dmgType: "SLASH" }, { tag: "RESOURCE", type: "CHAIN", delta: 1 }, { tag: "PARRY_MOD", windowMs: 70, turns: 1 }],
-      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "RESOURCE", type: "FP", delta: 1 }] }
-    },
-    sora_dw_storm: {
-      id: "sora_dw_storm", owner: "sora", name: "Tebasan Badai", kind: "ULTIMATE", fpCost: 6, cd: 99, activeWhenLeftHand: "DUAL", reqChain: 3, consumeChain: true,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "MULTI", hits: 4, power: 0.95 }, { tag: "BREAK", val: 1 }, { tag: "DISPEL", target: "ENEMY", count: 9 }],
-      qte: { hits: 3, pattern: "TRIPLE", perfectBonus: [{ tag: "CANCEL_TELEGRAPH", cancelAllTelegraph: true }] }
-    },
-    // --- COMPANION (perwakilan, mode uji mandiri) ---
-    shiori_lunge: {
-      id: "shiori_lunge", owner: "shiori", name: "Tusukan Kilat", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "AV_SHIFT", target: "SELF", pct: -10 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 30, turns: 1, target: "SELF" }] }
-    },
-    shiori_feint: {
-      id: "shiori_feint", owner: "shiori", name: "Tusukan Penembus", kind: "ACTIVE", fpCost: 2, cd: 1,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.40, ignoreDefPct: 25 }, { tag: "BREAK", val: 1 }],
-      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "DEBUFF", stat: "DEF", pct: -20, turns: 2, target: "ENEMY" }] }
-    },
-    shiori_u_slow: {
-      id: "shiori_u_slow", owner: "shiori", name: "Bacaan Prediksi", kind: "ACTIVE", fpCost: 3, cd: 2,
-      effects: [{ tag: "PARRY_MOD", feintSlowPct: 35, windowMs: 60, turns: 2, target: "ALL_ALLIES" }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 20, turns: 2, target: "ALL_ALLIES" }] }
-    },
-    toma_kesa: {
-      id: "toma_kesa", owner: "toma", name: "Tebasan Kesa", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.40 }, { tag: "BREAK", val: 1 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [] }
-    },
-    toma_sweep: {
-      id: "toma_sweep", owner: "toma", name: "Sapuan Lebar", kind: "ACTIVE", fpCost: 2, cd: 1,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "AOE", hits: 1, power: 1.25, flags: ["ANTI_FLANK"] }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "WOUNDED", chance: 70, turns: 2, target: "ALL_ENEMIES" }] }
-    },
-    nata_bash: {
-      id: "nata_bash", owner: "nata", name: "Hantam Perisai", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.20 }, { tag: "BREAK", val: 1 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AV_SHIFT", target: "ENEMY", pct: 15 }] }
-    },
-    nata_taunt: {
-      id: "nata_taunt", owner: "nata", name: "Tahan Garis", kind: "ACTIVE", fpCost: 2, cd: 2,
-      effects: [{ tag: "GUARD_COVER", mode: "TAUNT", turns: 2 }, { tag: "SHIELD", target: "SELF", scale: "END", power: 1.40, turns: 2 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "DEF", pct: 25, turns: 2, target: "SELF" }] }
-    },
-    kensei_slash: {
-      id: "kensei_slash", owner: "kensei", name: "Tebasan Barisan", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "RESOURCE", type: "SUPPORT_GAUGE", delta: 12 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [] }
-    },
-    kensei_u_formguard: {
-      id: "kensei_u_formguard", owner: "kensei", name: "Formasi Tahan Gempur", kind: "ACTIVE", fpCost: 3, cd: 3,
-      effects: [{ tag: "GUARD_COVER", mode: "FORMATION_GUARD", mitigatePct: 40, turns: 1 }, { tag: "SHIELD", target: "ALL_ALLIES", scale: "END", power: 1.0, turns: 2 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "CLEANSE", target: "ALL_ALLIES", count: 1 }] }
-    },
-    aoi_bandage: {
-      id: "aoi_bandage", owner: "aoi", name: "Perban Darurat", kind: "ACTIVE", fpCost: 2, cd: 1,
-      effects: [{ tag: "HEAL", target: "ALLY", pctMaxHp: 28, source: "FIELD_STIM" }, { tag: "CLEANSE", target: "ALLY", count: 1 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "HEAL", target: "ALLY", pctMaxHp: 10, source: "FIELD_STIM" }] }
-    },
-    aoi_cut: {
-      id: "aoi_cut", owner: "aoi", name: "Sayatan Nadi", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "PIERCE", target: "SINGLE", hits: 1, power: 1.20 }, { tag: "AILMENT", type: "BLEED", chance: 70, turns: 3, target: "ENEMY" }],
-      qte: { hits: 2, pattern: "DOUBLE", perfectBonus: [{ tag: "DEBUFF", stat: "ATK", pct: -15, turns: 2, target: "ENEMY" }] }
-    },
-    kite_slash: {
-      id: "kite_slash", owner: "kite", name: "Tebasan Ringan", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "AGI", dmgType: "SLASH", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "AV_SHIFT", target: "SELF", pct: -15 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "BUFF", stat: "CRIT", pct: 25, turns: 1, target: "SELF" }] }
-    },
-    bento_bonk: {
-      id: "bento_bonk", owner: "bento", name: "Hantaman Gada", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.30 }, { tag: "BREAK", val: 1 }],
-      qte: { hits: 1, pattern: "SINGLE", perfectBonus: [{ tag: "AILMENT", type: "WOUNDED", chance: 60, turns: 2, target: "ENEMY" }] }
-    },
-    akane_strike: {
-      id: "akane_strike", owner: "akane", name: "Pukulan Landasan", kind: "ACTIVE", fpCost: 2, cd: 0,
-      effects: [{ tag: "DMG", scale: "MIGHT", dmgType: "BLUNT", target: "SINGLE", hits: 1, power: 1.40, flags: ["GUARD_BREAK"] }, { tag: "BREAK", val: 1 }],
-      qte: { hits: 1, pattern: "HOLD_RELEASE", perfectBonus: [] }
-    }
-  };
-
   // PE-8b (D16): tidak ada daftar assist cadangan. Assist hanya dari encounter.assists (ID RAID_ASSISTS
   // yang diisi pemanggil) dan definisinya hanya dari AeternaData.RAID_ASSISTS.
 
@@ -280,21 +85,19 @@
   const FX_RULES = { ms: 180, longMs: { smoke: 460 }, scale: 0.75, critMult: 1.4, flyScale: { spit: 1.6 } };
   const FX_BY_DMG = { SLASH: "slash", PIERCE: "thrust", BLUNT: "blunt" };
   const FX_IN_LITE = { hit: true, parry: true, smoke: true }; // benda terbang selalu tampil
-  const FALLBACK_SOLO_TEMPO = { spdPct: 15 };
 
-  // name, healPct, cures, baseCd di sini hanya cadangan uji mandiri; nama tampil dan angka dibaca dari AeternaData.CONSUMABLES (getItemData).
+  // Jenis dan sasaran item tempur. Nama, angka, jeda, dan penawarnya: AeternaData.CONSUMABLES (getItemData).
   const ITEM_DEFS = {
-    potion:      { id: "potion",      name: "Potion",      cat: "POT", desc: "Pulih 30% HP",            target: "ALLY", healPct: 30, baseCd: 3 },
-    high_potion: { id: "high_potion", name: "High Potion", cat: "POT", desc: "Pulih 50% HP",            target: "ALLY", healPct: 50, baseCd: 3 },
-    antidote:    { id: "antidote",    name: "Antidote",    cat: "MED", desc: "Hapus Poison & Blind",    target: "ALLY", cures: ["POISON", "BLIND"], baseCd: 2 },
-    bandage:     { id: "bandage",     name: "Bandage",     cat: "MED", desc: "Hapus Bleed & +10% HP",   target: "ALLY", cures: ["BLEED", "WOUNDED"], healPct: 10, baseCd: 2 },
-    smoke_bomb:  { id: "smoke_bomb",  name: "Smoke Bomb",  cat: "UTIL",desc: "Kabur 100% (non-Boss)",   target: "NONE" },
-    // revivePct resmi juga dibaca dari AeternaData.CONSUMABLES.
-    revive_item: { id: "revive_item", name: "Barang Kebangkitan", cat: "REVIVE", desc: "Rekan tumbang pulih 30% HP", target: "FALLEN", revivePct: 30 }
+    potion:      { cat: "POT",    target: "ALLY" },
+    high_potion: { cat: "POT",    target: "ALLY" },
+    antidote:    { cat: "MED",    target: "ALLY" },
+    bandage:     { cat: "MED",    target: "ALLY" },
+    smoke_bomb:  { cat: "UTIL",   target: "NONE" },
+    revive_item: { cat: "REVIVE", target: "FALLEN" }
   };
 
   // =========================================================================
-  // 2. UTILITAS TRUE RNG, FALLBACK AUDIO & FALLBACK SISTEM (P0 BAB 5.1-5.2)
+  // 2. UTILITAS TRUE RNG, CADANGAN SUARA & DATA TEMPUR
   // =========================================================================
   function trueRandom() {
     if (global.crypto && global.crypto.getRandomValues) {
@@ -309,7 +112,7 @@
     return v < lo ? lo : v > hi ? hi : v;
   }
 
-  // Fallback Web Audio prosedural jika window.AudioFX belum dimuat
+  // Cadangan suara: Web Audio prosedural bila AudioFX.playSFX gagal
   let fallbackAudioCtx = null;
   function playSFX(id) {
     if (global.AudioFX && typeof global.AudioFX.playSFX === "function") {
@@ -357,143 +160,50 @@
     }
   }
 
-  // Sistem dummy ringan HANYA untuk uji mandiri tanpa sistem.js (P0 Bab 5.2). Bila sistem.js dimuat,
-  // Sistem asli selalu dipakai (state null = tidak ada permainan; tempur tidak dimulai). Dummy tidak menyimpan.
+  // state null = tidak ada permainan; tempur tidak dimulai.
   function getSistemBridge() {
-    if (global.Sistem) return global.Sistem;
-    if (!global.__aeternaDummySistem) {
-      const dummyState = {
-        meta: { version: "3.0", mode: "STANDARD", autoTiming: false, savedAt: Date.now() },
-        world: {
-          day: 1, zone: 1, floor: 5, highestFloor: 10, locationType: "FLOOR",
-          population: 10000, coins: 250, stress: 0, activeArc: "arc1",
-          activeParty: ["sora"], activeDossier: null, unlockedMiniDungeons: [], clearedDungeons: []
-        },
-        roster: {
-          sora: {
-            id: "sora", name: "Sora", alive: true, recruited: true,
-            lv: 5, exp: 0, statPoints: 0, sp: 2, hp: 165, maxHp: 165, fp: 8, maxFp: 8,
-            stance: "BALANCED", leftHand: "FREE_HAND",
-            stats: { might: 9, agi: 10, end: 8, ins: 7, res: 6 },
-            skills: { sora_heavy: 2, sora_thrust: 2, sora_cleave: 1, sora_guardbreak: 1, sora_parry_skill: 1, sora_counter_mastery: 1 },
-            equip: { weapon: "wpn_z1_u_sword", offhand: null, armor: "arm_z1_u_vest", acc: null }
-          },
-          shiori: {
-            id: "shiori", name: "Shiori", alive: true, recruited: true, trust: 2,
-            lv: 5, exp: 0, statPoints: 0, sp: 1, hp: 140, maxHp: 140, fp: 8, maxFp: 8,
-            stats: { might: 6, agi: 12, end: 6, ins: 10, res: 7 },
-            skills: { shiori_lunge: 2, shiori_feint: 1, shiori_u_slow: 1 },
-            equip: { weapon: null, offhand: null, armor: null, acc: null }
-          },
-          toma: {
-            id: "toma", name: "Toma", alive: true, recruited: true, trust: 2,
-            lv: 5, exp: 0, statPoints: 0, sp: 1, hp: 175, maxHp: 175, fp: 8, maxFp: 8,
-            stats: { might: 12, agi: 7, end: 10, ins: 5, res: 7 },
-            skills: { toma_kesa: 2, toma_sweep: 1 },
-            equip: { weapon: null, offhand: null, armor: null, acc: null }
-          },
-          nata: {
-            id: "nata", name: "Nata", alive: true, recruited: true, trust: 2,
-            lv: 5, exp: 0, statPoints: 0, sp: 1, hp: 190, maxHp: 190, fp: 8, maxFp: 8,
-            stats: { might: 8, agi: 6, end: 12, ins: 6, res: 9 },
-            skills: { nata_bash: 2, nata_taunt: 1 },
-            equip: { weapon: null, offhand: null, armor: null, acc: null }
-          }
-        },
-        inventory: {
-          pouch: { potion: 6, high_potion: 2, antidote: 2, bandage: 2, smoke_bomb: 2, revive_item: 1 },
-          storage: {}, materials: {}, gearBag: [], unappraised: []
-        },
-        flags: { UNIQUE_AWAKENED: true, DUAL_WIELDER: false }
-      };
-      global.__aeternaDummySistem = {
-        _isDummy: true,
-        state: dummyState,
-        getDerivedStats: function (charId) {
-          const c = dummyState.roster[charId] || dummyState.roster.sora;
-          const s = c.stats || { might: 5, agi: 5, end: 5, ins: 5, res: 5 };
-          const lv = c.lv || 1;
-          const pouch = dataTable("BAG_LIMITS", {}).pouch || {};
-          return {
-            maxHp: c.maxHp || (100 + lv * 14 + s.end * 8),
-            maxFp: c.maxFp || 8,
-            atk: Math.round(28 + lv * 4 + s.might * 3.2 + s.agi * 1.4),
-            def: Math.round(14 + lv * 2.2 + s.end * 2.5),
-            spd: Math.round(102 + s.agi * 3.2),
-            crit: Math.min(60, 8 + Math.round(s.agi * 0.8 + s.ins * 0.6)),
-            eva: Math.min(45, 5 + Math.round(s.agi * 0.6)),
-            res: Math.min(80, 10 + Math.round(s.res * 2.2)),
-            pouchPotMax: pouch.potion || 0,
-            pouchMedMax: pouch.med || 0,
-            pouchReviveMax: pouch.revive || 0
-          };
-        },
-        hasFlag: function (k) { return !!dummyState.flags[k]; },
-        setFlag: function (k, v) { dummyState.flags[k] = v; }
-      };
-    }
-    return global.__aeternaDummySistem;
+    return global.Sistem;
   }
 
-  // -------------------------------------------------------------------------
-  // Pintu tunggal data tempur. Jika window.AeternaData ada, SEMUA pencarian
-  // membaca kunci resmi (SKILLS, MONSTER_ARCHETYPES, LABYRINTH_BOSSES,
-  // EXTRA_BOSSES, ENEMY_CLASS_MULTS, DYNAMIC_SCALING, RAID_ASSISTS) dan data
-  // cadangan tidak pernah dipakai, termasuk saat satu entri tidak ketemu.
-  // Data cadangan hanya aktif jika AeternaData tidak ada (mode uji mandiri).
-  // -------------------------------------------------------------------------
-  function hasOfficialData() {
-    return !!global.AeternaData;
-  }
-
-  function dataTable(officialKey, fallbackTable) {
-    const D = global.AeternaData;
-    if (D) return D[officialKey] || {};
-    return fallbackTable;
+  // Pintu tunggal data tempur: tabel resmi window.AeternaData. Tabel yang tidak ada = kosong.
+  function dataTable(key) {
+    return global.AeternaData[key] || {};
   }
 
   const missingReported = {};
   function reportMissing(kind, id) {
-    if (!hasOfficialData()) return;
     const key = kind + ":" + id;
     if (missingReported[key]) return;
     missingReported[key] = true;
-    if (global.console) console.warn("[Tempur] " + kind + " '" + id + "' tidak ada di AeternaData. Data cadangan tidak dipakai.");
+    if (global.console) console.warn("[Tempur] " + kind + " '" + id + "' tidak ada di AeternaData.");
   }
 
   function getSkillDef(skillId) {
-    const def = dataTable("SKILLS", FALLBACK_SKILLS)[skillId] || null;
+    const def = dataTable("SKILLS")[skillId] || null;
     if (!def) reportMissing("Skill", skillId);
     return def;
   }
 
   function getItemData(itemId) {
-    return dataTable("CONSUMABLES", ITEM_DEFS)[itemId] || ITEM_DEFS[itemId] || {};
+    return dataTable("CONSUMABLES")[itemId] || {};
   }
 
   function getArchetypeDef(archId) {
-    const table = dataTable("MONSTER_ARCHETYPES", FALLBACK_ARCHETYPES);
+    const table = dataTable("MONSTER_ARCHETYPES");
     if (table[archId]) return table[archId];
     reportMissing("Arketipe", archId);
     // Sama seperti AeternaData.helpers.buildEnemyInstance: ID tak dikenal memakai
-    // arch_beast dari tabel yang sedang aktif (bukan dari data cadangan).
+    // arch_beast.
     return table.arch_beast || { id: archId, name: archId, weak: [], resist: [], aiTags: [] };
   }
 
   function getBossDef(bossId) {
     if (!bossId) return null;
-    let def = null;
-    if (hasOfficialData()) {
-      const D = global.AeternaData;
-      def = (D.LABYRINTH_BOSSES && D.LABYRINTH_BOSSES[bossId]) || (D.EXTRA_BOSSES && D.EXTRA_BOSSES[bossId]) || null;
-    } else {
-      def = FALLBACK_BOSSES[bossId] || null;
-    }
-    return def;
+    return dataTable("LABYRINTH_BOSSES")[bossId] || dataTable("EXTRA_BOSSES")[bossId] || null;
   }
 
   function getClassMult(classKey) {
-    const table = dataTable("ENEMY_CLASS_MULTS", FALLBACK_CLASS_MULTS);
+    const table = dataTable("ENEMY_CLASS_MULTS");
     if (table[classKey]) return table[classKey];
     reportMissing("Kelas musuh", classKey);
     return table.MOB || { hp: 1, atk: 1, def: 1, expPerZone: 0, coinPerZone: 0 };
@@ -508,7 +218,7 @@
   const SCALED_BREAK_TIERS = { MINI_BOSS: 1, EXTRA_BOSS: 1, LABYRINTH_BOSS: 1 };
   function resolveBreakAndSlots(spec, def, tier, partySize) {
     const n = clamp(Math.floor(numOr(partySize, 1)), 1, 4);
-    const tierDef = dataTable("ENEMY_TIER_DEFAULTS", {})[tier] || null;
+    const tierDef = dataTable("ENEMY_TIER_DEFAULTS")[tier] || null;
     if (!tierDef) reportMissing("Bawaan tingkat (ENEMY_TIER_DEFAULTS)", tier);
     const sources = [["ENCOUNTER", spec], ["DEF", def], ["TIER", tierDef]];
     const pick = function (read, none) {
@@ -544,7 +254,7 @@
   // Ukuran tampil musuh (P0 5.2b): isian encounter > data bos > spesies > ENEMY_TIER_DEFAULTS[tier].displayPx.
   // Tanpa isian: bos 192, mob 144, elite x1,15.
   function resolveDisplayPx(spec, bossDef, species, tier) {
-    const own = [spec, bossDef, species, dataTable("ENEMY_TIER_DEFAULTS", {})[tier]].find(function (d) { return d && d.displayPx > 0; });
+    const own = [spec, bossDef, species, dataTable("ENEMY_TIER_DEFAULTS")[tier]].find(function (d) { return d && d.displayPx > 0; });
     if (own) return Math.round(own.displayPx);
     return Math.round((bossDef || BOSS_TIERS[tier] ? MONSTER_BOSS_PX : MONSTER_PX) * (tier === "ELITE" ? ELITE_SCALE : 1));
   }
@@ -576,30 +286,30 @@
   }
 
   function getBreakRules() {
-    return dataTable("BREAK_RULES", FALLBACK_BREAK_RULES) || {};
+    return dataTable("BREAK_RULES");
   }
 
   function getGuardConfig() {
-    return dataTable("GUARD_CONFIG", FALLBACK_GUARD_CONFIG) || {};
+    return dataTable("GUARD_CONFIG");
   }
 
   function getAilmentDef(type) {
-    return dataTable("AILMENTS", FALLBACK_AILMENTS)[type] || {};
+    return dataTable("AILMENTS")[type] || {};
   }
 
   function getDynamicScale(partySize) {
-    const v = dataTable("DYNAMIC_SCALING", FALLBACK_DYNAMIC_SCALING)[String(clamp(partySize, 1, 4))];
+    const v = dataTable("DYNAMIC_SCALING")[String(clamp(partySize, 1, 4))];
     return typeof v === "number" ? v : 1.0;
   }
 
   // Solo Tempo: SPD +spdPct% (bilangan bulat persen di data, dibagi 100 saat dipakai).
   function getSoloTempoSpdPct() {
-    const st = dataTable("SOLO_TEMPO", FALLBACK_SOLO_TEMPO);
+    const st = dataTable("SOLO_TEMPO");
     return typeof st.spdPct === "number" ? st.spdPct : 0;
   }
 
   function getRaidAssistDef(assistId) {
-    const def = dataTable("RAID_ASSISTS", {})[assistId] || null;
+    const def = dataTable("RAID_ASSISTS")[assistId] || null;
     if (!def) reportMissing("Raid Assist", assistId);
     return def;
   }
@@ -615,7 +325,7 @@
   // eboss_* = EXTRA_BOSS, duelistId = MINI_BOSS; penanda lama isMiniBoss / isElite = MINI_BOSS / ELITE;
   // selain itu MOB.
   function resolveEnemyTier(spec) {
-    const table = dataTable("ENEMY_CLASS_MULTS", FALLBACK_CLASS_MULTS);
+    const table = dataTable("ENEMY_CLASS_MULTS");
     if (spec.tier) {
       const key = String(spec.tier).toUpperCase();
       if (table[key]) return key;
@@ -691,12 +401,12 @@
       rule = "RAID_PRESSURE_DIVE";
       pct = bossDef.pressurePct;
     } else {
-      const z = dataTable("ZONES", {})[String(bossDef.zone || B.zone)];
+      const z = dataTable("ZONES")[String(bossDef.zone || B.zone)];
       if (z && z.hazard === "APEX_PRESSURE") { rule = "APEX_PRESSURE"; pct = z.hazardPct; }
     }
     if (!rule) return null;
     if (typeof pct === "number" && pct > 0) return { rule: rule, pct: pct };
-    if (!pressureReported[rule] && global.console && hasOfficialData()) {
+    if (!pressureReported[rule] && global.console) {
       pressureReported[rule] = true;
       console.info("[Tempur] " + rule + ": angka tekanan belum ada di data; aturan tidak aktif.");
     }
@@ -1482,16 +1192,16 @@
   // Teks melayang EXPOSED (tanpa angka kosong): "TERBUKA KRITIS +20% (3t)".
   // Istilah tampilan (P0 5.9c): semua berbahasa Indonesia.
   function dmgTypeLabel(t) {
-    const d = dataTable("DMG_TYPES", {})[t];
+    const d = dataTable("DMG_TYPES")[t];
     return d ? d.name : String(t || "");
   }
   function ailmentLabel(t) {
-    const d = dataTable("AILMENTS", {})[t];
+    const d = dataTable("AILMENTS")[t];
     return String((d && d.name) || t).toUpperCase();
   }
   const STANCE_LABEL = { BALANCED: "Seimbang", VANGUARD: "Kokoh", ASSAULT: "Menyerang", TEMPEST: "Badai" };
   function stanceLabel(id) {
-    const d = dataTable("STANCES", {})[id];
+    const d = dataTable("STANCES")[id];
     const own = d && d.name ? " (" + d.name.replace(/ Stance$/, "") + ")" : "";
     return (STANCE_LABEL[id] || id) + own;
   }
@@ -1557,7 +1267,7 @@
     return true;
   }
 
-  const BASE_CRIT_DMG_PCT = 50; // musuh dan uji mandiri; anggota regu memakai STAT_RULES lewat passives.critDmgPct
+  const BASE_CRIT_DMG_PCT = 50; // musuh; anggota regu memakai STAT_RULES lewat passives.critDmgPct
   function computeDamage(attacker, defender, opts) {
     const power = opts.power || 1.0;
     const dmgType = opts.dmgType || attacker.dmgType || "SLASH";
@@ -2059,7 +1769,7 @@
     if (!spec) return false;
     if (spec.unique === true) return true;
     if (!spec.special) return false;
-    const tags = dataTable("SPECIAL_ENEMY_TAGS", {});
+    const tags = dataTable("SPECIAL_ENEMY_TAGS");
     for (const k in tags) if (tags[k] && tags[k].tag === spec.special) return true;
     return false;
   }
@@ -2138,11 +1848,9 @@
     if (pct !== 0) shiftAV(actor, pct);
   }
 
-  // Nilai perisai skill dari Sistem.getSkillShield (angka yang sama dengan kartu skill); cadangan uji mandiri.
+  // Nilai perisai skill dari Sistem.getSkillShield (angka yang sama dengan kartu skill).
   function skillShieldValue(ef, baseStat) {
-    const sis = global.Sistem;
-    if (sis && typeof sis.getSkillShield === "function") return sis.getSkillShield(ef.scale, ef.power, baseStat);
-    return Math.max(10, Math.round(baseStat * (ef.scale === "MAX_HP" ? 1 : 2.2) * (ef.power || 1)));
+    return getSistemBridge().getSkillShield(ef.scale, ef.power, baseStat);
   }
 
   function executeModularEffects(actor, effects, primaryTarget, ctx) {
@@ -2161,7 +1869,7 @@
     // scaleByZone (RAID_ASSISTS): data tidak memuat angka skala per zona -> nilai efek tidak diubah.
     if (effects.some(function (e) { return e && e.scaleByZone; }) && !B.scaleByZoneReported) {
       B.scaleByZoneReported = true;
-      if (global.console && hasOfficialData()) console.info("[Tempur] scaleByZone: angka skala zona belum ada di data; nilai efek tidak diskalakan.");
+      if (global.console) console.info("[Tempur] scaleByZone: angka skala zona belum ada di data; nilai efek tidak diskalakan.");
     }
 
     for (let i = 0; i < effects.length; i++) {
@@ -2871,7 +2579,7 @@
   }
 
   function getParryConfig() {
-    const cfg = dataTable("PARRY_CONFIG", null);
+    const cfg = dataTable("PARRY_CONFIG");
     if (!cfg || typeof cfg.windowBeforeMs !== "number" || typeof cfg.windowAfterMs !== "number") {
       reportMissing("PARRY_CONFIG", "windowBeforeMs/windowAfterMs");
       return null;
@@ -2881,19 +2589,19 @@
 
   function getMoveDef(moveId) {
     if (!moveId) return null;
-    const def = dataTable("MONSTER_MOVES", {})[moveId] || null;
+    const def = dataTable("MONSTER_MOVES")[moveId] || null;
     if (!def) reportMissing("Jurus monster", moveId);
     return def;
   }
 
   function getSpeciesDef(speciesId) {
     if (!speciesId) return null;
-    return dataTable("MONSTER_SPECIES", {})[speciesId] || null;
+    return dataTable("MONSTER_SPECIES")[speciesId] || null;
   }
 
   function getDuelistDef(duelistId) {
     if (!duelistId) return null;
-    const def = dataTable("DUELISTS", {})[duelistId] || null;
+    const def = dataTable("DUELISTS")[duelistId] || null;
     if (!def) reportMissing("Duelist", duelistId);
     return def;
   }
@@ -2914,7 +2622,7 @@
     const key = (move && (move.id || move.name)) || "?";
     if (!tempBeatsReported[key]) {
       tempBeatsReported[key] = true;
-      if (global.console && hasOfficialData()) console.info("[Tempur] Jurus '" + key + "' belum punya beats: memakai 1 ketukan NORMAL sementara.");
+      if (global.console) console.info("[Tempur] Jurus '" + key + "' belum punya beats: memakai 1 ketukan NORMAL sementara.");
     }
     return TEMP_BEATS;
   }
@@ -2928,7 +2636,7 @@
   // durasi, lalu batas keadilan dipasang (opts.flying = jurus berbenda terbang). null = BEAT_TEMPOS tidak ada (jurus tidak bisa ditangkis).
   function buildBeatSchedule(beatList, opts) {
     opts = opts || {};
-    const tempos = dataTable("BEAT_TEMPOS", null);
+    const tempos = dataTable("BEAT_TEMPOS");
     if (!tempos || !tempos.NORMAL) {
       reportMissing("BEAT_TEMPOS", "NORMAL");
       return null;
@@ -2987,7 +2695,7 @@
 
   function forEachAlwaysOnEffect(u, fn) {
     const skills = (u && u.skills) || {};
-    const table = dataTable("SKILLS", FALLBACK_SKILLS);
+    const table = dataTable("SKILLS");
     for (const sid in skills) {
       const lv = Number(skills[sid]) || 0;
       if (!(lv > 0)) continue;
@@ -3073,7 +2781,7 @@
   // tertinggi di bawahnya (TEMPEST hanya punya I dan II). null bila stance tidak ada.
   function getStanceTierDef(u) {
     if (!u || u.id !== "sora" || !u.stance) return null;
-    const st = dataTable("STANCES", FALLBACK_STANCES)[u.stance];
+    const st = dataTable("STANCES")[u.stance];
     const tiers = st && st.tiers;
     if (!tiers) return null;
     for (let n = u.stanceTier || 1; n >= 1; n--) if (tiers[String(n)]) return tiers[String(n)];
@@ -4240,7 +3948,7 @@
   // =========================================================================
   // FP serangan dasar (D50): PARRY_CONFIG.fpOnBasicAttack, hanya bila serangan KENA.
   function getBasicAttackFp() {
-    const cfg = dataTable("PARRY_CONFIG", null);
+    const cfg = dataTable("PARRY_CONFIG");
     return Math.max(0, Math.round(numOr(cfg && cfg.fpOnBasicAttack, 0)));
   }
 
@@ -4249,7 +3957,7 @@
   function rollWeaponBleed(actor, targets) {
     const chance = actor.side === "ALLY" ? numOr(actor.passives && actor.passives.bleedChancePct, 0) : 0;
     if (!(chance > 0) || B.phase === "ENDED") return;
-    const ue = (dataTable("UNIQUE_EFFECTS", {}).weapon || []).find(function (e) { return e.mod && e.mod.bleedChancePct; });
+    const ue = (dataTable("UNIQUE_EFFECTS").weapon || []).find(function (e) { return e.mod && e.mod.bleedChancePct; });
     const turns = numOr(ue && ue.mod.bleedTurns, 2);
     for (let i = 0; i < targets.length; i++) {
       if (targets[i].side === "ENEMY") applyAilment(targets[i], "BLEED", chance, turns, { quiet: true });
@@ -4319,10 +4027,9 @@
     scheduleNextTurn(440);
   }
 
-  // Kurangi stok pouch: tempur uji = salinan lokal; Sistem asli = Sistem.consumePouchItem (menolak stok 0);
-  // dummy uji mandiri = state dummy di memori (tidak pernah ke save).
+  // Kurangi stok pouch: tempur uji = salinan lokal; selain itu Sistem.consumePouchItem (menolak stok 0).
   function consumeBattleItem(sis, itemId) {
-    if (isDevTest() || sis._isDummy) {
+    if (isDevTest()) {
       const pouch = getBattlePouch(sis);
       if (!pouch || !(pouch[itemId] > 0)) return false;
       pouch[itemId]--;
@@ -4343,7 +4050,7 @@
     if (!item) return;
 
     const data = getItemData(itemId);
-    const itemName = data.name || item.name;
+    const itemName = data.name;
 
     // Cek CD Potion / Med (dimodifikasi oleh Tangan Cekatan Sora)
     // Tangan Cekatan (FIELD_MOD potCdDeltaLv1 / medCdDeltaLv2 / potEffPctLv2, SKILLS) milik Sora.
@@ -4468,7 +4175,7 @@
   function updateHostHUD() {
     const sis = getSistemBridge();
     // Sinkronkan HP/FP terkini lewat Sistem.syncBattleVitals agar HUD tetap akurat
-    // (tidak untuk tempur uji, tidak untuk dummy uji mandiri).
+    // (tidak untuk tempur uji).
     if (!isDevTest() && sis.state && typeof sis.syncBattleVitals === "function") {
       sis.syncBattleVitals(B.allies.map(function (a) {
         return { id: a.id, hp: a.hp, fp: a.fp, stance: a.stance };
@@ -4580,7 +4287,7 @@
     return el;
   }
 
-  // Gambar kecil dari UI (ikon assets/icons/ui, penanda jenis damage); null pada uji mandiri tanpa ui.js.
+  // Gambar kecil dari UI (ikon assets/icons/ui, penanda jenis damage).
   function uiArt(fn, id, label) {
     return global.UI && typeof global.UI[fn] === "function" ? global.UI[fn](id, label) : null;
   }
@@ -4810,7 +4517,7 @@
         const cdNow = item.cat === "POT" ? B.potCd : B.medCd;
         const why = qty <= 0 ? "Habis" : onCd ? "Jeda " + cdNow + " giliran lagi" : noTarget ? "Tidak ada rekan yang tumbang" : "";
         const data = getItemData(id);
-        B.elActions.appendChild(makeCard({ name: data.name || item.name, cost: "x" + qty, desc: data.desc || "", why: why, pick: function () {
+        B.elActions.appendChild(makeCard({ name: data.name, cost: "x" + qty, desc: data.desc || "", why: why, pick: function () {
           if (item.target === "FALLEN") {
             B.pendingAction = { type: "ITEM", itemId: id };
             B.submenu = "TARGET_FALLEN";
@@ -5142,7 +4849,7 @@
   }
 
   function fxSheet() {
-    const def = dataTable("BATTLE_FX", {});
+    const def = dataTable("BATTLE_FX");
     return def.file ? { def: def, entry: getSprite(def.file, "assets/fx/" + def.file) } : null;
   }
 
@@ -5485,7 +5192,7 @@
   // Isian BATTLE_SHEETS milik lembar dasar unit, atau null.
   function battleSheetDef(u) {
     const key = u.sheetKeys ? u.sheetKeys[0] : u.side === "ALLY" ? "char_" + u.id : null;
-    return (key && dataTable("BATTLE_SHEETS", {})[key]) || null;
+    return (key && dataTable("BATTLE_SHEETS")[key]) || null;
   }
 
   function sheetEntry(def) {
@@ -6040,7 +5747,7 @@
   // Penanda kelemahan: bulatan kecil per jenis yang melukai lebih, berpusat di (cx, cy).
   const WEAK_PX = 19;
   function drawWeakMark(ctx, type, cx, cy) {
-    const d = dataTable("DMG_TYPES", {})[type];
+    const d = dataTable("DMG_TYPES")[type];
     if (!d) return;
     ctx.beginPath();
     ctx.arc(cx, cy, WEAK_PX / 2 - 1, 0, Math.PI * 2);
@@ -6883,18 +6590,12 @@
       });
       if (B.allies.length === 0) {
         // Tempur tidak menghidupkan Sora sendiri (Bab 3.0: hanya hp/fp/stance). Jika tidak ada anggota
-        // party yang hidup di Sistem asli, kekalahan langsung dilaporkan lewat Sistem.applyBattleResult.
-        if (!sis._isDummy) {
-          B.isSolo = true;
-          showBattleScreen();
-          countTutorFight(sis);
-          finishBattle("DEFEAT");
-          return;
-        }
-        // Hanya dummy uji mandiri (tanpa sistem.js): Sora cadangan di memori.
-        const fallbackSora = buildPartyUnit("sora", 0, 1, sis);
-        if (fallbackSora) B.allies.push(fallbackSora);
+        // party yang hidup, kekalahan langsung dilaporkan lewat Sistem.applyBattleResult.
         B.isSolo = true;
+        showBattleScreen();
+        countTutorFight(sis);
+        finishBattle("DEFEAT");
+        return;
       }
 
       // Ransum Bento pasif (FIELD_MOD preBattleRation, partyMaxHpPct per Lv dari SKILLS; terbesar)
@@ -6934,7 +6635,7 @@
 
       // Support Gauge & assist (D16): hanya bila encounter.supportGauge true dan encounter.assists berisi
       // ID RAID_ASSISTS yang ada. Duel dan mini bos tidak pernah memakai keduanya. Kosong = tanpa galat.
-      const assistTable = dataTable("RAID_ASSISTS", {});
+      const assistTable = dataTable("RAID_ASSISTS");
       const encAssists = Array.isArray(enc.assists) ? enc.assists.filter(function (id, i, a) {
         return typeof id === "string" && !!assistTable[id] && a.indexOf(id) === i;
       }) : [];
@@ -7184,73 +6885,8 @@
       resolveEnemySpd: resolveEnemySpd,
       worldToScreen: worldToScreen,
       rules: BEAT_RULES
-    },
-
-    // Helper uji standalone (P0 Bab 5.2)
-    // Hanya untuk dummy uji mandiri (tanpa sistem.js); tidak pernah menulis state/save permainan asli.
-    startDemo: function (preset) {
-      const sis = getSistemBridge();
-      if (!sis._isDummy) {
-        if (global.console) console.warn("[Tempur] startDemo hanya untuk uji mandiri tanpa sistem.js.");
-        return;
-      }
-      if (preset === "boss") {
-        sis.state.world.activeParty = ["sora", "shiori", "toma", "nata"];
-        sis.state.world.floor = 10;
-        sis.state.world.zone = 1;
-        Tempur.start({
-          isBoss: true, isRaid: true, canFlee: false,
-          enemies: [{ bossId: "boss_l10", level: 10 }],
-          supportGauge: true,
-          assists: ["assist_squad"],
-          onPhaseGate: function (ph, resume) {
-            setLog("CUTSCENE PHASE " + ph + ": Alpha Padang mengaum — julukan 'Hollow' lahir!");
-            setTimeout(resume, 1100);
-          }
-        }, function (res) {
-          console.log("[Tempur Demo Boss selesai]", res);
-        });
-      } else {
-        sis.state.world.activeParty = ["sora"];
-        sis.state.world.floor = 4;
-        sis.state.world.zone = 1;
-        Tempur.start({
-          isBoss: false, canFlee: true,
-          enemies: [{ archetypeId: "arch_beast", level: 4 }, { archetypeId: "arch_skirmisher", level: 4 }]
-        }, function (res) {
-          console.log("[Tempur Demo Solo selesai]", res);
-        });
-      }
     }
   };
-
-  // Pasang tombol uji standalone di #dev-panel jika Sistem belum dimuat (P0 Bab 5.2)
-  function initStandaloneDevHook() {
-    if (global.Sistem) return;
-    const panel = document.getElementById("dev-panel");
-    const toggle = document.getElementById("dev-toggle");
-    if (!panel) return;
-    if (toggle && !toggle.__tempurHooked) {
-      toggle.__tempurHooked = true;
-      toggle.addEventListener("click", function () { panel.hidden = !panel.hidden; });
-    }
-    const btnSolo = document.createElement("button");
-    btnSolo.className = "btn";
-    btnSolo.textContent = "Tes Tempur Solo";
-    btnSolo.onclick = function () { panel.hidden = true; Tempur.startDemo("solo"); };
-    const btnBoss = document.createElement("button");
-    btnBoss.className = "btn primary";
-    btnBoss.textContent = "Tes Boss L10 (4p)";
-    btnBoss.onclick = function () { panel.hidden = true; Tempur.startDemo("boss"); };
-    panel.appendChild(btnSolo);
-    panel.appendChild(btnBoss);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initStandaloneDevHook);
-  } else {
-    initStandaloneDevHook();
-  }
 
   global.Tempur = Tempur;
 })(window);

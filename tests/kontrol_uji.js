@@ -98,7 +98,8 @@ async function main() {
     const found = await ev((n) => {
       const m = Roaming.getMapInfo();
       const busy = new Set();
-      m.objects.forEach((o) => { for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) busy.add((o.c + dc) + "," + (o.r + dr)); });
+      // Jauh dari kawanan: monster yang mulai mengejar menghentikan jalan otomatis.
+      m.objects.forEach((o) => { const d = o.type === "MONSTER" ? 9 : 2; for (let dr = -d; dr <= d; dr++) for (let dc = -d; dc <= d; dc++) busy.add((o.c + dc) + "," + (o.r + dr)); });
       const h = (c, r) => (m.heights ? m.heights[r][c] : "0");
       const free = (c, r) => m.walkable[r] && m.walkable[r][c] === "." && !busy.has(c + "," + r);
       // Peta besar: bukan di tepi utara, supaya sel yang diketuk tidak tertutup HUD.

@@ -84,7 +84,7 @@
     return dom;
   }
 
-  // State hanya dibaca dari Sistem. Tanpa permainan (uji mandiri / belum mulai) dipakai objek kosong
+  // State hanya dibaca dari Sistem. Tanpa permainan (belum mulai) dipakai objek kosong
   // beku: cerita tetap bisa diputar, tetapi tidak ada yang ditulis (P0 v3.6: Sistem satu-satunya penulis).
   const EMPTY_STATE = Object.freeze({
     meta: Object.freeze({ mode: "STANDARD" }),
@@ -578,9 +578,9 @@
     } catch (err) { console.error("[Cerita] reset party adegan gagal:", err); }
   }
 
-  // Sistem ada tetapi state-nya null di tengah adegan = run sudah berakhir.
+  // state null di tengah adegan = run sudah berakhir.
   function isRunEnded() {
-    return Boolean(global.Sistem && !global.Sistem._isDummy && !global.Sistem.state);
+    return !global.Sistem.state;
   }
 
   // ===========================================================================
@@ -1354,18 +1354,9 @@
       return;
     }
 
-    // Kalah tanpa nextLose (PE-4c butir 8): Mode Standar, atau Ironman sebelum PERMADEATH_ANNOUNCED.
-    if (liveSistem() && !liveSistem().isSoraDeathFinal() && typeof liveSistem().getDefeatPoint === "function") {
-      relocateAfterDefeat();
-      return;
-    }
-
-    // Tanpa Sistem asli (uji mandiri), atau kematian Sora mengakhiri run tetapi tanpa gameOver (tidak terjadi
-    // dengan Sistem sekarang): perilaku lama, SEEN tidak dicatat lalu ke Kota.
-    if (!applied) toast("Kalah bertempur. Kembali ke Kota Aman.", "warn");
-    finishTop(OUTCOME.DEFEAT);
-    switchScreen("TOWN");
-    pump();
+    // Kalah tanpa nextLose (PE-4c butir 8): Mode Standar, atau Mode Aeterna sebelum PERMADEATH_ANNOUNCED.
+    // Kematian Sora yang mengakhiri run sudah ditangani di atas (gameOver).
+    relocateAfterDefeat();
   }
 
   function isDuelBattle(cmd, res, applied) {
@@ -1498,51 +1489,25 @@
       });
     };
 
-    if (global.Tempur && typeof global.Tempur.start === "function") {
-      if (global.Sistem && !global.Sistem._isDummy && !global.Sistem.state) {
-        // Tempur.start keluar diam-diam tanpa permainan aktif (callback tidak pernah dipanggil).
-        if (s.startedWithRun) { endForRunEnd(); return; }
-        console.error("[Cerita] battle: tidak ada permainan aktif, adegan dihentikan:", s.arcId + "/" + s.sceneId);
-        toast("Tidak ada permainan aktif. Adegan dihentikan.", "warn");
-        endScene(OUTCOME.ERROR);
-        return;
-      }
-      s.inBattle = true;
-      try {
-        global.Tempur.start(encounter, handleResult);
-      } catch (err) {
-        s.inBattle = false;
-        console.error("[Cerita] Tempur.start gagal:", err);
-        if (isLive(s)) {
-          toast("Pertempuran gagal dimulai. Adegan dihentikan.", "warn");
-          endScene(OUTCOME.ERROR);
-        }
-      }
-      return;
-    }
-
-    if (global.Sistem && !global.Sistem._isDummy) {
-      // Permainan asli tanpa tempur.js: tidak ada hasil simulasi yang boleh masuk ke save.
-      console.error("[Cerita] Modul tempur belum dimuat.");
-      toast("Modul tempur belum dimuat. Adegan dihentikan.", "warn");
+    if (!global.Sistem.state) {
+      // Tempur.start keluar diam-diam tanpa permainan aktif (callback tidak pernah dipanggil).
+      if (s.startedWithRun) { endForRunEnd(); return; }
+      console.error("[Cerita] battle: tidak ada permainan aktif, adegan dihentikan:", s.arcId + "/" + s.sceneId);
+      toast("Tidak ada permainan aktif. Adegan dihentikan.", "warn");
       endScene(OUTCOME.ERROR);
       return;
     }
-
-    // Fallback Standalone Test (tanpa sistem.js dan tempur.js): hasil simulasi tidak menulis state.
     s.inBattle = true;
-    addChoicePrompt(d, "Modul tempur.js belum dimuat. Pilih hasil simulasi untuk melanjutkan cerita:");
-    const makeSimBtn = (label, outcome) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "btn choice-btn";
-      b.textContent = label;
-      b.addEventListener("click", () => handleResult({ outcome: outcome }));
-      d.choices.appendChild(b);
-    };
-    makeSimBtn("Simulasi: Menang Pertempuran", "WIN");
-    makeSimBtn("Simulasi: Kalah Pertempuran", "DEFEAT");
-    makeSimBtn("Simulasi: Kabur", "FLEE");
+    try {
+      global.Tempur.start(encounter, handleResult);
+    } catch (err) {
+      s.inBattle = false;
+      console.error("[Cerita] Tempur.start gagal:", err);
+      if (isLive(s)) {
+        toast("Pertempuran gagal dimulai. Adegan dihentikan.", "warn");
+        endScene(OUTCOME.ERROR);
+      }
+    }
   }
 
   // goto ROAMING (P0 Bab 4.2/4.3): roamingConfig hanya { mapType, floor, zone, mapId?, spawn? }.
@@ -1585,18 +1550,11 @@
     finishTop(OUTCOME.RELOCATED);
 
     if (targetScreen === "ROAMING") {
-      if (global.Roaming && typeof global.Roaming.start === "function") {
-        // Cerita memindahkan pemain ke lantai ini: catat sebagai lantai yang sudah dicapai (lewat Sistem).
-        // Petanya belum dibuat (D158): tidak dicatat, dan Roaming.start menahan pemain di tempatnya.
-        if (global.Roaming.hasMap(roamCfg) && global.Sistem && global.Sistem.state && typeof global.Sistem.reachFloor === "function") {
-          global.Sistem.reachFloor(roamCfg.floor);
-        }
-        roamCfg.openScreen = true; // layar berpindah di balik kartu tempat
-        global.Roaming.start(roamCfg);
-      } else {
-        switchScreen("ROAMING");
-        toast("Menuju eksplorasi (roaming.js belum dimuat).", "info");
-      }
+      // Cerita memindahkan pemain ke lantai ini: catat sebagai lantai yang sudah dicapai (lewat Sistem).
+      // Petanya belum dibuat (D158): tidak dicatat, dan Roaming.start menahan pemain di tempatnya.
+      if (global.Sistem.state && global.Roaming.hasMap(roamCfg)) global.Sistem.reachFloor(roamCfg.floor);
+      roamCfg.openScreen = true; // layar berpindah di balik kartu tempat
+      global.Roaming.start(roamCfg);
     } else {
       moveToScreen(targetScreen);
     }
@@ -2174,7 +2132,7 @@
   function playTestScene(sceneId, needsRun) {
     const panel = document.getElementById("dev-panel");
     if (panel) panel.hidden = true;
-    if (needsRun && global.Sistem && !global.Sistem._isDummy && !global.Sistem.state) {
+    if (needsRun && !global.Sistem.state) {
       toast("Mulai game baru atau muat save dulu.", "warn");
       return;
     }
