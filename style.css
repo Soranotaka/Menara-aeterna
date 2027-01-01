@@ -382,10 +382,13 @@ h3{color:var(--accent);font-size:15px;letter-spacing:.06em;margin:14px 0 8px}
   padding:8px 10px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--cell)}
 .list li:last-child{margin-bottom:0}
 .list li>div:first-child{min-width:0}
+.list li>.row-head{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0}
+.list li>.row-head>div{flex:1;min-width:0;overflow-wrap:break-word}
 .list li small{display:block;font-size:14px;color:var(--muted)}
 .list li button{min-width:44px;min-height:44px;flex-shrink:0;white-space:nowrap;border-radius:var(--r);cursor:pointer}
 .list li .row{flex-shrink:0;gap:6px}
 .list li.qty-item{flex-direction:column;align-items:stretch}
+.list li.qty-item>.row-head{flex:none}
 .qty-total{display:block;margin-top:2px;color:var(--text)}
 .qty-ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .list li .qty-ctrl .btn{min-height:48px;padding:6px 10px}

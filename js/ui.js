@@ -3672,8 +3672,8 @@
     return (C && C[id] && C[id].name) || id;
   }
 
-  // Baris daftar: judul, keterangan, dan tombol [{ label, cls, disabled, onClick }].
-  function listRow(title, sub, buttons) {
+  // Baris daftar: judul, keterangan, tombol [{ label, cls, disabled, onClick }], dan ikon opsional.
+  function listRow(title, sub, buttons, icon) {
     const li = document.createElement("li");
     const info = document.createElement("div");
     const b = document.createElement("b");
@@ -3686,7 +3686,14 @@
       sm.textContent = line;
       info.appendChild(sm);
     });
-    li.appendChild(info);
+    if (icon) {
+      const head = make("div", "row-head");
+      head.appendChild(icon);
+      head.appendChild(info);
+      li.appendChild(head);
+    } else {
+      li.appendChild(info);
+    }
     const btns = (buttons || []).filter(Boolean);
     if (btns.length) {
       const wrap = document.createElement("div");
@@ -3762,7 +3769,14 @@
     const totalLine = document.createElement("small");
     totalLine.className = "qty-total";
     info.appendChild(totalLine);
-    li.appendChild(info);
+    if (o.icon) {
+      const head = make("div", "row-head");
+      head.appendChild(o.icon);
+      head.appendChild(info);
+      li.appendChild(head);
+    } else {
+      li.appendChild(info);
+    }
 
     const ctrl = document.createElement("div");
     ctrl.className = "qty-ctrl";
@@ -3930,8 +3944,11 @@
     (zones.length ? zones : [st.world.zone || 1]).forEach((zone) => {
       const one = sisCall("getMeltQuote", { zone: zone });
       if (!one || !one.takes) return;
+      const matId = one.takes[0].id;
+      const matName = materialLabel(matId);
       ulM.appendChild(qtyRow({
-        title: materialLabel(one.takes[0].id),
+        icon: iconEl(matId, matName),
+        title: matName,
         sub: "Punya " + one.takes[0].have,
         maxLabel: "Maks",
         quote: function (n) {
@@ -3963,7 +3980,7 @@
             function () { showResult(Sis.meltGear(g.uid), null); },
             function () { openPanel("market", "LEBUR"); });
         }
-      }]), g.grade));
+      }], iconEl(g.subtype, g.name)), g.grade));
     });
     if (!ulG.children.length) addNote(ulG, "Tidak ada gear di tas yang bisa dilebur.", "li");
   }
@@ -3983,6 +4000,7 @@
         "Tas " + (inBag ? inBag.qty + "/" + inBag.limit : "-") + " · Pouch " + (pouch[item.id] || 0)
       ];
       ul.appendChild(qtyRow({
+        icon: iconEl(item.id, item.name),
         title: item.name,
         sub,
         kind: "BUY_CONSUMABLE",
@@ -4011,7 +4029,7 @@
           showResult(res, res && res.ok ? "Membeli " + res.item.name + " (-" + res.spent + " K)." : null);
           afterMarketAction();
         }
-      }]), g.grade));
+      }], iconEl(g.subtype, g.previewName)), g.grade));
     });
   }
 
@@ -4029,8 +4047,10 @@
       .filter((id) => ((inv.bag[id] || 0) + (inv.pouch[id] || 0)) > 0);
     if (!ids.length) addNote(ulC, "Tidak ada konsumabel.", "li");
     ids.forEach((id) => {
+      const name = consumableName(id);
       ulC.appendChild(qtyRow({
-        title: consumableName(id),
+        icon: iconEl(id, name),
+        title: name,
         sub: "Tas " + (inv.bag[id] || 0) + " · Pouch " + (inv.pouch[id] || 0),
         kind: "SELL_CONSUMABLE",
         ref: id,
@@ -4059,10 +4079,10 @@
             showResult(res, res && res.ok ? "Terjual " + g.name + " (+" + res.earned + " K)." : null);
           }, function () { openPanel("market", "JUAL"); });
         }
-      }]), g.grade));
+      }], iconEl(g.subtype, g.name)), g.grade));
     });
     (inv.unappraised || []).forEach((u) => {
-      ulG.appendChild(listRow(u.name, "Belum dinilai: nilai dulu di tab Nilai sebelum dijual.", []));
+      ulG.appendChild(listRow(u.name, "Belum dinilai: nilai dulu di tab Nilai sebelum dijual.", [], iconEl("", "?")));
     });
 
     addHeading(body, "Material");
@@ -4070,8 +4090,10 @@
     const mats = Object.keys(inv.materials || {}).filter((k) => (inv.materials[k] || 0) > 0);
     if (!mats.length) addNote(ulM, "Kantong material kosong.", "li");
     mats.forEach((k) => {
+      const name = materialLabel(k);
       ulM.appendChild(qtyRow({
-        title: materialLabel(k),
+        icon: iconEl(k, name),
+        title: name,
         sub: "Punya " + inv.materials[k],
         kind: "SELL_MATERIAL",
         ref: k,
@@ -4120,7 +4142,7 @@
           }
         };
       }
-      ul.appendChild(listRow(u.name, sub, [btn]));
+      ul.appendChild(listRow(u.name, sub, [btn], iconEl("", "?")));
     });
   }
 
@@ -4187,7 +4209,7 @@
         onClick: function () {
           showMarketGot("Hasil tempa", Sis.forgeGear({ grade: grade, slot: fslot.slot, subtype: subtype }));
         }
-      }]), grade);
+      }], iconEl(subtype, forgeLabel)), grade);
       li.classList.add("forge-item");
       const effects = Number(D.GEAR_GRADES[grade].uniqueSlots) || 0;
       if (!effects) {
@@ -4230,7 +4252,7 @@
           showResult(Sis.reinforceGear(g.uid), null);
           afterMarketAction();
         }
-      }]), g.grade));
+      }], iconEl(g.subtype, g.name)), g.grade));
     });
   }
 
