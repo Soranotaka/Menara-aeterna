@@ -1802,6 +1802,7 @@ window.AeternaStory.arc1 = {
     { type: "quest", action: "START", questId: "mq_z1_ascend_f6", title: "Naik ke Lantai 6" }
   ],
   "z1_f5_interlude": [
+    { type: "notice", title: "Interlude", text: "Sementara itu, di Firstbell…" },
     { type: "bgm", track: "town" },
     { type: "bg", id: "firstbell_plaza" },
     { type: "sfx", id: "glint" },
