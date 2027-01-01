@@ -365,7 +365,7 @@ async function partD2(browser, base, save) {
     J(once.filter((x) => x !== "z1_f9_briefing_gate")) === J(STORY.filter((x) => x !== "z1_f10_seal_puzzle")) && roots.filter((x) => x === "z1_f10_seal_puzzle").length === 2, roots);
   const mustSeen = STORY.concat(["z1_f10_labyrinth_entry"]).filter((x) => !end.flags.includes("SEEN_" + x));
   check("Flag SEEN tercatat untuk semua adegan akar", !mustSeen.length, mustSeen);
-  check("Lantai 6: tangga dan jebakan baru muncul lewat cerita; kawanan ditanya dulu, dua gelombang", lock.stairs6 === true && log.confirms.filter((x) => /gelombang/.test(x)).length === 1 && /2 gelombang/.test(log.confirms[0]) &&
+  check("Lantai 6: tangga dan jebakan baru muncul lewat cerita; tidak ada lembar pertanyaan, dua gelombang", lock.stairs6 === true && !log.confirms.some((x) => /gelombang|kepungan/i.test(x)) &&
     log.battles.filter((b) => b.scene === "|" || /trap_ambush/.test(b.scene)).length >= 2 && at["cekungan utara L6"].flags.includes("F6_TRAP_CLEARED"), [lock.stairs6, log.confirms]);
   check("Lantai 7: penghadang disentuh sebelum cerita hanya memberi pesan", lock.block7.ok && lock.block7.touched, lock.block7);
   check("Lantai 8: tangga terkunci sampai menginap; Masaru hilang dari alun-alun sesudah duel", lock.stairs8.ok && lock.stairs8.touched && lock.gone8 && at["Pemilik Penginapan L8"].flags.includes("F8_INN_RESTED") && !at["duel Masaru"].flags.includes("F8_INN_RESTED"), lock);
@@ -383,7 +383,7 @@ async function partD2(browser, base, save) {
   const notDone = QUEST17.filter((x) => end.done.filter((y) => y === x).length !== 1);
   check("17 quest utama Arc 2 selesai, masing-masing sekali; tidak ada yang tertinggal aktif", !notDone.length && !end.active.some((x) => /^mq_/.test(x)), [notDone, end.active]);
   const days = ["tangga ke Lantai 6", "Pemilik Penginapan L6", "Pemilik Penginapan L7", "Pemilik Penginapan L8", "lapor lalu rapat besar", "Alpha Padang", "tangga penutup zona"].map((n) => at[n].day);
-  check("Hari cerita 4, 5, 6, 7, 8, lalu 12 sesudah Interlude (ditanya dulu di tangga); populasi 9812", J(days) === "[4,5,6,7,8,8,12]" && end.pop === 9812 && log.confirms.length === 2 && /penutup zona/.test(log.confirms[1]), [days, end.pop, log.confirms]);
+  check("Hari cerita 4, 5, 6, 7, 8, lalu 12 sesudah Interlude (ditanya dulu di tangga); populasi 9812", J(days) === "[4,5,6,7,8,8,12]" && end.pop === 9812 && log.confirms.length === 1 && /penutup zona/.test(log.confirms[0]), [days, end.pop, log.confirms]);
   const title = QUESTS.mq_z1_labyrinth_l10.title;
   const nt = log.notices.filter((x) => x.includes("Quest utama selesai" + title));
   check("L10D: quest Labirin diberitakan satu kali (notice), tanpa kotak \"Quest selesai\" untuk quest yang sama", nt.length === 1 && !log.boxes.some((b) => b.kind === "done" && b.quest === "mq_z1_labyrinth_l10") && !log.toasts.some((t) => t.includes(title) && /selesai/i.test(t)), [log.notices, log.boxes.slice(-4), log.toasts.filter((t) => t.includes(title))]);

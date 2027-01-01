@@ -357,12 +357,12 @@ function installTools() {
   // ------------------------------------------------------------------ Peti, tempur
   console.log("Peti, monster, bos");
   const loot = await ev(async () => {
-    const P = __p, out = { gear: [], closed: [], rare: [] }; P.fresh(); const inv = Sistem.state.inventory; Sistem.devUnlockMiniDungeon("md_z1_1");
+    const P = __p, out = { gear: [], closed: [], rare: [], asked: [] }; P.fresh(); const inv = Sistem.state.inventory; Sistem.devUnlockMiniDungeon("md_z1_1");
     for (const id of Object.keys(AeternaMaps).filter((k) => /^(floor_[1-5]|md_z1_1|dungeon_l5)$/.test(k))) {
       await P.go({ mapId: id });
       for (const o of AeternaMaps[id].objects.filter((x) => x.kind === "CHEST" || x.kind === "MATERIAL")) {
         Object.keys(inv.bag).forEach((k) => { inv.bag[k] = 0; }); const n = inv.gearBag.length, c = Sistem.state.world.coins;
-        if (AeternaMaps[id].objects.some((t) => t.chestId === o.id)) { Roaming._test.useObject(o.id); await P.wait(() => P.sheet(), "konfirmasi peti jebakan"); P.answer("Lanjutkan"); await new Promise((r) => setTimeout(r, 60)); await P.free(); } // laga dimenangkan, lalu peti terbuka
+        if (AeternaMaps[id].objects.some((t) => t.chestId === o.id)) { Roaming._test.useObject(o.id); if (P.sheet()) out.asked.push(o.id); await new Promise((r) => setTimeout(r, 60)); if (P.sheet()) out.asked.push(o.id); await P.free(); } // tanpa pertanyaan (D165): laga dimenangkan, lalu peti terbuka
         else await P.use(o.id);
         if (!Sistem.isObjectUsed(id, o.id) || (o.loot && o.loot.coins && Sistem.state.world.coins - c !== o.loot.coins) || inv.gearBag.length - n !== ((o.loot && o.loot.gear) || []).length) out.closed.push(o.id);
       }
@@ -370,7 +370,7 @@ function installTools() {
     out.gear = inv.gearBag.map((g) => [g.baseId, g.slot, g.grade].join("|")); out.mats = [inv.materials.mat_z1_u, inv.materials.mat_z1_e, inv.materials.mat_z1_l];
     return out;
   });
-  check("Semua peti dan titik material bisa dibuka dan isinya masuk", !loot.closed.length && loot.mats[2] === 1, loot);
+  check("Semua peti dan titik material bisa dibuka dan isinya masuk; peti jebakan tanpa lembar pertanyaan", !loot.asked.length && !loot.closed.length && loot.mats[2] === 1, loot);
   check("Gear dari peti: Tameng Common dan aksesori Uncommon, tanpa Rare", J(loot.gear) === J(["off_z1_c_shield|offhand|COMMON", "acc_z1_u_acc|acc|UNCOMMON"]), loot.gear);
 
   const enc = await ev(async () => {
