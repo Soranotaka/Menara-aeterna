@@ -523,11 +523,11 @@ async function partPage() {
     r = await ev(async ([map, chestId]) => {
       const P = __p, out = {}; P.fresh(["F2_PASS_CLEARED"]); await P.go(map); const o = P.find(chestId), s = P.spot(o); await P.go(map, { col: s[0], row: s[1] });
       out.bark = await P.until(() => { const a = Roaming._test.actors().find((x) => x.id === chestId); return a && a.bark; }, 3000);
-      const coins = Sistem.state.world.coins; Roaming._test.useObject(chestId); await P.until(() => P.modalBtn("Batal")); P.modalBtn("Batal").click(); await P.sleep(300); out.cancel = [P.wins, P.find(chestId).opened || false, Roaming.getState().hold];
-      Roaming._test.useObject(chestId); await P.until(() => P.modalBtn("Lanjutkan")); P.modalBtn("Lanjutkan").click(); await P.until(() => P.wins); await P.settle(); out.wins = P.wins; out.coins = Sistem.state.world.coins - coins;
+      const coins = Sistem.state.world.coins; out.asked = []; const ask = UI.confirm; UI.confirm = function (t) { out.asked.push(String(t)); return ask.apply(this, arguments); };
+      Roaming._test.useObject(chestId); await P.until(() => P.wins); await P.settle(); UI.confirm = ask; out.wins = P.wins; out.coins = Sistem.state.world.coins - coins;
       P.toasts.length = 0; await P.go(map); out.again = !!Roaming.getMapInfo().objects.find((x) => x.id === chestId && x.opened); return out;
     }, [id, t.chestId]);
-    check(t.id + ": tanda di dekat peti, Batal aman, Lanjutkan = " + t.waves.length + " gelombang lalu peti terbuka", r.bark && J(r.cancel) === "[0,false,false]" && r.wins === t.waves.length && r.coins >= (chest.loot.coins || 0), r);
+    check(t.id + ": tanda di dekat peti, tanpa lembar pertanyaan, langsung " + t.waves.length + " gelombang lalu peti terbuka", r.bark && J(r.asked) === "[]" && r.wins === t.waves.length && r.coins >= (chest.loot.coins || 0), r);
   }
 
   console.log("\nH4. Jalan pintas");

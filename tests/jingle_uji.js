@@ -310,16 +310,18 @@ async function partB(browser) {
     for (const kind of ["wave", "chest"]) {
       H.fresh(); const trap = AeternaMaps.test_obj.objects.find((o) => o.kind === "TRAP" && o.waves && o.waves.length > 1 && Boolean(o.chestId) === (kind === "chest"));
       UI.switchScreen("ROAMING"); Roaming.start({ mapId: "test_obj", spawn: "default" }); await H.free(); H.calls.length = 0;
-      if (kind === "chest") { Roaming._test.useObject(trap.chestId); await H.wait(() => document.querySelector("#panel-confirm button"), "konfirmasi"); [...document.querySelectorAll("#panel-confirm button")].find((b) => b.textContent === "Lanjutkan").click(); }
+      const asks = [], ask = UI.confirm; UI.confirm = function (t) { asks.push(t); return ask.apply(this, arguments); }; // D165: tanpa pertanyaan
+      if (kind === "chest") Roaming._test.useObject(trap.chestId);
       else Roaming._test.useObject(trap.id, { stepped: true });
       const n = trap.waves.length, per = [], flags = []; let sid;
       for (let i = 0; i < n; i++) { sid = await H.battle(sid); flags.push(!!H.T.B.encounter.silentWin); H.calls.length = 0; H.win(); per.push(H.J()); }
-      await H.free(); out[kind] = [n, flags, per, H.J()];
+      await H.free(); UI.confirm = ask; out[kind] = [n, flags, per, H.J(), asks.length];
     }
     return out;
   });
   for (const kind of ["wave", "chest"]) {
-    const [n, flags, per, end] = r[kind];
+    const [n, flags, per, end, asks] = r[kind];
+    check((kind === "wave" ? "Trap Zone" : "Peti jebakan") + ": tidak ada lembar pertanyaan, laga langsung mulai", asks === 0, asks);
     check((kind === "wave" ? "Trap Zone" : "Peti jebakan") + " " + n + " gelombang: hanya yang terakhir berjingle", n >= 2 && flags.every((f, i) => f === (i < n - 1)) && per.every((p, i) => p === (i < n - 1 ? "" : "J:victory")) && end === "J:victory", r[kind]);
   }
 

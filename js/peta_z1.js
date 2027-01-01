@@ -19,9 +19,9 @@
  *   objects : [{ id, kind, col, row, ... }] (PE-6a: CHEST; PE-6b: DOOR, SWITCH, SAFE_SPOT, BLOCKER,
  *             BOSS, TRAP, STAIRS_NEXT, PORTAL_EXIT, DUNGEON_GATE; showFlag/hideFlag/reqFlag)
  *             PE-9a-1: STAIRS_DOWN, VILLAGE_GATE, VILLAGE_EXIT; MD_GATE { mdId }; CHEST { loot: isi
- *             Sistem.grantLoot }; MATERIAL { materialId, qty } atau { loot }; TRAP { confirmText (hanya visible: true),
- *             insightReq (hanya yang tersembunyi) }
- *             Peti jebakan: TRAP { mode 'WAVE', chestId: id CHEST di peta ini, bark?, confirmText? }; selnya boleh
+ *             Sistem.grantLoot }; MATERIAL { materialId, qty } atau { loot }; TRAP { insightReq (hanya yang
+ *             tersembunyi) }
+ *             Peti jebakan: TRAP { mode 'WAVE', chestId: id CHEST di peta ini, bark? }; selnya boleh
  *             sama dengan petinya. MD_GATE berakses HIDDEN { cover? } = batu besar sampai diperiksa.
  *             PE-9b: showCleared = ID bos di world.clearedDungeons (objek tampil setelah bos itu kalah);
  *             PORTAL_EXIT { target: { mapId, spawn } }
@@ -331,7 +331,6 @@
       { id: 'mat_test_obj', kind: 'MATERIAL', col: 14, row: 20, materialId: 'mat_z1_u', qty: 3 },
       { id: 'mat_test_obj_loot', kind: 'MATERIAL', col: 14, row: 22, loot: { coins: 35, items: [{ id: 'potion', qty: 1 }] } },
       { id: 'trap_test_obj_confirm', kind: 'TRAP', col: 16, row: 27, mode: 'WAVE', visible: true,
-        confirmText: 'Kepungan uji: satu gelombang serigala. Lanjutkan?',
         waves: [[{ speciesId: 'mon_z1_wolf', level: 1 }]] },
       { id: 'trap_test_obj_hidden', kind: 'TRAP', col: 19, row: 17, mode: 'WAVE', insightReq: 12,
         waves: [[{ speciesId: 'mon_z1_wolf', level: 1 }]] },
@@ -4032,7 +4031,7 @@
       { id: 'obj_insc_f6_3', kind: 'INSCRIPTION', col: 65, row: 8, prop: 'z1_rock_l', lockedText: 'Batu besar di pinggir jalur ini dipenuhi goresan bilah di salah satu sisinya.\nSejumlah pendaki tampaknya sering menjadikannya patokan arah di dataran ini.' },
       { id: 'obj_ruin_f6_1', kind: 'INSCRIPTION', col: 16, row: 26, prop: 'z1_rock_l', mark: false, lockedText: 'Batu besar berlumut. Tidak ada yang istimewa.' },
       { id: 'obj_trap_f6_2', kind: 'TRAP', col: 36, row: 14, mode: 'HP', insightReq: 12, damage: 40 },
-      { id: 'obj_trap_f6', kind: 'TRAP', col: 80, row: 28, mode: 'WAVE', visible: true, showFlag: 'F6_RESCUE_STARTED', setFlag: 'F6_TRAP_CLEARED', arenaId: 'z1_plains', confirmText: 'Peringatan: Di depan terdapat kepungan 2 gelombang monster berturut-turut (solo, tanpa kabur, tanpa pemulihan antar-gelombang). Pastikan Pouch Potion terisi penuh sebelum masuk. Lanjutkan?', waves: [[{ speciesId: 'mon_z1_wolf', level: 6 }, { speciesId: 'mon_z1_wolf', level: 6 }, { speciesId: 'mon_z1_raider', level: 6 }], [{ speciesId: 'mon_z1_raider', level: 6, tier: 'ELITE' }, { speciesId: 'mon_z1_wolf', level: 6 }, { speciesId: 'mon_z1_wolf', level: 6 }]] },
+      { id: 'obj_trap_f6', kind: 'TRAP', col: 80, row: 28, mode: 'WAVE', visible: true, showFlag: 'F6_RESCUE_STARTED', setFlag: 'F6_TRAP_CLEARED', arenaId: 'z1_plains', waves: [[{ speciesId: 'mon_z1_wolf', level: 6 }, { speciesId: 'mon_z1_wolf', level: 6 }, { speciesId: 'mon_z1_raider', level: 6 }], [{ speciesId: 'mon_z1_raider', level: 6, tier: 'ELITE' }, { speciesId: 'mon_z1_wolf', level: 6 }, { speciesId: 'mon_z1_wolf', level: 6 }]] },
       { id: 'obj_glint_f6_1', kind: 'MATERIAL', col: 45, row: 39, loot: { coins: 40 } },
       { id: 'obj_mat_f6_1', kind: 'MATERIAL', col: 12, row: 44, materialId: 'mat_z1_u', qty: 1 },
       { id: 'obj_glint_f6_2', kind: 'MATERIAL', col: 17, row: 70, loot: { items: [{ id: 'potion', qty: 1 }] } },

@@ -42,17 +42,19 @@ function installTools() {
       if (f()) { clearInterval(t); ok(); } else if (Date.now() - t0 > 12000) { clearInterval(t); no(new Error("lama: " + what)); }
     }, 15);
   });
-  const P = window.__p = { wait, events: [], toasts: [], labels: [], encs: [], quest: [], outcome: "WIN", played: null };
+  const P = window.__p = { wait, events: [], toasts: [], labels: [], encs: [], quest: [], outcome: "WIN", played: null, asks: [], begin: [] };
+  // Pertanyaan yang pernah tampil (D165: jebakan tidak bertanya), dan keadaan kendali saat tiap laga dimulai.
+  const confirm0 = UI.confirm; UI.confirm = function (t) { P.asks.push(String(t)); return confirm0.apply(this, arguments); };
   Cerita.trigger = (e, done) => { P.events.push(Object.assign({}, e)); setTimeout(() => done({ played: P.played === e.type }), 0); };
   Cerita.checkQuestTriggers = (done) => setTimeout(() => done({ played: false }), 0);
-  Tempur.start = (enc, onFinish) => { P.encs.push(enc); const o = P.outcome; setTimeout(() => onFinish({ outcome: o, expTotal: 0, coinsTotal: 0, drops: [] }, null), 0); };
+  Tempur.start = (enc, onFinish) => { P.encs.push(enc); P.begin.push(Roaming.getState().hold); const o = P.outcome; setTimeout(() => onFinish({ outcome: o, expTotal: 0, coinsTotal: 0, drops: [] }, null), 0); };
   const toast0 = UI.toast;
   UI.toast = (m, t) => { P.toasts.push(String(m)); toast0(m, t); };
   // Label barang di peta (P0 5.9f) menggantikan toast "Peti dibuka" dan "Tas penuh".
   const loot0 = UI.lootLabels, full0 = UI.bagFullLabel;
   UI.lootLabels = (list, o) => { P.labels.push(...list.map((l) => l.name)); loot0(list, o); };
   UI.bagFullLabel = () => { P.labels.push("Tas penuh"); full0(); };
-  P.clear = () => { P.events.length = 0; P.toasts.length = 0; P.labels.length = 0; P.encs.length = 0; };
+  P.clear = () => { P.events.length = 0; P.toasts.length = 0; P.labels.length = 0; P.encs.length = 0; P.asks.length = 0; P.begin.length = 0; };
   // FIX-3: kotak quest ditutup seperti pemain mengetuk "Lanjut".
   setInterval(() => { const b = document.getElementById("btn-quest-ok"); if (b) b.click(); }, 50);
   // FIX-3: balon obrolan diketuk sampai tertutup; kembalikan baris "Nama: teks".
@@ -217,22 +219,19 @@ function installTools() {
     const P = __p, out = {}, W = [[{ speciesId: "mon_z1_wolf", level: 1 }], [{ speciesId: "mon_z1_wolf", level: 1 }]];
     P.fresh(); P.unmap();
     P.map("floor_3", "FLOOR", 3, [
-      { id: "t1", type: "TRAP", col: 3, row: 10, mode: "WAVE", visible: true, confirmText: "Yakin masuk?", waves: W },
+      { id: "t1", type: "TRAP", col: 3, row: 10, mode: "WAVE", visible: true, waves: W },
       { id: "t2", type: "TRAP", col: 6, row: 10, mode: "WAVE", visible: true, waves: W }
     ], { spawns: { default: { col: 3, row: 11, dir: "UP" }, b: { col: 6, row: 11, dir: "UP" } } });
     await P.go({ mapId: "floor_3" }); P.clear();
-    P.press("UP"); await P.wait(() => P.sheet(), "konfirmasi"); out.text = P.sheet(); out.paused = Roaming.getState().hold;
-    P.answer("Batal"); await P.free(); await P.still(); out.no = [P.at(), P.events.length, P.encs.length, Sistem.isObjectUsed("floor_3", "t1")];
-    P.press("UP"); await P.wait(() => P.sheet(), "konfirmasi"); UI.closeModal(); await P.free(); out.closed = [P.at(), P.events.length];
-    P.press("UP"); await P.wait(() => P.sheet(), "konfirmasi"); P.answer("Lanjutkan"); await P.wait(() => P.encs.length === 2, "2 gelombang"); await P.free();
-    out.yes = [P.at(), P.events.map((e) => e.type + ":" + e.objectId), Sistem.isObjectUsed("floor_3", "t1"), P.obj("t1").visible];
-    await P.go({ mapId: "floor_3", spawn: "b" }); P.clear(); await P.step("UP"); await P.wait(() => P.encs.length === 2, "tanpa konfirmasi"); await P.free(); out.plain = [P.sheet(), P.at()];
+    // D165: diinjak = langsung terpicu, tanpa lembar pertanyaan.
+    P.press("UP"); await P.wait(() => P.encs.length === 2, "2 gelombang"); await P.free();
+    out.yes = [P.at(), P.events.map((e) => e.type + ":" + e.objectId), Sistem.isObjectUsed("floor_3", "t1"), P.obj("t1").visible]; out.first = [P.sheet(), P.asks.length, P.begin.slice()];
+    await P.go({ mapId: "floor_3", spawn: "b" }); P.clear(); await P.step("UP"); await P.wait(() => P.encs.length === 2, "tanpa pertanyaan"); await P.free(); out.plain = [P.sheet(), P.at()];
     return out;
   });
-  check("TRAP confirmText: UI.confirm tampil sebelum masuk sel, kendali ditahan", b2.text === "Yakin masuk?" && b2.paused, b2);
-  check("Batal atau lembar ditutup: tetap di sel sebelumnya, tanpa event, jebakan masih aktif", J(b2.no) === J(["floor_3|3|11", 0, 0, false]) && J(b2.closed) === J(["floor_3|3|11", 0]), b2);
-  check("Ya: melangkah, OBJECT_USED sekali, dua gelombang, tercatat selesai", J(b2.yes) === J(["floor_3|3|10", ["OBJECT_USED:t1"], true, false]), b2.yes);
-  check("TRAP visible tanpa confirmText: langsung terpicu seperti sebelumnya", J(b2.plain) === J([null, "floor_3|6|10"]), b2.plain);
+  check("TRAP tampil diinjak: tidak ada lembar pertanyaan dan laga langsung mulai, kendali ditahan", J(b2.first) === "[null,0,[true,true]]", b2.first);
+  check("Melangkah, OBJECT_USED sekali, dua gelombang, tercatat selesai", J(b2.yes) === J(["floor_3|3|10", ["OBJECT_USED:t1"], true, false]), b2.yes);
+  check("TRAP tampil lainnya: langsung terpicu, tanpa lembar", J(b2.plain) === J([null, "floor_3|6|10"]), b2.plain);
 
   // ------------------------------------------------------------------ D
   console.log("D. Rahasia peta");
@@ -310,16 +309,15 @@ function installTools() {
     // Jebakan belum ditemukan: langsung terpicu tanpa peringatan.
     P.fresh(); P.ins(5); await P.go({ mapId: "floor_7", spawn: "near" }); P.clear(); await P.step("RIGHT"); await P.wait(() => P.encs.length === 1, "langsung"); await P.free();
     out.blind = [P.sheet(), P.at(), Sistem.isObjectUsed("floor_7", "tw"), P.obj("tw").state.revealed];
-    // Sudah ditemukan: konfirmasi WAVE, HP langsung.
+    // Sudah ditemukan: WAVE dan HP langsung terpicu, tanpa pertanyaan (D165).
     P.fresh(); P.ins(10); await P.go({ mapId: "floor_7", spawn: "near" }); out.shown = [P.obj("tw").state.revealed, n(), Sistem.state.world.revealedObjects.join()];
-    P.clear(); P.press("RIGHT"); await P.wait(() => P.sheet(), "konfirmasi"); out.text = P.sheet(); P.answer("Batal"); await P.free(); out.no = [P.at(), P.events.length];
-    P.press("RIGHT"); await P.wait(() => P.sheet(), "konfirmasi"); P.answer("Lanjutkan"); await P.wait(() => P.encs.length === 1, "gelombang"); await P.free(); out.yes = [P.at(), Sistem.isObjectUsed("floor_7", "tw")];
+    P.clear(); P.press("RIGHT"); await P.wait(() => P.encs.length === 1, "gelombang"); await P.free(); out.yes = [P.sheet(), P.asks.length, P.begin.slice(), P.at(), Sistem.isObjectUsed("floor_7", "tw")];
     await P.go({ mapId: "floor_7", spawn: "h" }); out.hpShown = P.obj("th").state.revealed; const hp = Sistem.state.roster.sora.hp; await P.step("RIGHT"); await P.free(); out.hp = [P.sheet(), hp - Sistem.state.roster.sora.hp, Sistem.isObjectUsed("floor_7", "th")];
     P.ins(99); await P.go({ mapId: "floor_7", spawn: "x" }); out.noReq = P.obj("tx").state.revealed;
     // Ketuk: memutar bila tampil, lewat bila belum ditemukan, masuk bila selnya sendiri yang diketuk.
     const walk = async (c, r) => { const cells = []; P.tap(c, r); await new Promise((ok) => setTimeout(ok, 60)); for (let i = 0; i < 400; i++) { const a = P.at(); if (cells[cells.length - 1] !== a) cells.push(a); if (P.sheet() || a === "floor_7|" + c + "|" + r) break; await new Promise((ok) => setTimeout(ok, 10)); } return cells; };
     P.fresh(); P.ins(10); await P.go({ mapId: "floor_7", spawn: { col: 10, row: 8 } }); out.tap = await walk(14, 8); out.tapEnc = P.encs.length; await P.still();
-    await walk(12, 8); out.tapOn = P.sheet() !== null; UI.closeModal(); await P.free();
+    await walk(12, 8); await P.wait(() => P.encs.length === 1, "jebakan yang diketuk"); await P.free(); out.tapOn = [P.at(), P.asks.length, Sistem.isObjectUsed("floor_7", "tw")];
     P.fresh(); P.ins(5); await P.go({ mapId: "floor_7", spawn: { col: 10, row: 8 } }); P.clear(); P.tap(14, 8); await P.wait(() => P.encs.length === 1, "jebakan tersembunyi dilewati"); await P.free(); out.tapHidden = P.at();
     // showFlag: rahasia yang belum ada di peta tidak ditemukan.
     P.fresh(); P.ins(30); AeternaMaps.floor_7.objects[1].showFlag = "UJI_ADA"; await P.go({ mapId: "floor_7", spawn: { col: 10, row: 8 } }); out.flag = [n(), Sistem.state.world.revealedObjects.length];
@@ -329,9 +327,9 @@ function installTools() {
   check("Jebakan ber-insightReq: 6-7 sel belum, tepat 5 sel ditemukan sesudah satu langkah, satu toast", J(d2.far) === "[false,0]" && J(d2.six) === "[false,0]" && J(d2.five) === J(["floor_7|7|8", true, 1, "floor_7:tw"]) && d2.once === 1, d2);
   check("Insight naik saat panel terbuka: ditemukan ketika kendali kembali", J(d2.low) === "[false,0]" && J(d2.panel) === "[true,1]", d2);
   check("Jebakan belum ditemukan: langsung terpicu tanpa peringatan, dicatat di usedObjects", J(d2.blind) === J([null, "floor_7|12|8", true, false]), d2.blind);
-  check("Jebakan ditemukan: tercatat di revealedObjects; WAVE konfirmasi dengan teks baku; Batal tanpa event", J(d2.shown) === J([true, 1, "floor_7:tw"]) && d2.text === "Kepungan monster menunggu di sini: beberapa gelombang berturut-turut, tanpa bisa kabur. Lanjutkan?" && J(d2.no) === J(["floor_7|11|8", 0]) && J(d2.yes) === J(["floor_7|12|8", true]), d2);
+  check("Jebakan ditemukan: tercatat di revealedObjects; WAVE diinjak: tidak ada lembar pertanyaan, laga langsung mulai", J(d2.shown) === J([true, 1, "floor_7:tw"]) && J(d2.yes) === J([null, 0, [true], "floor_7|12|8", true]), d2);
   check("Jebakan HP yang sudah ditemukan langsung terpicu; tanpa insightReq tidak pernah ditemukan", d2.hpShown && J(d2.hp) === "[null,5,true]" && !d2.noReq, d2);
-  check("Ketuk untuk jalan: memutari jebakan yang tampil, kecuali selnya yang diketuk", d2.tapEnc === 0 && !d2.tap.includes("floor_7|12|8") && d2.tap[d2.tap.length - 1] === "floor_7|14|8" && d2.tapOn, d2);
+  check("Ketuk untuk jalan: memutari jebakan yang tampil, kecuali selnya yang diketuk", d2.tapEnc === 0 && !d2.tap.includes("floor_7|12|8") && d2.tap[d2.tap.length - 1] === "floor_7|14|8" && J(d2.tapOn) === J(["floor_7|12|8", 0, true]), d2);
   check("Ketuk untuk jalan tidak membocorkan jebakan yang belum ditemukan", d2.tapHidden === "floor_7|12|8", d2.tapHidden);
   check("Rahasia yang tertutup showFlag tidak ditemukan", J(d2.flag) === "[0,0]", d2.flag);
 

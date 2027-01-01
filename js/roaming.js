@@ -1309,7 +1309,6 @@
 
   // ---------- Peti jebakan (P0 8.4): TRAP mode WAVE ber-chestId = id CHEST di peta yang sama ----------
   const CHEST_TRAP_BARK = 'Banyak jejak di sekitar peti itu.';
-  const CHEST_TRAP_CONFIRM = 'Banyak jejak monster di sekitar peti ini. Jika dibuka, beberapa gelombang akan menyerang, tanpa bisa kabur. Buka?';
 
   // Jebakan milik peti: tidak pernah tampil, terpicu saat diinjak, atau ditemukan. Hanya lewat petinya.
   function isChestTrap(o) {
@@ -1324,37 +1323,19 @@
     }) || null;
   }
 
-  // Tas diperiksa dulu, lalu konfirmasi. Batal = tidak terjadi apa-apa. Ya = gelombang; petinya dibuka sesudah menang.
-  function askChestTrap(chest, trap) {
+  // Tas diperiksa dulu, lalu langsung gelombang tanpa pertanyaan (D165). Petinya dibuka sesudah menang.
+  function springChestTrap(chest, trap) {
     if (callSistem('canCarry', chestLoot(chest)) === false) {
       showBagFull();
       return;
     }
-    const session = state.sessionId;
-    const text = trap.confirmText || CHEST_TRAP_CONFIRM;
     holdControl();
-    logControl('TRAP_CONFIRM', { objectId: trap.id });
-    const answer = function (yes) {
-      if (session !== state.sessionId || !state.active) return;
-      if (yes) runTrapZone(trap);
-      else releaseControl();
-    };
-    const UI = global.UI;
-    if (UI && typeof UI.confirm === 'function') UI.confirm(text, answer);
-    else answer(false);
+    if (runTrapZone(trap) !== HANDOFF) returnControl(); // tanpa isian waves: kendali langsung kembali
   }
 
   // Jebakan yang tandanya tampil di lantai: visible true, atau tersembunyi yang sudah ditemukan.
   function isTrapShown(o) {
     return o.type === 'TRAP' && !o.triggered && o._visible !== false && (o.visible === true || Boolean(o._revealed));
-  }
-
-  // Teks konfirmasi sebelum menginjak jebakan yang tampil; null = langsung terpicu.
-  const TRAP_WAVE_CONFIRM = 'Kepungan monster menunggu di sini: beberapa gelombang berturut-turut, tanpa bisa kabur. Lanjutkan?';
-  function trapConfirmText(o) {
-    if (!isTrapShown(o)) return null;
-    if (o.visible === true) return o.confirmText || null;
-    return trapMode(o) === 'WAVE' ? TRAP_WAVE_CONFIRM : null;
   }
 
   function trapMode(o) {
@@ -1549,7 +1530,7 @@
     }
     const chestTrap = obj.locked ? null : chestTrapOf(obj);
     if (chestTrap) {
-      askChestTrap(obj, chestTrap);
+      springChestTrap(obj, chestTrap);
       return;
     }
     const context = ctx || {};
@@ -4001,23 +3982,7 @@
     }) || null;
   }
 
-  // Jebakan yang butuh konfirmasi: tanya SEBELUM pemain masuk ke selnya. Batal = tetap di sel sekarang,
-  // tanpa event. Ya = melangkah, lalu jebakan terpicu seperti biasa saat tiba (OBJECT_USED -> gelombang).
-  function askTrapStep(trap, text, dir) {
-    const session = state.sessionId;
-    holdControl();
-    logControl('TRAP_CONFIRM', { objectId: trap.id });
-    const answer = function (yes) {
-      if (session !== state.sessionId || !state.active) return;
-      releaseControl();
-      if (yes && !state.paused) tieredTryStep(dir, true);
-    };
-    const UI = global.UI;
-    if (UI && typeof UI.confirm === 'function') UI.confirm(text, answer);
-    else answer(false);
-  }
-
-  function tieredTryStep(dir, trapConfirmed) {
+  function tieredTryStep(dir) {
     const tm = tiered.map;
     const p = tiered.player;
     const v = DIR_VEC[dir];
@@ -4028,12 +3993,6 @@
       const mon = monstersHarmless() ? null : monsterAt(tm, nc, nr);
       if (mon) {
         startMonsterBattle(mon);
-        return false;
-      }
-      const trap = trapConfirmed ? null : tieredTrapAt(nc, nr);
-      const confirmText = trap ? trapConfirmText(trap) : null;
-      if (confirmText) {
-        askTrapStep(trap, confirmText, dir);
         return false;
       }
       const ni = tIdx(tm, nc, nr);
