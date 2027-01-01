@@ -2351,7 +2351,7 @@
           "tag": "SHIELD",
           "target": "SELF",
           "scale": "END",
-          "power": 1.4,
+          "power": 1.0,
           "turns": 2
         }
       ],
@@ -2395,7 +2395,7 @@
           "tag": "SHIELD",
           "target": "LOWEST_ALLY",
           "scale": "END",
-          "power": 0.9,
+          "power": 0.65,
           "turns": 2
         }
       ],
@@ -2625,7 +2625,7 @@
           "tag": "SHIELD",
           "target": "SELF",
           "scale": "END",
-          "power": 1.7,
+          "power": 1.2,
           "turns": 2
         },
         {
