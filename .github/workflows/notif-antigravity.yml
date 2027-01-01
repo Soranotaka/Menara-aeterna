@@ -1,0 +1,35 @@
+# Memberi tahu pemilik lewat notifikasi GitHub saat hasil Antigravity siap.
+name: Notifikasi Antigravity
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  beri-tahu:
+    # Cabang claude/notif-antigravity ikut supaya notifikasi bisa dicoba sebelum merge.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.head_ref, 'antigravity/') || github.head_ref == 'claude/notif-antigravity')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sebut pemilik di pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          AKSI: ${{ github.event.action }}
+          CABANG: ${{ github.head_ref }}
+        run: |
+          pesan="hasil Antigravity sudah siap ($CABANG). Buka Blue Sky Studio, lalu tekan Periksa hasil."
+          if [ "$AKSI" = "synchronize" ]; then
+            # Push lain (misalnya saat siapkan merge) tidak perlu notifikasi.
+            judul=$(gh api "repos/$REPO/commits/$SHA" --jq '.commit.message' | head -n 1)
+            echo "$judul" | grep -qi 'perbaikan' || exit 0
+            pesan="perbaikan Antigravity sudah siap ($CABANG). Buka Blue Sky Studio, lalu tekan Periksa hasil."
+          fi
+          gh pr comment "$PR" --repo "$REPO" --body "@Soranotaka $pesan"
