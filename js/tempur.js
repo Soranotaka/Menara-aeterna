@@ -3663,6 +3663,8 @@
   function skillCounter(P, actor, atk) {
     const c = actor.counter;
     if (!c || !actor.alive || !atk.alive) return;
+    animateLunge(actor, atk);
+    setPoseAct(actor, 1, 0.45);
     const res = computeDamage(actor, atk, { power: c.power, scale: c.scale, dmgType: c.dmgType, noMiss: true });
     spawnSlash(atk, atk.y - unitHeight(atk) * 0.6, c.dmgType, actor);
     spawnFloat(actor, "TANGKISAN BALAS!", "#a8e6cf", 15);
@@ -3693,7 +3695,8 @@
       P.beats.every(function (b) { return b.resolved && b.success; });
     P.fullParry = fullParry;
 
-    if (fullParry && atk.alive) {
+    P.fullParryHooks = fullParry && atk.alive; // dinilai sebelum serangan balik
+    if (P.fullParryHooks) {
       // Semua ketukan sukses: serangan balik gratis, lalu efek ON_FULL_PARRY. Tidak mengurangi Break.
       // Tetap SATU serangan balik (satu animasi), juga untuk AOE.
       const actor = pickRiposteActor(P);
@@ -3709,8 +3712,39 @@
         if (rRes.isCrit) applyStanceCrit(actor);
         P.riposte = { actorId: actor.id, power: power, dmg: rRes.dmg, dealt: rDealt, dmgType: actor.dmgType, count: 1 };
         setLog(actor.name + " menangkis seluruh ketukan dan membalas (" + rDealt + " damage)!");
-        if (B.phase !== "ENDED") skillCounter(P, actor, atk);
+        if (actor.counter && actor.alive && atk.alive && B.phase !== "ENDED") {
+          // Tangkisan Balas menyusul sesudah jeda (P0 10.6, D160); sisa alur menunggu di stepCounterGap.
+          const gap = numOr(dataTable("BATTLE_MOTION").riposteGapMs, 0);
+          if (gap > 0) {
+            P.counterGap = { actor: actor, leftMs: gap };
+            return;
+          }
+          skillCounter(P, actor, atk);
+        }
       }
+    }
+    completeEnemyParry(P);
+  }
+
+  // Jeda antara Serangan Balik dan Tangkisan Balas, dihitung waktu simulasi. Tersimpan di B.parry, jadi ikut hilang
+  // saat laga berakhir, dihentikan, atau diulang.
+  function inCounterGap() {
+    return !!(B.parry && B.parry.counterGap);
+  }
+
+  function stepCounterGap(dtMs) {
+    const P = B.parry, g = P.counterGap;
+    g.leftMs -= dtMs;
+    if (g.leftMs > 0) return;
+    P.counterGap = null;
+    skillCounter(P, g.actor, P.attacker);
+    completeEnemyParry(P);
+  }
+
+  // Sisa alur sesudah semua balasan: efek tangkis penuh, Garis Takdir, efek jurus, lalu giliran berikutnya.
+  function completeEnemyParry(P) {
+    const atk = P.attacker;
+    if (P.fullParryHooks) {
       applyFullParryHooks(P);
       applyNataLink(P, atk);
     }
@@ -4114,6 +4148,7 @@
   }
 
   function doRaidAssist(assistId) {
+    if (inCounterGap()) return;
     if (!B.supportGaugeOn || B.supportGauge < 100 || B.isolated1v1) return;
     if (B.assists.indexOf(assistId) < 0) return; // hanya assist dari encounter
     const def = getRaidAssistDef(assistId);
@@ -4147,6 +4182,7 @@
   }
 
   function doFlee(actor) {
+    if (inCounterGap()) return;
     if (!canFleeBattle()) {
       setLog("Tidak bisa kabur dari pertarungan ini!");
       return;
@@ -5904,6 +5940,7 @@
 
     // Serangan musuh berketukan (mengatur posisi penyerang sendiri)
     if (B.phase === "ENEMY_PARRY" && B.parry) updateEnemyAttack(dtMs);
+    else if (inCounterGap()) stepCounterGap(dtMs);
 
     // Interpolasi lunge & recovery seluruh unit
     const all = B.allies.concat(B.enemies);
