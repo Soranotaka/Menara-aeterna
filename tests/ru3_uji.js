@@ -167,7 +167,7 @@ const sections = {
   async "Pengaturan dan Tentang"(z) {
     const t = await open(z);
     await t.page.click(".title-low [data-open=settings]");
-    const need = ["#opt-autotiming", "#btn-save", "#btn-export", "#btn-copy-code", "#btn-settings-title"], any = ["#opt-parryaid", "#opt-visualfx", "#opt-move", "#btn-import"];
+    const need = ["#opt-autotiming", "#btn-save", "#btn-backup-image", "#btn-backup-file", "#btn-settings-title"], any = ["#opt-parryaid", "#opt-visualfx", "#opt-move", "#btn-restore-image", "#btn-check-image", "#btn-restore-file"];
     const hid = [], shown = []; for (const q of need) hid.push(await seen(t, q)); for (const q of any) shown.push(await seen(t, q));
     check("Tanpa permainan: tombol yang butuh state tersembunyi, sisanya ada", hid.every((x) => !x) && shown.every(Boolean), [hid, shown]);
     await videoOn(t);

@@ -70,24 +70,49 @@ function helpers() {
     if (b === "btn-stat-apply") { const plus = [...document.querySelectorAll("#stat-rows button")].find((x) => x.textContent === "+"); if (plus) plus.click(); }
     if (b === "btn-skill-learn") { const n = document.querySelector("#skill-tree button"); if (n) n.click(); }
   };
-  K.sweep = function () {
+  const aClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.hasAttribute("download")) { K.lastHref = this.href; return; }
+    return aClick.apply(this, arguments);
+  };
+  const inClick = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () {
+    if (this.type === "file") {
+      const f = this.accept === "image/*" ? K.pngFile : K.txtFile;
+      if (f) { const dt = new DataTransfer(); dt.items.add(f); this.files = dt.files; this.dispatchEvent(new Event("change")); }
+      return;
+    }
+    return inClick.apply(this, arguments);
+  };
+  K.prepBackupFiles = async function () {
+    K.code = Sistem.exportCode();
+    K.txtFile = new File([K.code], "cadangan.txt", { type: "text/plain" });
+    K.lastHref = "";
+    UI.switchScreen("MENU"); UI.openPanel("settings");
+    document.getElementById("btn-backup-image").click();
+    await K.wait(() => K.lastHref, "gambar cadangan uji");
+    const blob = await fetch(K.lastHref).then((r) => r.blob());
+    K.pngFile = new File([blob], "cadangan.png", { type: "image/png" });
+    UI.closeModal();
+  };
+  K.sweep = async function () {
     let pressed = 0;
-    VIEWS.forEach((v) => {
+    for (const v of VIEWS) {
       const n = controls(open(v)).length;
       for (let i = 0; i < n; i++) {
         const root = open(v), id = (controls(root)[i] || {}).id;
         if (id) prepare(id);
         const b = id ? document.getElementById(id) : controls(root)[i];
         if (!b) continue;
-        if (id === "btn-import") document.getElementById("save-code").value = K.code;
         b.disabled = false; b.click(); pressed++;
+        if (id === "btn-restore-image" || id === "btn-check-image" || id === "btn-restore-file") await K.sleep(40);
         const who = document.querySelector("#who-box [data-char=sora]"); // "Dipakai siapa?"
         if (who) { who.disabled = false; who.click(); pressed++; }
-        // Jual, buang, dan respec bertanya dulu (Perbaikan 2A): dijawab ya.
+        // Jual, buang, respec, dan pulihkan cadangan bertanya dulu: dijawab ya.
         const yes = document.querySelector("#panel-confirm .btn.primary");
-        if (yes) { yes.click(); pressed++; }
+        if (yes) { yes.click(); pressed++; await K.sleep(10); }
       }
-    });
+    }
     return pressed;
   };
   // Tas: pilih gear pertama, Pakai, Sora.
@@ -105,7 +130,7 @@ function helpers() {
     return left === n ? n : -2;
   };
   K.look = () => JSON.stringify([Sistem.state, localStorage.getItem(KEY)]);
-  K.run = function (fn) { K.calls = []; K.maps = 0; K.saves = 0; K.pick = null; const a = K.look(), scr = UI.getScreen(), n = fn(); return { n, calls: [...new Set(K.calls)].sort(), maps: K.maps, saves: K.saves, same: K.look() === a, screen: UI.getScreen(), pick: K.pick }; };
+  K.run = async function (fn) { K.calls = []; K.maps = 0; K.saves = 0; K.pick = null; const a = K.look(), n = await fn(); return { n, calls: [...new Set(K.calls)].sort(), maps: K.maps, saves: K.saves, same: K.look() === a, screen: UI.getScreen(), pick: K.pick }; };
 }
 
 (async () => {
@@ -113,11 +138,11 @@ function helpers() {
   await ev(helpers);
   const r = await ev(async () => {
     const K = __k, T = K.T, out = {}, B = () => T.B;
-    K.fresh(); K.code = Sistem.exportCode();
+    K.fresh(); await K.prepBackupFiles();
     // Pembanding: di luar laga, fungsi penulis diganti pencatat (state tetap, sapuan utuh).
-    K.stub = true; out.free = K.run(K.sweep); K.stub = false;
+    K.stub = true; out.free = await K.run(K.sweep); K.stub = false;
     UI.switchScreen("BATTLE"); K.fight();
-    out.battle = K.run(K.sweep); out.battleDev = K.run(K.dev); out.active1 = B().active && B().phase !== "ENDED";
+    out.battle = await K.run(K.sweep); out.battleDev = await K.run(K.dev); out.active1 = B().active && B().phase !== "ENDED";
     // Panel tetap terbuka untuk melihat, dengan catatan
     UI.switchScreen("MENU"); UI.openPanel("gear");
     out.view = [document.getElementById("modal-root").hidden, document.getElementById("battle-lock-note").offsetParent !== null, document.querySelectorAll("#gear-bag .slot").length >= 3];
@@ -132,7 +157,7 @@ function helpers() {
     out.item = [pot - Sistem.state.inventory.pouch.potion, B().allies[0].hp > 20];
     // Layar Ulangi / Mundur
     await K.choice();
-    out.choice = K.run(K.sweep); out.choiceDev = K.run(K.dev); out.still = !!document.getElementById("battle-retry");
+    out.choice = await K.run(K.sweep); out.choiceDev = await K.run(K.dev); out.still = !!document.getElementById("battle-retry");
     UI.switchScreen("BATTLE"); K.finished = false; document.getElementById("battle-withdraw").click(); [...document.querySelectorAll("#panel-confirm button")].find((b) => b.textContent === "Lanjutkan").click(); await K.wait(() => K.finished, "Mundur");
     // Sesudah laga: aksi asli jalan lagi
     const st = Sistem.state, uid = st.inventory.gearBag[0].uid;

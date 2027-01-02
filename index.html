@@ -270,12 +270,16 @@
           </div>
           <div class="stack">
             <button id="btn-save" class="btn" data-need-game>Simpan sekarang</button>
-            <button id="btn-export" class="btn" data-need-game>Ekspor kode cadangan</button>
-            <textarea id="save-code" rows="4" placeholder="Kode cadangan muncul di sini. Tempel kode untuk impor."></textarea>
-            <button id="btn-copy-code" class="btn ghost" data-need-game>Salin kode</button>
-            <button id="btn-import" class="btn">Impor kode</button>
+            <button id="btn-backup-image" class="btn" data-need-game>Simpan cadangan (gambar)</button>
+            <button id="btn-restore-image" class="btn">Pulihkan dari gambar</button>
+            <button id="btn-check-image" class="btn ghost">Cek gambar cadangan</button>
+            <p class="muted">Mau mengirim gambar cadangan? Kirim sebagai <b>dokumen</b>, bukan foto.</p>
+            <button id="btn-backup-file" class="btn" data-need-game>Simpan cadangan (berkas)</button>
+            <button id="btn-restore-file" class="btn">Pulihkan dari berkas</button>
             <button id="btn-settings-title" class="btn ghost" hidden>Simpan &amp; ke layar judul</button>
           </div>
+          <input type="file" id="in-backup-image" accept="image/*" hidden>
+          <input type="file" id="in-backup-file" accept=".txt,text/plain" hidden>
         </div>
 
         <!-- RU-3: pilihan mode dan Tentang, dibuka dari layar judul. Isi Tentang dibuat ui.js. -->
