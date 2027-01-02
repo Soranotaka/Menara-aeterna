@@ -4546,6 +4546,7 @@
     }
   },
   "PARRY_CONFIG": {"windowBeforeMs":140,"windowAfterMs":70,"fpPerBeat":1,"riposteBasePower":1.2,"breakOnFull":0,"approachMs":400,"approachPct":45,"riposteAoeBonusPct":0,"fpOnBasicAttack":1},
+  "BATTLE_MOTION": {"riposteGapMs":400},
   "MONSTER_SPECIES": {
     "mon_z1_wolf": {
       "id": "mon_z1_wolf",
