@@ -3269,7 +3269,7 @@
   }
 
   // Material yang dipakai menempa di zona z: [{ id, qty }], atau null bila kurang. U dan E dari zona gearnya;
-  // L (P0 v3.13, D149) juga sah dari satu zona di bawahnya, dan zona yang lebih rendah dipakai lebih dulu.
+  // L (P0 r1, Bab 9.2c) sah sampai dua zona di bawahnya (z-2, z-1, z), dan zona yang lebih rendah dipakai lebih dulu.
   function planForgeMaterials(z, mats) {
     const uses = [];
     const take = (zones, tier, need) => {
@@ -3281,7 +3281,8 @@
       });
       return left <= 0;
     };
-    const enough = [take([z], "u", mats.U), take([z], "e", mats.E), take(z > 1 ? [z - 1, z] : [z], "l", mats.L)];
+    const lZones = [z - 2, z - 1, z].filter((mz) => mz >= 1);
+    const enough = [take([z], "u", mats.U), take([z], "e", mats.E), take(lZones, "l", mats.L)];
     return enough.every(Boolean) ? uses : null;
   }
 
@@ -3318,8 +3319,9 @@
 
     const uses = planForgeMaterials(z, gInfo.materials);
     if (!uses) {
-      const lowerL = (gInfo.materials.L || 0) > 0 && z > 1
-        ? "; " + D.helpers.getMaterialName(getMaterialKey(z - 1, "l")) + " juga bisa dipakai" : "";
+      const lowerLZones = (gInfo.materials.L || 0) > 0 ? [z - 2, z - 1].filter((mz) => mz >= 1) : [];
+      const lowerL = lowerLZones.length
+        ? "; " + lowerLZones.map((mz) => D.helpers.getMaterialName(getMaterialKey(mz, "l"))).join(" atau ") + " juga bisa dipakai" : "";
       return {
         ok: false,
         reason: "Material kurang (butuh " + materialNeedText(z, gInfo.materials) + lowerL + ")."
