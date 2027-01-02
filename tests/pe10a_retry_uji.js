@@ -239,33 +239,76 @@ function helpers() {
   check("Sesudah laga selesai: ketiganya terbuka lagi, label kembali, save berisi HP pulih", J(s7.after) === "[false,false,false]" && s7.labelAfter === "Simpan permainan" && J(s7.afterSaves) === '[3,"TITLE"]' && s7.hp > 0, s7);
 
   const s8 = await ev(async () => {
-    const H = __r, T = H.T, out = {}, $ = (id) => document.getElementById(id), ids = ["opt-autotiming", "btn-export", "btn-import"];
+    const H = __r, T = H.T, out = {}, $ = (id) => document.getElementById(id);
+    const ids = ["opt-autotiming", "btn-backup-image", "btn-restore-image", "btn-check-image", "btn-backup-file", "btn-restore-file"];
     const settings = () => { UI.switchScreen("MENU"); UI.openPanel("settings"); return ids.map((i) => $(i).disabled); };
     const label = () => $("opt-autotiming").parentNode.querySelector("span").textContent;
-    H.fresh(); Sistem.state.world.coins = 4321; Sistem.save();
-    const code = Sistem.exportCode(), auto0 = Sistem.state.meta.autoTiming;
-    Sistem.state.world.coins = 7; Sistem.save();
-    // Klik lewat kontrol mati, lalu klik paksa: save, state, kode, dan sakelar tidak boleh berubah.
-    const press = () => {
-      const n = H.saves, raw = localStorage.getItem("aeterna_pwa_save_v3"), st = Sistem.state, area = $("save-code");
-      ids.forEach((i) => { area.value = i === "btn-import" ? code : "kosong"; $(i).click(); $(i).disabled = false; $(i).click(); });
-      const imported = area.value === code; area.value = "kosong"; $("btn-export").click();
-      return [H.saves - n, localStorage.getItem("aeterna_pwa_save_v3") === raw, Sistem.state === st && st.world.coins === 7, st.meta.autoTiming === auto0, $("opt-autotiming").checked === Boolean(auto0), imported && area.value === "kosong"];
+    const labels = () => [label()].concat(ids.slice(1).map((i) => $(i).textContent));
+    const aClick = HTMLAnchorElement.prototype.click, inClick = HTMLInputElement.prototype.click;
+    const dls = []; let picks = 0, pngFile = null, txtFile = null;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.hasAttribute("download")) { dls.push({ name: this.download, href: this.href }); return; }
+      return aClick.apply(this, arguments);
     };
-    H.fight(); out.battle = [settings(), press()]; settings(); out.label = [label(), $("btn-export").textContent, $("btn-import").textContent];
-    UI.switchScreen("BATTLE"); H.lose(); await H.choice(); out.choice = [settings(), press()];
-    // Ulangi: tetap terkunci di percobaan berikutnya
-    UI.switchScreen("BATTLE"); H.btn("battle-retry").click(); T.manual(true); out.again = [settings(), press()];
-    UI.switchScreen("BATTLE"); H.lose(); await H.choice(); H.withdraw(); await H.done();
-    out.after = settings(); out.labelAfter = label();
-    $("opt-autotiming").click(); out.auto = Sistem.state.meta.autoTiming === !auto0; $("opt-autotiming").click();
-    $("save-code").value = ""; $("btn-export").click(); out.exported = $("save-code").value.length > 100;
-    $("save-code").value = code; $("btn-import").click(); out.coins = Sistem.state.world.coins;
-    return out;
+    HTMLInputElement.prototype.click = function () {
+      if (this.type === "file") {
+        picks++;
+        const f = this.accept === "image/*" ? pngFile : txtFile;
+        if (f) { const dt = new DataTransfer(); dt.items.add(f); this.files = dt.files; this.dispatchEvent(new Event("change")); }
+        return;
+      }
+      return inClick.apply(this, arguments);
+    };
+    try {
+      H.fresh(); Sistem.state.world.coins = 4321; Sistem.save();
+      const auto0 = Sistem.state.meta.autoTiming;
+      settings();
+      $("btn-backup-file").click();
+      $("btn-backup-image").click();
+      await H.wait(() => dls.length === 2, "unduh cadangan awal");
+      const txtBlob = await fetch(dls[0].href).then((r) => r.blob());
+      const pngBlob = await fetch(dls[1].href).then((r) => r.blob());
+      txtFile = new File([txtBlob], dls[0].name, { type: "text/plain" });
+      pngFile = new File([pngBlob], dls[1].name, { type: "image/png" });
+      Sistem.state.world.coins = 7; Sistem.save();
+      // Klik lewat kontrol mati, lalu klik paksa: save, state, unduhan, pemilih, dan sakelar tidak boleh jalan.
+      const press = async () => {
+        const n = H.saves, raw = localStorage.getItem("aeterna_pwa_save_v3"), st = Sistem.state;
+        dls.length = 0; picks = 0;
+        ids.forEach((i) => { $(i).click(); $(i).disabled = false; $(i).click(); });
+        await H.sleep(40);
+        const yes = document.querySelector("#panel-confirm .btn.primary");
+        if (yes) { yes.click(); await H.sleep(20); }
+        return [H.saves - n, localStorage.getItem("aeterna_pwa_save_v3") === raw, Sistem.state === st && st.world.coins === 7, st.meta.autoTiming === auto0, $("opt-autotiming").checked === Boolean(auto0), dls.length === 0 && picks === 0];
+      };
+      H.fight(); out.battle = [settings(), await press()]; settings(); out.label = labels();
+      UI.switchScreen("BATTLE"); H.lose(); await H.choice(); out.choice = [settings(), await press()];
+      // Ulangi: tetap terkunci di percobaan berikutnya
+      UI.switchScreen("BATTLE"); H.btn("battle-retry").click(); T.manual(true); out.again = [settings(), await press()];
+      UI.switchScreen("BATTLE"); H.lose(); await H.choice(); H.withdraw(); await H.done();
+      out.after = settings(); out.labelAfter = labels();
+      $("opt-autotiming").click(); out.auto = Sistem.state.meta.autoTiming === !auto0; $("opt-autotiming").click();
+      dls.length = 0; $("btn-backup-file").click(); $("btn-backup-image").click();
+      await H.wait(() => dls.length === 2, "unduh sesudah laga");
+      out.exported = (await fetch(dls[0].href).then((r) => r.text())).length > 100 && dls.length === 2;
+      $("btn-restore-image").click();
+      await H.wait(() => document.querySelector("#panel-confirm .btn.primary"), "konfirmasi pulihkan gambar");
+      document.querySelector("#panel-confirm .btn.primary").click(); await H.sleep(20);
+      const coinsImg = Sistem.state.world.coins;
+      Sistem.state.world.coins = 9;
+      $("btn-restore-file").click();
+      await H.wait(() => document.querySelector("#panel-confirm .btn.primary"), "konfirmasi pulihkan berkas");
+      document.querySelector("#panel-confirm .btn.primary").click(); await H.sleep(20);
+      out.coins = [coinsImg, Sistem.state.world.coins];
+      return out;
+    } finally {
+      HTMLAnchorElement.prototype.click = aClick;
+      HTMLInputElement.prototype.click = inClick;
+    }
   });
-  const locked8 = J([[true, true, true], [0, true, true, true, true, true]]);
-  check("Saat laga, di layar Ulangi/Mundur, dan sesudah Ulangi: Auto-timing, ekspor, dan impor terkunci (save, state, dan kode tidak berubah)", [s8.battle, s8.choice, s8.again].every((x) => J(x) === locked8) && s8.label.every((x) => /terkunci saat bertarung/.test(x)), s8);
-  check("Sesudah laga selesai: Auto-timing, ekspor, dan impor berfungsi lagi", J(s8.after) === "[false,false,false]" && s8.labelAfter === "Auto-timing QTE" && s8.auto && s8.exported && s8.coins === 4321, s8);
+  const locked8 = J([[true, true, true, true, true, true], [0, true, true, true, true, true]]);
+  check("Saat laga, di layar Ulangi/Mundur, dan sesudah Ulangi: Auto-timing dan kelima tombol cadangan terkunci (save, state, unduhan, dan pemilih tidak jalan)", [s8.battle, s8.choice, s8.again].every((x) => J(x) === locked8) && s8.label.every((x) => /terkunci saat bertarung/.test(x)), s8);
+  check("Sesudah laga selesai: Auto-timing dan kelima tombol cadangan berfungsi lagi", J(s8.after) === "[false,false,false,false,false,false]" && s8.labelAfter[0] === "Auto-timing QTE" && s8.labelAfter.every((x) => !/terkunci saat bertarung/.test(x)) && s8.auto && s8.exported && J(s8.coins) === "[4321,4321]", s8);
 
   const err = await pool.errors();
   check("Tanpa galat konsol", !err.length, err.slice(0, 5));

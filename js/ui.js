@@ -112,7 +112,8 @@
   }
 
   // Tampilan: catatan "hanya untuk melihat" di panel, dan tombol simpan / pengaturan yang mati.
-  const BATTLE_LOCKED_IDS = ["btn-menu-save", "btn-menu-title", "btn-save", "opt-autotiming", "btn-export", "btn-import",
+  const BATTLE_LOCKED_IDS = ["btn-menu-save", "btn-menu-title", "btn-save", "opt-autotiming",
+    "btn-backup-image", "btn-restore-image", "btn-check-image", "btn-backup-file", "btn-restore-file",
     "btn-settings-title"];
   function refreshBattleLock() {
     const locked = isBattleLocked();
@@ -5046,6 +5047,261 @@
     box.querySelectorAll("[data-move]").forEach((b) => b.classList.toggle("on", b.dataset.move === cur));
   }
 
+  // --- Cadangan simpanan: gambar PNG ("AET1") & berkas .txt (KB-9, P0 Bab 2.5, D167) ---
+  // Mengikuti codec piksel Workbench: kepala "AET1" (4 byte) + panjang isi (uint32 big-endian) + SHA-256 isi (32 byte)
+  // + isi (teks exportCode(), di-gzip). Tiap kanal R, G, B menyimpan 2 bit (0, 85, 170, 255), bit tertinggi dulu;
+  // alpha selalu 255; tiap titik data = blok 2x2; gambar persegi, sisi maksimal 4096.
+  const BACKUP_MAGIC = [0x41, 0x45, 0x54, 0x31]; // "AET1"
+  const BACKUP_HEAD_LEN = 40;
+  const BACKUP_LEVEL = 85;
+  const BACKUP_BLOCK = 2;
+  const BACKUP_MAX_SIDE = 4096;
+  const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const BACKUP_KEPT = " Simpanan sekarang tidak berubah.";
+  const MSG_IMG_RESENT = "Gambar ini sudah diperkecil atau dikirim ulang lewat aplikasi chat." + BACKUP_KEPT;
+  const MSG_IMG_NOT_OURS = "Ini bukan gambar cadangan game ini, atau sudah diperkecil atau dipotong." + BACKUP_KEPT;
+  const MSG_IMG_BROKEN = "Gambar cadangan rusak." + BACKUP_KEPT;
+  const MSG_FILE_BROKEN = "Berkas cadangan rusak." + BACKUP_KEPT;
+
+  function isPngHeader(b) {
+    return Boolean(b && b.length >= 8 && PNG_SIG.every(function (v, i) { return b[i] === v; }));
+  }
+
+  function validBackupSide(w, h) {
+    return w === h && w % BACKUP_BLOCK === 0 && w > 0 && w <= BACKUP_MAX_SIDE;
+  }
+
+  async function sha256Bytes(b) {
+    return new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+  }
+
+  async function pipeBackupStream(b, transform) {
+    return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(transform)).arrayBuffer());
+  }
+
+  async function packBackupBytes(isi) {
+    const paket = new Uint8Array(BACKUP_HEAD_LEN + isi.length);
+    paket.set(BACKUP_MAGIC, 0);
+    new DataView(paket.buffer).setUint32(4, isi.length);
+    paket.set(await sha256Bytes(isi), 8);
+    paket.set(isi, BACKUP_HEAD_LEN);
+    return paket;
+  }
+
+  function bytesToBackupPixels(paket) {
+    const sisiData = Math.ceil(Math.sqrt(Math.ceil((paket.length * 4) / 3)));
+    const sisi = sisiData * BACKUP_BLOCK;
+    if (sisi > BACKUP_MAX_SIDE) throw new Error("Cadangan terlalu besar untuk dijadikan gambar.");
+    const rgba = new Uint8ClampedArray(sisi * sisi * 4);
+    for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
+    for (let j = 0; j < paket.length * 4; j++) {
+      const nilai = ((paket[j >> 2] >> (6 - 2 * (j % 4))) & 3) * BACKUP_LEVEL;
+      const p = Math.floor(j / 3);
+      const x = (p % sisiData) * BACKUP_BLOCK;
+      const y = Math.floor(p / sisiData) * BACKUP_BLOCK;
+      for (let dy = 0; dy < BACKUP_BLOCK; dy++) {
+        for (let dx = 0; dx < BACKUP_BLOCK; dx++) {
+          rgba[((y + dy) * sisi + x + dx) * 4 + (j % 3)] = nilai;
+        }
+      }
+    }
+    return { sisi: sisi, rgba: rgba };
+  }
+
+  async function pixelsToBackupBytes(rgba, lebar, tinggi) {
+    if (!validBackupSide(lebar, tinggi)) throw new Error(MSG_IMG_NOT_OURS);
+    const sisiData = lebar / BACKUP_BLOCK;
+    const muat = Math.floor((sisiData * sisiData * 3) / 4);
+    if (muat < BACKUP_HEAD_LEN) throw new Error(MSG_IMG_NOT_OURS);
+
+    const simbol = function (j) {
+      const p = Math.floor(j / 3);
+      const x = (p % sisiData) * BACKUP_BLOCK;
+      const y = Math.floor(p / sisiData) * BACKUP_BLOCK;
+      let jumlah = 0;
+      for (let dy = 0; dy < BACKUP_BLOCK; dy++) {
+        for (let dx = 0; dx < BACKUP_BLOCK; dx++) {
+          jumlah += rgba[((y + dy) * lebar + x + dx) * 4 + (j % 3)];
+        }
+      }
+      return Math.round(jumlah / (BACKUP_BLOCK * BACKUP_BLOCK) / BACKUP_LEVEL);
+    };
+    const baca = function (awal, n) {
+      const hasil = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        const j = (awal + i) * 4;
+        hasil[i] = (simbol(j) << 6) | (simbol(j + 1) << 4) | (simbol(j + 2) << 2) | simbol(j + 3);
+      }
+      return hasil;
+    };
+
+    const kepala = baca(0, BACKUP_HEAD_LEN);
+    if (!BACKUP_MAGIC.every(function (v, i) { return kepala[i] === v; })) throw new Error(MSG_IMG_NOT_OURS);
+    const panjang = new DataView(kepala.buffer).getUint32(4);
+    if (panjang === 0 || panjang > muat - BACKUP_HEAD_LEN) throw new Error(MSG_IMG_BROKEN);
+    const isi = baca(BACKUP_HEAD_LEN, panjang);
+    const cap = await sha256Bytes(isi);
+    if (!cap.every(function (v, i) { return kepala[8 + i] === v; })) throw new Error(MSG_IMG_BROKEN);
+    return isi;
+  }
+
+  async function encodeBackupPng(teks) {
+    const isi = await pipeBackupStream(new TextEncoder().encode(teks), new CompressionStream("gzip"));
+    const piksel = bytesToBackupPixels(await packBackupBytes(isi));
+    const kanvas = document.createElement("canvas");
+    kanvas.width = kanvas.height = piksel.sisi;
+    kanvas.getContext("2d").putImageData(new ImageData(piksel.rgba, piksel.sisi, piksel.sisi), 0, 0);
+    return new Promise(function (ok, gagal) {
+      kanvas.toBlob(function (b) {
+        if (b) ok(b);
+        else gagal(new Error("Gambar cadangan gagal dibuat."));
+      }, "image/png");
+    });
+  }
+
+  async function decodeBackupPng(berkas) {
+    let kepala;
+    try {
+      kepala = new Uint8Array(await berkas.slice(0, 8).arrayBuffer());
+    } catch (_) {
+      throw new Error(MSG_IMG_BROKEN);
+    }
+    if (!isPngHeader(kepala)) throw new Error(MSG_IMG_RESENT);
+    let gambar;
+    try {
+      gambar = await createImageBitmap(berkas, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+    } catch (_) {
+      throw new Error(MSG_IMG_BROKEN);
+    }
+    const width = gambar.width, height = gambar.height;
+    try {
+      if (!validBackupSide(width, height)) throw new Error(MSG_IMG_NOT_OURS);
+      const kanvas = document.createElement("canvas");
+      kanvas.width = width;
+      kanvas.height = height;
+      const ctx = kanvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(gambar, 0, 0);
+      const isi = await pixelsToBackupBytes(ctx.getImageData(0, 0, width, height).data, width, height);
+      try {
+        return new TextDecoder("utf-8", { fatal: true }).decode(await pipeBackupStream(isi, new DecompressionStream("gzip")));
+      } catch (_) {
+        throw new Error(MSG_IMG_BROKEN);
+      }
+    } finally {
+      gambar.close();
+    }
+  }
+
+  function backupFileName(ext) {
+    const d = new Date();
+    const pad = function (n) { return String(n).padStart(2, "0"); };
+    return "aeterna-cadangan-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+      "-" + pad(d.getHours()) + pad(d.getMinutes()) + "." + ext;
+  }
+
+  function downloadBlob(blob, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+  }
+
+  function formatSavedAt(ts) {
+    const n = Number(ts);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    const d = new Date(n);
+    if (!Number.isFinite(d.getTime())) return "";
+    const pad = function (v) { return String(v).padStart(2, "0"); };
+    return d.getDate() + " " + MONTHS_ID[d.getMonth()] + " " + d.getFullYear() + " " +
+      pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  // Ringkasan tanpa mengubah state atau menulis save (KB-9): { floor, lv, dateText, savedAt } atau null bila tidak terbaca.
+  function parseBackupSummary(teks) {
+    if (typeof teks !== "string") return null;
+    const trimmed = teks.trim();
+    if (!trimmed) return null;
+    const b64 = (trimmed.indexOf("AET3:") === 0 ? trimmed.slice(5) : trimmed).replace(/\s+/g, "");
+    if (!b64) return null;
+    try {
+      const bin = global.atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      const isObj = function (o) { return Boolean(o && typeof o === "object" && !Array.isArray(o)); };
+      if (!isObj(raw) || !isObj(raw.meta) || !isObj(raw.world) || !isObj(raw.roster) || !isObj(raw.roster.sora)) return null;
+      const floor = raw.world.floor, lv = raw.roster.sora.lv, day = raw.world.day === undefined ? 1 : raw.world.day;
+      if (![floor, lv, day].every(function (v) { return typeof v === "number" && Number.isFinite(v); })) return null;
+      return {
+        floor: Math.floor(floor),
+        lv: Math.floor(lv),
+        dateText: Sis.getDateString(day),
+        savedAt: formatSavedAt(raw.meta.savedAt)
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function backupSummaryText(sum) {
+    return "Lantai " + sum.floor + " \u00B7 Lv " + sum.lv + " \u00B7 " + sum.dateText +
+      (sum.savedAt ? " \u00B7 dibuat " + sum.savedAt : "");
+  }
+
+  function exportBackupCode() {
+    if (rejectedInBattle()) return null;
+    if (!Sis.state) {
+      toast("Mulai atau lanjutkan permainan dulu.", "warn");
+      return null;
+    }
+    const code = Sis.exportCode();
+    if (isBattleReject(code)) { showResult(code); return null; }
+    if (typeof code !== "string" || !code) {
+      showResult(code && code.message ? code : { ok: false, message: "Gagal membuat cadangan." });
+      return null;
+    }
+    return code;
+  }
+
+  function pickBackupFile(inputId, onFile) {
+    if (rejectedInBattle()) return;
+    const input = $(inputId);
+    if (!input) return;
+    input.onchange = function () {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (rejectedInBattle()) return;
+      onFile(file);
+    };
+    input.value = "";
+    input.click();
+  }
+
+  function restoreFromBackupText(teks, brokenMsg) {
+    if (rejectedInBattle()) return;
+    const sum = parseBackupSummary(teks);
+    if (!sum) {
+      toast(brokenMsg, "danger");
+      return;
+    }
+    askInPanel("Pulihkan cadangan (" + backupSummaryText(sum) + ")? Simpanan sekarang akan diganti.", "Pulihkan",
+      function () {
+        if (rejectedInBattle()) return;
+        const res = Sis.importCode(teks);
+        if (res && res.ok) {
+          updateHUD();
+          renderSettingsPanel();
+          if (currentScreen === "TITLE") refreshTitle();
+        } else {
+          toast((res && res.message) || brokenMsg, isBattleReject(res) ? "warn" : "danger");
+        }
+      },
+      function () { openPanel("settings"); });
+  }
+
   // --- Panel TES (P0 Bab 5.2) ---
   // Tombol uji tambahan dari modul lain (khusus uji), ikut digambar ulang tiap panel TES dibuka.
   const extraDevActions = [];
@@ -5470,47 +5726,70 @@
         toast("Permainan disimpan ke localStorage.", "success");
       });
     }
-    if ($("btn-export")) {
-      $("btn-export").addEventListener("click", function () {
+    if ($("btn-backup-image")) {
+      $("btn-backup-image").addEventListener("click", function () {
         playClick();
-        if (!Sis.state) {
-          toast("Mulai atau lanjutkan permainan dulu.", "warn");
-          return;
-        }
-        const code = Sis.exportCode();
-        if (isBattleReject(code)) { showResult(code); return; }
-        const area = $("save-code");
-        if (area) area.value = code;
-        toast("Kode cadangan dibuat.", "success");
+        const code = exportBackupCode();
+        if (!code) return;
+        const name = backupFileName("png");
+        encodeBackupPng(code).then(function (blob) {
+          if (rejectedInBattle()) return;
+          downloadBlob(blob, name);
+          toast("Gambar cadangan disimpan.", "success");
+        }).catch(function (err) {
+          toast((err && err.message) || "Gambar cadangan gagal dibuat.", "danger");
+        });
       });
     }
-    if ($("btn-copy-code")) {
-      $("btn-copy-code").addEventListener("click", function () {
+    if ($("btn-restore-image")) {
+      $("btn-restore-image").addEventListener("click", function () {
         playClick();
-        const area = $("save-code");
-        if (!area || !area.value.trim()) { toast("Belum ada kode untuk disalin.", "warn"); return; }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(area.value).then(() => toast("Kode disalin!", "success")).catch(() => {
-            area.select(); document.execCommand("copy"); toast("Kode disalin!", "success");
+        pickBackupFile("in-backup-image", function (file) {
+          decodeBackupPng(file).then(function (teks) {
+            restoreFromBackupText(teks, MSG_IMG_BROKEN);
+          }).catch(function (err) {
+            toast((err && err.message) || MSG_IMG_BROKEN, "danger");
           });
-        } else {
-          area.select(); document.execCommand("copy"); toast("Kode disalin!", "success");
-        }
+        });
       });
     }
-    if ($("btn-import")) {
-      $("btn-import").addEventListener("click", function () {
+    if ($("btn-check-image")) {
+      $("btn-check-image").addEventListener("click", function () {
         playClick();
-        const area = $("save-code");
-        const res = area && Sis.importCode(area.value);
-        if (res && res.ok) {
-          toast("Kode cadangan berhasil diimpor!", "success");
-          updateHUD();
-          renderSettingsPanel();
-        } else {
-          // Pesan penolakan dari Sistem (alasan + jaminan save lama tidak diubah).
-          toast((res && res.message) || "Kode cadangan tidak valid. Save lama tidak diubah.", isBattleReject(res) ? "warn" : "danger");
-        }
+        pickBackupFile("in-backup-image", function (file) {
+          decodeBackupPng(file).then(function (teks) {
+            if (rejectedInBattle()) return;
+            const sum = parseBackupSummary(teks);
+            if (!sum) {
+              toast(MSG_IMG_BROKEN, "danger");
+              return;
+            }
+            toast("Utuh \u00B7 " + backupSummaryText(sum), "success", 6000);
+          }).catch(function (err) {
+            toast((err && err.message) || MSG_IMG_BROKEN, "danger");
+          });
+        });
+      });
+    }
+    if ($("btn-backup-file")) {
+      $("btn-backup-file").addEventListener("click", function () {
+        playClick();
+        const code = exportBackupCode();
+        if (!code) return;
+        downloadBlob(new Blob([code], { type: "text/plain;charset=utf-8" }), backupFileName("txt"));
+        toast("Berkas cadangan disimpan.", "success");
+      });
+    }
+    if ($("btn-restore-file")) {
+      $("btn-restore-file").addEventListener("click", function () {
+        playClick();
+        pickBackupFile("in-backup-file", function (file) {
+          file.text().then(function (teks) {
+            restoreFromBackupText(teks, MSG_FILE_BROKEN);
+          }).catch(function () {
+            toast(MSG_FILE_BROKEN, "danger");
+          });
+        });
       });
     }
 
