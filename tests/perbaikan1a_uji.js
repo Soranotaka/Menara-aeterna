@@ -405,19 +405,19 @@ function tools() {
     const P = __p, S = Sistem, out = {}, need = AeternaData.GEAR_GRADES.EPIC.materials;
     const go = (z, m) => {
       const st = P.fresh(); st.world.locationType = "TOWN"; st.world.zone = z; st.flags.AKANE_ACTIVE = true; st.world.coins = 1e6; st.inventory.gearBag.length = 0;
-      Object.assign(st.inventory.materials, { mat_z1_u: 0, mat_z1_e: 0, mat_z1_l: 0, mat_z2_u: need.U, mat_z2_e: need.E, mat_z2_l: 0, mat_z3_u: need.U, mat_z3_e: need.E, mat_z3_l: 0 }, m);
+      Object.assign(st.inventory.materials, { mat_z1_u: 0, mat_z1_e: 0, mat_z1_l: 0, mat_z2_u: need.U, mat_z2_e: need.E, mat_z2_l: 0, mat_z3_u: need.U, mat_z3_e: need.E, mat_z3_l: 0, mat_z4_u: need.U, mat_z4_e: need.E, mat_z4_l: 0 }, m);
       const chk = S.canForgeGear("EPIC", z, true), r = S.forgeGear({ grade: "EPIC", slot: "armor", subtype: "armor", zone: z }), M = st.inventory.materials;
       return [r.ok, M.mat_z1_l, M.mat_z2_l, M.mat_z3_l, chk.ok ? chk.uses.map((u) => u.id + ":" + u.qty).join() : chk.reason];
     };
     out.l1 = go(2, { mat_z1_l: 1 }); out.both = go(2, { mat_z1_l: 1, mat_z2_l: 1 }); out.l2 = go(2, { mat_z2_l: 1 }); out.none = go(2, {});
-    out.far = go(3, { mat_z1_l: 5 }); out.next = go(3, { mat_z2_l: 1 }); out.up = go(2, { mat_z3_l: 5 });
+    out.far = go(3, { mat_z1_l: need.L }); out.tooFar = go(4, { mat_z1_l: 5 }); out.next = go(3, { mat_z2_l: 1 }); out.up = go(2, { mat_z3_l: 5 });
     out.uLow = go(2, { mat_z1_u: 99, mat_z1_e: 99, mat_z2_u: 0, mat_z2_e: 0, mat_z1_l: 1 })[0];
     out.desc = AeternaData.CODEX.materials.mat_z1_l; out.need = need;
     return out;
   });
-  check("Material L Zona 1 sah untuk Epic Zona 2 dan dipakai lebih dulu daripada L Zona 2", tempa.l1[0] && tempa.l1[1] === 0 && tempa.both[0] && tempa.both[1] === 0 && tempa.both[2] === 1 && tempa.l2[0] && tempa.next[0], tempa);
-  check("L dua zona di bawah atau dari zona di atas ditolak; U dan E tetap dari zona gearnya", !tempa.none[0] && !tempa.far[0] && !tempa.up[0] && tempa.uLow === false, tempa);
-  check("Keterangan mat_z1_l menyebut tempaan Epic di Zona 2", /Epic/.test(tempa.desc) && /Zona 2/.test(tempa.desc), tempa.desc);
+  check("Material L Zona 1 sah untuk Epic Zona 2 dan Zona 3, dan dipakai lebih dulu daripada L Zona 2", tempa.l1[0] && tempa.l1[1] === 0 && tempa.both[0] && tempa.both[1] === 0 && tempa.both[2] === 1 && tempa.l2[0] && tempa.next[0] && tempa.far[0] && tempa.far[1] === 0, tempa);
+  check("L tiga zona di bawah atau dari zona di atas ditolak; U dan E tetap dari zona gearnya", !tempa.none[0] && !tempa.tooFar[0] && !tempa.up[0] && tempa.uLow === false, tempa);
+  check("Keterangan mat_z1_l sesuai aturan KB-10", tempa.desc === "Material langka dari Zona 1. Simpan untuk tempaan istimewa di zona yang lebih tinggi.", tempa.desc);
 
   const err = await pool.errors();
   check("tanpa galat di konsol", !err.length, err.slice(0, 3));

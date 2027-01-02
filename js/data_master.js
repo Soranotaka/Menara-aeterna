@@ -6960,7 +6960,7 @@
     "materials": {
       "mat_z1_u": "Material tempa dasar dari Zona 1 untuk memperkuat perlengkapan tingkat awal.",
       "mat_z1_e": "Serpihan batu padat dari Zona 1 yang digunakan untuk menempa perlengkapan kelas menengah.",
-      "mat_z1_l": "Material langka dari Zona 1. Simpan untuk tempaan Epic di Zona 2."
+      "mat_z1_l": "Material langka dari Zona 1. Simpan untuk tempaan istimewa di zona yang lebih tinggi."
     },
     "gearTypes": {
       "sword": "Senjata seimbang untuk serangan tebasan yang andal di berbagai situasi pertarungan.",
