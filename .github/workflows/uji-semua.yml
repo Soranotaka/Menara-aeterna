@@ -1,0 +1,68 @@
+# Menjalankan SEMUA uji game pada main. Hanya lewat tombol "Run workflow" (dipakai di akhir gelombang).
+name: Uji semua (akhir gelombang)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uji:
+    name: Bagian ${{ matrix.bagian }} dari 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        bagian: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Pasang Playwright di luar pohon repo
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright@1.63.0
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP/pw" && npx playwright install --with-deps chromium
+      - name: Pastikan Playwright terbaca dari folder tests
+        working-directory: tests
+        run: node -e 'require("playwright")'
+      - name: Jalankan uji satu per satu
+        # Batas langkah lebih pendek dari batas job, supaya hasil sementara masih sempat diunggah.
+        timeout-minutes: 330
+        run: node .github/jalankan_semua_uji.js --bagian "${{ matrix.bagian }}/4" --hasil "$RUNNER_TEMP/hasil/hasil-${{ matrix.bagian }}.json"
+      - name: Simpan hasil bagian ini
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: hasil-bagian-${{ matrix.bagian }}
+          path: ${{ runner.temp }}/hasil/*.json
+          if-no-files-found: warn
+          overwrite: true
+
+  ringkasan:
+    name: Ringkasan
+    needs: uji
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Ambil hasil semua bagian
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          pattern: hasil-bagian-*
+          path: ${{ runner.temp }}/hasil
+      - name: Gabungkan hasil
+        run: node .github/jalankan_semua_uji.js --gabung "$RUNNER_TEMP/hasil" --jumlah 4
